@@ -11,9 +11,22 @@ import sqlalchemy as sa
 from ai.backend.common.data.entity.object_storage import ObjectStorageID
 from ai.backend.common.data.entity.storage_namespace import StorageNamespaceID
 from ai.backend.manager.errors.object_storage import ObjectStorageInUse
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.entity_label.row import EntityLabelRow
+from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.object_storage.purgers import ObjectStoragePurger
 from ai.backend.manager.models.object_storage.row import ObjectStorageRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_policy.row import (
+    KeyPairResourcePolicyRow,
+    ProjectResourcePolicyRow,
+    UserResourcePolicyRow,
+)
 from ai.backend.manager.models.storage_namespace.row import StorageNamespaceRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -40,6 +53,17 @@ async def db(
             EntityMembershipCapRow,
             EntityMembershipFieldRow,
             ScopeBindingRow,
+            DomainRow,
+            UserResourcePolicyRow,
+            ProjectResourcePolicyRow,
+            KeyPairResourcePolicyRow,
+            RoleRow,
+            PermissionRow,
+            UserRoleRow,
+            UserRow,
+            ProjectRow,
+            EntityLabelRow,
+            EntityShareRow,
             ObjectStorageRow,
             StorageNamespaceRow,
         ],

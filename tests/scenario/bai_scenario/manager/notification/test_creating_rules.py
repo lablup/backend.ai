@@ -1,4 +1,4 @@
-"""규칙 생성 — 채널을 id로 가리키며, 그 채널이 있는지는 보지 않는다."""
+"""규칙 생성 — 채널을 id로 가리키며, 그 채널이 있는지 본다."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from ai.backend.common.dto.manager.v2.notification.response import NotificationR
 from ai.backend.common.dto.manager.v2.notification.types import NotificationRuleTypeDTO
 from ai.backend.manager.api.adapters.notification.adapter import NotificationAdapter
 from ai.backend.manager.errors.auth import InsufficientPrivilege
+from ai.backend.manager.errors.notification import NotificationChannelNotFound
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
 from bai_scenario.components.answers import TheCallIsRefused
@@ -148,24 +149,23 @@ class ADisabledRuleIsMade(
 
 
 @dataclass(frozen=True)
-class ARulePointingAtNoChannelIsMade(
+class ARulePointingAtNoChannelIsRefused(
     Scenario[TestSeedingSession, AChannelAndACaller, NotificationAdapter, NotificationRuleNode]
 ):
-    started: datetime
     orphan: UUID
 
     @override
     def summary(self) -> str:
-        return "a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same"
+        return "a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"
 
     @override
     def describe(self) -> str:
         return Says(
-            "어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 차단되지 않고 "
-            "그대로 생성됩니다. 두 테이블 사이에 외래 키가 없습니다",
+            "어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 채널을 찾을 수 없다는 "
+            "이유로 거부됩니다",
             english=(
-                "a rule created against a channel id no row answers to is created anyway. "
-                "There is no foreign key between the two tables"
+                "creating a rule against a channel id no row answers to is rejected "
+                "because no channel is found"
             ),
         )
 
@@ -179,7 +179,7 @@ class ARulePointingAtNoChannelIsMade(
 
     @override
     def then(self) -> Then[AChannelAndACaller, NotificationRuleNode]:
-        return TheNewRuleNode(started=self.started, named="orphan", channel_id=self.orphan)
+        return TheCallIsRefused(NotificationChannelNotFound)
 
 
 @dataclass(frozen=True)
@@ -247,7 +247,7 @@ class TheMonitorMayNotCreate(
 SCENARIOS: list[CreatingStep] = [
     TheSuperadminMakesARule(started=datetime.now(UTC)),
     ADisabledRuleIsMade(started=datetime.now(UTC)),
-    ARulePointingAtNoChannelIsMade(started=datetime.now(UTC), orphan=uuid4()),
+    ARulePointingAtNoChannelIsRefused(orphan=uuid4()),
     AUserWhoIsNotTheSuperadminMayNotCreate(),
     TheMonitorMayNotCreate(),
 ]

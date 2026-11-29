@@ -14,12 +14,25 @@ from ai.backend.manager.errors.notification import (
     NotificationChannelInUse,
     NotificationChannelNotFound,
 )
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.entity_label.row import EntityLabelRow
+from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.notification.creators import NotificationRuleCreator
 from ai.backend.manager.models.notification.purgers import NotificationChannelPurger
 from ai.backend.manager.models.notification.row import (
     NotificationChannelRow,
     NotificationRuleRow,
 )
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_policy.row import (
+    KeyPairResourcePolicyRow,
+    ProjectResourcePolicyRow,
+    UserResourcePolicyRow,
+)
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -46,6 +59,17 @@ async def db(
             EntityMembershipCapRow,
             EntityMembershipFieldRow,
             ScopeBindingRow,
+            DomainRow,
+            UserResourcePolicyRow,
+            ProjectResourcePolicyRow,
+            KeyPairResourcePolicyRow,
+            RoleRow,
+            PermissionRow,
+            UserRoleRow,
+            UserRow,
+            ProjectRow,
+            EntityLabelRow,
+            EntityShareRow,
             NotificationChannelRow,
             NotificationRuleRow,
         ],

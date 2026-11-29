@@ -16,7 +16,6 @@ from ai.backend.common.dto.manager.v2.notification.response import (
 )
 from ai.backend.manager.api.adapters.notification.adapter import NotificationAdapter
 from ai.backend.manager.errors.notification import (
-    NotificationChannelNotFound,
     NotificationRuleNotFound,
 )
 from ai.backend.manager.errors.permission import NotEnoughPermission
@@ -24,7 +23,6 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
 from bai_scenario.components.answers import TheCallIsRefused
 from bai_scenario.components.notification import (
-    AnOrphanRuleAndSomeone,
     ARuleAndACaller,
     ARuleAndSomeone,
     TheRenderedMessage,
@@ -116,37 +114,6 @@ class TheSuperadminValidatesARule(
 
 
 @dataclass(frozen=True)
-class ARuleWhoseChannelIsGoneIsRefused(
-    Scenario[TestSeedingSession, ARuleAndACaller, NotificationAdapter, Validated]
-):
-    @override
-    def summary(self) -> str:
-        return "a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"
-
-    @override
-    def describe(self) -> str:
-        return Says(
-            "없는 채널 id 를 가리키는 규칙을 검증하면 채널을 찾을 수 없다는 이유로 거부됩니다",
-            english=(
-                "validating a rule pointing at an unknown channel id is rejected "
-                "because no channel is found"
-            ),
-        )
-
-    @override
-    def given(self) -> Given[TestSeedingSession, ARuleAndACaller]:
-        return AnOrphanRuleAndSomeone(role=UserRole.SUPERADMIN)
-
-    @override
-    def when(self) -> When[ARuleAndACaller, NotificationAdapter, Validated]:
-        return Validating()
-
-    @override
-    def then(self) -> Then[ARuleAndACaller, Validated]:
-        return TheCallIsRefused(NotificationChannelNotFound)
-
-
-@dataclass(frozen=True)
 class TheSuperadminValidatingAnUnknownIdIsNotFound(
     Scenario[TestSeedingSession, ARuleAndACaller, NotificationAdapter, Validated]
 ):
@@ -210,7 +177,6 @@ class AUserGrantedNothingMayNotValidate(
 
 SCENARIOS: list[ValidatingStep] = [
     TheSuperadminValidatesARule(),
-    ARuleWhoseChannelIsGoneIsRefused(),
     TheSuperadminValidatingAnUnknownIdIsNotFound(),
     AUserGrantedNothingMayNotValidate(),
 ]
