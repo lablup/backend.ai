@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from strawberry.dataloader import DataLoader
 
+from ai.backend.common.data.entity.agent import AgentUUID
+from ai.backend.common.data.entity.artifact import ArtifactID
+from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.kernel import KernelID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.dto.manager.v2.kernel.response import (
@@ -18,8 +23,10 @@ from ai.backend.common.dto.manager.v2.session_group.types import (
     SessionGroupPlacementDirectionEnum,
     SessionGroupPlacementEnforcementEnum,
 )
+from ai.backend.manager.api.gql.artifact import types as artifact_types
 from ai.backend.manager.api.gql.data_loader.data_loaders import DataLoaders
 from ai.backend.manager.api.gql.kernel.types import KernelV2LiveStatGQL, KernelV2LiveStatMetricGQL
+from ai.backend.manager.errors.artifact_registry import ArtifactRegistryNotFoundError
 from ai.backend.manager.errors.permission import NotEnoughPermission
 
 
@@ -144,3 +151,108 @@ class TestKernelLiveStatLoader:
         assert metric.metric_name == "cpu_util"
         assert metric.stats_diff == "12.5"
         assert unsampled is None
+
+
+class TestArtifactLoader:
+    @pytest.fixture
+    def ids(self) -> list[ArtifactID]:
+        return [ArtifactID(uuid.uuid4()) for _ in range(3)]
+
+    @pytest.fixture
+    def adapters(self, ids: list[ArtifactID]) -> MagicMock:
+        dtos: list[MagicMock | Exception | None] = [
+            MagicMock(registry_id="ok"),
+            MagicMock(registry_id="missing"),
+            MagicMock(registry_id="ok"),
+        ]
+        adapters = MagicMock()
+        adapters.artifact.batch_load_by_ids = AsyncMock(return_value=dtos)
+        return adapters
+
+    @pytest.fixture(autouse=True)
+    def patch_types(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def get_registry_url(loaders: object, registry_id: str, registry_type: object) -> str:
+            if registry_id == "missing":
+                raise ArtifactRegistryNotFoundError("registry missing")
+            return "url"
+
+        monkeypatch.setattr(artifact_types, "get_registry_url", get_registry_url)
+        monkeypatch.setattr(artifact_types, "to_artifact_gql_node", lambda dto, r, s: dto)
+        monkeypatch.setattr(artifact_types.Artifact, "from_pydantic", staticmethod(lambda n: n))
+
+    async def test_a_registry_failure_errors_only_its_artifact(
+        self, adapters: MagicMock, ids: list[ArtifactID]
+    ) -> None:
+        loader = DataLoaders(adapters).artifact_loader
+
+        results = await asyncio.gather(*[loader.load(i) for i in ids], return_exceptions=True)
+
+        assert not isinstance(results[0], Exception)
+        assert isinstance(results[1], ArtifactRegistryNotFoundError)
+        assert not isinstance(results[2], Exception)
+
+
+class TestEntityNodeLoader:
+    @pytest.fixture
+    def domain_ids(self) -> list[DomainID]:
+        return [DomainID(uuid.uuid4()) for _ in range(3)]
+
+    @pytest.fixture
+    def agent_id(self) -> AgentUUID:
+        return AgentUUID(uuid.uuid4())
+
+    @pytest.fixture
+    def domain_batches(self) -> list[list[DomainID]]:
+        return []
+
+    @pytest.fixture
+    def nodes(self, domain_ids: list[DomainID], agent_id: AgentUUID) -> dict[uuid.UUID, MagicMock]:
+        return {i: MagicMock() for i in [*domain_ids, agent_id]}
+
+    @pytest.fixture
+    def loaders(
+        self,
+        domain_ids: list[DomainID],
+        domain_batches: list[list[DomainID]],
+        nodes: dict[uuid.UUID, MagicMock],
+    ) -> DataLoaders:
+        async def load_domains(ids: Sequence[DomainID]) -> list[object]:
+            domain_batches.append(list(ids))
+            return [NotEnoughPermission() if i == domain_ids[1] else nodes[i] for i in ids]
+
+        async def load_agents(ids: Sequence[AgentUUID]) -> list[object]:
+            return [nodes[i] for i in ids]
+
+        loaders = DataLoaders(MagicMock())
+        loaders.__dict__["domain_by_id_loader"] = DataLoader(load_fn=load_domains)
+        loaders.__dict__["agent_by_uuid_loader"] = DataLoader(load_fn=load_agents)
+        return loaders
+
+    async def test_a_denied_id_errors_only_its_own_result(
+        self,
+        loaders: DataLoaders,
+        domain_ids: list[DomainID],
+        agent_id: AgentUUID,
+        nodes: dict[uuid.UUID, MagicMock],
+    ) -> None:
+        loader = loaders.entity_node_loader
+        keys = [domain_ids[0], domain_ids[1], agent_id, domain_ids[2]]
+
+        results = await asyncio.gather(*[loader.load(k) for k in keys], return_exceptions=True)
+
+        assert results[0] is nodes[domain_ids[0]]
+        assert isinstance(results[1], NotEnoughPermission)
+        assert results[2] is nodes[agent_id]
+        assert results[3] is nodes[domain_ids[2]]
+
+    async def test_nodes_of_one_kind_are_read_in_one_batch(
+        self,
+        loaders: DataLoaders,
+        domain_ids: list[DomainID],
+        domain_batches: list[list[DomainID]],
+    ) -> None:
+        loader = loaders.entity_node_loader
+
+        await asyncio.gather(*[loader.load(i) for i in domain_ids], return_exceptions=True)
+
+        assert domain_batches == [domain_ids]
