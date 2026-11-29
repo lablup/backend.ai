@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -89,14 +88,12 @@ class TestModelRevisionImageRemoved:
     @pytest.mark.asyncio
     async def test_image_is_null_when_image_id_is_null(self) -> None:
         revision = self._revision_without_image()
-        resolver = cast(Any, ModelRevision.image).base_resolver
-        assert await resolver(revision, MagicMock()) is None
+        assert await ModelRevision.image(revision, MagicMock()) is None
 
     @pytest.mark.asyncio
     async def test_image_v2_is_null_when_image_id_is_null(self) -> None:
         revision = self._revision_without_image()
         info = MagicMock()
         info.context.data_loaders.image_loader.load = AsyncMock()
-        resolver = cast(Any, ModelRevision.image_v2).base_resolver
-        assert await resolver(revision, info) is None
+        assert await ModelRevision.image_v2(revision, info) is None
         info.context.data_loaders.image_loader.load.assert_not_called()
