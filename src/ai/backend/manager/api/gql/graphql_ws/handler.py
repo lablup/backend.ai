@@ -77,10 +77,12 @@ class GraphQLTransportWSHandler:
                         await subs.start(message)
                     case ClientCompleteMessage():
                         subs.cancel(message)
-                    case PingMessage() | PongMessage():
+                    case PingMessage():
                         await sender.send_pong()
-        except Exception as e:
-            log.exception("GQL WS: unexpected error ({})", repr(e))
+                    case PongMessage():
+                        pass
+        except Exception:
+            log.exception("GQL WS: unexpected error")
         finally:
             await subs.cancel_all()
         return conn.handler_return
