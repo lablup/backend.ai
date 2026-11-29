@@ -1,4 +1,4 @@
-"""채널 삭제 — 행을 지우고, 그 채널을 가리키는 규칙은 막지 않는다."""
+"""채널 삭제 — 행을 지우고, 규칙이 쓰는 채널은 거부한다."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.dto.manager.v2.notification.response import PurgeNotificationChannelPayload
 from ai.backend.manager.api.adapters.notification.adapter import NotificationAdapter
 from ai.backend.manager.errors.base.entity import EntityNotFoundError
+from ai.backend.manager.errors.notification import NotificationChannelInUse
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
@@ -91,22 +92,21 @@ class TheSuperadminDeletesAChannel(
 
 
 @dataclass(frozen=True)
-class AChannelARulePointsAtIsDeletedAllTheSame(
+class AChannelARulePointsAtMayNotBeDeleted(
     Scenario[TestSeedingSession, AChannelAndACaller, NotificationAdapter, Deleted]
 ):
     @override
     def summary(self) -> str:
-        return "a-channel-a-rule-points-at-is-deleted-all-the-same"
+        return "a-channel-a-rule-points-at-is-refused"
 
     @override
     def describe(self) -> str:
         return Says(
-            "규칙이 가리키는 채널을 superadmin 이 삭제하면 차단되지 않고 삭제한 채널의 "
-            "id 가 반환됩니다. 두 테이블 사이에 외래 키가 없어 규칙은 남습니다",
+            "규칙이 가리키는 채널을 superadmin 이 삭제하면 규칙이 아직 쓰고 있다는 이유로 "
+            "거부됩니다",
             english=(
-                "when the superadmin deletes a channel a rule points at, it is deleted "
-                "all the same and the id of the deleted channel comes back. There is no "
-                "foreign key between the two tables, so the rule stays"
+                "when the superadmin deletes a channel a rule points at, it is rejected "
+                "because a rule still uses it"
             ),
         )
 
@@ -120,7 +120,7 @@ class AChannelARulePointsAtIsDeletedAllTheSame(
 
     @override
     def then(self) -> Then[AChannelAndACaller, Deleted]:
-        return TheDeletedChannelId()
+        return TheCallIsRefused(NotificationChannelInUse)
 
 
 @dataclass(frozen=True)
@@ -187,7 +187,7 @@ class AUserGrantedNothingMayNotDelete(
 
 SCENARIOS: list[RetiringStep] = [
     TheSuperadminDeletesAChannel(),
-    AChannelARulePointsAtIsDeletedAllTheSame(),
+    AChannelARulePointsAtMayNotBeDeleted(),
     TheSuperadminDeletingAnUnknownIdIsNotFound(),
     AUserGrantedNothingMayNotDelete(),
 ]

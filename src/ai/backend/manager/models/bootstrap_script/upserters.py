@@ -2,12 +2,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, override
 
-from asyncpg.exceptions import ForeignKeyViolationError
-
 from ai.backend.common.data.entity.bootstrap_script import BootstrapScriptID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.manager.data.bootstrap_script.types import UserDefaultBootstrapScriptData
 from ai.backend.manager.errors.bootstrap_script import BootstrapScriptNotFound
+from ai.backend.manager.errors.repository import ForeignKeyViolationError
 from ai.backend.manager.models.bootstrap_script.row import UserDefaultBootstrapScriptRow
 from ai.backend.manager.models.bootstrap_script.searchable_fields import (
     BootstrapScriptSearchableFields,
@@ -38,6 +37,7 @@ class UserDefaultBootstrapScriptUpserter(
             IntegrityErrorCheck(
                 violation_type=ForeignKeyViolationError,
                 error=BootstrapScriptNotFound(f"Bootstrap script {self.script_id} not found"),
+                constraint_name="fk_user_default_bootstrap_scripts_script_id_bootstrap_scripts",
             ),
         )
 
