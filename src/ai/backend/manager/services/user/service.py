@@ -50,6 +50,8 @@ from ai.backend.manager.services.user.actions.delete_keypair_dotfile import (
     DeleteKeypairDotfileActionResult,
 )
 from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    BulkDeleteUserActionResult,
     DeleteUserAction,
     DeleteUserActionResult,
 )
@@ -157,6 +159,10 @@ class UserService:
     async def delete_user(self, action: DeleteUserAction) -> DeleteUserActionResult:
         await self._user_repository.delete_user_by_uuid_validated(user_uuid=action.user_id)
         return DeleteUserActionResult()
+
+    async def bulk_delete_users(self, action: BulkDeleteUserAction) -> BulkDeleteUserActionResult:
+        users = await self._user_repository.bulk_delete_users_by_uuid_validated(action.user_ids)
+        return BulkDeleteUserActionResult(users=users)
 
     async def restore_user(self, action: RestoreUserAction) -> RestoreUserActionResult:
         await self._user_repository.restore_user_by_uuid_validated(user_uuid=action.user_id)

@@ -157,6 +157,11 @@ class UserRepository:
         await self._db_source.delete_user_by_uuid_validated(user_uuid)
 
     @user_repository_resilience.apply()
+    async def bulk_delete_users_by_uuid_validated(self, user_uuids: list[UUID]) -> list[UserData]:
+        """Soft delete users in one transaction; none is deleted if any one cannot be."""
+        return await self._db_source.bulk_delete_users_by_uuid_validated(user_uuids)
+
+    @user_repository_resilience.apply()
     async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
         """Restore a soft-deleted user by UUID, setting status back to ACTIVE."""
         await self._db_source.restore_user_by_uuid_validated(user_uuid)
