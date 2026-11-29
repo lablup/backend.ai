@@ -90,7 +90,7 @@ class AUserGrantedReadAndDeleteUnregisters(
     def describe(self) -> str:
         return Says(
             "저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 "
-            "그 네임스페이스의 id 가 반환됩니다",
+            "네임스페이스의 id 가 반환됩니다",
             english=(
                 "when a user granted permission to read and purge storage namespaces unregisters a "
                 "namespace, the id of that namespace comes back"
