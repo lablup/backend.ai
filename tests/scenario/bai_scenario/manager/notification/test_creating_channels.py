@@ -21,7 +21,6 @@ from ai.backend.common.dto.manager.v2.notification.request import (
 )
 from ai.backend.common.dto.manager.v2.notification.response import NotificationChannelNode
 from ai.backend.common.dto.manager.v2.notification.types import NotificationChannelTypeDTO
-from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.manager.api.adapters.notification.adapter import NotificationAdapter
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.errors.notification import InvalidNotificationSpec
@@ -226,9 +225,19 @@ class ATypeAndSpecThatDisagreeAreRefused(
 
     @override
     def describe(self) -> str:
+<<<<<<< HEAD
         return (
             "email 종류라고 하면서 webhook 명세를 주고 만들려 하면, "
             "쓴 행을 읽어 돌려주는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려진다"
+=======
+        return Says(
+            "email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, "
+            "명세가 종류에 맞지 않아 쓰기 전에 거부됩니다",
+            english=(
+                "when a channel is created as the email type with a webhook spec, "
+                "it is rejected before the write because the spec does not match the type"
+            ),
+>>>>>>> 3bdd2e0c (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
         )
 
     @override
@@ -241,7 +250,7 @@ class ATypeAndSpecThatDisagreeAreRefused(
 
     @override
     def then(self) -> Then[ACaller, NotificationChannelNode]:
-        return TheCallIsRefused(BackendAISchemaValidationFailed)
+        return TheCallIsRefused(InvalidNotificationSpec)
 
 
 @dataclass(frozen=True)
