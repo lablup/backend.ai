@@ -15,6 +15,14 @@ class ErrorLogSeverity(enum.StrEnum):
     ERROR = "error"
     WARNING = "warning"
 
+    @classmethod
+    def of(cls, value: str | None) -> ErrorLogSeverity:
+        """Read a stored value; NULL and values outside the enum (``info``, ``debug``) read as ``ERROR``."""
+        try:
+            return cls(value)
+        except ValueError:
+            return cls.ERROR
+
 
 @dataclass
 class ErrorLogMeta:
