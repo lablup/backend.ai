@@ -38,7 +38,6 @@ def _object_storage() -> ObjectStorageNode:
     node_id = uuid.uuid4()
     return ObjectStorageNode(
         id=node_id,
-        entity_id=node_id,
         name="s",
         host="h",
         access_key="a",
@@ -49,14 +48,13 @@ def _object_storage() -> ObjectStorageNode:
 
 def _huggingface() -> HuggingFaceRegistryNode:
     node_id = uuid.uuid4()
-    return HuggingFaceRegistryNode(id=node_id, entity_id=node_id, name="r", url="u")
+    return HuggingFaceRegistryNode(id=node_id, name="r", url="u")
 
 
 def _reservoir() -> ReservoirRegistryNode:
     node_id = uuid.uuid4()
     return ReservoirRegistryNode(
         id=node_id,
-        entity_id=node_id,
         name="r",
         endpoint="e",
         access_key="a",
@@ -67,7 +65,7 @@ def _reservoir() -> ReservoirRegistryNode:
 
 def _vfs() -> VFSStorageNode:
     node_id = uuid.uuid4()
-    return VFSStorageNode(id=node_id, entity_id=node_id, name="v", host="h", base_path="/")
+    return VFSStorageNode(id=node_id, name="v", host="h", base_path="/")
 
 
 class TestListPageInfo:
