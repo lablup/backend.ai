@@ -2,7 +2,7 @@
 
 [background](/src/ai/backend/manager/api/adapters/user/KNOWLEDGE.md) · [adapter](/src/ai/backend/manager/api/adapters/user/adapter.py)
 
-Scenario: incomplete 1 / 39
+Scenario: incomplete 1 / 40
 
 - built from ops (17)
   - admin_search: representative success ✓ · representative rejection ✓
@@ -35,11 +35,12 @@ Scenario: incomplete 1 / 39
   - issue_my_keypair: success present 1 · rejection present 2 (atomic_bulk_scoped_search_ops, single_entity)
   - update_my_keypair: success present 1 · rejection present 3 (atomic_bulk_scoped_search_ops, single_field)
   - update_user_by_id: success present 7 · rejection present 6 (atomic_bulk_get_ops, single_entity)
-- direct implementation (10)
+- direct implementation (11)
   - admin_delete_keypair: success present 1 · rejection present 3 (single_field)
   - admin_delete_ssh_keypair: success present 1 · rejection present 2 (single_entity)
   - admin_get_ssh_keypair: success present 1 · rejection present 1 (single_entity)
   - admin_register_ssh_keypair: success present 1 · rejection present 2 (single_entity)
+  - bulk_delete_users: success present 1 · rejection present 2 (global_scope)
   - bulk_purge_users: success present 2 · rejection present 1 (global_scope)
   - purge_user_by_id: success present 1 · rejection present 2 (single_entity)
   - restore_user_by_id: success present 1 · rejection present 2 (single_entity)
@@ -307,6 +308,14 @@ Scenario: incomplete 1 / 39
 | [when a user granted READ and UPDATE in the target scope gives a public key, it overwrites the stored public key without a format check and the access key comes back](#managing_keypairs-a-granted-user-registering-another-users-ssh-key-gets-the-access-key) | answered |
 | [a user holding no role who tries to register an SSH key is rejected at the owner lookup step](#managing_keypairs-a-user-granted-nothing-may-not-register-another-users-ssh-key) | rejected |
 | [a user holding only READ who tries to register an SSH key is rejected by the entity permission gate](#managing_keypairs-a-user-granted-only-read-may-not-register-another-users-ssh-key) | rejected |
+
+**bulk_delete_users**
+
+| scenario | verdict |
+|---|---|
+| [when the superadmin bulk deletes two users, a count of two comes back](#retiring-the-superadmin-bulk-delete-answers-the-deleted-count) | answered |
+| [when the superadmin bulk deletes an existing user and a missing id together, the whole request is refused](#retiring-a-bulk-delete-with-a-missing-id-is-refused-as-a-whole) | rejected |
+| [even a user granted permissions in the domain scope is rejected by the global role gate when deleting in bulk](#retiring-a-user-who-is-not-the-superadmin-may-not-delete-in-bulk) | rejected |
 
 **bulk_purge_users**
 
@@ -4165,6 +4174,99 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+### bulk_delete_users
+
+<a id="retiring-the-superadmin-bulk-delete-answers-the-deleted-count"></a>
+
+#### [the-superadmin-bulk-delete-answers-the-deleted-count](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+when the superadmin bulk deletes two users, a count of two comes back
+
+Given
+
+- one domain, one superadmin, and 2 users
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+    - User resource policy user-policy-3: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-3: has their own keypair and personal project
+
+When
+
+- UserAdapter.bulk_delete_users: user-3 bulk deletes user-1, user-2
+
+Then
+
+- the count of deleted users comes back
+  - deleted_count = 2
+
+<a id="retiring-a-bulk-delete-with-a-missing-id-is-refused-as-a-whole"></a>
+
+#### [a-bulk-delete-with-a-missing-id-is-refused-as-a-whole](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+when the superadmin bulk deletes an existing user and a missing id together, the whole request is refused
+
+Given
+
+- one domain, one superadmin, 1 users, and an id that is no user
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+
+When
+
+- UserAdapter.bulk_delete_users: user-2 bulk deletes user-1 and an id that does not exist
+
+Then
+
+- the call is rejected
+  - rejected: UserNotFound
+
+<a id="retiring-a-user-who-is-not-the-superadmin-may-not-delete-in-bulk"></a>
+
+#### [a-user-who-is-not-the-superadmin-may-not-delete-in-bulk](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+even a user granted permissions in the domain scope is rejected by the global role gate when deleting in bulk
+
+Given
+
+- one domain and one user, and the caller holds the user HARD_DELETE permission in the domain scope
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - a role assignment granting the user the HARD_DELETE permissions
+    - Role user-role-1: applies only within the scope it is granted in
+    - Role user-role-1: HARD_DELETE allowed on every user
+    - regular user user-2: holds Role user-role-1
+
+When
+
+- UserAdapter.bulk_delete_users: user-2 bulk deletes user-1
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
 
 ### bulk_purge_users
 

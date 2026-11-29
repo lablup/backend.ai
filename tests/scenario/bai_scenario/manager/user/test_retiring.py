@@ -27,6 +27,7 @@ from ai.backend.common.dto.manager.v2.user.response import (
     BulkPurgeUsersPayload,
     BulkUpdateUsersPayload,
     DeleteUserPayload,
+    DeleteUsersPayload,
     PurgeUserPayload,
     RestoreUserPayload,
     UserNode,
@@ -79,6 +80,7 @@ type Answer = (
     | RestoreUserPayload
     | PurgeUserPayload
     | BulkPurgeUsersPayload
+    | DeleteUsersPayload
     | UserNode
     | BulkUpdateUsersPayload
 )
@@ -383,6 +385,55 @@ class PurgingInBulk(When[ASuperadminAndUsers, UserAdapter, Answer]):
             return await adapter.bulk_purge_users(
                 BulkPurgeUserAction(user_ids=ids, admin_user_id=laid.caller.id)
             )
+
+
+@dataclass(frozen=True)
+class DeletingInBulk(When[ASuperadminAndUsers, UserAdapter, Answer]):
+    """사용자들을, 있으면 없는 id까지 함께 일괄로 지운다(soft delete)."""
+
+    @override
+    def operation(self) -> str:
+        return "bulk_delete_users"
+
+    @override
+    def describe(self, laid: ASuperadminAndUsers) -> str:
+        names = ", ".join(one.username for one in laid.users)
+        if laid.missing is not None:
+            return Says(
+                f"{laid.caller.username}이 {names}와 없는 id 를 일괄로 삭제합니다",
+                english=f"{laid.caller.username} bulk deletes {names} and an id that does not exist",
+            )
+        return Says(
+            f"{laid.caller.username}이 {names}를 일괄로 삭제합니다",
+            english=f"{laid.caller.username} bulk deletes {names}",
+        )
+
+    @override
+    async def call(self, adapter: UserAdapter, laid: ASuperadminAndUsers) -> Answer:
+        ids = [one.id for one in laid.users]
+        if laid.missing is not None:
+            ids.append(laid.missing)
+        with ActingAs(laid.caller):
+            return await adapter.bulk_delete_users(ids)
+
+
+@dataclass(frozen=True)
+class EveryoneIsDeleted(Then[ASuperadminAndUsers, Answer]):
+    """성공이 오고, 지운 사용자 수가 심은 사용자 수와 같다."""
+
+    @override
+    def says(self) -> str:
+        return Says(
+            "지운 사용자 수가 응답으로 옵니다",
+            english="the count of deleted users comes back",
+        )
+
+    @override
+    def look(self, laid: ASuperadminAndUsers, answered: Answered[Answer]) -> list[Verdict]:
+        payload = answered.response
+        if not isinstance(payload, DeleteUsersPayload):
+            return [Refused(InsufficientPrivilege, answered.raised)]
+        return [Same("deleted_count", payload.deleted_count, len(laid.users))]
 
 
 @dataclass(frozen=True)
@@ -867,6 +918,97 @@ class AUserWhoIsNotTheSuperadminMayNotPurgeInBulk(
     @override
     def when(self) -> When[ASuperadminAndUsers, UserAdapter, Answer]:
         return PurgingInBulk()
+
+    @override
+    def then(self) -> Then[ASuperadminAndUsers, Answer]:
+        return TheCallIsRefused(InsufficientPrivilege)
+
+
+@dataclass(frozen=True)
+class TheSuperadminDeletesTwoInBulk(
+    Scenario[TestSeedingSession, ASuperadminAndUsers, UserAdapter, Answer]
+):
+    @override
+    def summary(self) -> str:
+        return "the-superadmin-bulk-delete-answers-the-deleted-count"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "superadmin 이 사용자 둘을 일괄 삭제하면, 지운 사용자 수 둘이 응답으로 옵니다",
+            english="when the superadmin bulk deletes two users, a count of two comes back",
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, ASuperadminAndUsers]:
+        return ASuperadminAndSomeUsers(count=2)
+
+    @override
+    def when(self) -> When[ASuperadminAndUsers, UserAdapter, Answer]:
+        return DeletingInBulk()
+
+    @override
+    def then(self) -> Then[ASuperadminAndUsers, Answer]:
+        return EveryoneIsDeleted()
+
+
+@dataclass(frozen=True)
+class ABulkDeleteWithAMissingIdIsRefusedAsAWhole(
+    Scenario[TestSeedingSession, ASuperadminAndUsers, UserAdapter, Answer]
+):
+    @override
+    def summary(self) -> str:
+        return "a-bulk-delete-with-a-missing-id-is-refused-as-a-whole"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "superadmin 이 있는 사용자와 없는 id 를 함께 일괄 삭제하면, 요청 전체가 거부됩니다",
+            english=(
+                "when the superadmin bulk deletes an existing user and a missing id together, "
+                "the whole request is refused"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, ASuperadminAndUsers]:
+        return ASuperadminAndSomeUsers(count=1, with_missing=True)
+
+    @override
+    def when(self) -> When[ASuperadminAndUsers, UserAdapter, Answer]:
+        return DeletingInBulk()
+
+    @override
+    def then(self) -> Then[ASuperadminAndUsers, Answer]:
+        return TheCallIsRefused(UserNotFound)
+
+
+@dataclass(frozen=True)
+class AUserWhoIsNotTheSuperadminMayNotDeleteInBulk(
+    Scenario[TestSeedingSession, ASuperadminAndUsers, UserAdapter, Answer]
+):
+    @override
+    def summary(self) -> str:
+        return "a-user-who-is-not-the-superadmin-may-not-delete-in-bulk"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "도메인 스코프에서 권한을 받은 사용자라도 일괄 삭제를 하려 하면, "
+            "전역 역할 문이 막습니다",
+            english=(
+                "even a user granted permissions in the domain scope is rejected by the global "
+                "role gate when deleting in bulk"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, ASuperadminAndUsers]:
+        return SomeoneGrantedOnTheDomain()
+
+    @override
+    def when(self) -> When[ASuperadminAndUsers, UserAdapter, Answer]:
+        return DeletingInBulk()
 
     @override
     def then(self) -> Then[ASuperadminAndUsers, Answer]:
@@ -1378,6 +1520,9 @@ SCENARIOS: list[Scenario[TestSeedingSession, Any, UserAdapter, Answer]] = [
     TheSuperadminPurgesTwoInBulk(),
     ABulkPurgeRecordsAMissingIdAsAFailure(),
     AUserWhoIsNotTheSuperadminMayNotPurgeInBulk(),
+    TheSuperadminDeletesTwoInBulk(),
+    ABulkDeleteWithAMissingIdIsRefusedAsAWhole(),
+    AUserWhoIsNotTheSuperadminMayNotDeleteInBulk(),
     EditingToDeletedDeletes(started=datetime.now(UTC)),
     EditingToDeletedNeedsSoftDelete(),
     EditingADeletedUserToDeletedChangesNothing(started=datetime.now(UTC)),

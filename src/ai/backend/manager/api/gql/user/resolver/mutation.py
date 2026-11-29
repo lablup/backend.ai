@@ -300,6 +300,8 @@ async def update_user_v2(
             raise InsufficientPrivilege(
                 f"Cannot update these fields on your own account: {', '.join(sorted(restricted))}"
             )
+    if isinstance(dto.allowed_client_ip, list):
+        _check_allowed_client_ip(dto.allowed_client_ip, force=False, forceable=False)
     if isinstance(dto.password, str):
         if dto.need_password_change is True:
             raise UserModificationBadRequest(
@@ -395,9 +397,8 @@ async def admin_delete_users_v2(
     check_admin_only()
     ctx = info.context
     dto = input.to_pydantic()
-    for user_id in dto.user_ids:
-        await ctx.adapters.user.delete_user_by_id(DeleteUserInput(user_id=user_id))
-    return DeleteUsersPayloadGQL(deleted_count=len(dto.user_ids))
+    payload = await ctx.adapters.user.bulk_delete_users(dto.user_ids)
+    return DeleteUsersPayloadGQL(deleted_count=payload.deleted_count)
 
 
 # Purge Mutations (Hard Delete)
@@ -494,12 +495,54 @@ async def admin_bulk_purge_users_v2(
     ]
 
     return BulkPurgeUsersV2PayloadGQL(
+        successes=payload.successes,
         purged_count=payload.purged_count,
         failed=failed,
     )
 
 
 # IP Allowlist Mutations
+
+
+def _check_allowed_client_ip(allowlist: list[str], *, force: bool, forceable: bool) -> None:
+    """Validate the CIDR entries and, unless forced, refuse a list that locks out the caller.
+
+    ``forceable`` tells whether the mutation takes ``force``; the refusal names it only then.
+    """
+    override_hint = " Use force=true to override this safety check." if forceable else ""
+    for ip_str in allowlist:
+        try:
+            ReadableCIDR(ip_str)
+        except (InvalidIpAddressValue, ValueError) as e:
+            raise InvalidAPIParameters(f"Invalid IP address or CIDR: {ip_str}") from e
+
+    if force:
+        return
+    if len(allowlist) == 0:
+        raise InvalidAPIParameters(f"Empty allowlist would block all access.{override_hint}")
+
+    client_ip = current_client_ip()
+    if client_ip is None:
+        return
+    try:
+        client_addr: ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] = ReadableCIDR(
+            client_ip, is_network=False
+        )
+    except (InvalidIpAddressValue, ValueError) as e:
+        raise InvalidAPIParameters(
+            f"Cannot verify current client IP for lockout prevention.{override_hint}"
+        ) from e
+    allowed_networks: list[ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network]] = [
+        ReadableCIDR(ip_str) for ip_str in allowlist
+    ]
+    if not any(
+        client_addr.address in network.address
+        for network in allowed_networks
+        if network.address is not None
+    ):
+        raise InvalidAPIParameters(
+            f"Current IP ({client_ip}) is not in the new allowlist.{override_hint}"
+        )
 
 
 @gql_mutation(
@@ -521,45 +564,7 @@ async def update_my_allowed_client_ip(
     new_allowlist = input.allowed_client_ip
 
     if new_allowlist is not None:
-        # Validate CIDR format for each entry
-        for ip_str in new_allowlist:
-            try:
-                ReadableCIDR(ip_str)
-            except (InvalidIpAddressValue, ValueError) as e:
-                raise InvalidAPIParameters(f"Invalid IP address or CIDR: {ip_str}") from e
-
-        # Lockout prevention when force=False
-        if not input.force:
-            if len(new_allowlist) == 0:
-                raise InvalidAPIParameters(
-                    "Empty allowlist would block all access. "
-                    "Use force=true to override this safety check."
-                )
-
-            client_ip = current_client_ip()
-            if client_ip is not None:
-                try:
-                    client_addr: ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] = (
-                        ReadableCIDR(client_ip, is_network=False)
-                    )
-                except (InvalidIpAddressValue, ValueError) as e:
-                    raise InvalidAPIParameters(
-                        "Cannot verify current client IP for lockout prevention. "
-                        "Use force=true to override this safety check."
-                    ) from e
-                allowed_networks: list[
-                    ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network]
-                ] = [ReadableCIDR(ip_str) for ip_str in new_allowlist]
-                if not any(
-                    client_addr.address in network.address
-                    for network in allowed_networks
-                    if network.address is not None
-                ):
-                    raise InvalidAPIParameters(
-                        f"Current IP ({client_ip}) is not in the new allowlist. "
-                        "Use force=true to override this safety check."
-                    )
-
+        _check_allowed_client_ip(new_allowlist, force=input.force, forceable=True)
         allowed_client_ip = TriState.update(new_allowlist)
     else:
         allowed_client_ip = TriState.nullify()
