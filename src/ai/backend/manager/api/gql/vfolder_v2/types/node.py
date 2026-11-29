@@ -3,11 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-<<<<<<< HEAD
-from typing import Any
-=======
-from typing import Any, Self, cast, override
->>>>>>> 1f7320791 (fix(BAI-1531): resolve vfolder node ids through the vfolder loader (#17421))
+from typing import Any, Self, cast
 from uuid import UUID
 
 from strawberry import Info

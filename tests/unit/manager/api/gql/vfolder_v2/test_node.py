@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.vfolder import VFolderUUID
+from ai.backend.common.identifier.vfolder import VFolderUUID
 from ai.backend.manager.api.gql.vfolder_v2.types.node import VFolderGQL
 
 
