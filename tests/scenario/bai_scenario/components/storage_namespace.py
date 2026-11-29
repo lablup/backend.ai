@@ -283,12 +283,12 @@ class TheNamespaceNode(Then[ANamespaceAndACaller, StorageNamespaceNode]):
 
 
 @dataclass(frozen=True)
-class TheUnregisteredStorageId(Then[ANamespaceAndACaller, UnregisterStorageNamespacePayload]):
+class TheUnregisteredNamespaceId(Then[ANamespaceAndACaller, UnregisterStorageNamespacePayload]):
     @override
     def says(self) -> str:
         return Says(
-            "네임스페이스를 빼낸 object storage 의 id 가 반환됩니다",
-            english="the id of the object storage the namespace left comes back",
+            "빼낸 네임스페이스의 id 가 반환됩니다",
+            english="the id of the unregistered namespace comes back",
         )
 
     @override
@@ -303,10 +303,10 @@ class TheUnregisteredStorageId(Then[ANamespaceAndACaller, UnregisterStorageNames
                 "id",
                 payload.id,
                 SameAs[UUID](
-                    laid.storage.id,
+                    laid.namespace.id,
                     Says(
-                        "미리 저장한 object storage",
-                        english="the object storage seeded in advance",
+                        "미리 저장한 네임스페이스",
+                        english="the namespace seeded in advance",
                     ),
                 ),
             )
