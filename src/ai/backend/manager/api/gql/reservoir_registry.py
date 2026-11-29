@@ -109,17 +109,11 @@ ReservoirRegistryEdge = Edge[ReservoirRegistry]
     ),
 )
 class ReservoirRegistryConnection(Connection[ReservoirRegistry]):
-<<<<<<< HEAD
-    @gql_field(description="The count of this entity.")  # type: ignore[misc]
-    def count(self) -> int:
-        return len(self.edges)
-=======
     count: int = gql_field(description="The count of this entity.")
 
     def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.count = count
->>>>>>> bd1185d2 (fix(BAI-1525): report page info and total count on storage and registry lists (#17424))
 
 
 @gql_root_field(
