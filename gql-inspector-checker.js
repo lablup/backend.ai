@@ -57,6 +57,8 @@ const ACCEPTED_TYPE_CHANGES = {
   "EntityShareFilter.recipientEntityId": ENTITY_SHARE_FILTER_RETYPE,
   "EntityShareFilter.recipientEmail": ENTITY_SHARE_FILTER_RETYPE,
   "Mutation.purgeSessionGroup": NULLABLE_MUTATION_PAYLOAD,
+  "ModelRevision.imageId":
+    "The image row can be deleted while its revisions remain, so imageId is null for those revisions. image and imageV2 return null in that case.",
   "Query.myAppConfigs":
     "The list became nullable so a failed read, such as a 401 before login, leaves the other fields of the response. The field is null only where the whole response was null before.",
 };
