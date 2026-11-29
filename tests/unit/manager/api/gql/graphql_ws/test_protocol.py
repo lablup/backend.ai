@@ -27,7 +27,11 @@ def _text(payload: Any) -> WSMessage:
 
 
 class FakeWS:
-    def __init__(self, frames: list[WSMessage], *, hang: bool = False) -> None:
+    def __init__(
+        self, frames: list[WSMessage], *, hang: bool = False, until: str | None = None
+    ) -> None:
+        self._until = until
+        self._until_sent = asyncio.Event()
         self._frames = list(frames)
         self._hang = hang
         self.closed = False
@@ -45,11 +49,13 @@ class FakeWS:
     async def _iter(self) -> AsyncIterator[WSMessage]:
         while self._frames:
             yield self._frames.pop(0)
-            for _ in range(10):
-                await asyncio.sleep(0)
+        if self._until is not None:
+            await asyncio.wait_for(self._until_sent.wait(), timeout=2)
 
     async def send_json(self, data: dict[str, Any]) -> None:
         self.sent.append(data)
+        if data["type"] == self._until:
+            self._until_sent.set()
 
     async def close(self, *, code: int = 1000, message: bytes = b"") -> None:
         self.closed = True
@@ -72,8 +78,6 @@ async def _run(handler: GraphQLTransportWSHandler, ws: FakeWS) -> None:
     conn = GraphQLWSConnection(ws)  # type: ignore[arg-type]
     with patch.object(GraphQLWSConnection, "open", AsyncMock(return_value=conn)):
         await handler.handle(MagicMock())
-    for _ in range(5):
-        await asyncio.sleep(0)
 
 
 class TestSubscriptionErrors:
@@ -83,7 +87,7 @@ class TestSubscriptionErrors:
 
         schema = MagicMock()
         schema.subscribe = AsyncMock(return_value=stream())
-        ws = FakeWS([_text(_INIT), _text(_SUBSCRIBE)])
+        ws = FakeWS([_text(_INIT), _text(_SUBSCRIBE)], until="error")
         with patch(_MAKE_CTX):
             await _run(_handler(schema), ws)
         assert ws.types() == ["connection_ack", "error"]
@@ -91,7 +95,7 @@ class TestSubscriptionErrors:
     async def test_internal_error_is_not_followed_by_complete(self) -> None:
         schema = MagicMock()
         schema.subscribe = AsyncMock(side_effect=RuntimeError("boom"))
-        ws = FakeWS([_text(_INIT), _text(_SUBSCRIBE)])
+        ws = FakeWS([_text(_INIT), _text(_SUBSCRIBE)], until="error")
         with patch(_MAKE_CTX):
             await _run(_handler(schema), ws)
         assert ws.types() == ["connection_ack", "error"]
