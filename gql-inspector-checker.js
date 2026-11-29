@@ -8,28 +8,14 @@ const ACCEPTED_REMOVALS = {
     "The token is the App Proxy API credential, and every domain member could read it through `domain_nodes { scaling_groups }`. Superadmins still read it on `ScalingGroup`.",
 };
 
-<<<<<<< HEAD
-=======
 // Type changes decided deliberately, keyed and dropped the same way as ACCEPTED_REMOVALS.
-const ENTITY_SHARE_FILTER_RETYPE =
-  "The old type failed DTO validation for every value, so no client could use the field.";
-const NULLABLE_MUTATION_PAYLOAD =
-  "The payload became nullable so a failed mutation leaves the other fields of the response. It was added in this same unreleased cycle and went out in no release tag.";
-
 const ACCEPTED_TYPE_CHANGES = {
-  "EntityShareFilter.status": ENTITY_SHARE_FILTER_RETYPE,
-  "EntityShareFilter.recipientEntityId": ENTITY_SHARE_FILTER_RETYPE,
-  "EntityShareFilter.recipientEmail": ENTITY_SHARE_FILTER_RETYPE,
-  "Mutation.purgeSessionGroup": NULLABLE_MUTATION_PAYLOAD,
   "ModelRevision.imageId":
     "The image row can be deleted while its revisions remain, so imageId is null for those revisions. image and imageV2 return null in that case.",
-  "Query.myAppConfigs":
-    "The list became nullable so a failed read, such as a 401 before login, leaves the other fields of the response. The field is null only where the whole response was null before.",
 };
 
 const TYPE_CHANGES = ["INPUT_FIELD_TYPE_CHANGED", "FIELD_TYPE_CHANGED"];
 
->>>>>>> 6f2608e5a (fix(BAI-1529): tolerate removed revision image and omitted deployment option fields (#17423))
 const REMOVAL_CHANGES = [
   "INPUT_FIELD_REMOVED",
   "FIELD_REMOVED",
@@ -49,6 +35,13 @@ module.exports = (props) => {
       change.criticality.level = "DANGEROUS";
       change.criticality.reason = acceptedRemovalReason;
       change.message = `${change.message} (accepted: ${acceptedRemovalReason})`;
+      return change;
+    }
+    const acceptedTypeChangeReason = ACCEPTED_TYPE_CHANGES[change.path];
+    if (TYPE_CHANGES.includes(change.type) && acceptedTypeChangeReason !== undefined) {
+      change.criticality.level = "DANGEROUS";
+      change.criticality.reason = acceptedTypeChangeReason;
+      change.message = `${change.message} (accepted: ${acceptedTypeChangeReason})`;
       return change;
     }
     if (
