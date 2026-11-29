@@ -519,9 +519,7 @@ def _check_allowed_client_ip(allowlist: list[str], *, force: bool, forceable: bo
     if force:
         return
     if len(allowlist) == 0:
-        raise InvalidAPIParameters(
-            "Empty allowlist would block all access. Use force=true to override this safety check."
-        )
+        raise InvalidAPIParameters(f"Empty allowlist would block all access.{override_hint}")
 
     client_ip = current_client_ip()
     if client_ip is None:
