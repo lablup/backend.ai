@@ -9,6 +9,7 @@
 - **Refer to the upstream BEP.** An implementation BEP links the motivation or spec BEP and does not rewrite it.
 - **Follow the structure of `BEP-0000-template.md`.** Goals, Non-goals, Design, Impact, Implementation Order, References.
 - **Keep within the length limits of `bep` in `doclint.yaml`.** Change a limit or the first BEP it applies to there. `go run ./tools/doclint check --only bep-length` checks them.
+- **Two copies of each body figure, one per language.** `<name>.svg` is English and the `.md` links it; `<name>.ko.svg` is Korean and the `.ko.md` links it.
 
 ## Goals section
 

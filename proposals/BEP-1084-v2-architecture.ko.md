@@ -30,7 +30,7 @@ v2 의 모든 컴포넌트를 Go 로 다시 쓰고, bare-metal 과 Kubernetes �
 
 ### 컴포넌트와 연결
 
-![v2 컴포넌트 구성](BEP-1084/bep-components.svg)
+![v2 컴포넌트 구성](BEP-1084/bep-components.ko.svg)
 
 manager 는 api 와 worker 로 나누고 DB(Postgres)는 manager 만 씁니다. 컴포넌트 사이는 HTTP 요청과 webhook 만 쓰며 MQ, Redis, etcd 를 두지 않습니다. bare-metal 노드는 agent gateway 로 먼저 연결하므로 NAT 안쪽 사이트도 동작합니다.
 
@@ -55,7 +55,7 @@ manager 는 api 와 worker 로 나누고 DB(Postgres)는 manager 만 씁니다. 
 
 ### runtime interface 와 두 구현
 
-![runtime interface 와 두 구현](BEP-1084/bep-runtime.svg)
+![runtime interface 와 두 구현](BEP-1084/bep-runtime.ko.svg)
 
 sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 구현만 자원 그룹의 runtime 종류(`driver`)로 고릅니다. bare-metal 은 sokovan 이 노드를 고르고, Kubernetes 는 sokovan 이 quota, fair share, 승인만 맡고 kube-scheduler 가 노드를 고릅니다. Kubernetes 에서는 노드별 남은 자원으로 들어갈 노드가 있는 경우에만 요청하고 고른 노드는 선호 조건으로만 전달합니다.
 
@@ -80,7 +80,7 @@ sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 
 
 ### 상태와 이벤트
 
-![상태와 이벤트 경로](BEP-1084/bep-events.svg)
+![상태와 이벤트 경로](BEP-1084/bep-events.ko.svg)
 
 기준 상태는 manager DB 하나이고, worker 는 허용된 전이 함수와 조건부 update 로만 상태를 변경합니다. 이벤트 행은 `pg_current_xact_id()` 를 함께 저장하고, api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다. 다시 연결한 replica 는 (xact id, 이벤트 id) cursor 이후를 `pg_snapshot_xmin` 앞까지 다시 읽습니다.
 
@@ -95,7 +95,7 @@ sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 
 
 ### 앱 접근과 인증
 
-![앱 접근 경로](BEP-1084/bep-app-access.svg)
+![앱 접근 경로](BEP-1084/bep-app-access.ko.svg)
 
 Kubernetes 는 worker 가 쓴 HTTPRoute 와 Envoy Gateway, manager api 의 ext_authz 로 앱에 접근하고, bare-metal 은 같은 계약의 Go App Proxy 를 씁니다. SSH, VNC, RDP 는 runner 의 WebSocket 터널을 기본으로 하고 포트 모드도 제공합니다. webserver 는 없애고 로그인 세션은 manager DB 와 HttpOnly 쿠키로 옮깁니다.
 
