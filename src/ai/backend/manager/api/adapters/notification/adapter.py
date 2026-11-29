@@ -92,6 +92,7 @@ from ai.backend.manager.models.notification.searchers import (
 from ai.backend.manager.models.notification.updaters import (
     NotificationChannelUpdater,
     NotificationRuleUpdater,
+    channel_type_of,
 )
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.services.notification.actions import (
@@ -141,6 +142,18 @@ def _spec_input_to_domain(spec: NotificationChannelSpecInputDTO) -> WebhookSpec 
             else None,
         )
     raise InvalidNotificationSpec("Exactly one of webhook or email must be set")
+
+
+def _spec_for_channel_type(
+    spec: NotificationChannelSpecInputDTO, channel_type: NotificationChannelType
+) -> WebhookSpec | EmailSpec:
+    """Convert the spec input, refusing a spec of another kind than ``channel_type``."""
+    domain_spec = _spec_input_to_domain(spec)
+    if channel_type_of(domain_spec) != channel_type:
+        raise InvalidNotificationSpec(
+            f"The spec does not match the channel type {channel_type.value}"
+        )
+    return domain_spec
 
 
 def _channel_pagination_spec() -> PaginationSpec:
@@ -207,11 +220,12 @@ class NotificationAdapter(BaseAdapter):
         created_by: UUID,
     ) -> CreateNotificationChannelPayload:
         """Create a new notification channel."""
+        channel_type = NotificationChannelType(input.channel_type.value)
         creator = NotificationChannelCreator(
             name=input.name,
             description=input.description,
-            channel_type=NotificationChannelType(input.channel_type.value),
-            spec=_spec_input_to_domain(input.spec),
+            channel_type=channel_type,
+            spec=_spec_for_channel_type(input.spec, channel_type),
             enabled=input.enabled,
             created_by=created_by,
         )

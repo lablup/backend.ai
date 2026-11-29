@@ -40,7 +40,7 @@ Then
 
 #### [a-channel-type-and-a-spec-that-disagree-are-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py) — pass
 
-email 종류라고 하면서 webhook 명세를 주고 만들려 하면, 쓴 행을 읽어 돌려주는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려진다
+email 종류라고 하면서 webhook 명세를 주고 만들려 하면, 명세가 종류에 맞지 않아 쓰기 전에 거부된다
 
 Given
 
@@ -59,7 +59,7 @@ When
 Then
 
 - 거부된다
-  - 거부: BackendAISchemaValidationFailed
+  - 거부: InvalidNotificationSpec
 
 #### [a-spec-naming-neither-webhook-nor-email-is-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py) — pass
 
