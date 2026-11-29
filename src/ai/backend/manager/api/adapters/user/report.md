@@ -2,7 +2,7 @@
 
 [무엇을 보장하는가](/src/ai/backend/manager/api/adapters/user/KNOWLEDGE.md) · [어댑터](/src/ai/backend/manager/api/adapters/user/adapter.py)
 
-Not exercised by any scenario: batch_load_fields, resolve_domain_id.
+Not exercised by any scenario: batch_load_fields, bulk_delete_users, resolve_domain_id.
 
 ### creating
 
