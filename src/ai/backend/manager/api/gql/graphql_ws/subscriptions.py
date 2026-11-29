@@ -99,6 +99,7 @@ class SubscriptionExecutor:
                     break
                 match item:
                     case PreExecutionError():
+                        send_complete = False
                         await sender.send_pre_execution_error(sub_id, item)
                         return
                     case ExecutionResult():
@@ -108,7 +109,12 @@ class SubscriptionExecutor:
             send_complete = False
             return
         except Exception:
+<<<<<<< HEAD
             log.exception("GQL WS: subscription {} error", sub_id)
+=======
+            send_complete = False
+            log.exception("graphql-ws subscription failed", subscription_id=sub_id)
+>>>>>>> 871572852 (fix(BAI-1527): follow graphql-transport-ws for errors, pong, close codes and invalid JSON (#17422))
             if not sender.closed:
                 await sender.send_internal_error(sub_id)
         finally:
