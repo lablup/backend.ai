@@ -11,6 +11,7 @@ and ``conn.sender``.
 from __future__ import annotations
 
 import asyncio
+import enum
 import logging
 from collections.abc import AsyncIterator
 from typing import Any, Final
@@ -39,35 +40,58 @@ _PROTOCOL: Final = "graphql-transport-ws"
 _client_message_adapter: Final[TypeAdapter[ClientMessage]] = TypeAdapter(ClientMessage)
 
 
+class InitResult(enum.Enum):
+    """Outcome of waiting for the first message of a connection."""
+
+    ACCEPTED = enum.auto()
+    TIMEOUT = enum.auto()
+    UNAUTHORIZED = enum.auto()
+    BAD_REQUEST = enum.auto()
+
+
 class WSReceiver:
     """Read-side view of a graphql-transport-ws connection."""
 
     def __init__(self, ws: web.WebSocketResponse) -> None:
         self._ws = ws
 
-    async def receive_init(self, *, wait_seconds: float) -> bool:
+    async def receive_init(self, *, wait_seconds: float) -> InitResult:
         """Wait for a ``connection_init`` message within the timeout.
 
-        Returns ``True`` if a valid ``connection_init`` was received,
-        ``False`` otherwise (timeout or wrong message type).
+        Returns ``TIMEOUT`` if nothing arrived in time, ``BAD_REQUEST`` if the
+        first message is not a JSON object, ``UNAUTHORIZED`` if it is another
+        message, and ``ACCEPTED`` for ``connection_init``.
         """
         try:
             msg = await asyncio.wait_for(self._ws.receive(), timeout=wait_seconds)
         except TimeoutError:
-            return False
+            return InitResult.TIMEOUT
         if msg.type != WSMsgType.TEXT:
-            return False
-        data: dict[str, Any] = msg.json()
-        return data.get("type") == GQLWSMessageType.CONNECTION_INIT
+            return InitResult.UNAUTHORIZED
+        try:
+            data = msg.json()
+        except ValueError:
+            return InitResult.BAD_REQUEST
+        if not isinstance(data, dict):
+            return InitResult.BAD_REQUEST
+        if data.get("type") == GQLWSMessageType.CONNECTION_INIT:
+            return InitResult.ACCEPTED
+        return InitResult.UNAUTHORIZED
 
     async def __aiter__(self) -> AsyncIterator[ClientMessage]:
         """Yield validated Pydantic client messages until the connection closes.
 
-        Unknown or malformed messages are logged and skipped.
+        Unknown or malformed messages are logged and skipped. A frame that is
+        not valid JSON closes the connection with 4400.
         """
         async for msg in self._ws:
             if msg.type == WSMsgType.TEXT:
-                data: dict[str, Any] = msg.json()
+                try:
+                    data: Any = msg.json()
+                except ValueError:
+                    log.trace("non-JSON graphql-ws frame, closing connection")
+                    await self._ws.close(code=4400, message=b"Invalid JSON")
+                    break
                 try:
                     yield _client_message_adapter.validate_python(data)
                 except ValidationError:
@@ -135,6 +159,11 @@ class WSSender:
         if not self._ws.closed:
             await self._ws.close(code=4401, message=b"Unauthorized")
 
+    async def close_bad_request(self) -> None:
+        """Close: first message was not a JSON object (4400)."""
+        if not self._ws.closed:
+            await self._ws.close(code=4400, message=b"Invalid message")
+
     async def close_duplicate_subscriber(self) -> None:
         """Close: client reused an existing subscription ID (4409)."""
         if not self._ws.closed:
@@ -169,14 +198,22 @@ class GraphQLWSConnection:
     async def wait_connection_init(self, *, wait_seconds: float) -> bool:
         """Wait for ``connection_init`` and send ``connection_ack``.
 
-        Returns ``True`` on success, ``False`` if the client timed out
-        or an error occurred (the connection is closed in that case).
+        Returns ``True`` on success. Otherwise the connection is closed
+        (4408 on timeout, 4401 on another first message, 4400 on invalid
+        JSON) and ``False`` is returned.
         """
         try:
-            received = await self.receiver.receive_init(wait_seconds=wait_seconds)
-            if not received:
-                await self.sender.close_init_timeout()
-                return False
+            result = await self.receiver.receive_init(wait_seconds=wait_seconds)
+            match result:
+                case InitResult.TIMEOUT:
+                    await self.sender.close_init_timeout()
+                    return False
+                case InitResult.UNAUTHORIZED:
+                    await self.sender.close_unauthorized()
+                    return False
+                case InitResult.BAD_REQUEST:
+                    await self.sender.close_bad_request()
+                    return False
             await self.sender.send_ack()
             return True
         except Exception:

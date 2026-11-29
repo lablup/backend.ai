@@ -99,6 +99,7 @@ class SubscriptionExecutor:
                     break
                 match item:
                     case PreExecutionError():
+                        send_complete = False
                         await sender.send_pre_execution_error(sub_id, item)
                         return
                     case ExecutionResult():
@@ -108,6 +109,7 @@ class SubscriptionExecutor:
             send_complete = False
             return
         except Exception:
+            send_complete = False
             log.exception("GQL WS: subscription {} error", sub_id)
             if not sender.closed:
                 await sender.send_internal_error(sub_id)
