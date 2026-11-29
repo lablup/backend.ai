@@ -4,7 +4,7 @@ import uuid
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
-from ai.backend.common.contexts.user import with_user_context
+from ai.backend.common.contexts.user import with_user
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.user.types import UserData
 from ai.backend.common.dto.manager.v2.user.response import (
@@ -44,7 +44,7 @@ class TestAdminDeleteUsersV2:
         )
         info.context.adapters.user.delete_user_by_id = AsyncMock()
 
-        with with_user_context(_superadmin()):
+        with with_user(_superadmin()):
             payload = await cast(Any, admin_delete_users_v2).base_resolver(
                 info, DeleteUsersInputGQL(user_ids=user_ids)
             )
@@ -67,7 +67,7 @@ class TestAdminBulkPurgeUsersV2:
             )
         )
 
-        with with_user_context(_superadmin()):
+        with with_user(_superadmin()):
             payload = await cast(Any, admin_bulk_purge_users_v2).base_resolver(
                 info,
                 BulkPurgeUsersV2InputGQL(user_ids=[*purged, failed_id]),

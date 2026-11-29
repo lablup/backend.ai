@@ -9,6 +9,7 @@ from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.actions.v2.global_scope.base import BaseGlobalAction
 from ai.backend.manager.actions.v2.single_entity.base import BaseSingleEntityAction
+from ai.backend.manager.data.user.types import UserData
 
 __all__ = (
     "DeleteUserAction",
@@ -41,10 +42,7 @@ class DeleteUserAction(BaseSingleEntityAction):
 
 @dataclass(frozen=True)
 class DeleteUserActionResult:
-<<<<<<< HEAD
     pass
-=======
-    user: UserData
 
 
 @dataclass(frozen=True)
@@ -72,4 +70,3 @@ class BulkDeleteUserAction(BaseGlobalAction):
 @dataclass(frozen=True)
 class BulkDeleteUserActionResult:
     users: list[UserData]
->>>>>>> fe5e4635 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
