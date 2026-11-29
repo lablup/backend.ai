@@ -15,7 +15,11 @@ from ai.backend.common.exception import (
 __all__ = (
     "InvalidNotificationChannelType",
     "InvalidNotificationSpec",
+<<<<<<< HEAD
     "NotificationChannelConflict",
+=======
+    "NotificationChannelInUse",
+>>>>>>> 45d59ef2c (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
     "NotificationChannelNotFound",
     "NotificationDeliveryFailure",
     "NotificationProcessingFailure",
@@ -38,7 +42,22 @@ class NotificationChannelNotFound(BackendAIError, web.HTTPNotFound):
         )
 
 
+<<<<<<< HEAD
 class NotificationRuleNotFound(BackendAIError, web.HTTPNotFound):
+=======
+class NotificationChannelInUse(EntityError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/notification-channel-in-use"
+    error_title = "The notification channel is still used by a notification rule."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            NotificationChannelEntityType(), ActionOperationType.PURGE, ErrorDetail.CONFLICT
+        )
+
+
+class NotificationRuleNotFound(EntityError, web.HTTPNotFound):
+>>>>>>> 45d59ef2c (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
     error_type = "https://api.backend.ai/probs/notification-rule-not-found"
     error_title = "The notification rule does not exist."
 
