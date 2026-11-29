@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Self, cast, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 import strawberry
@@ -10,6 +10,9 @@ from strawberry.relay import Connection, Edge, NodeID
 
 from ai.backend.common.data.entity.vfs_storage import VFSStorageID
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
+from ai.backend.common.dto.manager.v2.vfs_storage.request import (
+    AdminSearchVFSStoragesInput,
+)
 from ai.backend.common.dto.manager.v2.vfs_storage.request import (
     CreateVFSStorageInput as CreateVFSStorageInputDTO,
 )
@@ -52,7 +55,6 @@ from ai.backend.manager.api.gql.decorators import (
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
-    gql_resolver,
     gql_root_field,
 )
 from ai.backend.manager.api.gql.pydantic_compat import (
@@ -107,9 +109,11 @@ VFSStorageEdge = Edge[VFSStorage]
     ),
 )
 class VFSStorageConnection(Connection[VFSStorage]):
-    @gql_resolver(description="The count of this entity.")
-    def count(self) -> int:
-        return len(self.edges)
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
 
 
 @gql_root_field(BackendAIGQLMeta(added_version="25.16.0", description="Get a VFS storage by ID"))
@@ -128,18 +132,31 @@ async def vfs_storages(
     limit: int | None = None,
     offset: int | None = None,
 ) -> VFSStorageConnection | None:
-    items = await info.context.adapters.vfs_storage.list_all()
+    has_next_page = False
+    has_previous_page = False
+    if limit is None and offset is None:
+        items = await info.context.adapters.vfs_storage.list_all()
+        total_count = len(items)
+    else:
+        payload = await info.context.adapters.vfs_storage.search(
+            AdminSearchVFSStoragesInput(limit=limit, offset=offset)
+        )
+        items = payload.items
+        total_count = payload.total_count
+        has_next_page = payload.has_next_page
+        has_previous_page = payload.has_previous_page
     nodes = [VFSStorage.from_pydantic(item) for item in items]
     edges = [VFSStorageEdge(node=node, cursor=encode_cursor(node.id)) for node in nodes]
 
     return VFSStorageConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=has_next_page,
+            has_previous_page=has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=total_count,
     )
 
 
