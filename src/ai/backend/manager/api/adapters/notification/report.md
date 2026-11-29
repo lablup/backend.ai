@@ -48,7 +48,7 @@ Scenario: incomplete 3 / 18
 | [when the superadmin creates a channel marked disabled, a disabled channel comes back](#creating_channels-a-channel-made-disabled-answers-disabled) | answered |
 | [when the superadmin creates a webhook channel with only a name and a URL, the whole channel comes back active with an empty description](#creating_channels-the-superadmin-makes-a-webhook-channel) | answered |
 | [when the superadmin creates an email channel with the SMTP connection, the sender, the recipients and the auth credentials, the whole channel comes back with the auth username and without the password](#creating_channels-the-superadmin-makes-an-email-channel) | answered |
-| [when a channel is created as the email type with a webhook spec, reading the written row back rejects it because the spec does not match the type, and the write is rolled back](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | rejected |
+| [when a channel is created as the email type with a webhook spec, it is rejected before the write because the spec does not match the type](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | rejected |
 | [creating a channel with a spec naming neither webhook nor email is rejected as invalid input](#creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused) | rejected |
 | [when a user who is not the superadmin creates a channel, it is rejected for an insufficient role](#creating_channels-a-user-who-is-not-the-superadmin-may-not-make-a-channel) | rejected |
 | [when the monitor creates a channel, it is rejected for an insufficient role. The monitor passes reads only](#creating_channels-the-monitor-may-not-make-a-channel) | rejected |
@@ -530,7 +530,7 @@ Then
 
 #### [a-channel-type-and-a-spec-that-disagree-are-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py): pass
 
-when a channel is created as the email type with a webhook spec, reading the written row back rejects it because the spec does not match the type, and the write is rolled back
+when a channel is created as the email type with a webhook spec, it is rejected before the write because the spec does not match the type
 
 Given
 
@@ -549,7 +549,7 @@ When
 Then
 
 - the call is rejected
-  - rejected: BackendAISchemaValidationFailed
+  - rejected: InvalidNotificationSpec
 
 <a id="creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused"></a>
 

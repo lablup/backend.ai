@@ -48,7 +48,7 @@
 | [superadmin 이 비활성으로 지정해 채널을 생성하면 비활성인 채널이 응답으로 옵니다](#creating_channels-a-channel-made-disabled-answers-disabled) | 성공 |
 | [superadmin 이 이름과 주소만 주고 webhook 채널을 생성하면, 활성 상태이고 설명이 비어 있는 채널 전체가 응답으로 옵니다](#creating_channels-the-superadmin-makes-a-webhook-channel) | 성공 |
 | [superadmin 이 SMTP 접속과 보내는 사람, 받는 사람, 인증 계정을 주고 email 채널을 생성하면, 인증 계정의 이름은 있고 비밀번호는 없는 채널 전체가 응답으로 옵니다](#creating_channels-the-superadmin-makes-an-email-channel) | 성공 |
-| [email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 쓴 행을 읽어 반환하는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려집니다](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | 거부 |
+| [email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 명세가 종류에 맞지 않아 쓰기 전에 거부됩니다](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | 거부 |
 | [webhook 도 email 도 주지 않은 명세로 생성하려 하면 잘못된 입력으로 거부됩니다](#creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused) | 거부 |
 | [superadmin 이 아닌 사용자가 채널을 생성하려 하면 역할 부족으로 거부됩니다](#creating_channels-a-user-who-is-not-the-superadmin-may-not-make-a-channel) | 거부 |
 | [모니터가 채널을 생성하려 하면 역할 부족으로 거부됩니다. 모니터는 읽기만 통과합니다](#creating_channels-the-monitor-may-not-make-a-channel) | 거부 |
@@ -530,7 +530,7 @@ Then
 
 #### [a-channel-type-and-a-spec-that-disagree-are-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py): pass
 
-email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 쓴 행을 읽어 반환하는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려집니다
+email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 명세가 종류에 맞지 않아 쓰기 전에 거부됩니다
 
 Given
 
@@ -549,7 +549,7 @@ When
 Then
 
 - 거부됩니다
-  - 거부: BackendAISchemaValidationFailed
+  - 거부: InvalidNotificationSpec
 
 <a id="creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused"></a>
 
