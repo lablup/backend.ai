@@ -1,5 +1,9 @@
 from collections.abc import Iterable, Sequence
+<<<<<<< HEAD
 from typing import Self, cast
+=======
+from typing import Any, Self, cast, override
+>>>>>>> bd1185d2b (fix(BAI-1525): report page info and total count on storage and registry lists (#17424))
 from uuid import UUID
 
 import strawberry
@@ -101,9 +105,17 @@ ReservoirRegistryEdge = Edge[ReservoirRegistry]
     ),
 )
 class ReservoirRegistryConnection(Connection[ReservoirRegistry]):
+<<<<<<< HEAD
     @gql_field(description="The count of this entity.")  # type: ignore[misc]
     def count(self) -> int:
         return len(self.edges)
+=======
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
+>>>>>>> bd1185d2b (fix(BAI-1525): report page info and total count on storage and registry lists (#17424))
 
 
 @gql_root_field(
@@ -142,11 +154,12 @@ async def reservoir_registries(
     return ReservoirRegistryConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=payload.total_count,
     )
 
 
