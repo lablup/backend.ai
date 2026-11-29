@@ -47,11 +47,16 @@ class VFolderUserMountPolicyUpserter(
 
     @override
     def integrity_error_checks(self) -> Sequence[IntegrityErrorCheck]:
-        return (
+        return tuple(
             IntegrityErrorCheck(
                 violation_type=ForeignKeyViolationError,
                 error=VFolderNotFound(),
-            ),
+                constraint_name=name,
+            )
+            for name in (
+                "fk_vfolder_user_mount_policies_vfolder_id_vfolders",
+                "vfolder_user_mount_policies_vfolder_id_fkey",
+            )
         )
 
     @override

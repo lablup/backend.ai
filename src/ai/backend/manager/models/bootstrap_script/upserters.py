@@ -37,6 +37,7 @@ class UserDefaultBootstrapScriptUpserter(
             IntegrityErrorCheck(
                 violation_type=ForeignKeyViolationError,
                 error=BootstrapScriptNotFound(f"Bootstrap script {self.script_id} not found"),
+                constraint_name="fk_user_default_bootstrap_scripts_script_id_bootstrap_scripts",
             ),
         )
 
