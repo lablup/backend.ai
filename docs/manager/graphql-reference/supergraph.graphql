@@ -5319,8 +5319,8 @@ type DeploymentHandlerOptionsInfo
 input DeploymentHandlerOptionsInput
   @join__type(graph: STRAWBERRY)
 {
-  default: HandlerOptionsInput = null
-  byHandler: [HandlerOptionsEntryInput!] = null
+  default: HandlerOptionsInput
+  byHandler: [HandlerOptionsEntryInput!]
 }
 
 """Added in 26.3.0. Deployment history record."""
@@ -9911,7 +9911,7 @@ type ModelRevision implements Node
 {
   """The Globally Unique ID of this object"""
   id: ID!
-  imageId: ID!
+  imageId: ID
 
   """
   Added in 26.4.4. Per-deployment sequential revision number assigned at insert time (UNIQUE per deployment). Use this to surface 'Revision #N' labels and to order revisions client-side.
