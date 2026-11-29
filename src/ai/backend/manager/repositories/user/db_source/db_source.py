@@ -462,6 +462,24 @@ class UserDBSource:
                 await self._raise_missing_or_purging(await session.connection(), user_uuid)
             return UserSearchableFields.own.to_data(deleted_user)
 
+    async def bulk_delete_users_by_uuid_validated(self, user_uuids: list[UUID]) -> list[UserData]:
+        """Soft delete users in one transaction. A missing or purging user rolls all back."""
+        async with self._db.begin_session() as session:
+            result = await session.execute(
+                sa.update(UserRow)
+                .values(status=UserStatus.DELETED, status_info="admin-requested")
+                .where(
+                    UserRow.uuid.in_(user_uuids)
+                    & UserRow.status.not_in(UserStatus.purge_in_progress())
+                )
+                .returning(UserRow)
+            )
+            deleted = {row.uuid: row for row in result.scalars()}
+            for user_uuid in user_uuids:
+                if user_uuid not in deleted:
+                    await self._raise_missing_or_purging(await session.connection(), user_uuid)
+            return [UserSearchableFields.own.to_data(deleted[u]) for u in user_uuids]
+
     async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
         """Restore a soft-deleted user by UUID, setting status back to ACTIVE.
 

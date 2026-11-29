@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from ai.backend.common.contexts.client_ip import with_client_ip
 from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.user.types import UserData
@@ -16,6 +17,7 @@ from ai.backend.manager.api.gql.user.resolver.mutation import update_user_v2
 from ai.backend.manager.api.gql.user.types.enums import UserRoleEnumGQL, UserStatusEnumGQL
 from ai.backend.manager.api.gql.user.types.inputs import UpdateUserV2InputGQL
 from ai.backend.manager.api.gql.user.types.payloads import UpdateUserPayloadGQL
+from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.auth import AuthorizationFailed, InsufficientPrivilege
 from ai.backend.manager.errors.user import UserModificationBadRequest
 from ai.backend.manager.models.user.row import UserRole
@@ -220,3 +222,41 @@ class TestUpdateUserV2:
                 ),
             )
         mock_info.context.adapters.user.update_user_by_id.assert_not_awaited()
+
+
+class TestUpdateUserV2AllowedClientIPLockout:
+    @pytest.fixture
+    def mock_info(self) -> MagicMock:
+        info = MagicMock()
+        info.context.adapters.user.update_user_by_id = AsyncMock()
+        return info
+
+    @pytest.mark.parametrize("role", [UserRole.USER, UserRole.SUPERADMIN])
+    @pytest.mark.parametrize(
+        "allowlist",
+        [[], ["10.0.0.0/8"], ["not-an-ip"]],
+        ids=["empty", "excludes-current-ip", "invalid-cidr"],
+    )
+    async def test_self_lockout_rejected(
+        self, mock_info: MagicMock, role: UserRole, allowlist: list[str]
+    ) -> None:
+        with (
+            with_user_context(_user(role)),
+            with_client_ip("192.168.1.5"),
+            pytest.raises(InvalidAPIParameters),
+        ):
+            await cast(Any, update_user_v2).base_resolver(
+                mock_info, UpdateUserV2InputGQL(allowed_client_ip=allowlist)
+            )
+        mock_info.context.adapters.user.update_user_by_id.assert_not_awaited()
+
+    async def test_allowlist_including_current_ip_accepted(self, mock_info: MagicMock) -> None:
+        with (
+            patch.object(UpdateUserPayloadGQL, "from_pydantic"),
+            with_user_context(_user(UserRole.USER)),
+            with_client_ip("192.168.1.5"),
+        ):
+            await cast(Any, update_user_v2).base_resolver(
+                mock_info, UpdateUserV2InputGQL(allowed_client_ip=["192.168.0.0/16"])
+            )
+        mock_info.context.adapters.user.update_user_by_id.assert_awaited_once()
