@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import override
 from uuid import UUID
 
+import sqlalchemy as sa
+
 from ai.backend.common.data.entity.notification import (
     NotificationChannelID,
     NotificationRuleID,
@@ -25,6 +27,7 @@ from ai.backend.manager.data.notification.types import (
     NotificationChannelData,
     NotificationRuleData,
 )
+from ai.backend.manager.errors.notification import NotificationChannelNotFound
 from ai.backend.manager.models.notification.row import (
     NotificationChannelRow,
     NotificationRuleRow,
@@ -34,8 +37,8 @@ from ai.backend.manager.models.notification.searchable_fields import (
     NotificationRuleSearchableFields,
 )
 from ai.backend.manager.models.specs.created_in import CreatedInGlobal
-from ai.backend.manager.models.specs.creator import EntityCreator
-from ai.backend.manager.models.specs.types import IntegrityErrorCheck
+from ai.backend.manager.models.specs.creator import EntityCreator, GuardedEntityCreator
+from ai.backend.manager.models.specs.types import IntegrityErrorCheck, PreconditionCheck
 
 
 @dataclass
@@ -76,7 +79,8 @@ class NotificationChannelCreator(
 
 @dataclass
 class NotificationRuleCreator(
-    CreatedInGlobal[NotificationRuleRow], EntityCreator[NotificationRuleRow, NotificationRuleData]
+    CreatedInGlobal[NotificationRuleRow],
+    GuardedEntityCreator[NotificationRuleRow, NotificationRuleData],
 ):
     name: str
     rule_type: NotificationRuleType
@@ -85,6 +89,19 @@ class NotificationRuleCreator(
     created_by: UUID
     description: str | None = None
     enabled: bool = True
+
+    @override
+    def precondition_checks(self) -> Sequence[PreconditionCheck]:
+        return (
+            PreconditionCheck(
+                finder=sa.select(sa.literal(1)).where(
+                    sa.not_(
+                        sa.exists().where(NotificationChannelRow.id == self.channel_id),
+                    )
+                ),
+                error=NotificationChannelNotFound(),
+            ),
+        )
 
     @override
     def entity_id(self, row: NotificationRuleRow) -> NotificationRuleID:

@@ -17,6 +17,7 @@ from ai.backend.manager.data.notification.types import (
     NotificationChannelData,
     NotificationRuleData,
 )
+from ai.backend.manager.errors.notification import NotificationChannelInUse
 from ai.backend.manager.models.notification.row import (
     NotificationChannelRow,
     NotificationRuleRow,
@@ -47,7 +48,15 @@ class NotificationChannelPurger(EntityPurger[NotificationChannelRow, Notificatio
 
     @override
     def conflict_checks(self) -> Sequence[ConflictCheck]:
-        return ()
+        channel_id = self.channel_id
+        return (
+            ConflictCheck(
+                condition=lambda: NotificationRuleRow.channel_id == channel_id,
+                error=NotificationChannelInUse(
+                    f"Notification channel {channel_id} is still used by a notification rule."
+                ),
+            ),
+        )
 
     @override
     def to_data(self, row: NotificationChannelRow) -> NotificationChannelData:
