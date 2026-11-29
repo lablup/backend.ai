@@ -225,19 +225,9 @@ class ATypeAndSpecThatDisagreeAreRefused(
 
     @override
     def describe(self) -> str:
-<<<<<<< HEAD
         return (
             "email 종류라고 하면서 webhook 명세를 주고 만들려 하면, "
-            "쓴 행을 읽어 돌려주는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려진다"
-=======
-        return Says(
-            "email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, "
-            "명세가 종류에 맞지 않아 쓰기 전에 거부됩니다",
-            english=(
-                "when a channel is created as the email type with a webhook spec, "
-                "it is rejected before the write because the spec does not match the type"
-            ),
->>>>>>> 3bdd2e0c (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
+            "명세가 종류에 맞지 않아 쓰기 전에 거부된다"
         )
 
     @override

@@ -20,7 +20,7 @@ from ai.backend.common.data.notification import (
 )
 from ai.backend.common.data.notification.types import EmailMessage, EmailSpec, SMTPConnection
 from ai.backend.common.types import BinarySize, ResourceSlot
-<<<<<<< HEAD
+from ai.backend.manager.errors.notification import InvalidNotificationSpec
 from ai.backend.manager.models.agent import AgentRow
 from ai.backend.manager.models.container_registry import ContainerRegistryRow
 from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
@@ -36,37 +36,12 @@ from ai.backend.manager.models.notification import (
     NotificationChannelRow,
     NotificationRuleRow,
 )
+from ai.backend.manager.models.notification.updaters import NotificationChannelUpdater
 from ai.backend.manager.models.project import ProjectRow
 from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
 from ai.backend.manager.models.replica_group import ReplicaGroupRow
 from ai.backend.manager.models.resource_group import ResourceGroupRow
 from ai.backend.manager.models.resource_policy import (
-=======
-from ai.backend.manager.errors.notification import InvalidNotificationSpec
-from ai.backend.manager.models.agent.row import AgentRow
-from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
-    DeploymentAutoScalingPolicyRow,
-)
-from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain.row import DomainRow
-from ai.backend.manager.models.endpoint.row import EndpointRow
-from ai.backend.manager.models.image.row import ImageRow
-from ai.backend.manager.models.kernel.row import KernelRow
-from ai.backend.manager.models.notification.row import (
-    NotificationChannelRow,
-    NotificationRuleRow,
-)
-from ai.backend.manager.models.notification.updaters import NotificationChannelUpdater
-from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.rbac_models.role.row import RoleRow
-from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
-from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
-from ai.backend.manager.models.resource_group.row import ResourceGroupRow
-from ai.backend.manager.models.resource_policy.row import (
->>>>>>> 3bdd2e0c (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
@@ -83,15 +58,10 @@ from ai.backend.manager.models.user import (
     UserStatus,
 )
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-<<<<<<< HEAD
 from ai.backend.manager.models.vfolder import VFolderRow
 from ai.backend.manager.repositories.notification import NotificationRepository
-=======
-from ai.backend.manager.models.vfolder.row import VFolderRow
-from ai.backend.manager.repositories.notification.repository import NotificationRepository
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.types import OptionalState
->>>>>>> 3bdd2e0c (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 
