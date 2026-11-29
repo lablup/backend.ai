@@ -398,7 +398,7 @@ async def admin_delete_users_v2(
     ctx = info.context
     dto = input.to_pydantic()
     payload = await ctx.adapters.user.bulk_delete_users(dto.user_ids)
-    return DeleteUsersPayloadGQL.from_pydantic(payload)
+    return DeleteUsersPayloadGQL(deleted_count=payload.deleted_count)
 
 
 # Purge Mutations (Hard Delete)

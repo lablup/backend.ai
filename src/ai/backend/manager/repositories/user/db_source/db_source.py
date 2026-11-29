@@ -476,9 +476,9 @@ class UserDBSource:
             )
             deleted = {row.uuid: row for row in result.scalars()}
             for user_uuid in user_uuids:
-                if user_uuid not in deleted:
+                if UserID(user_uuid) not in deleted:
                     await self._raise_missing_or_purging(await session.connection(), user_uuid)
-            return [UserSearchableFields.own.to_data(deleted[u]) for u in user_uuids]
+            return [UserSearchableFields.own.to_data(deleted[UserID(u)]) for u in user_uuids]
 
     async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
         """Restore a soft-deleted user by UUID, setting status back to ACTIVE.
