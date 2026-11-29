@@ -4601,8 +4601,8 @@ type DeploymentHandlerOptionsInfo {
 
 """Added in 26.4.4. Deployment handler-options policy input."""
 input DeploymentHandlerOptionsInput {
-  default: HandlerOptionsInput = null
-  byHandler: [HandlerOptionsEntryInput!] = null
+  default: HandlerOptionsInput
+  byHandler: [HandlerOptionsEntryInput!]
 }
 
 """Added in 26.3.0. Deployment history record."""
@@ -8955,7 +8955,7 @@ Added in 25.19.0. Represents a versioned configuration snapshot of a model deplo
 type ModelRevision implements Node {
   """The Globally Unique ID of this object"""
   id: ID!
-  imageId: ID!
+  imageId: ID
 
   """Added in 26.9.0. UUID of the revision."""
   fieldId: UUID!
