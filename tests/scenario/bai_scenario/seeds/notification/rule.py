@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import override
-from uuid import uuid4
 
-from ai.backend.common.data.entity.notification import NotificationChannelID
 from ai.backend.common.data.notification import NotificationRuleType
 from ai.backend.manager.data.notification import NotificationChannelData, NotificationRuleData
 from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.models.notification.creators import NotificationRuleCreator
+<<<<<<< HEAD
 from bai_scenario.seeds.seeder import Naming, SeedRowFrom, SeedRowFromTwo
+=======
+from ai.backend.testutils.scenario_steps import Says
+from bai_scenario.seeds.seeder import Naming, TestSeedRowFromTwo, joined
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
 
 TEMPLATE = "Session {{ session_name }} is {{ status }}"
 """A template the session.started data fills in whole."""
@@ -55,6 +58,7 @@ class SeedRuleOf(SeedRowFromTwo[NotificationChannelData, UserData, NotificationR
             enabled=self.enabled,
             created_by=second.id,
         )
+<<<<<<< HEAD
 
 
 @dataclass(frozen=True)
@@ -84,3 +88,5 @@ class SeedRuleOfNoChannel(SeedRowFrom[UserData, NotificationRuleData]):
             message_template=TEMPLATE,
             created_by=source.id,
         )
+=======
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))

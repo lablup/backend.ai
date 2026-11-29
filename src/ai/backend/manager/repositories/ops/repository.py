@@ -30,6 +30,11 @@ from ai.backend.manager.models.specs.creator import (
     FieldCreator,
     FieldToCreate,
     GlobalEntityCreator,
+<<<<<<< HEAD
+=======
+    GuardedDanglingFieldCreator,
+    GuardedEntityCreator,
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
     NestedFieldCreator,
     RoleManagedEntityCreator,
     RoleManagedGlobalEntityCreator,
@@ -334,7 +339,7 @@ class OpsRepository[TData]:
             return EntityWithFieldsResult(data=data, fields=fields)
 
     @_ops_repository_resilience.apply()
-    async def create_entity(self, creator: EntityCreator[Any, TData]) -> TData:
+    async def create_entity(self, creator: GuardedEntityCreator[Any, TData]) -> TData:
         """Insert one entity row; the write provisions its virtual entity and joins
         the declared memberships. No roles are involved on this path."""
         async with self._ops.write_ops() as w:

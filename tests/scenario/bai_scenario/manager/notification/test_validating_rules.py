@@ -16,7 +16,6 @@ from ai.backend.common.dto.manager.v2.notification.response import (
 )
 from ai.backend.manager.api.adapters.notification.adapter import NotificationAdapter
 from ai.backend.manager.errors.notification import (
-    NotificationChannelNotFound,
     NotificationRuleNotFound,
 )
 from ai.backend.manager.errors.permission import NotEnoughPermission
@@ -24,7 +23,6 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Scenario, Then, When
 from bai_scenario.components.answers import TheCallIsRefused
 from bai_scenario.components.notification import (
-    AnOrphanRuleAndSomeone,
     ARuleAndACaller,
     ARuleAndSomeone,
     TheRenderedMessage,
@@ -103,6 +101,7 @@ class TheSuperadminValidatesARule(
 
 
 @dataclass(frozen=True)
+<<<<<<< HEAD
 class ARuleWhoseChannelIsGoneIsRefused(
     Scenario[SeedingSession, ARuleAndACaller, NotificationAdapter, Validated]
 ):
@@ -128,6 +127,8 @@ class ARuleWhoseChannelIsGoneIsRefused(
 
 
 @dataclass(frozen=True)
+=======
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
 class TheSuperadminValidatingAnUnknownIdIsNotFound(
     Scenario[SeedingSession, ARuleAndACaller, NotificationAdapter, Validated]
 ):
@@ -179,7 +180,6 @@ class AUserGrantedNothingMayNotValidate(
 
 SCENARIOS: list[ValidatingStep] = [
     TheSuperadminValidatesARule(),
-    ARuleWhoseChannelIsGoneIsRefused(),
     TheSuperadminValidatingAnUnknownIdIsNotFound(),
     AUserGrantedNothingMayNotValidate(),
 ]

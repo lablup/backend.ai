@@ -53,7 +53,11 @@ from bai_scenario.seeds.notification.channel import (
     SeedEmailChannel,
     SeedWebhookChannel,
 )
+<<<<<<< HEAD
 from bai_scenario.seeds.notification.rule import TEMPLATE, SeedRuleOf, SeedRuleOfNoChannel
+=======
+from bai_scenario.seeds.notification.rule import TEMPLATE, TestSeedRuleOf
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
 
 type LoadedChannels = list[NotificationChannelNode | Exception | None]
 type LoadedRules = list[NotificationRuleNode | Exception | None]
@@ -231,6 +235,7 @@ class ARuleAndSomeone(Given[Any, ARuleAndACaller]):
 
 
 @dataclass(frozen=True)
+<<<<<<< HEAD
 class AnOrphanRuleAndSomeone(Given[Any, ARuleAndACaller]):
     """없는 채널 id를 가리키는 규칙 하나와 사용자 한 명. 채널 자리는 규칙과 무관한 채널 하나로 채운다."""
 
@@ -249,6 +254,8 @@ class AnOrphanRuleAndSomeone(Given[Any, ARuleAndACaller]):
 
 
 @dataclass(frozen=True)
+=======
+>>>>>>> 45d59ef2 (fix(BAI-1523): guard purge references and use the repository FK error type in upserters (#17426))
 class TwoRulesAndSomeone(Given[Any, ManyRulesAndACaller]):
     """같은 채널을 가리키는 규칙 둘과 사용자 한 명. ``named``는 앞의 것이다."""
 

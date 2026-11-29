@@ -19,6 +19,7 @@ from ai.backend.manager.models.specs.creator import (
     EntityCreator,
     FieldCreator,
     GlobalEntityCreator,
+    GuardedEntityCreator,
     RoleManagedEntityCreator,
 )
 from ai.backend.manager.models.specs.lookup import BulkDataLookup, DataLookup
@@ -279,7 +280,7 @@ class GlobalEntityCreateOpsAction[TRow: Base, TData](OpsBackendAction):
     """Carries the insert spec of an entity created in the global scope."""
 
     @abstractmethod
-    def to_creator(self) -> EntityCreator[TRow, TData]:
+    def to_creator(self) -> GuardedEntityCreator[TRow, TData]:
         """Return the insert spec this action executes."""
         raise NotImplementedError
 
