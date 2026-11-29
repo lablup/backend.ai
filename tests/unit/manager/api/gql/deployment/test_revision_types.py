@@ -2,14 +2,12 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.manager.api.gql.deployment.types.revision import (
     ModelConfigInputGQL,
     ModelDefinitionInputGQL,
-    ModelRevision,
     ModelHealthCheckInputGQL,
+    ModelRevision,
     ModelServiceConfigInputGQL,
 )
 
@@ -85,12 +83,10 @@ class TestModelRevisionImageRemoved:
         revision.image_id = None
         return revision
 
-    @pytest.mark.asyncio
     async def test_image_is_null_when_image_id_is_null(self) -> None:
         revision = self._revision_without_image()
         assert await ModelRevision.image(revision, MagicMock()) is None
 
-    @pytest.mark.asyncio
     async def test_image_v2_is_null_when_image_id_is_null(self) -> None:
         revision = self._revision_without_image()
         info = MagicMock()
