@@ -155,7 +155,7 @@ class TestVFSStoragesLimit:
 
         result = await cast(Any, vfs_storage.vfs_storages).base_resolver(info, limit=1)
 
-        assert search.await_args.args[0].limit == 1
+        assert search.await_args_list[0].args[0].limit == 1
         assert len(result.edges) == 1
         assert result.count == 3
 
