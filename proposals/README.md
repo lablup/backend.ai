@@ -153,6 +153,7 @@ BEP numbers start from 1000.
 | [1080](BEP-1080-aggregate-ops.md) | Aggregate Ops | HyeokJin Kim | Draft |
 | [1082](BEP-1082-requested-field-read.md) | Requested Field Read | HyeokJin Kim | Draft |
 | [1083](BEP-1083-v2-development.md) | v2 Development | HyeokJin Kim | Draft |
+| [1084](BEP-1084-v2-architecture.md) | v2 Architecture | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure
