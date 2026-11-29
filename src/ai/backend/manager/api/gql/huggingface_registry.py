@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-<<<<<<< HEAD
-from typing import Self, cast
-=======
-from typing import Any, Self, cast, override
->>>>>>> bd1185d2b (fix(BAI-1525): report page info and total count on storage and registry lists (#17424))
+from typing import Any, Self, cast
 from uuid import UUID
 
 import strawberry
@@ -98,17 +94,11 @@ HuggingFaceRegistryEdge = Edge[HuggingFaceRegistry]
     ),
 )
 class HuggingFaceRegistryConnection(Connection[HuggingFaceRegistry]):
-<<<<<<< HEAD
-    @gql_field(description="The count of this entity.")  # type: ignore[misc]
-    def count(self) -> int:
-        return len(self.edges)
-=======
     count: int = gql_field(description="The count of this entity.")
 
     def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.count = count
->>>>>>> bd1185d2b (fix(BAI-1525): report page info and total count on storage and registry lists (#17424))
 
 
 @gql_root_field(
