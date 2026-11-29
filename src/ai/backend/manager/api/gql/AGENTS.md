@@ -81,7 +81,7 @@ Rules for a table row joining two entities with neither an entity type nor a fie
 - A global search is gated on SUPERADMIN, so a regular user following a node they can read has the whole batch refused.
 - One batch mixes ids from several resolvers. A bulk action answers per id: only the field awaiting a denied id
   errors, and a missing id stays `None`.
-- A `load_fn` that builds a node per id (artifact, `entity_node_loader`) returns a failure as that id's `Exception`
+- A `load_fn` that builds a node per id (`entity_node_loader`) returns a failure as that id's `Exception`
   result. Do not let it raise out of `load_fn`: that fails the whole batch.
 
 ## Calling services

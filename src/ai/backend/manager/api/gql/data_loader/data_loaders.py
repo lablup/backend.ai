@@ -564,44 +564,6 @@ class DataLoaders:
         return DataLoader(load_fn=load_fn)
 
     @cached_property
-<<<<<<< HEAD
-=======
-    def artifact_loader(
-        self,
-    ) -> DataLoader[ArtifactID, Artifact | None]:
-        adapter = self._adapters.artifact
-
-        async def load_fn(ids: list[ArtifactID]) -> list[Artifact | Exception | None]:
-            from ai.backend.manager.api.gql.artifact.types import (  # pants: no-infer-dep
-                Artifact as A,
-            )
-            from ai.backend.manager.api.gql.artifact.types import (
-                get_registry_url,
-                to_artifact_gql_node,
-            )
-
-            dtos = await adapter.batch_load_by_ids(ids)
-            results: list[Artifact | Exception | None] = []
-            for dto in dtos:
-                if dto is None or isinstance(dto, Exception):
-                    results.append(dto)
-                    continue
-                try:
-                    registry_url = await get_registry_url(self, dto.registry_id, dto.registry_type)
-                    source_url = await get_registry_url(
-                        self, dto.source_registry_id, dto.source_registry_type
-                    )
-                    node = to_artifact_gql_node(dto, registry_url, source_url)
-                except Exception as e:
-                    results.append(e)
-                    continue
-                results.append(A.from_pydantic(node))
-            return results
-
-        return DataLoader(load_fn=load_fn)
-
-    @cached_property
->>>>>>> d865b4a9 (fix(BAI-1528): keep a failing item from failing the whole data loader batch (#17419))
     def artifact_revision_loader(
         self,
     ) -> DataLoader[ArtifactRevisionID, ArtifactRevision | None]:
