@@ -21,6 +21,8 @@ from ai.backend.manager.services.user.actions.create_user import (
     CreateUserActionResult,
 )
 from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    BulkDeleteUserActionResult,
     DeleteUserAction,
     DeleteUserActionResult,
     DeleteUserByIdAction,
@@ -114,10 +116,17 @@ class UserProcessors(AbstractProcessorPackage):
     ]
     # Single entity actions with RBAC
     get_user: SingleEntityActionProcessor[GetUserAction, GetUserActionResult]
+<<<<<<< HEAD
     modify_user: SingleEntityActionProcessor[ModifyUserAction, ModifyUserActionResult]
     modify_user_by_id: SingleEntityActionProcessor[ModifyUserByIdAction, ModifyUserByIdActionResult]
     delete_user: ActionProcessor[DeleteUserAction, DeleteUserActionResult]
     delete_user_by_id: SingleEntityActionProcessor[DeleteUserByIdAction, DeleteUserByIdActionResult]
+=======
+    update_user: SingleEntityActionProcessor[UpdateUserAction, UpdateUserActionResult]
+    delete_user: SingleEntityActionProcessor[DeleteUserAction, DeleteUserActionResult]
+    bulk_delete_users: GlobalActionProcessor[BulkDeleteUserAction, BulkDeleteUserActionResult]
+    restore_user: SingleEntityActionProcessor[RestoreUserAction, RestoreUserActionResult]
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
     purge_user: SingleEntityActionProcessor[PurgeUserAction, PurgeUserActionResult]
     purge_user_by_id: SingleEntityActionProcessor[PurgeUserByIdAction, PurgeUserByIdActionResult]
     # Bulk actions without RBAC (special handling)
@@ -158,6 +167,7 @@ class UserProcessors(AbstractProcessorPackage):
         action_monitors: list[ActionMonitor],
         validators: ActionValidators,
     ) -> None:
+<<<<<<< HEAD
         # Scope actions with RBAC — create_user is also invoked from gql_legacy,
         # so use the non-enforcing legacy validator to avoid breaking callers.
         # Mocked test fixtures do not provide a legacy_rbac, so isinstance
@@ -173,6 +183,25 @@ class UserProcessors(AbstractProcessorPackage):
             user_service.create_user,
             action_monitors,
             validators=[legacy_scope_validator],
+=======
+        self.lookup = group.lookup_ops(LookupUserAction)
+        self.bulk_lookup = group.bulk_lookup_ops(BulkLookupUsersAction)
+        self.lookup_keypair_owner = group.key_owner_lookup_ops(LookupKeypairOwnerByAccessKeyAction)
+        self.bulk_get = group.partial_bulk_get_ops(BulkGetUsersAction)
+        self.global_search = group.global_searcher_ops(GlobalSearchUsersAction)
+        self.scoped_search = group.scoped_search_ops(ScopedSearchUsersAction)
+        self.create_user = group.scope(CreateUserAction, user_service.create_user)
+        self.get_user = group.single_entity(GetUserAction, user_service.get_user)
+        self.update_user = group.single_entity(UpdateUserAction, user_service.update_user)
+        self.delete_user = group.single_entity(DeleteUserAction, user_service.delete_user)
+        self.bulk_delete_users = group.global_scope(
+            BulkDeleteUserAction, user_service.bulk_delete_users
+        )
+        self.restore_user = group.single_entity(RestoreUserAction, user_service.restore_user)
+        self.purge_user = group.single_entity(PurgeUserAction, user_service.purge_user)
+        self.bulk_create_users = group.global_scope(
+            BulkCreateUserAction, user_service.bulk_create_users
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
         )
         self.search_users_by_domain = ActionProcessor(
             user_service.search_users_by_domain, action_monitors

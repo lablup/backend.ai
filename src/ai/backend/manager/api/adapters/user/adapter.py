@@ -63,6 +63,7 @@ from ai.backend.common.dto.manager.v2.user.response import (
     BulkUpdateUserV2Error,
     CreateUserPayload,
     DeleteUserPayload,
+    DeleteUsersPayload,
     EntityTimestamps,
     PurgeUserPayload,
     SearchUsersPayload,
@@ -133,7 +134,14 @@ from ai.backend.manager.services.user.actions.create_user import (
     BulkCreateUserAction,
     CreateUserAction,
 )
+<<<<<<< HEAD
 from ai.backend.manager.services.user.actions.delete_user import DeleteUserByIdAction
+=======
+from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    DeleteUserAction,
+)
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
 from ai.backend.manager.services.user.actions.get_user import GetUserAction
 from ai.backend.manager.services.user.actions.keypair_ops import (
     AdminCreateKeypairAction,
@@ -545,10 +553,25 @@ class UserAdapter(BaseAdapter):
 
     async def delete_user_by_id(self, input: DeleteUserInput) -> DeleteUserPayload:
         """Soft-delete a user by UUID."""
+<<<<<<< HEAD
         await self._processors.user.delete_user_by_id.wait_for_complete(
             DeleteUserByIdAction(user_id=input.user_id)
         )
         return DeleteUserPayload(success=True)
+=======
+        result = await self._user.delete_user.run(DeleteUserAction(user_id=UserID(input.user_id)))
+        return DeleteUserPayload(success=True, user=await self._user_node(result.user))
+
+    async def bulk_delete_users(self, user_ids: list[UUID]) -> DeleteUsersPayload:
+        """Soft-delete users in one transaction; a missing user fails the whole request."""
+        result = await self._user.bulk_delete_users.run(BulkDeleteUserAction(user_ids=user_ids))
+        return DeleteUsersPayload(deleted_count=len(result.users))
+
+    async def restore_user_by_id(self, input: RestoreUserInput) -> RestoreUserPayload:
+        """Restore a soft-deleted user by UUID."""
+        await self._user.restore_user.run(RestoreUserAction(user_id=UserID(input.user_id)))
+        return RestoreUserPayload(success=True)
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
 
     async def purge_user_by_id(
         self, input: PurgeUserInput, admin_user_id: UUID

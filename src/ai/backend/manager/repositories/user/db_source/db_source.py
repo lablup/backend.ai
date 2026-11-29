@@ -670,10 +670,35 @@ class UserDBSource:
                 .where(users.c.uuid == user_uuid)
             )
 
+<<<<<<< HEAD
     async def soft_delete_user_validated(self, email: str) -> None:
         """
         Soft delete user by setting status to DELETED and deactivating keypairs.
         Idempotent: silently succeeds if the user does not exist.
+=======
+    async def bulk_delete_users_by_uuid_validated(self, user_uuids: list[UUID]) -> list[UserData]:
+        """Soft delete users in one transaction. A missing or purging user rolls all back."""
+        async with self._db.begin_session() as session:
+            result = await session.execute(
+                sa.update(UserRow)
+                .values(status=UserStatus.DELETED, status_info="admin-requested")
+                .where(
+                    UserRow.uuid.in_(user_uuids)
+                    & UserRow.status.not_in(UserStatus.purge_in_progress())
+                )
+                .returning(UserRow)
+            )
+            deleted = {row.uuid: row for row in result.scalars()}
+            for user_uuid in user_uuids:
+                if UserID(user_uuid) not in deleted:
+                    await self._raise_missing_or_purging(await session.connection(), user_uuid)
+            return [UserSearchableFields.own.to_data(deleted[UserID(u)]) for u in user_uuids]
+
+    async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
+        """Restore a soft-deleted user by UUID, setting status back to ACTIVE.
+
+        A user whose status is not DELETED is refused.
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
         """
         async with self._db.begin() as conn:
             # Resolve email to UUID for the correct FK column (keypairs.c.user).

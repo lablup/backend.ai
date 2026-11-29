@@ -165,6 +165,7 @@ class UserRepository:
         await self._db_source.delete_user_by_uuid_validated(user_uuid)
 
     @user_repository_resilience.apply()
+<<<<<<< HEAD
     async def soft_delete_user_validated(self, email: str) -> None:
         """
         Soft delete user by setting status to DELETED and deactivating keypairs.
@@ -175,6 +176,16 @@ class UserRepository:
     async def purge_user(self, email: str) -> None:
         """Completely purge user and all associated data."""
         await self._db_source.purge_user(email)
+=======
+    async def bulk_delete_users_by_uuid_validated(self, user_uuids: list[UUID]) -> list[UserData]:
+        """Soft delete users in one transaction; none is deleted if any one cannot be."""
+        return await self._db_source.bulk_delete_users_by_uuid_validated(user_uuids)
+
+    @user_repository_resilience.apply()
+    async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
+        """Restore a soft-deleted user by UUID, setting status back to ACTIVE."""
+        await self._db_source.restore_user_by_uuid_validated(user_uuid)
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
 
     @user_repository_resilience.apply()
     async def purge_user_by_uuid(self, user_uuid: UUID) -> None:

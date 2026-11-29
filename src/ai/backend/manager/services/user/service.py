@@ -30,6 +30,8 @@ from ai.backend.manager.services.user.actions.create_user import (
     CreateUserActionResult,
 )
 from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    BulkDeleteUserActionResult,
     DeleteUserAction,
     DeleteUserActionResult,
     DeleteUserByIdAction,
@@ -198,6 +200,7 @@ class UserService:
         )
         return DeleteUserActionResult()
 
+<<<<<<< HEAD
     async def modify_user_by_id(self, action: ModifyUserByIdAction) -> ModifyUserByIdActionResult:
         user_data = await self._user_repository.update_user_by_uuid_validated(
             user_uuid=action.user_id,
@@ -225,6 +228,15 @@ class UserService:
         )
         await self._purge_single_user(action.user_id, bulk_action, user_info_ctx)
         return PurgeUserByIdActionResult(user_uuid=action.user_id)
+=======
+    async def bulk_delete_users(self, action: BulkDeleteUserAction) -> BulkDeleteUserActionResult:
+        users = await self._user_repository.bulk_delete_users_by_uuid_validated(action.user_ids)
+        return BulkDeleteUserActionResult(users=users)
+
+    async def restore_user(self, action: RestoreUserAction) -> RestoreUserActionResult:
+        await self._user_repository.restore_user_by_uuid_validated(user_uuid=action.user_id)
+        return RestoreUserActionResult()
+>>>>>>> fe5e46352 (fix(BAI-1530): make bulk user delete atomic, check self allowed IP lockout, fill bulk purge successes (#17425))
 
     async def get_user(self, action: GetUserAction) -> GetUserActionResult:
         """Retrieve a single user by UUID.
