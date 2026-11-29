@@ -7,9 +7,12 @@ import pytest
 
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 
-# Load the schema first: importing vfolder_v2 directly hits a circular import on this release.
-from ai.backend.manager.api.gql import schema as _schema  # noqa: F401
+from ai.backend.manager.api.gql.schema import schema
 from ai.backend.manager.api.gql.vfolder_v2.types.node import VFolderGQL
+
+# The schema import above must stay first: importing vfolder_v2 directly hits a circular
+# import on this release.
+_SCHEMA = schema
 
 
 class TestVFolderResolveNodes:
