@@ -529,7 +529,7 @@ class ModelDefinitionGQL:
     )
 )
 class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
-    image_id: ID
+    image_id: ID | None
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
@@ -599,6 +599,8 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     async def image(self, info: Info[StrawberryGQLContext]) -> Image | None:
         # Federated ImageNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
+        if self.image_id is None:
+            return None
         return Image(id=ID(str(UUID(str(self.image_id)))))
 
     @gql_added_field(
@@ -618,6 +620,8 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     ):
         from ai.backend.common.types import ImageID
 
+        if self.image_id is None:
+            return None
         return await info.context.data_loaders.image_loader.load(ImageID(UUID(str(self.image_id))))
 
     @gql_added_field(

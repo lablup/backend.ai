@@ -41,6 +41,14 @@ const ACCEPTED_REMOVALS = {
     "The token is the App Proxy API credential, and every domain member could read it through `domain_nodes { scaling_groups }`. Superadmins still read it on `ScalingGroup`.",
 };
 
+// Type changes decided deliberately, keyed and dropped the same way as ACCEPTED_REMOVALS.
+const ACCEPTED_TYPE_CHANGES = {
+  "ModelRevision.imageId":
+    "The image row can be deleted while its revisions remain, so imageId is null for those revisions. image and imageV2 return null in that case.",
+};
+
+const TYPE_CHANGES = ["INPUT_FIELD_TYPE_CHANGED", "FIELD_TYPE_CHANGED"];
+
 const REMOVAL_CHANGES = [
   "INPUT_FIELD_REMOVED",
   "FIELD_REMOVED",
@@ -69,6 +77,13 @@ module.exports = (props) => {
       change.criticality.level = "DANGEROUS";
       change.criticality.reason = acceptedRemovalReason;
       change.message = `${change.message} (accepted: ${acceptedRemovalReason})`;
+      return change;
+    }
+    const acceptedTypeChangeReason = ACCEPTED_TYPE_CHANGES[change.path];
+    if (TYPE_CHANGES.includes(change.type) && acceptedTypeChangeReason !== undefined) {
+      change.criticality.level = "DANGEROUS";
+      change.criticality.reason = acceptedTypeChangeReason;
+      change.message = `${change.message} (accepted: ${acceptedTypeChangeReason})`;
       return change;
     }
     if (

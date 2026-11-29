@@ -7,6 +7,8 @@ surfaces can travel through GraphQL with Strawberry-compatible types.
 
 from __future__ import annotations
 
+import strawberry
+
 from ai.backend.common.dto.manager.v2.deployment_options.request import (
     DeploymentHandlerOptionsInput as DeploymentHandlerOptionsInputDTO,
 )
@@ -72,8 +74,8 @@ class HandlerOptionsEntryInputGQL(PydanticInputMixin[HandlerOptionsEntryInputDTO
     name="DeploymentHandlerOptionsInput",
 )
 class DeploymentHandlerOptionsInputGQL(PydanticInputMixin[DeploymentHandlerOptionsInputDTO]):
-    default: HandlerOptionsInputGQL | None = None
-    by_handler: list[HandlerOptionsEntryInputGQL] | None = None
+    default: HandlerOptionsInputGQL | None = strawberry.UNSET
+    by_handler: list[HandlerOptionsEntryInputGQL] | None = strawberry.UNSET
 
 
 @gql_pydantic_input(
