@@ -45,6 +45,8 @@ class FakeWS:
     async def _iter(self) -> AsyncIterator[WSMessage]:
         while self._frames:
             yield self._frames.pop(0)
+            for _ in range(10):
+                await asyncio.sleep(0)
 
     async def send_json(self, data: dict[str, Any]) -> None:
         self.sent.append(data)
