@@ -108,14 +108,9 @@ class SubscriptionExecutor:
             # Client-initiated complete — do NOT echo complete back.
             send_complete = False
             return
-<<<<<<< HEAD
-        except Exception as e:
-            log.exception("GQL WS: subscription {} error ({})", sub_id, repr(e))
-=======
         except Exception:
             send_complete = False
-            log.exception("graphql-ws subscription failed", subscription_id=sub_id)
->>>>>>> 87157285 (fix(BAI-1527): follow graphql-transport-ws for errors, pong, close codes and invalid JSON (#17422))
+            log.exception("GQL WS: subscription {} error", sub_id)
             if not sender.closed:
                 await sender.send_internal_error(sub_id)
         finally:
