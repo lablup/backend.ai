@@ -57,7 +57,7 @@ manager 는 api 와 worker 로 나누고 DB(Postgres)는 manager 만 씁니다. 
 
 ![runtime interface 와 두 구현](BEP-1084/bep-runtime.svg)
 
-sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 구현만 자원 그룹의 runtime 종류(`driver`)로 고릅니다. bare-metal 은 sokovan 이 노드를 고르고, Kubernetes 는 sokovan 이 quota, fair share, 승인만 맡고 kube-scheduler 가 노드를 고릅니다. Kubernetes 에서는 노드별 남은 자원으로 들어갈 노드가 있는 경우에만 요청하고 고른 노드는 선호 조건으로만 넘깁니다.
+sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 구현만 자원 그룹의 runtime 종류(`driver`)로 고릅니다. bare-metal 은 sokovan 이 노드를 고르고, Kubernetes 는 sokovan 이 quota, fair share, 승인만 맡고 kube-scheduler 가 노드를 고릅니다. Kubernetes 에서는 노드별 남은 자원으로 들어갈 노드가 있는 경우에만 요청하고 고른 노드는 선호 조건으로만 전달합니다.
 
 | 동작 | bare-metal | Kubernetes |
 |---|---|---|
@@ -82,7 +82,7 @@ sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 
 
 ![상태와 이벤트 경로](BEP-1084/bep-events.svg)
 
-기준 상태는 manager DB 하나이고, worker 는 허용된 전이 함수와 조건부 update 로만 상태를 바꿉니다. 이벤트 행은 `pg_current_xact_id()` 를 함께 저장하고, api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다. 다시 연결한 replica 는 (xact id, 이벤트 id) cursor 이후를 `pg_snapshot_xmin` 앞까지 다시 읽습니다.
+기준 상태는 manager DB 하나이고, worker 는 허용된 전이 함수와 조건부 update 로만 상태를 변경합니다. 이벤트 행은 `pg_current_xact_id()` 를 함께 저장하고, api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다. 다시 연결한 replica 는 (xact id, 이벤트 id) cursor 이후를 `pg_snapshot_xmin` 앞까지 다시 읽습니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -112,12 +112,12 @@ Kubernetes 는 worker 가 쓴 HTTPRoute 와 Envoy Gateway, manager api 의 ext_a
 
 ## 영향
 
-- webui: v2 브랜치에서 함께 바꿉니다. SSE 대신 GQL subscription, 쿠키만 씁니다.
+- webui: v2 브랜치에서 함께 변경합니다. SSE 대신 GQL subscription, 쿠키만 씁니다.
 - 설치: Redis, etcd 가 없어집니다. bare-metal 은 Docker 28.3 이상이 필요합니다.
 - Kubernetes: 1.37 이상, 전용 노드 pool, Envoy Gateway, DRA driver 가 필요합니다.
 - Postgres 운영: LISTEN 용 직접 연결과 idle in transaction 시간 제한이 필요합니다.
 - 업그레이드: 업그레이드 지점에서 `migrate schema`, `migrate import` 로 옮깁니다.
-- BEP-1083: 비목표(webserver, app proxy, kernel runner 를 남김)를 이 BEP 에 맞춰 고칩니다.
+- BEP-1083: 비목표(webserver, app proxy, kernel runner 를 남김)를 이 BEP 에 맞춰 수정합니다.
 
 ## 구현 순서
 
