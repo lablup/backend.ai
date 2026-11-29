@@ -25,7 +25,7 @@ class TestImageResourcesCpuMin:
 
 
 class TestGlobalRegistryWithoutProjects:
-    async def test_user_without_projects_reads_global_images(self) -> None:
+    async def test_user_without_projects_gets_no_global_images_and_no_error(self) -> None:
         image = MagicMock(spec=ImageRow)
         image.id = uuid4()
         scalars_result = MagicMock()
@@ -45,4 +45,5 @@ class TestGlobalRegistryWithoutProjects:
                 ctx, [], lambda _ids: sa.true(), True
             )
 
+        assert image.id not in perm_ctx.object_id_to_additional_permission_map
         assert perm_ctx.object_id_to_additional_permission_map == {}
