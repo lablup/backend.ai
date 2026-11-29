@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+<<<<<<< HEAD
 from typing import Any
+=======
+from typing import Any, Self, cast, override
+>>>>>>> 1f7320791 (fix(BAI-1531): resolve vfolder node ids through the vfolder loader (#17421))
 from uuid import UUID
 
 from strawberry import Info
@@ -163,14 +167,14 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
     async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
-        info: None = None,
-        node_ids: Iterable[str] | None = None,
+        info: Info[StrawberryGQLContext],
+        node_ids: Iterable[str],
         required: bool = False,
-    ) -> Iterable[VFolderGQL | None]:
-        # Stub: returns None for each requested ID until a data loader is wired in.
-        if node_ids is None:
-            return []
-        return [None for _ in node_ids]
+    ) -> Iterable[Self | None]:
+        results = await info.context.data_loaders.vfolder_loader.load_many([
+            VFolderUUID(UUID(nid)) for nid in node_ids
+        ])
+        return cast(list[Self | None], results)
 
 
 VFolderEdge = Edge[VFolderGQL]
