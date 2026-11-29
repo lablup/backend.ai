@@ -770,7 +770,7 @@ class ImageRow(Base):  # type: ignore[misc]
                 if mins:
                     match label_key_str:
                         case "cpu":
-                            merged_spec["min"] = max(mins)
+                            merged_spec["min"] = max(mins, key=lambda m: Decimal(str(m)))
                         case "mem":
                             merged_spec["min"] = max(mins, key=BinarySize.from_str)
 
@@ -1440,9 +1440,12 @@ class ImagePermissionContextBuilder(
 
             if filter_global_registry:
                 # Assumption: permissions for global registry images is same across all projects.
-                image_id_to_permission_map[img_row.id] = list(
-                    project_id_to_permission_map.values()
-                )[0]
+                # A user without projects has no permission to inherit.
+                if not project_id_to_permission_map:
+                    continue
+                image_id_to_permission_map[img_row.id] = next(
+                    iter(project_id_to_permission_map.values())
+                )
             else:
                 assoc_project_ids = [
                     assoc.group_id
