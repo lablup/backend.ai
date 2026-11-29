@@ -7360,8 +7360,8 @@ type DeploymentHandlerOptionsInfo
 input DeploymentHandlerOptionsInput
   @join__type(graph: STRAWBERRY)
 {
-  default: HandlerOptionsInput = null
-  byHandler: [HandlerOptionsEntryInput!] = null
+  default: HandlerOptionsInput
+  byHandler: [HandlerOptionsEntryInput!]
 }
 
 """Added in 26.3.0. Deployment history record."""
@@ -13980,7 +13980,7 @@ type ModelRevision implements Node
 {
   """The Globally Unique ID of this object"""
   id: ID!
-  imageId: ID!
+  imageId: ID
 
   """Added in 26.9.0. UUID of the revision."""
   fieldId: UUID!
