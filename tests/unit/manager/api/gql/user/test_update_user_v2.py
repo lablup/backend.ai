@@ -260,3 +260,14 @@ class TestUpdateUserV2AllowedClientIPLockout:
                 mock_info, UpdateUserV2InputGQL(allowed_client_ip=["192.168.0.0/16"])
             )
         mock_info.context.adapters.user.update_user_by_id.assert_awaited_once()
+
+    async def test_self_lockout_message_does_not_offer_force(self, mock_info: MagicMock) -> None:
+        with (
+            with_user_context(_user(UserRole.USER)),
+            with_client_ip("192.168.1.5"),
+            pytest.raises(InvalidAPIParameters) as exc_info,
+        ):
+            await cast(Any, update_user_v2).base_resolver(
+                mock_info, UpdateUserV2InputGQL(allowed_client_ip=[])
+            )
+        assert "force" not in str(exc_info.value)

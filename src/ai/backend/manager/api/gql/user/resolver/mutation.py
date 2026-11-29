@@ -301,7 +301,7 @@ async def update_user_v2(
                 f"Cannot update these fields on your own account: {', '.join(sorted(restricted))}"
             )
     if isinstance(dto.allowed_client_ip, list):
-        _check_allowed_client_ip(dto.allowed_client_ip, force=False)
+        _check_allowed_client_ip(dto.allowed_client_ip, force=False, forceable=False)
     if isinstance(dto.password, str):
         if dto.need_password_change is True:
             raise UserModificationBadRequest(
@@ -504,8 +504,12 @@ async def admin_bulk_purge_users_v2(
 # IP Allowlist Mutations
 
 
-def _check_allowed_client_ip(allowlist: list[str], *, force: bool) -> None:
-    """Validate the CIDR entries and, unless forced, refuse a list that locks out the caller."""
+def _check_allowed_client_ip(allowlist: list[str], *, force: bool, forceable: bool) -> None:
+    """Validate the CIDR entries and, unless forced, refuse a list that locks out the caller.
+
+    ``forceable`` tells whether the mutation takes ``force``; the refusal names it only then.
+    """
+    override_hint = " Use force=true to override this safety check." if forceable else ""
     for ip_str in allowlist:
         try:
             ReadableCIDR(ip_str)
@@ -528,8 +532,7 @@ def _check_allowed_client_ip(allowlist: list[str], *, force: bool) -> None:
         )
     except (InvalidIpAddressValue, ValueError) as e:
         raise InvalidAPIParameters(
-            "Cannot verify current client IP for lockout prevention. "
-            "Use force=true to override this safety check."
+            f"Cannot verify current client IP for lockout prevention.{override_hint}"
         ) from e
     allowed_networks: list[ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network]] = [
         ReadableCIDR(ip_str) for ip_str in allowlist
@@ -540,8 +543,7 @@ def _check_allowed_client_ip(allowlist: list[str], *, force: bool) -> None:
         if network.address is not None
     ):
         raise InvalidAPIParameters(
-            f"Current IP ({client_ip}) is not in the new allowlist. "
-            "Use force=true to override this safety check."
+            f"Current IP ({client_ip}) is not in the new allowlist.{override_hint}"
         )
 
 
@@ -564,7 +566,7 @@ async def update_my_allowed_client_ip(
     new_allowlist = input.allowed_client_ip
 
     if new_allowlist is not None:
-        _check_allowed_client_ip(new_allowlist, force=input.force)
+        _check_allowed_client_ip(new_allowlist, force=input.force, forceable=True)
         allowed_client_ip = TriState.update(new_allowlist)
     else:
         allowed_client_ip = TriState.nullify()
