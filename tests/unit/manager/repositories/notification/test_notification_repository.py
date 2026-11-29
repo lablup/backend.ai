@@ -13,12 +13,15 @@ import pytest
 
 from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.notification import NotificationChannelID
 from ai.backend.common.data.notification import (
     NotificationChannelType,
     NotificationRuleType,
     WebhookSpec,
 )
+from ai.backend.common.data.notification.types import EmailMessage, EmailSpec, SMTPConnection
 from ai.backend.common.types import BinarySize, ResourceSlot
+from ai.backend.manager.errors.notification import InvalidNotificationSpec
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
@@ -35,6 +38,7 @@ from ai.backend.manager.models.notification.row import (
     NotificationChannelRow,
     NotificationRuleRow,
 )
+from ai.backend.manager.models.notification.updaters import NotificationChannelUpdater
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
@@ -53,6 +57,8 @@ from ai.backend.manager.models.user.row import PasswordHashAlgorithm, UserRole, 
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.repositories.notification.repository import NotificationRepository
+from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
+from ai.backend.manager.types import OptionalState
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 
@@ -361,6 +367,32 @@ class TestNotificationRepository:
     ) -> NotificationRepository:
         """Create NotificationRepository instance with database"""
         return NotificationRepository(db=db_with_cleanup)
+
+    async def test_update_with_spec_of_another_kind_is_refused(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        sample_channel_id: uuid.UUID,
+    ) -> None:
+        """A webhook channel updated with an email spec raises and keeps its config"""
+        email_spec = EmailSpec(
+            smtp=SMTPConnection(host="smtp.example.com", port=587, use_tls=True, timeout=10),
+            message=EmailMessage(
+                from_email="a@example.com", to_emails=["b@example.com"], subject_template="s"
+            ),
+        )
+        updater = NotificationChannelUpdater(
+            channel_id=NotificationChannelID(sample_channel_id),
+            spec=OptionalState.update(email_spec),
+        )
+
+        with pytest.raises(InvalidNotificationSpec):
+            async with V2DBOpsProvider(db_with_cleanup).write_ops() as w:
+                await w.update_data(updater)
+
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            row = await db_sess.get(NotificationChannelRow, sample_channel_id)
+        assert row is not None
+        assert "smtp" not in row.config
 
     async def test_get_channel_by_id(
         self,
