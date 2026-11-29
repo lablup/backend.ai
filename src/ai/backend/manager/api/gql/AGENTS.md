@@ -110,6 +110,8 @@ Background: `KNOWLEDGE.md`.
 - A global search is gated on SUPERADMIN, so a regular user following a node they can read has the whole batch rejected.
 - One batch mixes ids from several resolvers. A bulk action returns a result per id: only the field awaiting a denied id
   errors, and a missing id stays `None`.
+- A `load_fn` that builds a node per id (artifact, `entity_node_loader`) returns a failure as that id's `Exception`
+  result. Do not let it raise out of `load_fn`: that fails the whole batch.
 
 ## Calling services
 
