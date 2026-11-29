@@ -110,6 +110,44 @@ from ai.backend.manager.services.notification.actions import (
     ValidateChannelAction,
     ValidateRuleAction,
 )
+<<<<<<< HEAD
+=======
+from ai.backend.manager.models.notification.updaters import (
+    NotificationChannelUpdater,
+    NotificationRuleUpdater,
+    channel_type_of,
+)
+from ai.backend.manager.models.specs.searcher import GlobalSearcher
+from ai.backend.manager.services.notification.actions.bulk_get_channels import (
+    BulkGetChannelsAction,
+)
+from ai.backend.manager.services.notification.actions.bulk_get_rules import BulkGetRulesAction
+from ai.backend.manager.services.notification.actions.create_channel import CreateChannelAction
+from ai.backend.manager.services.notification.actions.create_rule import CreateRuleAction
+from ai.backend.manager.services.notification.actions.get_channel import GetChannelAction
+from ai.backend.manager.services.notification.actions.get_rule import GetRuleAction
+from ai.backend.manager.services.notification.actions.list_channels import SearchChannelsAction
+from ai.backend.manager.services.notification.actions.list_rules import SearchRulesAction
+from ai.backend.manager.services.notification.actions.partial_bulk_purge_channels import (
+    PartialBulkPurgeChannelsAction,
+)
+from ai.backend.manager.services.notification.actions.partial_bulk_purge_rules import (
+    PartialBulkPurgeRulesAction,
+)
+from ai.backend.manager.services.notification.actions.partial_bulk_update_channels import (
+    PartialBulkUpdateChannelsAction,
+)
+from ai.backend.manager.services.notification.actions.partial_bulk_update_rules import (
+    PartialBulkUpdateRulesAction,
+)
+from ai.backend.manager.services.notification.actions.purge_channel import PurgeChannelAction
+from ai.backend.manager.services.notification.actions.purge_rule import PurgeRuleAction
+from ai.backend.manager.services.notification.actions.update_channel import UpdateChannelAction
+from ai.backend.manager.services.notification.actions.update_rule import UpdateRuleAction
+from ai.backend.manager.services.notification.actions.validate_channel import ValidateChannelAction
+from ai.backend.manager.services.notification.actions.validate_rule import ValidateRuleAction
+from ai.backend.manager.services.notification.processors import NotificationProcessors
+>>>>>>> 3bdd2e0c5 (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
 from ai.backend.manager.types import OptionalState, TriState
 
 
@@ -138,6 +176,18 @@ def _spec_input_to_domain(spec: NotificationChannelSpecInputDTO) -> WebhookSpec 
             else None,
         )
     raise InvalidNotificationSpec("Exactly one of webhook or email must be set")
+
+
+def _spec_for_channel_type(
+    spec: NotificationChannelSpecInputDTO, channel_type: NotificationChannelType
+) -> WebhookSpec | EmailSpec:
+    """Convert the spec input, refusing a spec of another kind than ``channel_type``."""
+    domain_spec = _spec_input_to_domain(spec)
+    if channel_type_of(domain_spec) != channel_type:
+        raise InvalidNotificationSpec(
+            f"The spec does not match the channel type {channel_type.value}"
+        )
+    return domain_spec
 
 
 def _channel_pagination_spec() -> PaginationSpec:
@@ -203,6 +253,7 @@ class NotificationAdapter(BaseAdapter):
         created_by: UUID,
     ) -> CreateNotificationChannelPayload:
         """Create a new notification channel."""
+<<<<<<< HEAD
         creator: RBACEntityCreator[NotificationChannelRow] = RBACEntityCreator(
             spec=NotificationChannelCreatorSpec(
                 name=input.name,
@@ -214,6 +265,16 @@ class NotificationAdapter(BaseAdapter):
             ),
             element_type=RBACElementType.NOTIFICATION_CHANNEL,
             scope_ref=RBACElementRef(RBACElementType.USER, str(created_by)),
+=======
+        channel_type = NotificationChannelType(input.channel_type.value)
+        creator = NotificationChannelCreator(
+            name=input.name,
+            description=input.description,
+            channel_type=channel_type,
+            spec=_spec_for_channel_type(input.spec, channel_type),
+            enabled=input.enabled,
+            created_by=created_by,
+>>>>>>> 3bdd2e0c5 (fix(BAI-1524): reject notification specs of another kind and read any stored error log severity (#17420))
         )
 
         action_result = await self._processors.notification.create_channel.wait_for_complete(
