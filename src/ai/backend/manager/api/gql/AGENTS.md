@@ -48,6 +48,16 @@
 
 - Do NOT fetch related entities via individual fetch functions inside a resolver.
 - Always use `info.context.data_loaders.*` for cross-entity loading.
+<<<<<<< HEAD
+=======
+- A data loader reads its ids through a bulk action (`partial_bulk_get_ops`, `public_partial_bulk_get_ops` for a
+  public entity, `batch_load_fields` for field rows). Do not read them through a global search with an id condition.
+- A global search is gated on SUPERADMIN, so a regular user following a node they can read has the whole batch rejected.
+- One batch mixes ids from several resolvers. A bulk action returns a result per id: only the field awaiting a denied id
+  errors, and a missing id stays `None`.
+- A `load_fn` that builds a node per id (artifact, `entity_node_loader`) returns a failure as that id's `Exception`
+  result. Do not let it raise out of `load_fn`: that fails the whole batch.
+>>>>>>> d865b4a90 (fix(BAI-1528): keep a failing item from failing the whole data loader batch (#17419))
 
 ## Calling services
 

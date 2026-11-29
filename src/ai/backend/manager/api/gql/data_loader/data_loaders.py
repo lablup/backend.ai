@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -319,7 +320,49 @@ class DataLoaders:
             )
 
             dtos = await adapter.batch_load_by_ids(ids)
+<<<<<<< HEAD
             return [VS.from_pydantic(dto) if dto is not None else None for dto in dtos]
+=======
+            return [
+                dto if dto is None or isinstance(dto, Exception) else VS.from_pydantic(dto)
+                for dto in dtos
+            ]
+
+        return DataLoader(load_fn=load_fn)
+
+    @cached_property
+    def artifact_loader(
+        self,
+    ) -> DataLoader[ArtifactID, Artifact | None]:
+        adapter = self._adapters.artifact
+
+        async def load_fn(ids: list[ArtifactID]) -> list[Artifact | Exception | None]:
+            from ai.backend.manager.api.gql.artifact.types import (  # pants: no-infer-dep
+                Artifact as A,
+            )
+            from ai.backend.manager.api.gql.artifact.types import (
+                get_registry_url,
+                to_artifact_gql_node,
+            )
+
+            dtos = await adapter.batch_load_by_ids(ids)
+            results: list[Artifact | Exception | None] = []
+            for dto in dtos:
+                if dto is None or isinstance(dto, Exception):
+                    results.append(dto)
+                    continue
+                try:
+                    registry_url = await get_registry_url(self, dto.registry_id, dto.registry_type)
+                    source_url = await get_registry_url(
+                        self, dto.source_registry_id, dto.source_registry_type
+                    )
+                    node = to_artifact_gql_node(dto, registry_url, source_url)
+                except Exception as e:
+                    results.append(e)
+                    continue
+                results.append(A.from_pydantic(node))
+            return results
+>>>>>>> d865b4a90 (fix(BAI-1528): keep a failing item from failing the whole data loader batch (#17419))
 
         return DataLoader(load_fn=load_fn)
 
@@ -879,3 +922,107 @@ class DataLoaders:
             return [CG.from_pydantic(dto) if dto is not None else None for dto in dtos]
 
         return DataLoader(load_fn=load_fn)
+<<<<<<< HEAD
+=======
+
+    @cached_property
+    def entity_label_loader(self) -> DataLoader[EntityLabelID, EntityLabelGQL | None]:
+        adapter = self._adapters.entity_label
+
+        async def load_fn(ids: list[EntityLabelID]) -> list[EntityLabelGQL | Exception | None]:
+            from ai.backend.manager.api.gql.entity_label.types.node import (  # pants: no-infer-dep
+                EntityLabelGQL as EL,
+            )
+
+            dtos = await adapter.batch_load_by_ids(ids)
+            return [
+                dto if dto is None or isinstance(dto, Exception) else EL.from_pydantic(dto)
+                for dto in dtos
+            ]
+
+        return DataLoader(load_fn=load_fn)
+
+    @cached_property
+    def entity_node_loader(self) -> DataLoader[EntityIdentifier, EntityNodeGQL | None]:
+        """Resolves an entity from its id alone.
+
+        An :class:`EntityIdentifier` carries the kind it is an id of, so every read
+        holding one resolves it here rather than choosing a loader itself. A kind with
+        no loader answers ``None``.
+        """
+
+        async def load_fn(
+            ids: list[EntityIdentifier],
+        ) -> list[EntityNodeGQL | Exception | None]:
+            # Concurrent loads reach each kind's loader in one batch. A failed id
+            # stays an error on its own result.
+            results = await asyncio.gather(
+                *[self._entity_node(entity_id) for entity_id in ids], return_exceptions=True
+            )
+            answers: list[EntityNodeGQL | Exception | None] = []
+            for result in results:
+                if isinstance(result, Exception):
+                    answers.append(result)
+                elif isinstance(result, BaseException):
+                    raise result
+                else:
+                    answers.append(result)
+            return answers
+
+        return DataLoader(load_fn=load_fn)
+
+    async def _entity_node(self, entity_id: EntityIdentifier) -> EntityNodeGQL | None:
+        match entity_id.entity_type():
+            case AgentEntityType():
+                return await self.agent_by_uuid_loader.load(AgentUUID(entity_id))
+            case AppConfigAllowListEntityType():
+                return await self.app_config_allow_list_loader.load(AppConfigAllowListID(entity_id))
+            case AppConfigDefinitionEntityType():
+                return await self.app_config_definition_loader.load(
+                    AppConfigDefinitionID(entity_id)
+                )
+            case AppConfigFragmentEntityType():
+                return await self.app_config_fragment_loader.load(AppConfigFragmentID(entity_id))
+            case ArtifactRegistryEntityType():
+                return await self.artifact_registry_loader.load(ArtifactRegistryID(entity_id))
+            case ContainerRegistryEntityType():
+                return await self.container_registry_loader.load(ContainerRegistryID(entity_id))
+            case DeploymentEntityType():
+                return await self.deployment_loader.load(DeploymentID(entity_id))
+            case DomainEntityType():
+                return await self.domain_by_id_loader.load(DomainID(entity_id))
+            case IdleCheckerEntityType():
+                return await self.idle_checker_loader.load(IdleCheckerID(entity_id))
+            case ImageEntityType():
+                return await self.image_loader.load(ImageID(entity_id))
+            case NotificationChannelEntityType():
+                return await self.notification_channel_loader.load(NotificationChannelID(entity_id))
+            case NotificationRuleEntityType():
+                return await self.notification_rule_loader.load(NotificationRuleID(entity_id))
+            case ObjectStorageEntityType():
+                return await self.object_storage_loader.load(ObjectStorageID(entity_id))
+            case ProjectEntityType():
+                return await self.project_loader.load(ProjectID(entity_id))
+            case ResourceGroupEntityType():
+                return await self.resource_group_by_id_loader.load(ResourceGroupID(entity_id))
+            case RoleEntityType():
+                return await self.role_loader.load(RoleID(entity_id))
+            case RuntimeVariantEntityType():
+                return await self.runtime_variant_loader.load(RuntimeVariantID(entity_id))
+            case RuntimeVariantPresetEntityType():
+                return await self.runtime_variant_preset_loader.load(
+                    RuntimeVariantPresetID(entity_id)
+                )
+            case SessionEntityType():
+                return await self.session_loader.load(SessionID(entity_id))
+            case StorageNamespaceEntityType():
+                return await self.storage_namespace_loader.load(StorageNamespaceID(entity_id))
+            case UserEntityType():
+                return await self.user_loader.load(UserID(entity_id))
+            case VFolderEntityType():
+                return await self.vfolder_loader.load(VFolderUUID(entity_id))
+            case VFSStorageEntityType():
+                return await self.vfs_storage_loader.load(VFSStorageID(entity_id))
+            case _:
+                return None
+>>>>>>> d865b4a90 (fix(BAI-1528): keep a failing item from failing the whole data loader batch (#17419))
