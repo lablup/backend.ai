@@ -876,9 +876,7 @@ class DeploymentInfo:
     current_revision: ModelRevisionData | None = None
     policy: DeploymentPolicyData | None = None
     deploying_revision: ModelRevisionData | None = None
-    # The ids of the replicas (routes) the deployment holds. The DeploymentDBSource reads
-    # fill it; a bare DeploymentInfoSearcher result and the write-path results leave it
-    # None even when the replica count is set.
+    # The DeploymentDBSource reads fill it; write-path and bare-searcher results leave it None.
     replica_ids: list[UUID] | None = None
     sub_step: DeploymentLifecycleSubStep | None = None
 
