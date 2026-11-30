@@ -22,8 +22,10 @@ from ai.backend.common.data.entity.deployment_revision import DeploymentRevision
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
+from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.entity.session_group import SessionGroupID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.filter_specs import UUIDEqualMatchSpec
 from ai.backend.common.data.model_deployment.types import DeploymentStrategy
 from ai.backend.common.schema.deployment import IntOrPercent, ReplicaGroupRolloutSpec
@@ -64,6 +66,7 @@ from ai.backend.manager.models.resource_slot.row import (
     DeploymentRevisionResourceSlotRow,
     ResourceSlotTypeRow,
 )
+from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
 from ai.backend.manager.models.scheduling_history.row import DeploymentHistoryRow
 from ai.backend.manager.models.specs.pagination import NoPagination
@@ -108,6 +111,7 @@ _REQUIRED_TABLES: list[TableOrORM] = [
     PrometheusQueryPresetRow,
     EndpointAutoScalingRuleRow,
     DeploymentHistoryRow,
+    RoutingRow,
     VirtualEntityRow,
     EntityMembershipRow,
     ScopeBindingRow,
@@ -196,6 +200,24 @@ class DeploymentSeeder:
             current_revision_id=current_id,
             deploying_revision_id=deploying_id,
         )
+
+    async def seed_replicas(self, endpoint_id: DeploymentID, count: int) -> list[uuid.UUID]:
+        """``count`` route rows serving ``endpoint_id``; their ids, in insertion order."""
+        replica_ids = [ReplicaID(uuid.uuid4()) for _ in range(count)]
+        async with self.db.begin_session() as db_sess:
+            for replica_id in replica_ids:
+                db_sess.add(
+                    RoutingRow(
+                        id=replica_id,
+                        endpoint=endpoint_id,
+                        session_owner=UserID(self.user_id),
+                        domain=self.domain_name,
+                        project=ProjectID(self.project_id),
+                        traffic_ratio=1.0,
+                        revision=DeploymentRevisionID(uuid.uuid4()),
+                    )
+                )
+        return list(replica_ids)
 
 
 @pytest.fixture
@@ -426,6 +448,16 @@ class TestSearchLegacyEndpoints:
         assert info.deploying_revision_id is None
         assert info.deploying_revision is None
 
+    async def test_fills_the_replica_ids(
+        self, deployment_repository: DeploymentRepository, seeder: DeploymentSeeder
+    ) -> None:
+        seeded = await seeder.seed(deploying_revision_exists=True)
+        replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=3)
+
+        info = await self._search(deployment_repository, seeded.endpoint_id)
+
+        assert set(info.replica_ids or []) == set(replica_ids)
+
 
 class TestScopedSearchDeployments:
     @pytest.fixture
@@ -467,6 +499,27 @@ class TestScopedSearchDeployments:
         assert item.policy is not None
         assert item.policy.strategy == DeploymentStrategy.ROLLING
 
+    async def test_fills_the_replica_ids(
+        self,
+        deployment_repository: DeploymentRepository,
+        seeded_in_project: SeededDeployment,
+        seeder: DeploymentSeeder,
+        project_id: uuid.UUID,
+    ) -> None:
+        seeded = seeded_in_project
+        replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=2)
+
+        result = await deployment_repository.scoped_search_deployments(
+            ScopedSearcher(
+                scopes=[ProjectDeploymentTarget(project_id=ProjectID(project_id))],
+                used_by=[],
+                searcher=DeploymentSearcher(pagination=NoPagination()),
+            )
+        )
+
+        (item,) = result.items
+        assert set(item.replica_state.replica_ids) == set(replica_ids)
+
 
 class TestGlobalSearchDeployments:
     async def test_fills_the_policy(
@@ -482,6 +535,19 @@ class TestGlobalSearchDeployments:
         assert item.id == seeded.endpoint_id
         assert item.policy is not None
         assert item.policy.strategy == DeploymentStrategy.ROLLING
+
+    async def test_fills_the_replica_ids(
+        self, deployment_repository: DeploymentRepository, seeder: DeploymentSeeder
+    ) -> None:
+        seeded = await seeder.seed(deploying_revision_exists=True)
+        replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=2)
+
+        result = await deployment_repository.global_search_deployments(
+            GlobalSearcher(used_by=[], searcher=DeploymentSearcher(pagination=NoPagination()))
+        )
+
+        (item,) = result.items
+        assert set(item.replica_state.replica_ids) == set(replica_ids)
 
 
 class TestSearchDeploymentsWithLastHistory:
@@ -573,6 +639,16 @@ class TestGetEndpointInfo:
         assert info.deploying_revision.id == seeded.deploying_revision_id
         assert info.policy is not None
         assert info.policy.strategy == DeploymentStrategy.ROLLING
+
+    async def test_fills_the_replica_ids(
+        self, deployment_repository: DeploymentRepository, seeder: DeploymentSeeder
+    ) -> None:
+        seeded = await seeder.seed(deploying_revision_exists=True)
+        replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=3)
+
+        info = await deployment_repository.get_endpoint_info(seeded.endpoint_id)
+
+        assert set(info.replica_ids or []) == set(replica_ids)
 
 
 class TestGetModifiedEndpoint:
