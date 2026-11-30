@@ -876,6 +876,10 @@ class DeploymentInfo:
     current_revision: ModelRevisionData | None = None
     policy: DeploymentPolicyData | None = None
     deploying_revision: ModelRevisionData | None = None
+    # The ids of the replicas (routes) the deployment holds. The DeploymentDBSource reads
+    # fill it; a bare DeploymentInfoSearcher result and the write-path results leave it
+    # None even when the replica count is set.
+    replica_ids: list[UUID] | None = None
     sub_step: DeploymentLifecycleSubStep | None = None
 
     def with_revisions_and_policy(
@@ -895,6 +899,9 @@ class DeploymentInfo:
             deploying_revision=deploying_revision,
             policy=policy,
         )
+
+    def with_replica_ids(self, replica_ids: list[UUID]) -> Self:
+        return replace(self, replica_ids=replica_ids)
 
 
 @dataclass(frozen=True)

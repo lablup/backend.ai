@@ -40,6 +40,7 @@ from ai.backend.manager.data.deployment.creator import (
 from ai.backend.manager.data.deployment.types import (
     ClusterConfigData,
     DeploymentInfo,
+    DeploymentInfoSearchResult,
     DeploymentMetadata,
     DeploymentNetworkData,
     DeploymentOptions,
@@ -59,7 +60,8 @@ from ai.backend.manager.data.deployment.types import (
 from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
 from ai.backend.manager.models.deployment_policy.upserters import DeploymentPolicyUpserter
 from ai.backend.manager.models.endpoint.creators import EndpointTokenCreator
-from ai.backend.manager.models.specs.pagination import OffsetPagination
+from ai.backend.manager.models.endpoint.searchers import DeploymentInfoSearcher
+from ai.backend.manager.models.specs.pagination import NoPagination, OffsetPagination
 from ai.backend.manager.repositories.agent.repository import AgentRepository
 from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
@@ -69,8 +71,17 @@ from ai.backend.manager.services.deployment.actions.access_token.create_access_t
 from ai.backend.manager.services.deployment.actions.deployment_policy.upsert_deployment_policy import (
     UpsertDeploymentPolicyAction,
 )
+from ai.backend.manager.services.deployment.actions.get_deployment_by_id import (
+    GetDeploymentByIdAction,
+)
+from ai.backend.manager.services.deployment.actions.get_legacy_deployment_by_id import (
+    GetLegacyDeploymentByIdAction,
+)
 from ai.backend.manager.services.deployment.actions.model_revision.add_model_revision import (
     AddModelRevisionAction,
+)
+from ai.backend.manager.services.deployment.actions.search_legacy_deployments import (
+    GlobalSearchLegacyDeploymentsAction,
 )
 from ai.backend.manager.services.deployment.service import (
     DeploymentService,
@@ -683,3 +694,138 @@ class TestConvertDeploymentInfoToData:
         legacy_data = _convert_deployment_info_to_legacy_data(deployment_info)
         assert legacy_data.revision is not None
         assert legacy_data.revision.id == current_data.id
+
+    def test_read_returns_the_deployment_replica_ids(self) -> None:
+        """Both projections carry the replica ids the repository read filled in."""
+        replica_ids = [uuid.uuid4() for _ in range(3)]
+        deployment_info = _make_deployment_info(replica_ids=replica_ids)
+
+        deployment_data = _convert_deployment_info_to_data(deployment_info)
+        legacy_data = _convert_deployment_info_to_legacy_data(deployment_info)
+
+        assert deployment_data.replica_state.replica_ids == replica_ids
+        assert legacy_data.replica_state.replica_ids == replica_ids
+
+    def test_read_falls_back_to_bare_ids_when_unfilled(self) -> None:
+        """A write-path result that left the replica ids unset reads as bare ``[]``."""
+        deployment_info = _make_deployment_info(replica_ids=None)
+
+        deployment_data = _convert_deployment_info_to_data(deployment_info)
+        legacy_data = _convert_deployment_info_to_legacy_data(deployment_info)
+
+        assert deployment_data.replica_state.replica_ids == []
+        assert legacy_data.replica_state.replica_ids == []
+
+
+class TestDeploymentReplicaIdReads(DeploymentServiceBaseFixtures):
+    """The deployment reads answer the replica ids the repository read filled in.
+
+    Regression: the reads returned a bare ``replica_ids=[]`` because the converters
+    had no source for them (BEP-1013 replicaManagement.replicas).
+    """
+
+    @pytest.fixture
+    def replica_ids(self) -> list[uuid.UUID]:
+        return [uuid.uuid4() for _ in range(3)]
+
+    @pytest.fixture
+    def deployment_id(self) -> uuid.UUID:
+        return uuid.uuid4()
+
+    @pytest.fixture
+    def deployment_info(
+        self, deployment_id: uuid.UUID, replica_ids: list[uuid.UUID]
+    ) -> DeploymentInfo:
+        return _make_deployment_info(
+            deployment_id=DeploymentID(deployment_id), replica_ids=replica_ids
+        )
+
+    async def test_get_returns_the_deployment_replica_ids(
+        self,
+        deployment_service: DeploymentService,
+        mock_deployment_repository: MagicMock,
+        deployment_id: uuid.UUID,
+        deployment_info: DeploymentInfo,
+        replica_ids: list[uuid.UUID],
+    ) -> None:
+        mock_deployment_repository.get_endpoint_info = AsyncMock(return_value=deployment_info)
+
+        result = await deployment_service.get_deployment_by_id(
+            GetDeploymentByIdAction(deployment_id=DeploymentID(deployment_id))
+        )
+
+        assert result.data.replica_state.replica_ids == replica_ids
+
+    async def test_legacy_get_returns_the_deployment_replica_ids(
+        self,
+        deployment_service: DeploymentService,
+        mock_deployment_repository: MagicMock,
+        deployment_id: uuid.UUID,
+        deployment_info: DeploymentInfo,
+        replica_ids: list[uuid.UUID],
+    ) -> None:
+        mock_deployment_repository.get_legacy_endpoint_info = AsyncMock(
+            return_value=deployment_info
+        )
+
+        result = await deployment_service.get_legacy_deployment_by_id(
+            GetLegacyDeploymentByIdAction(deployment_id=DeploymentID(deployment_id))
+        )
+
+        assert result.data.replica_state.replica_ids == replica_ids
+
+    async def test_legacy_search_returns_the_deployment_replica_ids(
+        self,
+        deployment_service: DeploymentService,
+        mock_deployment_repository: MagicMock,
+        deployment_info: DeploymentInfo,
+        replica_ids: list[uuid.UUID],
+    ) -> None:
+        mock_deployment_repository.search_legacy_endpoints = AsyncMock(
+            return_value=DeploymentInfoSearchResult(
+                items=[deployment_info],
+                total_count=1,
+                has_next_page=False,
+                has_previous_page=False,
+            )
+        )
+
+        result = await deployment_service.search_legacy_deployments(
+            GlobalSearchLegacyDeploymentsAction(searcher=DeploymentInfoSearcher(NoPagination()))
+        )
+
+        (data,) = result.data
+        assert data.replica_state.replica_ids == replica_ids
+
+
+def _make_deployment_info(
+    *,
+    deployment_id: DeploymentID | None = None,
+    replica_ids: list[uuid.UUID] | None = None,
+) -> DeploymentInfo:
+    """A deployment the repository read has filled with ``replica_ids``."""
+    return DeploymentInfo(
+        primary_replica_group_id=ReplicaGroupID(uuid.uuid4()),
+        id=deployment_id or DeploymentID(uuid.uuid4()),
+        metadata=DeploymentMetadata(
+            name="replica-ids-test",
+            domain="default",
+            project=uuid.uuid4(),
+            resource_group="default",
+            created_user=uuid.uuid4(),
+            session_owner=uuid.uuid4(),
+            created_at=datetime(2024, 1, 1, tzinfo=UTC),
+            revision_history_limit=10,
+        ),
+        state=DeploymentState(
+            lifecycle=EndpointLifecycle.READY,
+            scaling_state=ScalingState.STABLE,
+            retry_count=0,
+        ),
+        replica=ReplicaData(replica_count=len(replica_ids or []), desired_replica_count=None),
+        network=DeploymentNetworkData(
+            open_to_public=False, access_token_ids=None, url=None, preferred_domain_name=None
+        ),
+        options=DeploymentOptions(),
+        replica_ids=replica_ids,
+    )
