@@ -27,7 +27,7 @@ from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.filter_specs import UUIDEqualMatchSpec
-from ai.backend.common.data.model_deployment.types import DeploymentStrategy
+from ai.backend.common.data.model_deployment.types import DeploymentStrategy, RouteStatus
 from ai.backend.common.schema.deployment import IntOrPercent, ReplicaGroupRolloutSpec
 from ai.backend.common.types import AutoScalingMetricSource, ClusterMode, ResourceSlot
 from ai.backend.manager.data.deployment.types import DeploymentHandlerCategory, DeploymentInfo
@@ -455,6 +455,30 @@ class TestSearchLegacyEndpoints:
     ) -> None:
         seeded = await seeder.seed(deploying_revision_exists=True)
         replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=3)
+
+        info = await self._search(deployment_repository, seeded.endpoint_id)
+
+        assert set(info.replica_ids or []) == set(replica_ids)
+
+    async def test_excludes_a_terminated_route(
+        self, deployment_repository: DeploymentRepository, seeder: DeploymentSeeder
+    ) -> None:
+        seeded = await seeder.seed(deploying_revision_exists=True)
+        replica_ids = await seeder.seed_replicas(seeded.endpoint_id, count=2)
+        terminated_id = ReplicaID(uuid.uuid4())
+        async with seeder.db.begin_session() as db_sess:
+            db_sess.add(
+                RoutingRow(
+                    id=terminated_id,
+                    endpoint=seeded.endpoint_id,
+                    session_owner=UserID(seeder.user_id),
+                    domain=seeder.domain_name,
+                    project=ProjectID(seeder.project_id),
+                    traffic_ratio=1.0,
+                    revision=DeploymentRevisionID(uuid.uuid4()),
+                    status=RouteStatus.TERMINATED,
+                )
+            )
 
         info = await self._search(deployment_repository, seeded.endpoint_id)
 
