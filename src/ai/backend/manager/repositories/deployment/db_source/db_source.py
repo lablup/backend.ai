@@ -549,7 +549,14 @@ class DeploymentDBSource:
                 DeploymentReplicaTarget(deployment_id=deployment_id)
                 for deployment_id in deployment_ids
             ],
-            ModelReplicaSearcher(pagination=NoPagination()),
+            ModelReplicaSearcher(
+                pagination=NoPagination(),
+                conditions=[
+                    ReplicaSearchableFields.own.status.filter.in_(
+                        RouteStatus.active_route_statuses()
+                    )
+                ],
+            ),
         )
         replica_ids: dict[DeploymentID, list[uuid.UUID]] = {
             deployment_id: [] for deployment_id in deployment_ids

@@ -103,7 +103,9 @@ class ReplicaStateDTO(BackendAISchema):
     """Replica state information."""
 
     desired_replica_count: int = Field(description="Desired number of replicas")
-    replica_ids: list[UUID] = Field(description="IDs of current replicas")
+    replica_ids: list[UUID] = Field(
+        description="IDs of the deployment's current replicas: routes in the provisioning or running status"
+    )
 
 
 class RevisionDTO(BackendAISchema):

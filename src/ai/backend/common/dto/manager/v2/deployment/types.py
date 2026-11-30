@@ -158,7 +158,9 @@ class ReplicaStateInfo(BaseResponseModel):
 
     replica_count: int
     desired_replica_count: int
-    replica_ids: list[UUID]
+    replica_ids: list[UUID] = Field(
+        description="IDs of the deployment's current replicas: routes in the provisioning or running status"
+    )
 
 
 class RollingUpdateConfigInfo(BaseResponseModel):
