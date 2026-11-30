@@ -69,6 +69,7 @@ from ai.backend.manager.models.resource_slot.row import (
 from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
 from ai.backend.manager.models.scheduling_history.row import DeploymentHistoryRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
 from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
@@ -95,6 +96,7 @@ _REQUIRED_TABLES: list[TableOrORM] = [
     UserRow,
     KeyPairRow,
     ProjectRow,
+    SessionRow,
     ContainerRegistryRow,
     ImageRow,
     ResourceSlotTypeRow,
