@@ -11,6 +11,7 @@ from ai.backend.common.types import VFolderUsageMode
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.vfolder.types import VFolderLocation, VFolderOwnershipType
 from ai.backend.manager.errors.deployment import DeploymentDefinitionFileReadError
+from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
 from ai.backend.manager.repositories.deployment.storage_source.storage_source import (
     DeploymentStorageSource,
 )
@@ -58,27 +59,33 @@ class TestDeploymentStorageSource:
         "case",
         [
             pytest.param(
-                AbsentFileCase(fetch_error=FileNotFoundError(), content=None), id="missing"
+                AbsentFileCase(
+                    fetch_error=StorageProxyFileContentEmpty("No content received"), content=None
+                ),
+                id="missing",
             ),
             pytest.param(AbsentFileCase(fetch_error=None, content=b""), id="empty"),
         ],
     )
-    async def test_absent_file_returns_none(
+    async def test_absent_file_returns_none_without_an_error_log(
         self,
         deployment_storage_source: DeploymentStorageSource,
         fetch_file_content: AsyncMock,
         vfolder_location: VFolderLocation,
         case: AbsentFileCase,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         fetch_file_content.side_effect = case.fetch_error
         fetch_file_content.return_value = case.content
 
-        result = await deployment_storage_source.fetch_deployment_config(
-            vfolder_location,
-            ["deployment-config.yaml"],
-        )
+        with caplog.at_level(logging.ERROR):
+            result = await deployment_storage_source.fetch_deployment_config(
+                vfolder_location,
+                ["deployment-config.yaml"],
+            )
 
         assert result is None
+        assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
     async def test_malformed_model_definition_raises_domain_error(
         self,
