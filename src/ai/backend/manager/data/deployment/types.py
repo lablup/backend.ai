@@ -876,6 +876,8 @@ class DeploymentInfo:
     current_revision: ModelRevisionData | None = None
     policy: DeploymentPolicyData | None = None
     deploying_revision: ModelRevisionData | None = None
+    # The DeploymentDBSource reads fill it; write-path and bare-searcher results leave it None.
+    replica_ids: list[UUID] | None = None
     sub_step: DeploymentLifecycleSubStep | None = None
 
     def with_revisions_and_policy(
@@ -895,6 +897,9 @@ class DeploymentInfo:
             deploying_revision=deploying_revision,
             policy=policy,
         )
+
+    def with_replica_ids(self, replica_ids: list[UUID]) -> Self:
+        return replace(self, replica_ids=replica_ids)
 
 
 @dataclass(frozen=True)

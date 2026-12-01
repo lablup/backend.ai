@@ -203,8 +203,13 @@ from ai.backend.manager.models.resource_slot.row import (
 from ai.backend.manager.models.resource_slot.searchers import RevisionResourceSlotSearcher
 from ai.backend.manager.models.routing.creators import ReplicaCreator
 from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.routing.scopes import DeploymentReplicaTarget
 from ai.backend.manager.models.routing.searchable_fields import ReplicaSearchableFields
-from ai.backend.manager.models.routing.searchers import RouteDataSearcher, RouteInfoSearcher
+from ai.backend.manager.models.routing.searchers import (
+    ModelReplicaSearcher,
+    RouteDataSearcher,
+    RouteInfoSearcher,
+)
 from ai.backend.manager.models.routing.updaters import ReplicaBatchUpdater, ReplicaUpdater
 from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
 from ai.backend.manager.models.runtime_variant.searchable_fields import (
@@ -445,7 +450,7 @@ class DeploymentDBSource:
     async def _get_deployment_info(
         self, r: V2ReadOps, deployment_id: DeploymentID
     ) -> DeploymentInfo:
-        """The deployment ``deployment_id``, with its revisions and policy."""
+        """The deployment ``deployment_id``, with its revisions, policy and replica ids."""
         infos = await self._search_deployment_infos(
             r,
             [
@@ -456,7 +461,7 @@ class DeploymentDBSource:
         )
         if not infos:
             raise EndpointNotFound(f"Endpoint {deployment_id} not found")
-        return infos[0]
+        return (await self._attach_replica_ids(r, infos))[0]
 
     async def _attach_revisions_and_policy(
         self, r: V2ReadOps, infos: Sequence[DeploymentInfo]
@@ -532,6 +537,40 @@ class DeploymentDBSource:
         for policy in result.items:
             policies[DeploymentID(policy.endpoint)] = policy
         return policies
+
+    async def _read_replica_ids(
+        self, r: V2ReadOps, deployment_ids: Sequence[DeploymentID]
+    ) -> dict[DeploymentID, list[uuid.UUID]]:
+        """The replica ids each named deployment holds, by the deployment id."""
+        if not deployment_ids:
+            return {}
+        result = await r.search_with_scopes(
+            [
+                DeploymentReplicaTarget(deployment_id=deployment_id)
+                for deployment_id in deployment_ids
+            ],
+            ModelReplicaSearcher(
+                pagination=NoPagination(),
+                conditions=[
+                    ReplicaSearchableFields.own.status.filter.in_(
+                        RouteStatus.active_route_statuses()
+                    )
+                ],
+            ),
+        )
+        replica_ids: dict[DeploymentID, list[uuid.UUID]] = {
+            deployment_id: [] for deployment_id in deployment_ids
+        }
+        for replica in result.items:
+            replica_ids.setdefault(DeploymentID(replica.deployment_id), []).append(replica.id)
+        return replica_ids
+
+    async def _attach_replica_ids(
+        self, r: V2ReadOps, infos: Sequence[DeploymentInfo]
+    ) -> list[DeploymentInfo]:
+        """``infos`` with the replica ids each deployment holds."""
+        replica_ids = await self._read_replica_ids(r, [info.id for info in infos])
+        return [info.with_replica_ids(replica_ids.get(info.id) or []) for info in infos]
 
     async def get_image_id(self, image: ImageIdentifier) -> ImageID:
         """The live image the canonical names for the architecture, or that carries it as an
@@ -739,12 +778,16 @@ class DeploymentDBSource:
             # Apply the values to the loaded row without writing them.
             for column, value in updater.build_values().items():
                 setattr(existing_row, column, value)
-            return existing_row.to_bare_deployment_info().with_revisions_and_policy(
-                current_revision_id=loaded.current_revision_id,
-                deploying_revision_id=loaded.deploying_revision_id,
-                current_revision=loaded.current_revision,
-                deploying_revision=loaded.deploying_revision,
-                policy=loaded.policy,
+            return (
+                existing_row.to_bare_deployment_info()
+                .with_revisions_and_policy(
+                    current_revision_id=loaded.current_revision_id,
+                    deploying_revision_id=loaded.deploying_revision_id,
+                    current_revision=loaded.current_revision,
+                    deploying_revision=loaded.deploying_revision,
+                    policy=loaded.policy,
+                )
+                .with_replica_ids(loaded.replica_ids or [])
             )
 
     async def update_endpoint_with_spec(
@@ -1212,6 +1255,7 @@ class DeploymentDBSource:
         async with self._reconcile_ops.read_ops() as r:
             result = await r.search_in_global(searcher)
             items = await self._attach_revisions_and_policy(r, result.items)
+            items = await self._attach_replica_ids(r, items)
         return DeploymentInfoSearchResult(
             items=items,
             total_count=result.total_count,
@@ -1225,7 +1269,7 @@ class DeploymentDBSource:
         """A page of the deployments the scopes reach, each with its policy."""
         async with self._reconcile_ops.read_ops() as r:
             result = await r.scoped_search(scoped)
-            return await self._attach_policies(r, result)
+            return await self._attach_search_extras(r, result)
 
     async def global_search_deployments(
         self, global_searcher: GlobalSearcher[EndpointRow, ModelDeploymentData]
@@ -1233,14 +1277,24 @@ class DeploymentDBSource:
         """A page of every deployment, each with its policy."""
         async with self._reconcile_ops.read_ops() as r:
             result = await r.global_search(global_searcher)
-            return await self._attach_policies(r, result)
+            return await self._attach_search_extras(r, result)
 
-    async def _attach_policies(
+    async def _attach_search_extras(
         self, r: V2ReadOps, result: SearcherResult[ModelDeploymentData]
     ) -> SearcherResult[ModelDeploymentData]:
-        """``result`` with the policy of each deployment that has one."""
+        """``result`` with each deployment's policy and replica ids filled."""
         policies = await self._read_policies(r, [item.id for item in result.items])
-        items = [replace(item, policy=policies.get(item.id)) for item in result.items]
+        replica_ids = await self._read_replica_ids(r, [item.id for item in result.items])
+        items = [
+            replace(
+                item,
+                policy=policies.get(item.id),
+                replica_state=replace(
+                    item.replica_state, replica_ids=replica_ids.get(item.id) or []
+                ),
+            )
+            for item in result.items
+        ]
         return replace(result, items=items)
 
     async def get_endpoint_id_by_session(
