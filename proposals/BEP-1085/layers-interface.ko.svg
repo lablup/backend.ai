@@ -12,7 +12,7 @@
 <text class="t" x="345.0" y="53.0" text-anchor="middle">reconcile</text>
 <text class="s" x="345.0" y="71.0" text-anchor="middle">Runtime, Store 정의</text>
 <rect class="acc" x="470" y="30" width="180" height="56" rx="10"/>
-<text class="t" x="560.0" y="53.0" text-anchor="middle">transport</text>
+<text class="t" x="560.0" y="53.0" text-anchor="middle">api</text>
 <text class="s" x="560.0" y="71.0" text-anchor="middle">Service, 인증 정의</text>
 <rect class="box" x="30" y="130" width="190" height="56" rx="10"/>
 <text class="t" x="125.0" y="153.0" text-anchor="middle">store/postgres</text>

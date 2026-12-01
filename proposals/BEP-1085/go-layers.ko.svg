@@ -1,25 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-label="v2 Go 코드의 계층과 조립 패키지"><style>
-.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}
-.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" role="img" aria-label="v2 Go 코드의 계층과 조립 패키지"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
-@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.t{fill:#e5e7eb}.s{fill:#94a3b8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="760" height="400" rx="12"/>
-<rect class="box" x="20" y="20" width="200" height="44" rx="10"/><text class="t" x="34" y="47">cmd/manager, cmd/worker</text>
-<rect class="box" x="540" y="20" width="200" height="44" rx="10"/><text class="t" x="554" y="47">tests/integration</text>
-<rect class="acc" x="20" y="90" width="720" height="50" rx="10"/><text class="t" x="34" y="112">internal/manager/app, internal/worker/app</text><text class="s" x="34" y="130">바이너리 조립, runtime 구현 선택. cmd 와 integration 만 import</text>
-<rect class="acc" x="20" y="166" width="720" height="50" rx="10"/><text class="t" x="34" y="188">internal/assembly/&lt;엔티티&gt;</text><text class="s" x="34" y="206">엔티티의 구성 요소를 조립. app 만 import</text>
-<rect class="box" x="20" y="244" width="136" height="64" rx="10"/><text class="t" x="30" y="268">transport</text><text class="s" x="30" y="288">Service 정의</text>
-<rect class="box" x="166" y="244" width="136" height="64" rx="10"/><text class="t" x="176" y="268">service</text><text class="s" x="176" y="288">Store 정의</text>
-<rect class="box" x="312" y="244" width="136" height="64" rx="10"/><text class="t" x="322" y="268">store/postgres</text><text class="s" x="322" y="288">구현, service 를 모름</text>
-<rect class="box" x="458" y="244" width="136" height="64" rx="10"/><text class="t" x="468" y="268">reconcile</text><text class="s" x="468" y="288">Runtime, Store 정의</text>
-<rect class="box" x="604" y="244" width="136" height="64" rx="10"/><text class="t" x="614" y="268">runtime</text><text class="s" x="614" y="288">구현(fake 포함)</text>
-<rect class="box" x="20" y="330" width="720" height="40" rx="10"/><text class="t" x="34" y="355">domain/&lt;엔티티&gt;</text><text class="s" x="180" y="355">의존 없음. 모든 interface 시그니처는 domain 타입만</text>
-<path class="ac" d="M120 64 V84"/><path class="ac" d="M640 64 V84"/><path class="ac" d="M380 140 V160"/>
-<path class="ln" d="M88 216 V238"/><path class="ln" d="M234 216 V238"/><path class="ln" d="M380 216 V238"/><path class="ln" d="M526 216 V238"/><path class="ln" d="M672 216 V238"/>
-<path class="ln" d="M380 308 V324"/>
-<path class="ah" d="M114 84 L126 84 L120 90 Z"/><path class="ah" d="M634 84 L646 84 L640 90 Z"/><path class="ah" d="M374 160 L386 160 L380 166 Z"/>
-<path class="al" d="M82 238 L94 238 L88 244 Z"/><path class="al" d="M228 238 L240 238 L234 244 Z"/><path class="al" d="M374 238 L386 238 L380 244 Z"/><path class="al" d="M520 238 L532 238 L526 244 Z"/><path class="al" d="M666 238 L678 238 L672 244 Z"/>
-<path class="al" d="M374 324 L386 324 L380 330 Z"/>
-<text class="s" x="20" y="392">구현 import 는 assembly 와 app 에서만 허용(depguard 검사). 화살표는 import 방향</text>
+<rect class="bg" width="760" height="430" rx="12"/>
+<rect class="box" x="20" y="20" width="220" height="44" rx="10"/>
+<text class="t" x="34" y="42" text-anchor="start">cmd/&lt;바이너리&gt;</text>
+<rect class="box" x="540" y="20" width="200" height="44" rx="10"/>
+<text class="t" x="554" y="42" text-anchor="start">tests/integration</text>
+<rect class="acc" x="20" y="90" width="720" height="56" rx="10"/>
+<text class="t" x="34" y="112" text-anchor="start">internal/&lt;바이너리&gt;/app</text>
+<text class="s" x="34" y="132" text-anchor="start">바이너리 조립, runtime 구현 선택. cmd 와 integration 만 import</text>
+<rect class="acc" x="20" y="172" width="720" height="56" rx="10"/>
+<text class="t" x="34" y="194" text-anchor="start">internal/assembly/&lt;엔티티&gt;</text>
+<text class="s" x="34" y="214" text-anchor="start">엔티티의 구성 요소를 조립. app 만 import</text>
+<rect class="box" x="20.0" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="76.5" y="279.0" text-anchor="middle">api</text>
+<text class="s" x="76.5" y="297.0" text-anchor="middle">Service 정의</text>
+<text class="s" x="76.5" y="315.0" text-anchor="middle">gen/ 포함</text>
+<rect class="box" x="141.4" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="197.9" y="279.0" text-anchor="middle">service</text>
+<text class="s" x="197.9" y="297.0" text-anchor="middle">Store 정의</text>
+<text class="s" x="197.9" y="315.0" text-anchor="middle">엔티티마다 하위</text>
+<rect class="box" x="262.8" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="319.3" y="279.0" text-anchor="middle">store/postgres</text>
+<text class="s" x="319.3" y="297.0" text-anchor="middle">구현</text>
+<text class="s" x="319.3" y="315.0" text-anchor="middle">쓰는 계층별 분리</text>
+<rect class="box" x="384.2" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="440.7" y="279.0" text-anchor="middle">reconcile</text>
+<text class="s" x="440.7" y="297.0" text-anchor="middle">Runtime,</text>
+<text class="s" x="440.7" y="315.0" text-anchor="middle">Store 정의</text>
+<rect class="box" x="505.6" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="562.1" y="279.0" text-anchor="middle">runtime</text>
+<text class="s" x="562.1" y="297.0" text-anchor="middle">구현</text>
+<text class="s" x="562.1" y="315.0" text-anchor="middle">fake 포함</text>
+<rect class="box" x="627.0" y="258" width="113" height="70" rx="10"/>
+<text class="t" x="683.5" y="279.0" text-anchor="middle">contract</text>
+<text class="s" x="683.5" y="297.0" text-anchor="middle">컴포넌트 사이</text>
+<text class="s" x="683.5" y="315.0" text-anchor="middle">요청, 보고 타입</text>
+<rect class="box" x="20" y="356" width="720" height="40" rx="10"/>
+<text class="t" x="34" y="381" text-anchor="start">domain/&lt;엔티티&gt;</text>
+<text class="s" x="200" y="381" text-anchor="start">의존 없음. 모든 interface 시그니처는 domain 타입만</text>
+<path class="ac" d="M120 64 L120 90"/>
+<polygon class="ah" points="114,84 126,84 120,90"/>
+<path class="ac" d="M640 64 L640 90"/>
+<polygon class="ah" points="634,84 646,84 640,90"/>
+<path class="ac" d="M380 146 L380 172"/>
+<polygon class="ah" points="374,166 386,166 380,172"/>
+<path class="ln" d="M76.5 228 L76.5 258"/>
+<polygon class="al" points="70.5,252 82.5,252 76.5,258"/>
+<path class="ln" d="M76.5 328 L76.5 356"/>
+<polygon class="al" points="70.5,350 82.5,350 76.5,356"/>
+<path class="ln" d="M197.9 228 L197.9 258"/>
+<polygon class="al" points="191.9,252 203.9,252 197.9,258"/>
+<path class="ln" d="M197.9 328 L197.9 356"/>
+<polygon class="al" points="191.9,350 203.9,350 197.9,356"/>
+<path class="ln" d="M319.3 228 L319.3 258"/>
+<polygon class="al" points="313.3,252 325.3,252 319.3,258"/>
+<path class="ln" d="M319.3 328 L319.3 356"/>
+<polygon class="al" points="313.3,350 325.3,350 319.3,356"/>
+<path class="ln" d="M440.7 228 L440.7 258"/>
+<polygon class="al" points="434.7,252 446.7,252 440.7,258"/>
+<path class="ln" d="M440.7 328 L440.7 356"/>
+<polygon class="al" points="434.7,350 446.7,350 440.7,356"/>
+<path class="ln" d="M562.1 228 L562.1 258"/>
+<polygon class="al" points="556.1,252 568.1,252 562.1,258"/>
+<path class="ln" d="M562.1 328 L562.1 356"/>
+<polygon class="al" points="556.1,350 568.1,350 562.1,356"/>
+<path class="ln" d="M683.5 228 L683.5 258"/>
+<polygon class="al" points="677.5,252 689.5,252 683.5,258"/>
+<path class="ln" d="M683.5 328 L683.5 356"/>
+<polygon class="al" points="677.5,350 689.5,350 683.5,356"/>
+<text class="s" x="20" y="418" text-anchor="start">구현 import 는 assembly 와 app 에서만 허용(depguard 검사). 화살표는 import 방향</text>
 </svg>

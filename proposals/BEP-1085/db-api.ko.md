@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1085 (v2 Go 코드 구조)
-scope: 쿼리 빌더, store 의 트랜잭션 소유, gqlgen 과 oapi-codegen
+scope: api 와 worker 의 DB 쿼리 패키지, store 의 트랜잭션 소유, 강제와 검사, gqlgen 과 oapi-codegen, 스키마 원본
 depends-on: [layers.ko.md]
 -->
 
@@ -9,31 +9,66 @@ depends-on: [layers.ko.md]
 
 ## 설계
 
-### DB 접근과 store
+### 쿼리 방식과 store 패키지
 
-![DB 접근과 store](db-access.ko.svg)
+![쿼리 방식과 store 패키지](db-access.ko.svg)
 
-store 가 트랜잭션을 맡고 쿼리는 생성형 쿼리 빌더로 작성합니다. 상태 모델과 삭제 수명은 BEP-1084 를 따릅니다.
+store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 쿼리 두 방식으로 작성합니다. store 패키지는 쓰는 계층 이름으로 나누고 상태 모델과 삭제 수명은 BEP-1084 를 따릅니다.
+
+| 쿼리 | 작성 방식 |
+|---|---|
+| api 의 읽기(동적: filter, 정렬, page, 선택 필드) | 동적 쿼리 틀 `internal/store/postgres/search/` 를 반드시 거침. 틀이 scope 누락과 page 상한 없는 조회를 막음 |
+| 정해진 쿼리(api 의 의도 기록, worker 의 claim `FOR UPDATE SKIP LOCKED`, `term` 조건부 전이, batch 삭제) | `internal/store/postgres/sql/queries/*.sql` 의 정적 SQL 에서 sqlc 로 `sql/gen/` 에 생성 |
+
+| store 패키지 | 쓰는 계층 | 사용 |
+|---|---|---|
+| `internal/store/postgres/service/<엔티티>/` | service | search 와 sql |
+| `internal/store/postgres/reconcile/<엔티티>/` | reconcile | sql 만 |
+| `internal/store/postgres/schema/` | 둘 다 | migration 에서 생성한 table 타입을 공유 |
+
+기각한 대안: 쿼리 빌더 하나로 모두 작성. api 의 동적 쿼리와 worker 의 최적화 쿼리는 리뷰 기준과 검사가 달라 한 방식으로 강제할 수 없습니다.
+
+### 강제와 검사
+
+![store 의 의존 강제와 CI 검사](db-enforce.ko.svg)
+
+depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙(큰 table 순차 탐색 금지 등)을 적용합니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
+
+| 강제 | 내용 |
+|---|---|
+| depguard | reconcile store 와 `internal/reconcile` 은 search 와 쿼리 빌더를 import 하지 않음 |
+| depguard | service store 와 reconcile store 는 서로 import 하지 않음 |
+| depguard | `service`, `reconcile` 은 DB driver 와 SQL 패키지를 직접 import 하지 않음 |
+| depguard | api 바이너리 조립은 service store 만, worker 조립은 reconcile store 만 사용 |
+| CI | sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙을 적용 |
+| 리뷰 | 정적 SQL 은 실행 계획과 함께, api 쿼리는 search 틀을 거쳤는지 확인 |
 
 | 항목 | 규칙 |
 |---|---|
-| 쿼리 | table 타입을 생성하는 쿼리 빌더 하나로 고정 쿼리와 동적 검색을 작성 |
 | 쿼리 규칙 | `SELECT *`, column 목록 없는 `INSERT`, `COPY` 를 만들지 않음 |
 | 트랜잭션 | store 가 맡음 |
 | 연결 | PgBouncer 없이 서버마다 연결 풀 상한을 둠 |
 | 이름 유일성 | 삭제하지 않은 row 에만 적용 |
 
-기각한 대안: sqlc 와 문자열 빌더. 고정 쿼리는 sqlc 로, 동적 검색은 문자열 빌더로 나뉘어 쿼리 작성 방식이 둘이 됩니다.
+### API 코드 생성과 스키마 원본
 
-### API 코드 생성
+![API 코드 생성과 스키마 원본](api-generation.ko.svg)
 
-![API 코드 생성](api-generation.ko.svg)
-
-스키마를 먼저 정하고 코드를 생성합니다. 동작 API 는 `/api` 아래에 두고, GQL 과 REST v2 를 같은 DTO 로 제공하는 계약은 BEP-1084 를 따릅니다.
+스키마 원본을 먼저 정하고 생성 코드는 `gen/` 패키지에 둡니다. 손으로 쓰는 코드는 생성한 server interface 를 구현하는 handler 와 resolver 입니다. 동작 API 는 `/api` 아래에 두고, GQL 과 REST v2 를 같은 DTO 로 제공하는 계약은 BEP-1084 를 따릅니다.
 
 | 대상 | 규칙 |
 |---|---|
-| GQL | `api/legacy/` 의 v2 GQL 스키마에서 gqlgen 으로 생성 |
-| GQL 실행 패키지 | 패키지 하나이므로 `app` 만 import. resolver 는 얇게 두고 `assembly` 가 resolver 조각을 만듦 |
-| REST | `api/legacy/` 의 `openapi.json` 에서 oapi-codegen 으로 생성. tag 별 패키지 |
-| REST handler | tag 별 패키지(`transport/rest/<tag>`)마다 하나 |
+| GQL 스키마 원본 | `api/graphql/<엔티티>.graphqls`(각 파일은 `extend type Query`, `extend type Mutation`), `api/graphql/common.graphqls`(scalar, 공통 enum, page) |
+| GQL 생성 | `internal/api/graphql/gen/`. gqlgen 의 exec 와 resolver 배치는 follow-schema, 스키마 파일마다 생성 파일 |
+| GQL resolver | 손으로 쓰는 `internal/api/graphql/resolver/<엔티티>.resolvers.go`. 루트 resolver 는 엔티티별 resolver 를 조합 |
+| REST 스키마 원본 | `api/openapi/<tag>.yaml`, 공통은 `api/openapi/components/*.yaml` |
+| REST 생성 | `internal/api/rest/<tag>/gen/`. oapi-codegen 이 tag 마다 생성 |
+| REST handler | 손으로 쓰는 `internal/api/rest/<tag>/handler.go`. 생성한 server interface 를 구현 |
+| `api/legacy/` | Python 스냅숏. 수정하지 않고 호환 검사 기준으로만 사용. 검사는 나눈 파일을 합친 결과를 스냅숏과 비교 |
+
+| 생성 파일 | 규칙 |
+|---|---|
+| 첫 줄 | `// Code generated ... DO NOT EDIT.` |
+| PR 화면 | `.gitattributes` 의 linguist-generated 로 접힘 |
+| CI | `go generate` 후 diff 없음 검사 |
+| 충돌 | rebase 후 다시 생성 |

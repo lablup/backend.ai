@@ -1,27 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 230" width="680" height="230" role="img" aria-label="DB 접근과 store"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 350" width="760" height="350" role="img" aria-label="store 패키지와 쿼리 방식"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="230" rx="12"/>
-<rect class="acc" x="30" y="40" width="150" height="56" rx="10"/>
-<text class="t" x="105.0" y="63.0" text-anchor="middle">service</text>
-<text class="s" x="105.0" y="81.0" text-anchor="middle">Store 정의</text>
-<rect class="box" x="250" y="40" width="190" height="56" rx="10"/>
-<text class="t" x="345.0" y="63.0" text-anchor="middle">store/postgres</text>
-<text class="s" x="345.0" y="81.0" text-anchor="middle">트랜잭션을 맡음</text>
-<rect class="ext" x="500" y="40" width="150" height="56" rx="10"/>
-<text class="t" x="575.0" y="63.0" text-anchor="middle">Postgres</text>
-<text class="s" x="575.0" y="81.0" text-anchor="middle">서버마다 연결 풀 상한</text>
-<path class="ln" d="M180 68 L250 68"/>
-<polygon class="al" points="244,62 244,74 250,68"/>
-<path class="ln" d="M440 68 L500 68"/>
-<polygon class="al" points="494,62 494,74 500,68"/>
-<rect class="box" x="250" y="130" width="200" height="56" rx="10"/>
-<text class="t" x="350.0" y="153.0" text-anchor="middle">생성형 쿼리 빌더</text>
-<text class="s" x="350.0" y="171.0" text-anchor="middle">table 타입 생성</text>
-<path class="ac" d="M350 130 L350 96"/>
-<polygon class="ah" points="344,102 356,102 350,96"/>
-<text class="s" x="30" y="215" text-anchor="start">고정 쿼리와 동적 검색을 쿼리 빌더 하나로 작성</text>
+<rect class="bg" width="760" height="350" rx="12"/>
+<rect class="acc" x="30" y="30" width="150" height="56" rx="10"/>
+<text class="t" x="105.0" y="53.0" text-anchor="middle">service</text>
+<text class="s" x="105.0" y="71.0" text-anchor="middle">Store 정의</text>
+<rect class="acc" x="30" y="190" width="150" height="56" rx="10"/>
+<text class="t" x="105.0" y="213.0" text-anchor="middle">reconcile</text>
+<text class="s" x="105.0" y="231.0" text-anchor="middle">Store 정의</text>
+<rect class="box" x="230" y="30" width="230" height="56" rx="10"/>
+<text class="t" x="345.0" y="53.0" text-anchor="middle">postgres/service/&lt;엔티티&gt;</text>
+<text class="s" x="345.0" y="71.0" text-anchor="middle">search 와 sql 사용</text>
+<rect class="box" x="230" y="190" width="230" height="56" rx="10"/>
+<text class="t" x="345.0" y="213.0" text-anchor="middle">postgres/reconcile/&lt;엔티티&gt;</text>
+<text class="s" x="345.0" y="231.0" text-anchor="middle">sql 만 사용</text>
+<rect class="acc" x="520" y="12" width="210" height="56" rx="10"/>
+<text class="t" x="625.0" y="35.0" text-anchor="middle">postgres/search</text>
+<text class="s" x="625.0" y="53.0" text-anchor="middle">동적 쿼리 틀(api 읽기)</text>
+<rect class="acc" x="520" y="108" width="210" height="56" rx="10"/>
+<text class="t" x="625.0" y="131.0" text-anchor="middle">postgres/sql/gen</text>
+<text class="s" x="625.0" y="149.0" text-anchor="middle">sqlc 생성(정적 SQL)</text>
+<rect class="ext" x="520" y="220" width="210" height="56" rx="10"/>
+<text class="t" x="625.0" y="243.0" text-anchor="middle">postgres/schema</text>
+<text class="s" x="625.0" y="261.0" text-anchor="middle">migration 에서 생성한 table 타입</text>
+<path class="ln" d="M180 58 L230 58"/>
+<polygon class="al" points="224,52 224,64 230,58"/>
+<path class="ln" d="M180 218 L230 218"/>
+<polygon class="al" points="224,212 224,224 230,218"/>
+<path class="ac" d="M460 40 L520 40"/>
+<polygon class="ah" points="514,34 514,46 520,40"/>
+<path class="ac" d="M460 70 L490 70 L490 136 L520 136"/>
+<polygon class="ah" points="514,130 514,142 520,136"/>
+<path class="ac" d="M460 218 L490 218 L490 136"/>
+<text class="s" x="30" y="306" text-anchor="start">api 의 동적 읽기는 search 틀을 거치고, 정해진 쿼리는 sql/queries 의 정적 SQL 에서 sqlc 로 생성</text>
+<text class="s" x="30" y="326" text-anchor="start">table 타입은 migration 에서 생성한 schema 를 두 store 가 공유. 트랜잭션은 store 가 맡음</text>
 </svg>
