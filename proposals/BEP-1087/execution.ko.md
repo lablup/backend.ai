@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: lease, 깨우기, reconciler 루프, 전이 함수
+scope: lease(전역, 실행 환경별), 깨우기, reconciler 루프, 전이 함수
 depends-on: []
 -->
 
@@ -13,14 +13,16 @@ depends-on: []
 
 ![lease 와 단일 실행](lease.ko.svg)
 
-`leases` table 의 `term` 으로 worker 하나만 실행합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 실행 중인 worker 는 주기적으로 갱신합니다. 갱신하지 못하면 만료 전에 스스로 멈추고, 상태를 기록하는 트랜잭션은 자기 `term` 이 현재 값인지 조건에 포함합니다.
+`leases` table 의 `term` 으로 lease 마다 worker 하나만 실행합니다. DB 만 사용하는 reconciler(스케줄링, quota, 삭제 수명)는 전역 lease 하나를 사용하고, 실행 환경(사이트, 등록 클러스터)을 호출하는 reconciler 는 환경마다 lease 를 두어 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않게 합니다. 획득은 만료된 row 의 `term` 을 올리는 조건부 update 한 번이고, 갱신하지 못하면 만료 전에 그 lease 의 reconciler 만 멈추며, 상태를 기록하는 트랜잭션은 자기 `term` 이 현재 값인지 조건에 포함합니다.
 
 | 항목 | 규칙 |
 |---|---|
 | `leases` row | 이름, 보유자, `term`, 만료 시각 |
+| lease 범위 | 전역은 DB 만 사용하는 reconciler, 환경별은 사이트와 등록 클러스터마다 그 환경을 호출하는 reconciler |
 | 획득 | 만료된 row 에 대해 `term` 을 올리는 조건부 update |
-| 갱신 실패 | 만료 전에 reconciler 와 informer 를 멈춤 |
+| 갱신 실패 | 만료 전에 그 lease 의 reconciler 를 멈춤 |
 | 기록 | 전이 함수의 조건에 `term` 일치를 포함 |
+| 프로세스 | worker 프로세스는 Manager 네트워크 안에만 둠 |
 
 ### 깨우기
 

@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: runtime interface, fake runtime, Kubernetes informer, 놓친 보고 비교
+scope: runtime interface, fake runtime, 보고 table 을 읽어 깨어나는 worker, 놓친 보고 비교
 depends-on: [execution.ko.md]
 -->
 
@@ -13,32 +13,31 @@ depends-on: [execution.ko.md]
 
 ![runtime 호출과 보고](runtime.ko.svg)
 
-`reconcile` 패키지가 Runtime interface 를 정의하고 구현은 `runtime` 아래에 둡니다(BEP-1085). 두 구현의 차이와 Kubernetes 객체 대응은 BEP-1084 이고, bare-metal 구현은 agent gateway 로 요청을 보냅니다(BEP-1089). 작업 요청의 접수 응답과 멱등 규칙은 BEP-1089 의 요청 계약을 따르고, `runtime/fake` 는 같은 계약에 따라 reconciler 테스트에 사용합니다.
+`reconcile` 패키지가 Runtime interface 를 정의하고 구현은 `runtime` 아래에 둡니다(BEP-1085). 두 구현의 차이와 Kubernetes 객체 대응은 BEP-1084 이고, 두 구현 모두 gateway(bare-metal 은 agent gateway, Kubernetes 는 cluster gateway)에 직접 연결하지 않고, gateway 연결을 가진 Manager api replica 로 요청하면 replica 가 터널로 전달합니다(BEP-1089). 작업 요청의 접수 응답과 멱등 규칙은 BEP-1089 의 요청 계약을 따르고, `runtime/fake` 는 같은 계약에 따라 reconciler 테스트에 사용합니다.
 
 | 동작 | 규칙 |
 |---|---|
 | 준비, 생성, 삭제 | BEP-1089 의 요청 계약. 결과는 보고 |
 | 목록 | 응답으로 반환, 놓친 보고 비교와 복구에 사용 |
-| 오류 | 다시 시도할 오류와 포기할 오류를 구분해 reconciler 에 반환 |
+| 오류 | 다시 시도할 오류와 포기할 오류를 구분해 reconciler 에 반환. gateway 연결이 없어 api 가 돌려준 즉시 실패는 다시 시도할 오류 |
 | 이벤트 | 보고 table 의 변화를 reconciler 로 전달 |
 
-### Kubernetes informer
+### 보고 table 로 깨어남
 
-![Kubernetes informer](informer.ko.svg)
+![보고 table 로 깨어나는 worker](gateway-report.ko.svg)
 
-worker 하나가 자원 그룹이 참조하는 모든 클러스터의 informer 를 실행하고, 관리 label selector 로 시작 때 list 한 후 watch 합니다. 연결은 worker 가 kube-apiserver 로 먼저 여는 outbound 이므로 worker 는 외부 요청을 받지 않으며, informer 는 lease 안에서만 실행해 단일 실행이 보장됩니다. 변화는 보고 table 에 기록하고 reconcile 큐에 바로 넣습니다.
+보고의 수신과 보고 table 기록은 BEP-1089 가 맡습니다. worker 는 api 가 터널로 받아 보고 table 에 기록한 값을 NOTIFY 와 주기적 확인으로 읽어 reconcile 큐에 넣고, kube-apiserver 에 직접 연결하지 않으며 informer 를 실행하지 않습니다.
 
 | 항목 | 규칙 |
 |---|---|
-| 범위 | 첫 릴리스는 같은 클러스터만, 원격 클러스터는 후속 |
-| 시작과 재연결 | list 후 watch, lease 이전 후의 새 worker 도 같음 |
-| 보고 기록 | api 의 보고 수신 경로와 같은 조건부 upsert 함수 |
+| 보고 경로 | BEP-1089 의 보고 수신(bare-metal 과 Kubernetes 가 같음) |
+| 깨우기 | 보고 table 의 변화를 NOTIFY 로 받고 주기적 확인이 안전망 |
 
 ### 놓친 보고 비교
 
 ![놓친 보고 비교](missed-reports.ko.svg)
 
-bare-metal 의 보고는 gateway 가 api 로 보내므로 전달이 끊기면 놓칠 수 있습니다. worker 는 주기적으로, 노드를 다시 연결한 때도 runtime 목록을 받아 보고 table 의 관측값과 비교하고 차이를 같은 조건부 upsert 로 기록합니다.
+gateway 의 보고는 전달이 끊기면 놓칠 수 있습니다. worker 는 주기적으로, gateway 나 노드를 다시 연결한 때도 gateway 를 거친 runtime 목록(Kubernetes 는 list)을 받아 보고 table 의 관측값과 비교하고 차이를 같은 조건부 upsert 로 기록합니다.
 
 | 항목 | 규칙 |
 |---|---|

@@ -7,7 +7,7 @@
 <rect class="bg" width="680" height="260" rx="12"/>
 <rect class="box" x="30" y="40" width="180" height="64" rx="10"/>
 <text class="t" x="120.0" y="67.0" text-anchor="middle">runtime 목록</text>
-<text class="s" x="120.0" y="85.0" text-anchor="middle">gateway 경유 노드 목록</text>
+<text class="s" x="120.0" y="85.0" text-anchor="middle">gateway 를 거친 목록</text>
 <rect class="acc" x="250" y="40" width="180" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">DB 와 비교</text>
 <text class="s" x="340.0" y="85.0" text-anchor="middle">보고 table 의 관측값</text>
@@ -18,6 +18,6 @@
 <text class="s" x="560.0" y="85.0" text-anchor="middle">조건부 upsert</text>
 <path class="ac" d="M430 72 L470 72"/>
 <polygon class="ah" points="464,66 464,78 470,72"/>
-<text class="s" x="30" y="150" text-anchor="start">주기적으로 실행하고 노드를 다시 연결한 때도 실행</text>
-<text class="s" x="30" y="172" text-anchor="start">보고를 쓰는 함수는 api 의 보고 수신 경로, informer 와 같은 것을 사용</text>
+<text class="s" x="30" y="150" text-anchor="start">주기적으로 실행하고 gateway 나 노드를 다시 연결한 때도 실행</text>
+<text class="s" x="30" y="172" text-anchor="start">보고를 쓰는 함수는 api 의 보고 수신 경로와 같은 것을 사용</text>
 </svg>

@@ -1,23 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 300" width="680" height="300" role="img" aria-label="lease 와 단일 실행"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 340" width="680" height="340" role="img" aria-label="lease 와 단일 실행"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="300" rx="12"/>
-<rect class="acc" x="30" y="40" width="200" height="64" rx="10"/>
-<text class="t" x="130.0" y="67.0" text-anchor="middle">worker A</text>
-<text class="s" x="130.0" y="85.0" text-anchor="middle">term 7, 실행 중</text>
-<rect class="box" x="450" y="40" width="200" height="64" rx="10"/>
-<text class="t" x="550.0" y="67.0" text-anchor="middle">worker B</text>
-<text class="s" x="550.0" y="85.0" text-anchor="middle">대기, 획득 시도</text>
-<rect class="ext" x="220" y="160" width="240" height="64" rx="10"/>
-<text class="t" x="340.0" y="187.0" text-anchor="middle">leases table</text>
-<text class="s" x="340.0" y="205.0" text-anchor="middle">holder, term, expires_at</text>
-<path class="ac" d="M130 104 L130 192 L220 192"/>
-<polygon class="ah" points="214,186 214,198 220,192"/>
-<path class="ln" d="M550 104 L550 192 L460 192"/>
-<polygon class="al" points="466,186 466,198 460,192"/>
-<text class="s" x="30" y="262" text-anchor="start">만료 전에 갱신하지 못하면 worker 가 스스로 멈춤</text>
-<text class="s" x="30" y="282" text-anchor="start">획득은 term 을 올리는 조건부 update 한 번, 쓰기는 term 일치를 조건으로 함</text>
+<rect class="bg" width="680" height="340" rx="12"/>
+<rect class="acc" x="30" y="30" width="200" height="64" rx="10"/>
+<text class="t" x="130.0" y="57.0" text-anchor="middle">worker A</text>
+<text class="s" x="130.0" y="75.0" text-anchor="middle">전역 lease 보유</text>
+<rect class="box" x="450" y="30" width="200" height="64" rx="10"/>
+<text class="t" x="550.0" y="57.0" text-anchor="middle">worker B</text>
+<text class="s" x="550.0" y="75.0" text-anchor="middle">환경 lease 보유</text>
+<rect class="ext" x="150" y="150" width="380" height="106" rx="10"/>
+<text class="t" x="164" y="172" text-anchor="start">leases table (holder, term, expires_at)</text>
+<text class="s" x="164" y="192" text-anchor="start">전역 lease: DB 만 쓰는 reconciler</text>
+<text class="s" x="164" y="210" text-anchor="start">사이트 lease: 사이트를 호출하는 reconciler</text>
+<text class="s" x="164" y="228" text-anchor="start">클러스터 lease: 등록 클러스터를 호출하는 reconciler</text>
+<path class="ac" d="M130 94 L130 200 L150 200"/>
+<polygon class="ah" points="144,194 144,206 150,200"/>
+<path class="ln" d="M550 94 L550 200 L530 200"/>
+<polygon class="al" points="536,194 536,206 530,200"/>
+<text class="s" x="30" y="290" text-anchor="start">만료 전에 갱신하지 못하면 그 lease 의 reconciler 만 멈춤. 한 환경의 장애가 다른 환경의 reconcile 에 영향을 주지 않음</text>
+<text class="s" x="30" y="312" text-anchor="start">획득은 term 을 올리는 조건부 update 한 번, 쓰기는 term 일치를 조건으로 함</text>
 </svg>
