@@ -7,7 +7,7 @@ from uuid import UUID
 from ai.backend.common.contexts.user import current_user
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.agent import AgentUUID
-from ai.backend.common.data.entity.deployment import DeploymentID
+from ai.backend.common.data.entity.deployment import DeploymentEntityType, DeploymentID
 from ai.backend.common.data.entity.deployment_token import DeploymentTokenID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
@@ -467,6 +467,7 @@ class DeploymentService:
         if outside := agent_uuids - {agent.uuid for agent in agents}:
             raise DesignatedAgentOutsideResourceGroup(
                 f"Agents {sorted(str(u) for u in outside)} are not in resource group {resource_group_name}",
+                entity_type=DeploymentEntityType(),
                 operation=operation,
             )
 

@@ -75,6 +75,7 @@ from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
 from ai.backend.manager.errors.agent import AgentNotFound
 from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceGroup
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.kernel import InvalidKernelConfig
 from ai.backend.manager.models.agent.row import AgentRow
@@ -494,6 +495,46 @@ class TestEnqueueSessionSchedulingHistory:
             )
         return agent_id
 
+    @pytest.fixture
+    async def other_resource_group_agent_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+    ) -> AgentId:
+        """A registered agent of a resource group other than the one the specs enqueue into."""
+        resource_group_id = ResourceGroupID(uuid.uuid4())
+        resource_group_name = f"other-sgroup-{uuid.uuid4().hex[:8]}"
+        agent_id = AgentId(f"i-{uuid.uuid4().hex[:12]}")
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                ResourceGroupRow(
+                    id=resource_group_id,
+                    name=resource_group_name,
+                    driver="static",
+                    scheduler="fifo",
+                    scheduler_opts=ResourceGroupOpts(
+                        allowed_session_types=[],
+                        pending_timeout=timedelta(hours=1),
+                        config={},
+                    ),
+                    driver_opts={},
+                    is_active=True,
+                )
+            )
+            await db_sess.flush()
+            db_sess.add(
+                AgentRow(
+                    id=agent_id,
+                    status=AgentStatus.ALIVE,
+                    region="local",
+                    scaling_group=resource_group_name,
+                    resource_group_id=resource_group_id,
+                    addr="127.0.0.1:6002",
+                    version="1.0.0",
+                    architecture="x86_64",
+                )
+            )
+        return agent_id
+
     def _spec(
         self,
         *,
@@ -662,6 +703,61 @@ class TestEnqueueSessionSchedulingHistory:
         )
 
         with pytest.raises(AgentNotFound):
+            await db_source.enqueue_session_from_spec(spec)
+
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            stored = await db_sess.scalar(
+                sa.select(sa.func.count())
+                .select_from(SessionRow)
+                .where(SessionRow.id == session_id)
+            )
+        assert stored == 0
+
+    @pytest.mark.parametrize(
+        "with_member",
+        [False, True],
+        ids=["only-outside", "outside-with-member"],
+    )
+    async def test_enqueue_refuses_a_designated_agent_outside_the_resource_group(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: DomainFixtureData,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+        test_access_key: AccessKey,
+        test_image_id: ImageID,
+        registered_agent_id: AgentId,
+        other_resource_group_agent_id: AgentId,
+        enrolled_scopes: None,
+        resource_slot_types: None,
+        with_member: bool,
+    ) -> None:
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        session_id = SessionID(uuid.uuid4())
+        spec = self._spec(
+            session_id=session_id,
+            domain=test_domain,
+            resource_group_id=await self._resource_group_id(
+                db_with_cleanup, test_scaling_group_name
+            ),
+            resource_group_name=test_scaling_group_name,
+            project_id=test_group_id,
+            user_uuid=test_user_uuid,
+            access_key=test_access_key,
+            image_id=test_image_id,
+            designated_agents=(
+                (registered_agent_id, other_resource_group_agent_id)
+                if with_member
+                else (other_resource_group_agent_id,)
+            ),
+        )
+
+        with pytest.raises(DesignatedAgentOutsideResourceGroup):
             await db_source.enqueue_session_from_spec(spec)
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
