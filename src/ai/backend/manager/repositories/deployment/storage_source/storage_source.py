@@ -135,7 +135,8 @@ class DeploymentStorageSource:
                     volume_name, str(vfid), filename
                 )
             except StorageProxyFileContentEmpty:
-                # A missing candidate is the usual case, since the config files are optional.
+                # The storage proxy answers a missing file like an empty one; the config
+                # files are optional, so a missing candidate is the usual case.
                 continue
             except Exception:
                 log.exception(
