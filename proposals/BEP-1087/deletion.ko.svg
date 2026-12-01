@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 330" width="680" height="330" role="img" aria-label="삭제 수명 reconcile"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="330" rx="12"/>
+<rect class="box" x="30" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="95.0" y="67.0" text-anchor="middle">삭제 요청</text>
+<text class="s" x="95.0" y="85.0" text-anchor="middle">api 가 의도 기록</text>
+<rect class="acc" x="190" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="255.0" y="67.0" text-anchor="middle">terminating</text>
+<text class="s" x="255.0" y="85.0" text-anchor="middle">외부 자원 종료</text>
+<path class="ac" d="M160 72 L190 72"/>
+<polygon class="ah" points="184,66 184,78 190,72"/>
+<rect class="box" x="350" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="415.0" y="67.0" text-anchor="middle">deleted</text>
+<text class="s" x="415.0" y="85.0" text-anchor="middle">종료 확인 완료</text>
+<path class="ac" d="M320 72 L350 72"/>
+<polygon class="ah" points="344,66 344,78 350,72"/>
+<rect class="acc" x="510" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="575.0" y="67.0" text-anchor="middle">purge</text>
+<text class="s" x="575.0" y="85.0" text-anchor="middle">보존 후 batch</text>
+<path class="ac" d="M480 72 L510 72"/>
+<polygon class="ah" points="504,66 504,78 510,72"/>
+<text class="s" x="30" y="140" text-anchor="start">복원 유예(선택)가 끝나야 terminating 으로 전이</text>
+<rect class="ext" x="30" y="170" width="620" height="120" rx="10"/>
+<text class="t" x="44" y="207.0" text-anchor="start">worker 의 일</text>
+<text class="s" x="44" y="225.0" text-anchor="start">terminating: 엔티티의 외부 자원마다 종료 요청, 완료는 보고로 확인</text>
+<text class="s" x="44" y="243.0" text-anchor="start">deleted 이후: 보존 기간이 지나면 하위 table 부터 batch 로 영구 삭제</text>
+<text class="s" x="44" y="261.0" text-anchor="start">실패: 재시도, 고아 정리는 안전망, 출구는 force purge 하나(감사 로그)</text>
+</svg>
