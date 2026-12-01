@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import gzip
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -32,24 +34,26 @@ class _ServingSubdomainFrontend:
     bodies_received_by_backend: list[bytes]
 
 
-@pytest.fixture
-async def serving_subdomain_frontend(
+@dataclass(frozen=True)
+class _ServingHangingSubdomainFrontend:
+    port: int
+    handler_started: asyncio.Event
+    handler_cancelled: asyncio.Event
+
+
+@asynccontextmanager
+async def _serve_subdomain_frontend(
     mocker: pytest_mock.MockerFixture,
-    unused_tcp_port: int,
-) -> AsyncIterator[_ServingSubdomainFrontend]:
+    port: int,
+    proxy_http: Callable[[web.Request], Awaitable[web.Response]],
+) -> AsyncIterator[None]:
     root_context = mocker.MagicMock()
     proxy_worker_config = root_context.local_config.proxy_worker
     proxy_worker_config.tls_listen = False
     proxy_worker_config.trusted_proxies = []
     proxy_worker_config.wildcard_domain.bind_addr.host = "127.0.0.1"
-    proxy_worker_config.wildcard_domain.bind_addr.port = unused_tcp_port
+    proxy_worker_config.wildcard_domain.bind_addr.port = port
     proxy_worker_config.wildcard_domain.domain = _WILDCARD_DOMAIN
-    bodies_received_by_backend: list[bytes] = []
-
-    async def record_request_body(request: web.Request) -> web.Response:
-        bodies_received_by_backend.append(await request.read())
-        return web.Response()
-
     frontend = SubdomainFrontend(root_context=root_context)
     frontend.circuits = {
         _SUBDOMAIN: Circuit(
@@ -90,13 +94,55 @@ async def serving_subdomain_frontend(
             updated_at=datetime(2024, 7, 16, 5, 45, 45, 982452, tzinfo=UTC),
         )
     }
-    frontend.backends = {_SUBDOMAIN: mocker.MagicMock(proxy_http=record_request_body)}
+    frontend.backends = {_SUBDOMAIN: mocker.MagicMock(proxy_http=proxy_http)}
     await frontend.start()
-    yield _ServingSubdomainFrontend(
-        port=unused_tcp_port,
-        bodies_received_by_backend=bodies_received_by_backend,
-    )
-    await frontend.stop()
+    try:
+        yield
+    finally:
+        await frontend.stop()
+
+
+@pytest.fixture
+async def serving_subdomain_frontend(
+    mocker: pytest_mock.MockerFixture,
+    unused_tcp_port: int,
+) -> AsyncIterator[_ServingSubdomainFrontend]:
+    bodies_received_by_backend: list[bytes] = []
+
+    async def record_request_body(request: web.Request) -> web.Response:
+        bodies_received_by_backend.append(await request.read())
+        return web.Response()
+
+    async with _serve_subdomain_frontend(mocker, unused_tcp_port, record_request_body):
+        yield _ServingSubdomainFrontend(
+            port=unused_tcp_port,
+            bodies_received_by_backend=bodies_received_by_backend,
+        )
+
+
+@pytest.fixture
+async def serving_hanging_subdomain_frontend(
+    mocker: pytest_mock.MockerFixture,
+    unused_tcp_port: int,
+) -> AsyncIterator[_ServingHangingSubdomainFrontend]:
+    handler_started = asyncio.Event()
+    handler_cancelled = asyncio.Event()
+
+    async def hang(request: web.Request) -> web.Response:
+        handler_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            handler_cancelled.set()
+            raise
+        return web.Response()
+
+    async with _serve_subdomain_frontend(mocker, unused_tcp_port, hang):
+        yield _ServingHangingSubdomainFrontend(
+            port=unused_tcp_port,
+            handler_started=handler_started,
+            handler_cancelled=handler_cancelled,
+        )
 
 
 class TestSubdomainFrontend:
@@ -116,3 +162,23 @@ class TestSubdomainFrontend:
                 assert response.status == 200
 
         assert serving_subdomain_frontend.bodies_received_by_backend == [_GZIP_REQUEST_BODY]
+
+    async def test_client_disconnect_cancels_the_backend_handler(
+        self,
+        serving_hanging_subdomain_frontend: _ServingHangingSubdomainFrontend,
+    ) -> None:
+        async with aiohttp.ClientSession() as session:
+            request = asyncio.create_task(
+                session.post(
+                    f"http://127.0.0.1:{serving_hanging_subdomain_frontend.port}/",
+                    data=b"{}",
+                    headers={
+                        "Host": f"{_SUBDOMAIN}{_WILDCARD_DOMAIN}:{serving_hanging_subdomain_frontend.port}"
+                    },
+                )
+            )
+            await asyncio.wait_for(serving_hanging_subdomain_frontend.handler_started.wait(), 5)
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
+        await asyncio.wait_for(serving_hanging_subdomain_frontend.handler_cancelled.wait(), 5)
