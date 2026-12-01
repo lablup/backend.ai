@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" width="720" height="400" role="img" aria-label="앱 시작 요청 경로"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 450" width="720" height="450" role="img" aria-label="앱 시작 요청 경로"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.dl{fill:none;stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:4 3}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.dl{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="720" height="400" rx="12"/>
+<rect class="bg" width="720" height="450" rx="12"/>
 <rect class="box" x="20" y="30" width="130" height="56" rx="10"/>
 <text class="t" x="85.0" y="62.0" text-anchor="middle">WebUI, CLI</text>
 <rect class="box" x="190" y="30" width="150" height="56" rx="10"/>
@@ -17,30 +17,34 @@
 <polygon class="ah" points="184,52 184,64 190,58"/>
 <path class="ac" d="M340 58 L380 58"/>
 <polygon class="ah" points="374,52 374,64 380,58"/>
-<text class="h" x="380" y="130" text-anchor="start">bare-metal</text>
-<rect class="box" x="380" y="140" width="150" height="50" rx="10"/>
-<text class="t" x="455.0" y="169.0" text-anchor="middle">agent gateway</text>
-<rect class="box" x="560" y="140" width="140" height="50" rx="10"/>
-<text class="t" x="630.0" y="169.0" text-anchor="middle">node agent</text>
-<path class="ac" d="M455 86 L455 140"/>
-<polygon class="ah" points="449,134 461,134 455,140"/>
-<path class="ac" d="M530 165 L560 165"/>
-<polygon class="ah" points="554,159 554,171 560,165"/>
-<rect class="acc" x="560" y="260" width="140" height="64" rx="10"/>
-<text class="t" x="630.0" y="289.0" text-anchor="middle">kernel entrypoint</text>
-<text class="s" x="630.0" y="306.0" text-anchor="middle">unix socket</text>
-<path class="ac" d="M630 190 L630 260"/>
-<polygon class="ah" points="624,254 636,254 630,260"/>
-<text class="h" x="190" y="130" text-anchor="start">Kubernetes</text>
-<rect class="box" x="190" y="140" width="150" height="50" rx="10"/>
-<text class="t" x="265.0" y="169.0" text-anchor="middle">cluster gateway</text>
-<rect class="acc" x="190" y="260" width="150" height="64" rx="10"/>
-<text class="t" x="265.0" y="289.0" text-anchor="middle">kernel entrypoint</text>
-<text class="s" x="265.0" y="306.0" text-anchor="middle">Pod 포트, 토큰</text>
-<path class="ac" d="M400 86 L400 110 L265 110 L265 140"/>
-<polygon class="ah" points="259,134 271,134 265,140"/>
-<path class="ac" d="M265 190 L265 260"/>
-<polygon class="ah" points="259,254 271,254 265,260"/>
-<rect class="ext" x="20" y="340" width="680" height="40" rx="10"/>
-<text class="t" x="360.0" y="364.0" text-anchor="middle">결과: node agent 또는 cluster gateway 의 보고 → api → GQL subscription</text>
+<text class="h" x="380" y="180" text-anchor="start">bare-metal</text>
+<rect class="box" x="380" y="190" width="150" height="50" rx="10"/>
+<text class="t" x="455.0" y="219" text-anchor="middle">agent gateway</text>
+<rect class="box" x="560" y="190" width="140" height="50" rx="10"/>
+<text class="t" x="630.0" y="219" text-anchor="middle">node agent</text>
+<path class="ac" d="M530 215 L560 215"/>
+<polygon class="ah" points="554,209 554,221 560,215"/>
+<rect class="acc" x="560" y="310" width="140" height="64" rx="10"/>
+<text class="t" x="630.0" y="339" text-anchor="middle">kernel entrypoint</text>
+<text class="s" x="630.0" y="356" text-anchor="middle">unix socket</text>
+<path class="ac" d="M630 240 L630 310"/>
+<polygon class="ah" points="624,304 636,304 630,310"/>
+<text class="h" x="190" y="180" text-anchor="start">Kubernetes</text>
+<rect class="box" x="190" y="190" width="150" height="50" rx="10"/>
+<text class="t" x="265.0" y="219" text-anchor="middle">cluster gateway</text>
+<rect class="acc" x="190" y="310" width="150" height="64" rx="10"/>
+<text class="t" x="265.0" y="339" text-anchor="middle">kernel entrypoint</text>
+<text class="s" x="265.0" y="356" text-anchor="middle">Pod 포트, 토큰</text>
+<path class="ac" d="M265 240 L265 310"/>
+<polygon class="ah" points="259,304 271,304 265,310"/>
+<rect class="ext" x="20" y="390" width="680" height="40" rx="10"/>
+<text class="t" x="360.0" y="414" text-anchor="middle">결과: node agent 또는 cluster gateway 의 보고 → api → GQL subscription</text>
+<path class="ac" d="M455 86 L455 110"/>
+<polygon class="ah" points="449,104 461,104 455,110"/>
+<rect class="acc" x="190" y="110" width="340" height="40" rx="10"/>
+<text class="s" x="360.0" y="135.0" text-anchor="middle">api 터널(gateway 가 먼저 연 WebSocket, BEP-1089)</text>
+<path class="ac" d="M265 150 L265 190"/>
+<polygon class="ah" points="259,184 271,184 265,190"/>
+<path class="ac" d="M455 150 L455 190"/>
+<polygon class="ah" points="449,184 461,184 455,190"/>
 </svg>
