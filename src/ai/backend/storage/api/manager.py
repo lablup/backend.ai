@@ -9,7 +9,11 @@ import logging
 import os
 import secrets
 from collections.abc import Awaitable, Callable, Iterator
+<<<<<<< HEAD
 from contextlib import AbstractAsyncContextManager
+=======
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, suppress
+>>>>>>> ebf6d7c76 (fix(BAI-1747): skip a missing optional deployment config file without an error log (#17466))
 from contextlib import contextmanager as ctxmgr
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -674,6 +678,7 @@ async def fetch_file(request: web.Request) -> web.StreamResponse:
             ),
         ),
     ) as params:
+<<<<<<< HEAD
         await log_manager_api_entry(log, "fetch_file", params)
         ctx: RootContext = request.app["ctx"]
         response = web.StreamResponse(status=HTTPStatus.OK)
@@ -682,21 +687,39 @@ async def fetch_file(request: web.Request) -> web.StreamResponse:
         try:
             async with ctx.get_volume(params["volume"]) as volume:
                 with handle_fs_errors(volume, params["vfid"]):
+=======
+        with _vfolder_log_context(params["volume"], params["vfid"]):
+            await log_manager_api_entry(log, "fetch_file", params)
+            ctx: RootContext = request.app["ctx"]
+            response = web.StreamResponse(status=HTTPStatus.OK)
+            response.headers[hdrs.CONTENT_TYPE] = "application/octet-stream"
+            volume = ctx.volume_pool.get_volume_by_name(StorageVolumeName(params["volume"]))
+            prepared = False
+            try:
+                # A missing file answers like an empty one; any other read failure is an error.
+                with handle_fs_errors(volume, params["vfid"]), suppress(FileNotFoundError):
+>>>>>>> ebf6d7c76 (fix(BAI-1747): skip a missing optional deployment config file without an error log (#17466))
                     async for chunk in volume.read_file(
                         params["vfid"],
                         params["relpath"],
                     ):
                         if not chunk:
-                            return response
+                            break
                         if not prepared:
                             await response.prepare(request)
                             prepared = True
                         await response.write(chunk)
+<<<<<<< HEAD
         except FileNotFoundError:
             response = web.Response(status=HTTPStatus.NOT_FOUND, reason="Log data not found")
         finally:
             if prepared:
                 await response.write_eof()
+=======
+            finally:
+                if prepared:
+                    await response.write_eof()
+>>>>>>> ebf6d7c76 (fix(BAI-1747): skip a missing optional deployment config file without an error log (#17466))
             return response
 
 

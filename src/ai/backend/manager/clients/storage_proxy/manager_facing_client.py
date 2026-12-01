@@ -45,7 +45,15 @@ from ai.backend.common.resilience.resilience import Resilience
 from ai.backend.manager.clients.storage_proxy.base import StorageProxyHTTPClient
 from ai.backend.manager.config.unified import StorageProxyClientTimeoutConfig
 from ai.backend.manager.defs import DEFAULT_CHUNK_SIZE
+<<<<<<< HEAD
 from ai.backend.manager.errors.storage import UnexpectedStorageProxyResponseError
+=======
+from ai.backend.manager.errors.storage import (
+    StorageProxyConnectionError,
+    StorageProxyFileContentEmpty,
+    StorageProxyTimeoutError,
+)
+>>>>>>> ebf6d7c76 (fix(BAI-1747): skip a missing optional deployment config file without an error log (#17466))
 
 storage_proxy_client_resilience = Resilience(
     policies=[
@@ -702,7 +710,7 @@ class StorageProxyManagerFacingClient:
                     break
                 chunks += chunk
             if not chunks:
-                raise UnexpectedStorageProxyResponseError(
+                raise StorageProxyFileContentEmpty(
                     f"No content received for {volume}/{vfid}/{relpath}"
                 )
             return chunks

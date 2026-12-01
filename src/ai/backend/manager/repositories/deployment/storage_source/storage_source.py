@@ -17,6 +17,7 @@ from ai.backend.manager.clients.storage_proxy.session_manager import StorageSess
 from ai.backend.manager.data.deployment.types import FetchedModelDefinition
 from ai.backend.manager.data.vfolder.types import VFolderLocation
 from ai.backend.manager.errors.deployment import DeploymentDefinitionFileReadError
+from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
 
 log = BraceStyleAdapter(logging.getLogger(__spec__.name))
 
@@ -133,6 +134,10 @@ class DeploymentStorageSource:
                 raw_bytes = await manager_client.fetch_file_content(
                     volume_name, str(vfid), filename
                 )
+            except StorageProxyFileContentEmpty:
+                # The storage proxy answers a missing file like an empty one; the config
+                # files are optional, so a missing candidate is the usual case.
+                continue
             except Exception:
                 log.exception(
                     "Failed to read deployment config file (vfolder_id={}, filename={})",
