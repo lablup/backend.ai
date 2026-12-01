@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 290" width="680" height="290" role="img" aria-label="Request relay of the cluster gateway"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="290" rx="12"/>
+<rect class="acc" x="20" y="40" width="110" height="64" rx="10"/>
+<text class="t" x="75.0" y="66.0" text-anchor="middle">worker</text>
+<text class="s" x="75.0" y="85.0" text-anchor="middle">kube API request</text>
+<rect class="acc" x="165" y="40" width="125" height="64" rx="10"/>
+<text class="t" x="227.5" y="66.0" text-anchor="middle">Manager api</text>
+<text class="s" x="227.5" y="85.0" text-anchor="middle">Connected replica</text>
+<rect class="acc" x="325" y="40" width="150" height="64" rx="10"/>
+<text class="t" x="400.0" y="66.0" text-anchor="middle">cluster gateway</text>
+<text class="s" x="400.0" y="85.0" text-anchor="middle">Per cluster, no state</text>
+<rect class="ext" x="510" y="40" width="150" height="64" rx="10"/>
+<text class="t" x="585.0" y="66.0" text-anchor="middle">kube-apiserver</text>
+<text class="s" x="585.0" y="85.0" text-anchor="middle">In the cluster</text>
+<path class="ac" d="M130 72 L165 72"/>
+<polygon class="ah" points="159,66 159,78 165,72"/>
+<path class="ac" d="M290 72 L325 72"/>
+<polygon class="ah" points="319,66 319,78 325,72"/>
+<path class="ac" d="M475 72 L510 72"/>
+<polygon class="ah" points="504,66 504,78 510,72"/>
+<text class="s" x="147" y="130" text-anchor="middle">Internal HTTP</text>
+<path class="ln" d="M400 104 L400 150 L228 150 L228 104"/>
+<polygon class="al" points="222,110 234,110 228,104"/>
+<text class="s" x="314" y="144" text-anchor="middle">Report (watch result, same tunnel)</text>
+<text class="s" x="30" y="200" text-anchor="start">The cluster gateway opens the tunnel to the api first, and worker requests go through it</text>
+<text class="s" x="30" y="222" text-anchor="start">The worker does not connect to kube-apiserver or the cluster gateway directly</text>
+<text class="s" x="30" y="244" text-anchor="start">Cluster credentials exist only as a ServiceAccount inside the cluster</text>
+<text class="s" x="30" y="266" text-anchor="start">App start and stop go through the Pod port and token of the kernel entrypoint</text>
+</svg>
