@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="방식별 계약"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="200" rx="12"/>
+<rect class="box" x="30" y="30" width="140" height="56" rx="10"/>
+<text class="t" x="100.0" y="53.0" text-anchor="middle">내장 Go</text>
+<text class="s" x="100.0" y="71.0" text-anchor="middle">같은 프로세스</text>
+<rect class="acc" x="195" y="30" width="140" height="56" rx="10"/>
+<text class="t" x="265.0" y="53.0" text-anchor="middle">go-plugin</text>
+<text class="s" x="265.0" y="71.0" text-anchor="middle">로컬 gRPC</text>
+<rect class="acc" x="360" y="30" width="140" height="56" rx="10"/>
+<text class="t" x="430.0" y="53.0" text-anchor="middle">webhook</text>
+<text class="s" x="430.0" y="71.0" text-anchor="middle">HTTP 요청</text>
+<rect class="ext" x="525" y="30" width="125" height="56" rx="10"/>
+<text class="t" x="587.5" y="53.0" text-anchor="middle">WASM</text>
+<text class="s" x="587.5" y="71.0" text-anchor="middle">파일럿</text>
+<text class="s" x="30" y="130" text-anchor="start">격리: 내장은 없음, go-plugin 은 프로세스, webhook 은 서비스, WASM 은 샌드박스</text>
+<text class="s" x="30" y="153" text-anchor="start">호스트가 호출하는 interface 는 Go 에 정의하고 방식은 같은 interface 를 구현</text>
+</svg>
