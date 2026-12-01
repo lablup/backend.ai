@@ -569,7 +569,7 @@ class ModelCardAdapter(BaseAdapter):
                 mounts=VFolderMountsCreator(
                     model_vfolder_id=model_card.vfolder_id,
                     model_definition_path=None,
-                    model_mount_destination="/models",
+                    model_mount_destination=None,
                     extra_mounts=[],
                     # model-card deploy always mounts the model read-only.
                     model_mount_perm=MountPermission.READ_ONLY,

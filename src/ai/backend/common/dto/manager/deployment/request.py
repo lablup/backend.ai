@@ -249,7 +249,13 @@ class ModelMountConfigInput(BaseRequestModel):
     """Model mount configuration input."""
 
     vfolder_id: VFolderUUID = Field(description="Model vfolder ID")
-    mount_destination: str = Field(default="/models", description="Mount destination path")
+    mount_destination: str | None = Field(
+        default=None,
+        description=(
+            "Mount destination path. ``null`` (default) mounts at ``/{deployment_id}-models`` "
+            "so the model path is unique per deployment."
+        ),
+    )
     definition_path: str | None = Field(
         default=None,
         description=(
@@ -267,8 +273,8 @@ class ModelMountConfigInput(BaseRequestModel):
 
     @field_validator("mount_destination")
     @classmethod
-    def mount_destination_must_not_contain_parent_segment(cls, v: str) -> str:
-        if ".." in PurePosixPath(v).parts:
+    def mount_destination_must_not_contain_parent_segment(cls, v: str | None) -> str | None:
+        if v is not None and ".." in PurePosixPath(v).parts:
             raise ValueError("mount_destination must not contain a '..' segment")
         return v
 
