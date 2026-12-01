@@ -154,6 +154,14 @@ BEP numbers start from 1000.
 | [1082](BEP-1082-requested-field-read.md) | Requested Field Read | HyeokJin Kim | Draft |
 | [1083](BEP-1083-v2-development.md) | v2 Development | HyeokJin Kim | Draft |
 | [1084](BEP-1084-v2-architecture.md) | v2 Architecture | HyeokJin Kim | Draft |
+| [1085](BEP-1085-v2-go-code.md) | v2 Go Code Structure | HyeokJin Kim | Draft |
+| [1086](BEP-1086-v2-api.md) | v2 API | HyeokJin Kim | Draft |
+| [1087](BEP-1087-v2-worker.md) | v2 Worker | HyeokJin Kim | Draft |
+| [1088](BEP-1088-v2-extension-points.md) | v2 Extension Points | HyeokJin Kim | Draft |
+| [1089](BEP-1089-v2-agent-contract.md) | v2 Agent Gateway and Node Agent Contract | HyeokJin Kim | Draft |
+| [1090](BEP-1090-v2-kernel-entrypoint.md) | v2 Kernel Entrypoint | HyeokJin Kim | Draft |
+| [1091](BEP-1091-v2-accelerator-plugins.md) | v2 Accelerator Plugins | HyeokJin Kim | Draft |
+| [1092](BEP-1092-v2-app-access.md) | v2 App Access | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure

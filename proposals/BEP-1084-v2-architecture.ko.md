@@ -1,30 +1,28 @@
 # v2 전체 아키텍처
 
-> BEP 번호 1084 는 `proposals/README.md` 의 다음 번호로 예약할 번호입니다.
-
 ## 목표
 
-v2 의 모든 컴포넌트를 Go 로 다시 쓰고, bare-metal 과 Kubernetes 에서 같은 sokovan 흐름으로 세션을 실행하며, 컴포넌트 사이를 HTTP 와 Postgres 만으로 연결합니다.
+v2 의 Manager api 와 worker, agent gateway, node agent, Storage Proxy, kernel entrypoint 를 Go 로 다시 작성하고, bare-metal 과 Kubernetes 에서 같은 sokovan 흐름으로 세션을 실행하며, 컴포넌트 사이를 HTTP, WebSocket, Postgres 로만 연결합니다.
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| 컴포넌트 구성과 경계 | manager 하나, Python agent, Callosum RPC(`agent/server.py`) | manager api, worker, agent gateway, node agent 가 Go 로 동작 | BAI-1219 |
-| 컴포넌트 사이 HTTP 와 webhook | Redis, etcd 를 거치는 경로 23개 | 컴포넌트가 Redis, etcd 없이 기동하고 세션 하나가 끝까지 실행됨 | BAI-1219 |
-| runtime interface 와 두 구현 | Kubernetes 백엔드는 PoC(`agent/kubernetes/`) | 같은 sokovan 호출로 bare-metal 과 Kubernetes 세션이 실행됨 | BAI-1219 |
-| Kubernetes 객체 대응 | 대응 규칙이 없음 | interactive, batch, deployment 가 정한 객체로 만들어짐 | BAI-1219 |
-| 이벤트 전달과 재조회 | Redis stream 과 SSE(`manager/event_dispatcher/`) | api replica 여럿이 같은 이벤트를 GQL subscription 으로 전달 | BAI-1219 |
-| 서비스 등록 | 등록 이벤트로 채우는 `service_catalog` | 컴포넌트가 manager api 에 HTTP 로 등록하고 heartbeat | BAI-1219 |
-| 앱 접근과 webserver 제거 | app proxy 자체 DB, Python webserver | Kubernetes 는 Envoy Gateway, bare-metal 은 Go App Proxy 로 접근 | BAI-1219 |
+| 컴포넌트 구성, 연결과 service 등록 | 분리된 api, worker, agent gateway, node agent, kernel entrypoint 가 없음(`cmd/` 는 `doc.go` 만) | 컴포넌트가 Valkey, etcd, MQ 없이 기동하고 HTTP 로 등록한 후 세션 하나가 끝까지 실행됨 | BAI-1012, BAI-1013 |
+| runtime interface 와 Kubernetes 객체 대응 | runtime interface 와 Kubernetes 객체 대응이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 같은 sokovan 호출로 두 runtime 의 세션이 실행되고 객체가 정한 대로 만들어짐 | BAI-1013 |
+| 상태 모델과 worker 실행 | 의도, 상태, 보고를 나눈 column 과 독립 worker 가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 의도, 상태, 보고가 나뉘고 worker 가 Postgres 만으로 깨어나 하나씩 실행됨 | BAI-1013 |
+| API 와 이벤트 전달 | 같은 DTO 의 GQL 과 REST v2 를 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, api replica 여럿이 같은 이벤트를 GQL subscription 으로 전달 | BAI-1012 |
+| SSO 와 TOTP | SSO 로그인이 없음(`cmd/` 는 `doc.go` 만) | SSO 로그인과 TOTP 가 동작 | BAI-1013 |
+| 앱 접근 | Envoy 설정과 ext_authz 경로가 없음(`cmd/` 는 `doc.go` 만) | Kubernetes 는 Envoy Gateway, bare-metal 은 사이트 Envoy 로 접근 | BAI-1013 |
+| 업로드, 다운로드 | Go Storage Proxy 가 없음(`cmd/` 는 `doc.go` 만) | Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리 | BAI-1014 |
 
 ## 목표가 아닌 것
 
-- API 필드의 세부 변경: v2 API 영향 분석(RP-303)과 후속 API BEP 에서 다룹니다.
-- 브랜치, 동결, 전환 절차: BEP-1083 에서 다룹니다.
-- storage proxy 내부(quota, 제조사 API, 파일 전송): BEP-1078 에서 다룹니다.
-- Jupyter 가 없는 이미지의 대화형 실행: v2 첫 릴리스에서 지원하지 않습니다.
-- Kubernetes 1.36 이하와 Kueue 연동: 고객이 확인되는 경우 따로 다룹니다.
-- agent gateway 이중화: 1차는 사이트마다 하나이고 이중화는 따로 다룹니다.
-- tpu, ipu, warboy, hyperaccel 가속기: 고객 수요를 확인한 후 다룹니다.
+- API, worker, 확장 지점, agent 계약, entrypoint, 가속기, 앱 접근 세부: BEP-1086~1092
+- Storage Proxy 세부: 나중에 추가할 v2 Storage Proxy BEP 에서 다룹니다.
+- 브랜치와 전환: BEP-1083 에서 다룹니다.
+- Go 코드 구조: BEP-1085 에서 다룹니다.
+- Go CLI: 별도 Epic 에서 다룹니다.
+- account manager, 이미지 commit, 자동 롤백, Jupyter 없는 이미지 실행: 첫 릴리스에서 제외합니다.
+- 원격 Kubernetes 클러스터, Kueue 연동, agent gateway 이중화, 일부 가속기: 후속으로 다룹니다.
 
 ## 설계
 
@@ -32,23 +30,26 @@ v2 의 모든 컴포넌트를 Go 로 다시 쓰고, bare-metal 과 Kubernetes �
 
 ![v2 컴포넌트 구성](BEP-1084/bep-components.ko.svg)
 
-manager 는 api 와 worker 로 나누고 DB(Postgres)는 manager 만 씁니다. 컴포넌트 사이는 HTTP 요청과 webhook 만 쓰며 MQ, Redis, etcd 를 두지 않습니다. bare-metal 노드는 agent gateway 로 먼저 연결하므로 NAT 안쪽 사이트도 동작합니다.
+Manager 는 api 와 worker 로 나누고 Postgres 는 Manager 만 연결합니다. 컴포넌트 사이는 HTTP 요청, webhook, WebSocket 만 사용하고 worker 의 깨우기는 Postgres 로 하며, MQ, Valkey, etcd 를 두지 않습니다. agent gateway 와 Storage Proxy 의 보고는 api 가 받고 worker 는 외부 요청을 받지 않습니다.
 
 | 컴포넌트 | 역할 |
 |---|---|
-| manager api | HTTP API, GQL subscription, ext_authz, index.html, `/config.toml`, `/version.json` |
-| manager worker | sokovan, runtime interface, HTTPRoute 와 App Proxy route 쓰기 |
-| agent gateway | bare-metal 사이트마다 하나, 요청 전달, 이벤트 webhook |
-| node agent | bare-metal 노드마다 하나, 컨테이너, 장치(CDI), commit, 멀티노드 네트워크(BEP-1079) |
-| kernel runner | kernel 안의 Go 정적 바이너리, 앱, 터미널(ttyd), 활동 보고 |
-| storage proxy | vfolder 디렉터리, quota, 파일 전송(사용자와 직접) |
-| App Proxy | bare-metal 의 앱 전달, Kubernetes 에서는 Envoy Gateway 가 대신함 |
+| WebUI 정적 컨테이너 | `index.html`, 설정, 정적 파일 제공. bare-metal 도 같은 정적 이미지 사용 |
+| Manager api | `/api` 아래 동작(GQL, REST v2, subscription)과 파일 토큰 서명(BEP-1086), 보고 수신(BEP-1089), ext_authz(BEP-1092) |
+| Manager worker | sokovan, reconciler, runtime interface, Kubernetes informer(BEP-1087), HTTPRoute 기록(BEP-1092) |
+| agent gateway, node agent | bare-metal 전용. gateway 는 사이트마다 하나, node agent 는 노드마다(BEP-1089, BEP-1079) |
+| kernel entrypoint | 커널 시작 때만 실행하는 Go 정적 바이너리, 상주하지 않음(BEP-1090) |
+| Storage Proxy | vfolder 디렉터리, quota, 파일 전송(client 와 직접). 세부는 나중에 추가할 v2 Storage Proxy BEP |
+| Envoy | 앱 접근. Kubernetes 는 Envoy Gateway, bare-metal 은 사이트 Envoy(BEP-1092) |
 
 | 연결 | 방식 |
 |---|---|
-| 노드 → manager | node agent → agent gateway(WebSocket) → manager api(webhook) |
-| 서비스 찾기 | `service_catalog` 하나, HTTP 등록과 heartbeat, Kubernetes 는 Service DNS 등록 |
-| 업로드, 다운로드 토큰 | manager 가 비대칭 키로 서명하고 storage proxy 가 공개 키로 검증 |
+| 노드 → Manager | node agent → agent gateway(WebSocket, 노드가 먼저 연결) → Manager api(보고 webhook) |
+| worker → 바깥 | agent gateway, Storage Proxy 에 HTTP 요청, kube-apiserver 는 informer watch(worker 하나가 모든 클러스터, 첫 릴리스는 같은 클러스터만) |
+| Storage Proxy → Manager | 완료 보고를 Manager api 가 받음 |
+| service 찾기 | `service_catalog` 하나, 컴포넌트가 HTTP 로 등록하고 주기적으로 갱신, Kubernetes 는 Service DNS 등록 |
+| 파일 접근 | 업로드, 다운로드, 파일 목록은 client 가 api 가 서명한 파일 토큰으로 Storage Proxy 에 직접 요청 |
+| 서버가 읽는 파일 | reconcile 에 필요한 파일(모델 정의)은 worker 가, 사용자에게 보이는 파일(task log)은 client 가 읽음 |
 | 지표 | Prometheus 수집, NAT 안쪽 사이트는 사이트 안 Prometheus agent 의 remote_write |
 
 기각한 대안: Callosum, gRPC 같은 별도 RPC. HTTP 계약 하나로 bare-metal 과 Kubernetes 를 맞춥니다.
@@ -57,82 +58,87 @@ manager 는 api 와 worker 로 나누고 DB(Postgres)는 manager 만 씁니다. 
 
 ![runtime interface 와 두 구현](BEP-1084/bep-runtime.ko.svg)
 
-sokovan 은 지금처럼 호출하고 kernel 이벤트를 받으며, 그 아래 구현만 자원 그룹의 runtime 종류(`driver`)로 고릅니다. bare-metal 은 sokovan 이 노드를 고르고, Kubernetes 는 sokovan 이 quota, fair share, 승인만 맡고 kube-scheduler 가 노드를 고릅니다. Kubernetes 에서는 노드별 남은 자원으로 들어갈 노드가 있는 경우에만 요청하고 고른 노드는 선호 조건으로만 전달합니다.
+sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원 그룹의 runtime 종류(`driver`)로 고릅니다. bare-metal 은 sokovan 이 노드를 고르고, Kubernetes 는 sokovan 이 quota, fair share, 승인만 맡고 kube-scheduler 가 노드를 고릅니다. Kubernetes 에서는 노드별 남은 자원으로 들어갈 노드가 있는 경우에만 요청하고 고른 노드는 선호 조건으로만 전달합니다.
 
 | 동작 | bare-metal | Kubernetes |
 |---|---|---|
-| 이미지 준비 | node agent 가 pull | kubelet 이 pull, 상태는 Pod 상태에서 만듦 |
-| kernel 생성 | gateway 를 거쳐 node agent 가 컨테이너 생성 | 아래 객체 생성, 여러 Pod 는 Workload API 로 gang 배치 |
-| kernel 삭제, 목록 | gateway 를 거쳐 node agent | 객체 삭제, label 로 목록 |
-| 이벤트 | gateway webhook | informer watch, 클러스터마다 worker 하나가 맡음 |
-| agent id | 설정한 id | `<클러스터 참조>_<노드 이름>` |
-| 장치 | node agent 의 가속기 plugin(Go, CDI) | DRA 와 제조사 driver, 분할 GPU 는 NVIDIA DRA driver, 슬롯 → device class 대응 |
+| 이미지 준비 | node agent 가 pull | kubelet 이 pull, 노드에 미리 받지 않고 Node `status.images` 는 배치 힌트로만 사용 |
+| 커널 생성 | gateway 를 거쳐 node agent 가 컨테이너 생성(BEP-1089) | 아래 객체 생성, 여러 Pod 는 Workload API 로 gang 배치 |
+| 커널 삭제, 목록 | gateway 를 거쳐 node agent | 객체 삭제, label 로 목록 |
+| 이미지 commit | node agent 가 commit | 첫 릴리스 미지원, capability 로 알림 |
+| 보고 | gateway webhook, api 의 보고 수신 경로가 기록(BEP-1089) | informer(관리 label selector), worker 하나가 모든 클러스터를 watch(BEP-1087) |
+| 에이전트 id | 설정한 id | `<클러스터 참조>_<노드 이름>` |
+| 장치 | node agent 의 가속기 plugin(Go, CDI, BEP-1091) | DRA 와 제조사 driver, 슬롯 → device class 대응. 분할 GPU 는 BEP-1091 의 후속 |
 
 | Backend.AI 단위 | Kubernetes 객체 |
 |---|---|
 | interactive session | Pod |
 | batch session | Job |
-| replica group | Deployment + Service, drain 은 readinessGates condition |
-| deployment | HTTPRoute, group 비율은 backendRefs weight |
-| 리비전 | group Deployment 의 ReplicaSet, Pod template annotation 의 리비전 id |
+| 복제본 그룹 | Deployment + Service, drain 은 readinessGates condition |
+| deployment | HTTPRoute, 그룹 비율은 backendRefs weight |
+| 리비전 | 그룹 Deployment 의 ReplicaSet, Pod template annotation 의 리비전 id |
 
-기각한 대안: CRD 와 operator, 클러스터마다 cluster agent. 기준 상태가 manager DB 하나이므로 worker 가 kube-apiserver 를 직접 호출합니다.
+기각한 대안: CRD 와 operator, 클러스터마다 cluster agent. 기준 상태가 Manager DB 하나이므로 CRD 를 두지 않고 worker 가 kube-apiserver 를 직접 호출합니다.
 
 ### 상태와 이벤트
 
 ![상태와 이벤트 경로](BEP-1084/bep-events.ko.svg)
 
-기준 상태는 manager DB 하나이고, worker 는 허용된 전이 함수와 조건부 update 로만 상태를 변경합니다. 이벤트 행은 `pg_current_xact_id()` 를 함께 저장하고, api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다. 다시 연결한 replica 는 (xact id, 이벤트 id) cursor 이후를 `pg_snapshot_xmin` 앞까지 다시 읽습니다.
+기준 상태는 Manager DB 하나이고, 비동기 엔티티의 row 는 api 가 기록하는 의도, worker 가 기록하는 상태, reporter 가 기록하는 runtime 보고로 나뉩니다. worker 는 허용된 전이 함수와 조건부 update 로만 상태를 변경하고, api 는 DB 에만 기록하며 요청에 답할 때 DB 만 읽습니다. api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다.
 
 | 항목 | 규칙 |
 |---|---|
-| LISTEN 연결 | replica 마다 하나, pool 과 PgBouncer 를 거치지 않는 직접 연결 |
-| 재조회가 멈춘 경우 | `idle_in_transaction_session_timeout` 설정, 기준을 넘는 경우 여유 구간과 중복 제거 |
-| 놓친 webhook | worker 가 kernel 목록을 받아 DB 와 비교 |
-| 클라이언트 이벤트 | GQL subscription 하나, SSE `/events/session`, `/events/background-task` 는 제공하지 않음 |
+| 의도 column | `intent_seq`, `intent_changed_at` 포함. api 가 한 UPDATE 로 기록하고 같은 트랜잭션에서 history 에도 추가 |
+| 상태 column | `status`, `reconciled_seq`. worker 가 기록, 사유 column 은 없고 사유는 scheduling history row |
+| runtime 보고 | 1:1 보고 table `<엔티티>_reports`. reporter 가 기록: Kubernetes 는 worker 의 informer, bare-metal 과 Storage Proxy 는 api 의 보고 수신 경로 |
+| 처리 중 상태와 수명 | `-ing` 은 의도와 상태의 차이로 표현. user, project, domain 은 수명 의도와 수명 상태 column 만 둠 |
+| 삭제 수명 | 삭제 요청 → 복원 유예(선택) → `terminating` → `deleted` → 보존 기간 후 하위 table 부터 batch 영구 삭제 |
+| 복원 유예 | 엔티티마다 설정(0 은 즉시), session 과 deployment 는 유예 없음 |
+| 영구 삭제 실패 | 고아 정리는 안전망. 실패 출구는 force purge 하나이고 감사 로그에 기록 |
 
-기각한 대안: Redis stream, etcd watch. MQ 없이 Postgres 하나로 상태와 이벤트를 다룹니다.
+| 항목 | 규칙 |
+|---|---|
+| 깨우기 | NOTIFY, worker 는 LISTEN 과 주기적 확인 |
+| 단일 실행 | `leases` table 의 `term` 으로 worker 하나만 실행, 작업 row 는 한 worker 만 처리(BEP-1087) |
+| 이벤트 row, 클라이언트 이벤트 | 전달용 row 를 짧게 보존, GQL subscription 하나(BEP-1086) |
+| 놓친 보고 | worker 가 커널 목록을 받아 DB 와 비교(BEP-1087) |
+
+기각한 대안: status 하나. 의도와 상태를 나눠 처리 중 상태를 둘의 차이로 표현합니다.
 
 ### 앱 접근과 인증
 
 ![앱 접근 경로](BEP-1084/bep-app-access.ko.svg)
 
-Kubernetes 는 worker 가 쓴 HTTPRoute 와 Envoy Gateway, manager api 의 ext_authz 로 앱에 접근하고, bare-metal 은 같은 계약의 Go App Proxy 를 씁니다. SSH, VNC, RDP 는 runner 의 WebSocket 터널을 기본으로 하고 포트 모드도 제공합니다. webserver 는 없애고 로그인 세션은 manager DB 와 HttpOnly 쿠키로 옮깁니다.
+Kubernetes 는 Envoy Gateway 와 worker 가 기록한 HTTPRoute, bare-metal 은 사이트 Envoy 와 agent gateway 가 교체하는 Envoy 설정 파일로 앱에 접근하고, 인증은 둘 다 Manager api 의 ext_authz 가 합니다. SSH, VNC, RDP 는 첫 릴리스에서 CLI 의 HTTP CONNECT 터널을 사용하고 포트 모드도 제공합니다. 로그인 세션, SSO, TOTP 는 webserver 대신 Manager api 가 맡습니다(BEP-1086, BEP-1092).
 
-| 항목 | 규칙 |
-|---|---|
-| HTTPRoute 단위 | 세션 하나에 하나, deployment 하나에 하나 |
-| 포트 모드 | 설치 때 정한 포트 pool 을 TCP listener 로, IP 허용 목록과 앱 자체 인증 |
-| 서빙 접근 토큰 | `<행 id>.<비밀 부분>`, DB 에는 hash, id 로 찾아 상수 시간 비교 |
-| 마지막 접근 | runner 의 연결 활동 보고, ext_authz 는 WebSocket 을 열 때 한 번만 호출됨 |
-| 정적 파일 | Kubernetes 는 정적 컨테이너, bare-metal 은 api 바이너리 |
-| 로그인 세션 | manager DB, HttpOnly 쿠키만, `X-BackendAI-SessionID` 헤더 없음 |
+| 항목 | 원칙 | 세부 |
+|---|---|---|
+| API 형식 | GQL 과 REST v2 를 같은 DTO 로 제공 | BEP-1086 |
+| 자격 증명 | 개인 bearer 토큰과 쿠키 로그인 세션, keypair HMAC 은 받지 않음 | BEP-1086 |
+| SSO, TOTP | Manager api 에 구현, 인증 plugin 은 BEP-1088 | BEP-1086, BEP-1088 |
+| 앱 접근 | Envoy, ext_authz, 포트 모드, CLI 터널, 마지막 접근 | BEP-1092 |
+| Envoy 설정 파일 교체 | agent gateway 가 사이트 Envoy 설정 파일을 교체 | BEP-1089 |
 
-기각한 대안: bare-metal 의 Envoy + xDS. 운영 구성 요소가 늘어 Go App Proxy 로 같은 계약을 따릅니다.
+기각한 대안: bare-metal 의 Go App Proxy. 새 Go 프록시 서비스를 유지보수해야 합니다(HTTP 엣지 케이스, WebSocket, TCP).
 
 ## 영향
 
-- webui: v2 브랜치에서 함께 변경합니다. SSE 대신 GQL subscription, 쿠키만 씁니다.
-- 설치: Redis, etcd 가 없어집니다. bare-metal 은 Docker 28.3 이상이 필요합니다.
-- Kubernetes: 1.37 이상, 전용 노드 pool, Envoy Gateway, DRA driver 가 필요합니다.
-- Postgres 운영: LISTEN 용 직접 연결과 idle in transaction 시간 제한이 필요합니다.
-- 업그레이드: 업그레이드 지점에서 `migrate schema`, `migrate import` 로 옮깁니다.
-- BEP-1083: 비목표(webserver, app proxy, kernel runner 를 남김)를 이 BEP 에 맞춰 수정합니다.
+- WebUI: GQL subscription, `/api` 경로, 쿠키 로그인으로 호환이 바뀝니다.
+- 설치: bare-metal 은 Docker 28.3 이상, WebUI 정적 이미지, 사이트마다 Envoy 프로세스 하나가 필요합니다.
+- Kubernetes: 1.37 이상, 전용 노드 pool, Envoy Gateway, DRA driver 필요. 같은 클러스터만 지원합니다.
+- Postgres 운영: LISTEN 용 직접 연결, idle in transaction 시간 제한, 서버마다 연결 pool 상한이 필요합니다.
 
 ## 구현 순서
 
-1. manager api 와 worker: Postgres 이벤트 행, LISTEN/NOTIFY, `service_catalog` 등록
-2. runtime interface 와 Kubernetes interactive: Pod 생성, informer 이벤트, 적합 계산
-3. bare-metal 실행: agent gateway, node agent, Go kernel runner, 가속기 plugin
-4. Kubernetes batch, deployment: Job, replica group Deployment, HTTPRoute
-5. 앱 접근: Envoy Gateway, ext_authz, Go App Proxy, 서빙 접근 토큰, 터널, 포트 모드
-6. webserver 제거: 로그인 세션 DB, 쿠키, 정적 파일, webui 이벤트 전환
-7. 업그레이드: `migrate schema`, `migrate import`, schema 비교 확인
+1. API(BAI-1012): 모든 엔티티 API 가 의도를 DB 에 기록하고 이벤트를 GQL subscription 으로 전달
+2. worker 와 runtime(BAI-1013): 두 runtime 의 세션 실행, 앱 접근 경로(Envoy) 설정, SSO 와 TOTP 동작
+3. Storage Proxy(BAI-1014): Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리
 
 ## 참고
 
-- RP-282 v2 전체 아키텍처 권장안과 다른 서비스 사례
-- RP-283 v2 노드 쪽 컴포넌트의 기존 동작과 v2 제공 동작 비교
-- RP-303 v2 API 영향 분석
-- BEP-1078 storage proxy 개선, BEP-1079 VXLAN overlay 클러스터 네트워크, BEP-1083 v2 개발 방식
+- BEP-1079 VXLAN overlay 클러스터 네트워크, BEP-1083 v2 개발 방식, BEP-1085 v2 Go 코드 구조
+- BEP-1086 v2 API(BAI-1015), BEP-1087 v2 worker(BAI-1016), BEP-1088 확장 지점
+- BEP-1089 agent gateway 와 node agent 계약, BEP-1090 kernel entrypoint
+- BEP-1091 가속기 plugin, BEP-1092 앱 접근
+- 나중에 추가할 v2 Storage Proxy BEP
 - Kubernetes Workload API, gang scheduling(1.37 beta)
