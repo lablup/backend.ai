@@ -9,7 +9,7 @@ import logging
 import os
 import secrets
 from collections.abc import Awaitable, Callable, Iterator
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, suppress
 from contextlib import contextmanager as ctxmgr
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -681,23 +681,22 @@ async def fetch_file(request: web.Request) -> web.StreamResponse:
         prepared = False
         try:
             async with ctx.get_volume(params["volume"]) as volume:
-                with handle_fs_errors(volume, params["vfid"]):
+                # A missing file answers like an empty one; any other read failure is an error.
+                with handle_fs_errors(volume, params["vfid"]), suppress(FileNotFoundError):
                     async for chunk in volume.read_file(
                         params["vfid"],
                         params["relpath"],
                     ):
                         if not chunk:
-                            return response
+                            break
                         if not prepared:
                             await response.prepare(request)
                             prepared = True
                         await response.write(chunk)
-        except FileNotFoundError:
-            response = web.Response(status=HTTPStatus.NOT_FOUND, reason="Log data not found")
         finally:
             if prepared:
                 await response.write_eof()
-            return response
+        return response
 
 
 async def get_metadata(request: web.Request) -> web.Response:
