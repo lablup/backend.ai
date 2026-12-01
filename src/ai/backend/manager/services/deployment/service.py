@@ -263,6 +263,13 @@ def _convert_deployment_info_to_legacy_data(info: DeploymentInfo) -> LegacyDeplo
     )
 
 
+def _ensure_replica_bounds(min_replicas: int | None, max_replicas: int | None) -> None:
+    if min_replicas is not None and max_replicas is not None and min_replicas > max_replicas:
+        raise InvalidAPIParameters(
+            f"min_replicas ({min_replicas}) must not be greater than max_replicas ({max_replicas})."
+        )
+
+
 def _build_creator_from_revision_data(data: ModelRevisionData) -> ModelRevisionCreator:
     """Rebuild a ``ModelRevisionCreator`` from a persisted revision.
 
@@ -793,6 +800,7 @@ class DeploymentService:
         Returns:
             CreateAutoScalingRuleActionResult: Result containing the created rule data
         """
+        _ensure_replica_bounds(action.creator.min_replicas, action.creator.max_replicas)
         data = await self._deployment_repository.create_model_deployment_autoscaling_rule(
             action.creator
         )
@@ -825,6 +833,16 @@ class DeploymentService:
         Returns:
             UpdateAutoScalingRuleActionResult: Result containing the updated rule data
         """
+        min_replicas = action.modifier.min_replicas
+        max_replicas = action.modifier.max_replicas
+        if not (min_replicas.is_nop() and max_replicas.is_nop()):
+            current = await self._deployment_repository.get_model_deployment_autoscaling_rule(
+                action.auto_scaling_rule_id
+            )
+            _ensure_replica_bounds(
+                current.min_replicas if min_replicas.is_nop() else min_replicas.optional_value(),
+                current.max_replicas if max_replicas.is_nop() else max_replicas.optional_value(),
+            )
         data = await self._deployment_repository.update_model_deployment_autoscaling_rule(
             action.auto_scaling_rule_id,
             action.modifier,
