@@ -1338,6 +1338,13 @@ class DeploymentRepository:
         """Globally required resource slot names for revision validation."""
         return await self._db_source.fetch_revision_required_slot_names()
 
+    @deployment_repository_resilience.apply()
+    async def fetch_runtime_variant_preset_args(
+        self, preset_ids: Collection[uuid.UUID]
+    ) -> Mapping[uuid.UUID, str]:
+        """CLI argument key of each ``args``-target runtime variant preset."""
+        return await self._db_source.fetch_runtime_variant_preset_args(preset_ids)
+
     # ========== Deployment Revision Operations ==========
 
     @deployment_repository_resilience.apply()

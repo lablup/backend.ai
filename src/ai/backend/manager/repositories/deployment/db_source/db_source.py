@@ -2516,6 +2516,20 @@ class DeploymentDBSource:
             rows = (await session.execute(stmt)).scalars().all()
         return frozenset(SlotName(slot_name) for slot_name in rows)
 
+    async def fetch_runtime_variant_preset_args(
+        self, preset_ids: Collection[uuid.UUID]
+    ) -> Mapping[uuid.UUID, str]:
+        """Return the CLI argument key of each runtime variant preset whose target is ``args``."""
+        if not preset_ids:
+            return {}
+        async with self._db.begin_readonly_session_read_committed() as session:
+            stmt = sa.select(RuntimeVariantPresetRow.id, RuntimeVariantPresetRow.key).where(
+                RuntimeVariantPresetRow.id.in_(preset_ids),
+                RuntimeVariantPresetRow.preset_target == PresetTarget.ARGS,
+            )
+            rows = (await session.execute(stmt)).all()
+        return {row.id: row.key for row in rows}
+
     @staticmethod
     async def _fetch_runtime_variant_by_id(
         session: SASession, variant_id: RuntimeVariantID
