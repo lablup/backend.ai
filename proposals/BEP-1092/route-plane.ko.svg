@@ -20,13 +20,13 @@
 <polygon class="al" points="494,42 494,54 500,48"/>
 <rect class="box" x="30" y="130" width="290" height="110" rx="10"/>
 <text class="t" x="44" y="162.0" text-anchor="start">Kubernetes</text>
-<text class="s" x="44" y="180.0" text-anchor="start">Envoy Gateway</text>
-<text class="s" x="44" y="198.0" text-anchor="start">worker 가 HTTPRoute 를 기록</text>
+<text class="s" x="44" y="180.0" text-anchor="start">클러스터마다 Envoy Gateway</text>
+<text class="s" x="44" y="198.0" text-anchor="start">worker → api 터널 → gateway, HTTPRoute 기록</text>
 <text class="s" x="44" y="216.0" text-anchor="start">세션 하나, deployment 하나에 하나</text>
 <rect class="box" x="360" y="130" width="290" height="110" rx="10"/>
 <text class="t" x="374" y="162.0" text-anchor="start">bare-metal</text>
 <text class="s" x="374" y="180.0" text-anchor="start">사이트마다 Envoy 하나</text>
-<text class="s" x="374" y="198.0" text-anchor="start">worker → agent gateway(BEP-1089)</text>
+<text class="s" x="374" y="198.0" text-anchor="start">worker → api 터널 → gateway(BEP-1089)</text>
 <text class="s" x="374" y="216.0" text-anchor="start">설정 파일을 원자적으로 교체</text>
 <path class="ac" d="M175 130 L320 76"/>
 <polygon class="ah" points="314,70 314,82 320,76"/>

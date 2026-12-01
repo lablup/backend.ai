@@ -15,7 +15,7 @@
 ## 목표가 아닌 것
 
 - 토큰, 쿠키 세션, 권한 판정, SSO, TOTP 의 인증 틀: BEP-1086 에서 다룹니다.
-- worker 에서 agent gateway 로 보내는 요청과 설정 파일 교체의 계약: BEP-1089 에서 다룹니다.
+- worker 의 gateway 요청(api 터널 경유), 설정 파일 교체: BEP-1089 에서 다룹니다.
 - 내장 앱(sshd, ttyd)의 기동: BEP-1090 에서 다룹니다.
 - 브라우저 터널(WebSocket 에서 TCP 로의 변환): 후속으로 다룹니다.
 - Envoy 설정 반영의 ACK 확인: 반영 확인이 필요해진 후에 다룹니다.
@@ -28,7 +28,7 @@
 
 ![Envoy 와 route 기록](BEP-1092/route-plane.ko.svg)
 
-원칙은 BEP-1084 의 앱 접근과 인증을 따르며, App Proxy 를 만들지 않고 두 환경 모두 Envoy 가 앱 포트에 직접 연결합니다. Kubernetes 는 Envoy Gateway 를 사용하고 worker 가 HTTPRoute 를 기록합니다. bare-metal 은 사이트마다 일반 Envoy 하나를 사이트 안에 두고, 부트스트랩이 참조하는 설정 파일(LDS, CDS)을 agent gateway 가 교체합니다.
+원칙은 BEP-1084 의 앱 접근과 인증을 따르며, App Proxy 를 만들지 않고 두 환경 모두 Envoy 가 앱 포트에 직접 연결합니다. Kubernetes 는 등록한 클러스터마다 Envoy Gateway 를 사용하고 worker 가 api 의 터널과 cluster gateway 를 거쳐 HTTPRoute 를 기록합니다. bare-metal 은 사이트마다 일반 Envoy 하나를 사이트 안에 두고, 부트스트랩이 참조하는 설정 파일(LDS, CDS)을 agent gateway 가 교체합니다.
 
 | route 항목 | 규칙 |
 |---|---|
@@ -42,7 +42,7 @@
 
 ![ext_authz 와 앱 도메인 쿠키](BEP-1092/auth.ko.svg)
 
-Envoy 는 ext_authz 로 Manager api 를 호출해 허용 여부를 받고, Kubernetes 와 bare-metal 이 같은 api 경로를 사용합니다. 인증 틀은 BEP-1086 을 따릅니다. WebSocket 은 upgrade 요청의 헤더 단계에서 ext_authz 를 한 번만 호출합니다.
+Envoy 는 컴포넌트 토큰을 요청 헤더로 보내 ext_authz 로 Manager api 를 호출해 허용 여부를 받고(사이트 Envoy 는 agent gateway 가, 클러스터의 Envoy Gateway 는 cluster gateway 가 등록해 받은 토큰을 설정, BEP-1089), Kubernetes 와 bare-metal 이 같은 api 경로를 사용합니다. 인증 틀은 BEP-1086 을 따릅니다. WebSocket 은 upgrade 요청의 헤더 단계에서 ext_authz 를 한 번만 호출합니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -69,19 +69,19 @@ Envoy 는 ext_authz 로 Manager api 를 호출해 허용 여부를 받고, Kuber
 
 ## 영향
 
-- Kubernetes: Envoy Gateway 가 필요합니다(BEP-1084).
+- Kubernetes: 등록한 클러스터마다 Envoy Gateway 가 필요합니다(BEP-1084).
 - bare-metal: 사이트마다 Envoy 프로세스 하나와 agent gateway 의 설정 파일 기록이 필요합니다.
 - Manager api: ext_authz 요청마다 쿠키나 배포 토큰을 확인하는 부하가 생깁니다.
 
 ## 구현 순서
 
-1. Kubernetes route(이슈 미정): worker 가 HTTPRoute 를 기록하고 ext_authz 로 앱에 접근
+1. Kubernetes route(이슈 미정): worker 가 api 터널과 cluster gateway 로 HTTPRoute 를 기록
 2. bare-metal route(이슈 미정): agent gateway 가 사이트 Envoy 설정 파일을 교체
 3. 포트 모드와 CLI 터널(이슈 미정): TCP listener pool 과 HTTP CONNECT 로 접근
 4. 마지막 접근(이슈 미정): Envoy 접근 기록이 세션의 마지막 접근에 반영
 
 ## 참고
 
-- BEP-1084 v2 전체 아키텍처, BEP-1086 v2 API, BEP-1089 agent gateway 와 node agent 계약
+- BEP-1084 v2 전체 아키텍처, BEP-1086 v2 API, BEP-1089 gateway 와 node agent 계약
 - BEP-1090 v2 Kernel Entrypoint
 - Envoy ext_authz, xDS(filesystem), HTTP upgrade, access log 문서
