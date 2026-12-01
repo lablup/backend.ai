@@ -39,7 +39,7 @@ class TestFetchFile:
         def _client(volume: _FakeVolume) -> TestClient[web.Request, web.Application]:
             app = web.Application()
             ctx = MagicMock()
-            ctx.volume_pool.get_volume_by_name.return_value = volume
+            ctx.get_volume.return_value.__aenter__.return_value = volume
             app["ctx"] = ctx
             app.router.add_route("POST", "/folder/file/fetch", fetch_file)
             return TestClient(TestServer(app))

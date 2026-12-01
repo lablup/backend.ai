@@ -349,7 +349,6 @@ class StorageProxyFileContentEmpty(BackendAIError, web.HTTPInternalServerError):
     error_type = "https://api.backend.ai/probs/storage-proxy-file-content-empty"
     error_title = "The storage proxy sent no content for the file."
 
-    @override
     def error_code(self) -> ErrorCode:
         return ErrorCode(
             domain=ErrorDomain.STORAGE_PROXY,
