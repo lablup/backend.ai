@@ -76,6 +76,8 @@ class PortFrontend(BaseHTTPFrontend):
                 keepalive_timeout=30.0,
                 max_field_size=proxy_worker_config.max_header_field_size,
                 auto_decompress=False,  # transparently pass the request body
+                # cancel the handler on client disconnect so the upstream request closes too
+                handler_cancellation=True,
             )
             await runner.setup()
             service_host = port_proxy_config.bind_host

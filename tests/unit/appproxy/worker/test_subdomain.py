@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import gzip
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -32,6 +33,8 @@ _GZIP_REQUEST_BODY = gzip.compress(b'{"data": "' + b"a" * 1000 + b'"}')
 class _ServingSubdomainFrontend:
     port: int
     bodies_received_by_backend: list[bytes]
+    hanging_handler_started: asyncio.Event
+    hanging_handler_cancelled: asyncio.Event
 
 
 @pytest.fixture
@@ -48,8 +51,17 @@ async def serving_subdomain_frontend(
     proxy_worker_config.wildcard_domain.bind_addr.port = unused_tcp_port
     proxy_worker_config.wildcard_domain.domain = _WILDCARD_DOMAIN
     bodies_received_by_backend: list[bytes] = []
+    hanging_handler_started = asyncio.Event()
+    hanging_handler_cancelled = asyncio.Event()
 
     async def record_request_body(request: web.Request) -> web.Response:
+        if request.path == "/hang":
+            hanging_handler_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                hanging_handler_cancelled.set()
+                raise
         bodies_received_by_backend.append(await request.read())
         return web.Response()
 
@@ -103,6 +115,8 @@ async def serving_subdomain_frontend(
     yield _ServingSubdomainFrontend(
         port=unused_tcp_port,
         bodies_received_by_backend=bodies_received_by_backend,
+        hanging_handler_started=hanging_handler_started,
+        hanging_handler_cancelled=hanging_handler_cancelled,
     )
     await frontend.stop()
 
@@ -124,3 +138,23 @@ class TestSubdomainFrontend:
                 assert response.status == 200
 
         assert serving_subdomain_frontend.bodies_received_by_backend == [_GZIP_REQUEST_BODY]
+
+    async def test_client_disconnect_cancels_the_backend_handler(
+        self,
+        serving_subdomain_frontend: _ServingSubdomainFrontend,
+    ) -> None:
+        async with aiohttp.ClientSession() as session:
+            request = asyncio.create_task(
+                session.post(
+                    f"http://127.0.0.1:{serving_subdomain_frontend.port}/hang",
+                    data=b"{}",
+                    headers={
+                        "Host": f"{_SUBDOMAIN}{_WILDCARD_DOMAIN}:{serving_subdomain_frontend.port}"
+                    },
+                )
+            )
+            await asyncio.wait_for(serving_subdomain_frontend.hanging_handler_started.wait(), 5)
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
+        await asyncio.wait_for(serving_subdomain_frontend.hanging_handler_cancelled.wait(), 5)

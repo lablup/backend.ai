@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import gzip
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -113,6 +114,8 @@ class _PortSlotSituation:
 class _ServingPortFrontend:
     port: int
     bodies_received_by_backend: list[bytes]
+    hanging_handler_started: asyncio.Event
+    hanging_handler_cancelled: asyncio.Event
 
 
 @dataclass(frozen=True)
@@ -137,8 +140,17 @@ async def serving_port_frontend(
     proxy_worker_config.port_proxy.bind_host = "127.0.0.1"
     proxy_worker_config.port_proxy.bind_port_range = (unused_tcp_port, unused_tcp_port)
     bodies_received_by_backend: list[bytes] = []
+    hanging_handler_started = asyncio.Event()
+    hanging_handler_cancelled = asyncio.Event()
 
     async def record_request_body(request: web.Request) -> web.Response:
+        if request.path == "/hang":
+            hanging_handler_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                hanging_handler_cancelled.set()
+                raise
         bodies_received_by_backend.append(await request.read())
         return web.Response()
 
@@ -156,6 +168,8 @@ async def serving_port_frontend(
     yield _ServingPortFrontend(
         port=unused_tcp_port,
         bodies_received_by_backend=bodies_received_by_backend,
+        hanging_handler_started=hanging_handler_started,
+        hanging_handler_cancelled=hanging_handler_cancelled,
     )
     await frontend.stop()
 
@@ -286,6 +300,20 @@ class TestPortFrontend:
                 assert response.status == 200
 
         assert serving_port_frontend.bodies_received_by_backend == [_GZIP_REQUEST_BODY]
+
+    async def test_client_disconnect_cancels_the_backend_handler(
+        self,
+        serving_port_frontend: _ServingPortFrontend,
+    ) -> None:
+        async with aiohttp.ClientSession() as session:
+            request = asyncio.create_task(
+                session.post(f"http://127.0.0.1:{serving_port_frontend.port}/hang", data=b"{}")
+            )
+            await asyncio.wait_for(serving_port_frontend.hanging_handler_started.wait(), 5)
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
+        await asyncio.wait_for(serving_port_frontend.hanging_handler_cancelled.wait(), 5)
 
 
 class TestIngressLifecycle:
