@@ -30,7 +30,7 @@
   - enqueue: 성공 있음 1 · 거부 있음 2 (partial_bulk, scope)
   - exclude_idle_checks: 성공 있음 2 · 거부 있음 1 (legacy_partial_bulk)
   - get: 성공 있음 1 · 거부 있음 1 (partial_bulk, single_entity)
-  - get_logs: 성공 있음 1 · 거부 있음 1 (single_entity)
+  - get_logs: 성공 있음 1 · 거부 있음 2 (single_entity)
   - include_idle_checks: 성공 있음 2 · 거부 있음 1 (legacy_partial_bulk)
   - partial_bulk_terminate: 성공 있음 3 · 거부 없음 (partial_bulk): SCENARIO-GAP
   - shutdown_service: 성공 있음 1 · 거부 있음 1 (single_entity)
@@ -209,6 +209,7 @@
 | 시나리오 | 판정 |
 |---|---|
 | [그 프로젝트에서 세션 읽기 권한을 받은 사용자가 세션의 컨테이너 로그를 읽으면, 에이전트가 준 로그가 반환됩니다](#logs_and_services-the-container-log-of-a-session-project) | 성공 |
+| [세션 읽기 권한을 받은 사용자가 아직 컨테이너가 없는 커널의 로그를 읽으면, 에이전트에 묻지 않고 커널이 준비되지 않았다고 거부됩니다](#logs_and_services-the-container-log-of-a-kernel-without-a-container) | 거부 |
 | [아무 권한도 받지 않은 사용자가 세션의 컨테이너 로그를 읽으면, 권한 부족으로 거부됩니다](#logs_and_services-the-container-log-of-a-session-nothing) | 거부 |
 
 **include_idle_checks**
@@ -2604,6 +2605,51 @@ Then
 
 Given
 
+- 컨테이너가 있는 커널 하나와 그 커널 그룹을 가진 세션, 그리고 그것을 읽을 사용자 한 명
+  - 도메인 home-1
+  - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+  - 프로젝트 team-1
+  - 자원 그룹 resource-group-1: fifo 스케줄러를 사용합니다
+  - 도메인에 속한 사용자 한 명 준비
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+  - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+  - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
+  - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 이미지 image-1: x86_64 이미지
+  - 자원 슬롯 유형 slot-1: count 유형
+  - 세션 session-1: 스케줄링을 기다립니다
+  - 세션 session-1: main 커널 그룹 하나를 갖습니다
+  - 세션 session-1(main 커널 그룹 하나를 갖습니다): 환경 변수 하나를 갖습니다
+  - 세션 session-1(main 커널 그룹 하나를 갖습니다): slot-1 슬롯 요구량 하나를 갖습니다
+  - 세션 session-1: 요구량이 slot-1 1이고 컨테이너가 있는 커널 하나를 갖습니다
+  - 프로젝트 범위의 세션 조회 권한을 받은 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-3: 동시 세션 5개까지
+      - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 session-reader-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 session-reader-1: session 전체에 READ 허용
+    - 일반 사용자 user-2: 역할 session-reader-1 보유
+
+When
+
+- SessionAdapter.get_logs: user-2이 session-1 세션의 컨테이너 로그를 읽습니다
+
+Then
+
+- 에이전트가 준 컨테이너 로그가 그대로 반환됩니다
+  - logs = 'the container log this run hands back'
+
+<a id="logs_and_services-the-container-log-of-a-kernel-without-a-container"></a>
+
+#### [the-container-log-of-a-kernel-without-a-container](/tests/scenario/bai_scenario/manager/session/test_logs_and_services.py): pass
+
+세션 읽기 권한을 받은 사용자가 아직 컨테이너가 없는 커널의 로그를 읽으면, 에이전트에 묻지 않고 커널이 준비되지 않았다고 거부됩니다
+
+Given
+
 - 커널 하나와 그 커널 그룹을 가진 대기 세션, 그리고 그것을 읽을 사용자 한 명
   - 도메인 home-1
   - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
@@ -2638,8 +2684,8 @@ When
 
 Then
 
-- 에이전트가 준 컨테이너 로그가 그대로 반환됩니다
-  - logs = 'the container log this run hands back'
+- 거부됩니다
+  - 거부: KernelNotReady
 
 <a id="logs_and_services-the-container-log-of-a-session-nothing"></a>
 
@@ -2649,7 +2695,7 @@ Then
 
 Given
 
-- 커널 하나와 그 커널 그룹을 가진 대기 세션, 그리고 그것을 읽을 사용자 한 명
+- 컨테이너가 있는 커널 하나와 그 커널 그룹을 가진 세션, 그리고 그것을 읽을 사용자 한 명
   - 도메인 home-1
   - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
   - 프로젝트 team-1
@@ -2670,7 +2716,7 @@ Given
   - 세션 session-1: main 커널 그룹 하나를 갖습니다
   - 세션 session-1(main 커널 그룹 하나를 갖습니다): 환경 변수 하나를 갖습니다
   - 세션 session-1(main 커널 그룹 하나를 갖습니다): slot-1 슬롯 요구량 하나를 갖습니다
-  - 세션 session-1: 요구량이 slot-1 1인 커널 하나를 갖습니다
+  - 세션 session-1: 요구량이 slot-1 1이고 컨테이너가 있는 커널 하나를 갖습니다
 
 When
 
