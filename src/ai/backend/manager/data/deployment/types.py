@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, ClassVar, Self, override
+from typing import TYPE_CHECKING, Any, Self, override
 from uuid import UUID
 
 import yarl
@@ -436,7 +436,8 @@ class MountMetadata:
     # constructs this dataclass with ``None``.
     model_vfolder_id: VFolderUUID
     model_definition_path: str | None
-    model_mount_destination: str
+    # ``None`` means the caller left it out; the draft reader layers a default beneath it.
+    model_mount_destination: str | None
     extra_mounts: list[MountInfoEntry]
     # Resolved permission for the model vfolder mount, frozen at
     # revision-write time (READ_ONLY for vfolder/model-card deploy, the
@@ -446,16 +447,6 @@ class MountMetadata:
     model_mount_perm: MountPermission | None
     # Subpath within the model vfolder. ``None`` means the vfolder root.
     vfolder_subpath: str | None = None
-
-    # The deployment id keeps the model path, and the name served under it, unique.
-    DEPLOYMENT_ID_TOKEN: ClassVar[str] = "{deployment_id}"
-    DEFAULT_MODEL_MOUNT_DESTINATION: ClassVar[str] = "/{deployment_id}-models"
-
-    def with_deployment_id(self, deployment_id: DeploymentID) -> MountMetadata:
-        destination = self.model_mount_destination.replace(
-            self.DEPLOYMENT_ID_TOKEN, str(deployment_id)
-        )
-        return replace(self, model_mount_destination=destination)
 
 
 @dataclass
@@ -676,12 +667,6 @@ class RevisionDraft:
     # Runtime variant preset values (carried alongside; merged by ``preset_id``)
     runtime_variant_preset_values: list[RuntimeVariantPresetValueData] | None = None
 
-    def with_deployment_id(self, deployment_id: DeploymentID) -> RevisionDraft:
-        """Return a draft whose model mount destination has the deployment id filled in."""
-        if self.mounts is None:
-            return self
-        return replace(self, mounts=self.mounts.with_deployment_id(deployment_id))
-
     def merge(self, other: RevisionDraft) -> RevisionDraft:
         """Return a new draft with ``other`` layered on top of ``self``."""
         return RevisionDraft(
@@ -775,7 +760,7 @@ def _merge_mounts(
         model_definition_path=upper.model_definition_path
         if upper.model_definition_path
         else lower.model_definition_path,
-        model_mount_destination=upper.model_mount_destination,
+        model_mount_destination=upper.model_mount_destination or lower.model_mount_destination,
         extra_mounts=list(upper.extra_mounts),
         model_mount_perm=upper.model_mount_perm
         if upper.model_mount_perm is not None

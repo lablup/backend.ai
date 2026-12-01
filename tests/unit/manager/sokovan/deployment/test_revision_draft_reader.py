@@ -19,6 +19,7 @@ from ai.backend.common.config import (
     ModelDefinitionDraft,
     ModelServiceConfigDraft,
 )
+from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.manager.data.deployment.types import (
@@ -35,7 +36,7 @@ def _reader() -> RevisionDraftReader:
     return RevisionDraftReader(deployment_repository=cast(Any, object()))
 
 
-def _mounts(model_mount_destination: str = "/models") -> MountMetadata:
+def _mounts(model_mount_destination: str | None = "/models") -> MountMetadata:
     return MountMetadata(
         model_vfolder_id=VFolderUUID(uuid4()),
         model_definition_path=None,
@@ -67,7 +68,7 @@ def _merge_all(*drafts: RevisionDraft) -> RevisionDraft:
 class TestRevisionDraftReaderModelPathDefault:
     def test_adds_lowest_priority_model_path_default(self) -> None:
         drafts = [
-            _reader()._model_mount_path_default_draft(_mounts("/mnt/models")),
+            _reader()._model_mount_path_default_draft(_mounts("/mnt/models"), "/mnt/models"),
             RevisionDraft(
                 model_definition=ModelDefinitionDraft(models=[ModelConfigDraft(name="base")])
             ),
@@ -167,6 +168,7 @@ async def _merge_chain(
     reader = RevisionDraftReader(deployment_repository=_repository(variant, yaml_payload))
     request = ModelDefinitionDraft.model_validate(request_payload) if request_payload else None
     drafts = await reader.read_for_deployment_revision(
+        deployment_id=DeploymentID(uuid4()),
         runtime_variant_id=variant.id,
         request_draft=RevisionDraft(mounts=_mounts(), model_definition=request),
         preset_id=None,
@@ -374,3 +376,63 @@ class TestRevisionDraftReaderVFolderDrafts:
         assert merged.model_definition is not None
         assert merged.model_definition.models is not None
         assert merged.model_definition.models[0].name == "from-file"
+
+
+class TestModelMountDestinationDefault:
+    """An omitted model mount destination falls back to a path with the deployment id."""
+
+    async def _merged(
+        self,
+        mounts: MountMetadata,
+        deployment_id: DeploymentID,
+        *,
+        reads_files: bool = False,
+    ) -> RevisionDraft:
+        variant = _variant(reads_vfolder_config_files=reads_files)
+        yaml_payload = (
+            {"models": [{"name": "demo", "service": {"port": 8080, "start_command": "cmd"}}]}
+            if reads_files
+            else None
+        )
+        reader = RevisionDraftReader(deployment_repository=_repository(variant, yaml_payload))
+        drafts = await reader.read_for_deployment_revision(
+            deployment_id=deployment_id,
+            runtime_variant_id=variant.id,
+            request_draft=RevisionDraft(mounts=mounts),
+            preset_id=None,
+        )
+        return _merge_all(*drafts)
+
+    async def test_omitted_destination_uses_the_deployment_id(self) -> None:
+        deployment_id = DeploymentID(uuid4())
+
+        merged = await self._merged(_mounts(None), deployment_id)
+
+        assert merged.mounts is not None
+        assert merged.mounts.model_mount_destination == f"/{deployment_id}-models"
+
+    async def test_model_path_follows_the_default_destination(self) -> None:
+        deployment_id = DeploymentID(uuid4())
+
+        merged = await self._merged(_mounts(None), deployment_id)
+
+        models = _model_definition(merged).models
+        assert models
+        assert models[0].model_path == f"/{deployment_id}-models"
+
+    async def test_given_destination_is_kept(self) -> None:
+        merged = await self._merged(_mounts("/models"), DeploymentID(uuid4()))
+
+        assert merged.mounts is not None
+        assert merged.mounts.model_mount_destination == "/models"
+        models = _model_definition(merged).models
+        assert models
+        assert models[0].model_path == "/models"
+
+    async def test_default_survives_the_model_definition_file_layer(self) -> None:
+        deployment_id = DeploymentID(uuid4())
+
+        merged = await self._merged(_mounts(None), deployment_id, reads_files=True)
+
+        assert merged.mounts is not None
+        assert merged.mounts.model_mount_destination == f"/{deployment_id}-models"

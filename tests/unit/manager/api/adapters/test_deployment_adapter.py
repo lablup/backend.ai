@@ -592,7 +592,7 @@ class TestDesignatedAgentInputs:
 
 
 class TestModelMountDestinationInput:
-    """An omitted model mount destination reaches the action as the deployment id template."""
+    """An omitted model mount destination reaches the action as ``None``."""
 
     @pytest.fixture
     def processors(self) -> MagicMock:
@@ -635,7 +635,7 @@ class TestModelMountDestinationInput:
 
     async def _created_destination(
         self, adapter: DeploymentAdapter, processors: MagicMock, input: CreateDeploymentInput
-    ) -> str:
+    ) -> str | None:
         with pytest.raises(_Reached):
             await adapter.create(input, uuid4())
         action: CreateDeploymentAction = (
@@ -644,12 +644,12 @@ class TestModelMountDestinationInput:
         assert action.creator.model_revision is not None
         return action.creator.model_revision.mounts.model_mount_destination
 
-    async def test_omitted_destination_uses_the_deployment_id_template(
+    async def test_omitted_destination_stays_unset(
         self, adapter: DeploymentAdapter, processors: MagicMock
     ) -> None:
         destination = await self._created_destination(adapter, processors, self._creating(None))
 
-        assert destination == "/{deployment_id}-models"
+        assert destination is None
 
     async def test_given_destination_is_kept(
         self, adapter: DeploymentAdapter, processors: MagicMock

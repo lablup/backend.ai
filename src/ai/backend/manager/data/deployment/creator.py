@@ -32,12 +32,13 @@ from ai.backend.manager.data.runtime_variant_preset.types import RuntimeVariantP
 class VFolderMountsCreator:
     # All fields are required: ``AddRevisionInput`` mandates
     # ``model_mount_config`` (the revision preset does not carry a model
-    # vfolder), so the write path always supplies a concrete vfolder id
-    # and mount destination. Callers fill ``model_definition_path=None``
-    # and ``extra_mounts=[]`` explicitly when those are absent.
+    # vfolder), so the write path always supplies a concrete vfolder id.
+    # Callers fill ``model_definition_path=None`` and ``extra_mounts=[]``
+    # explicitly when those are absent. ``model_mount_destination`` is
+    # ``None`` when the caller left it out.
     model_vfolder_id: VFolderUUID
     model_definition_path: str | None
-    model_mount_destination: str
+    model_mount_destination: str | None
     extra_mounts: list[MountInfo]
     # Requested permission for the model vfolder mount before resolution.
     # ``READ_ONLY`` forces RO (vfolder/model-card deploy); ``None`` means

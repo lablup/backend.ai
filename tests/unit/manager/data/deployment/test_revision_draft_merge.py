@@ -194,3 +194,33 @@ class TestRevisionDraftMerge:
 
         assert merged.mounts is not None
         assert merged.mounts.model_definition_path == "model-definition.yml"
+
+
+def _mounts_to(model_mount_destination: str | None) -> MountMetadata:
+    return MountMetadata(
+        model_vfolder_id=VFolderUUID(uuid4()),
+        model_definition_path=None,
+        model_mount_destination=model_mount_destination,
+        extra_mounts=[],
+        model_mount_perm=None,
+    )
+
+
+class TestMergeModelMountDestination:
+    def test_unspecified_upper_keeps_the_lower_destination(self) -> None:
+        lower = RevisionDraft(mounts=_mounts_to("/lower"))
+        upper = RevisionDraft(mounts=_mounts_to(None))
+
+        merged = lower.merge(upper)
+
+        assert merged.mounts is not None
+        assert merged.mounts.model_mount_destination == "/lower"
+
+    def test_specified_upper_overrides_the_lower_destination(self) -> None:
+        lower = RevisionDraft(mounts=_mounts_to("/lower"))
+        upper = RevisionDraft(mounts=_mounts_to("/upper"))
+
+        merged = lower.merge(upper)
+
+        assert merged.mounts is not None
+        assert merged.mounts.model_mount_destination == "/upper"

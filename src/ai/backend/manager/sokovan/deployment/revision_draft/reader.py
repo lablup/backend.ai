@@ -14,9 +14,11 @@ except ``custom`` at time of writing) skip storage access entirely.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from ai.backend.common.config import ModelConfigDraft, ModelDefinitionDraft
+from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.exception import InvalidAPIParameters
@@ -44,7 +46,8 @@ class RevisionDraftReader:
     One public method per API path (legacy create, legacy modify, v2 add).
     Each returns the ordered list of drafts the controller layers via
     ``RevisionDraft.merge`` — lowest priority first. The model mount
-    destination is added as the lowest-priority ``model_path`` default.
+    destination, the request's or a deployment-id default, is added as the
+    lowest-priority ``model_path`` default.
     """
 
     _deployment_repository: DeploymentRepository
@@ -78,8 +81,13 @@ class RevisionDraftReader:
         )
         if request_draft.mounts is None:
             raise InvalidAPIParameters("mounts are required to read revision drafts")
+        destination = request_draft.mounts.model_mount_destination
+        if destination is None:
+            raise InvalidAPIParameters(
+                "model mount destination is required to read revision drafts"
+            )
         drafts: list[RevisionDraft] = [
-            self._model_mount_path_default_draft(request_draft.mounts),
+            self._model_mount_path_default_draft(request_draft.mounts, destination),
             self._variant_baseline_to_draft(bundle.variant),
         ]
         if bundle.preset is not None:
@@ -91,6 +99,7 @@ class RevisionDraftReader:
     async def read_for_deployment_revision(
         self,
         *,
+        deployment_id: DeploymentID,
         runtime_variant_id: RuntimeVariantID,
         request_draft: RevisionDraft,
         preset_id: DeploymentPresetID | None,
@@ -102,8 +111,9 @@ class RevisionDraftReader:
         )
         if request_draft.mounts is None:
             raise InvalidAPIParameters("mounts are required to read revision drafts")
+        destination = request_draft.mounts.model_mount_destination or f"/{deployment_id}-models"
         drafts: list[RevisionDraft] = [
-            self._model_mount_path_default_draft(request_draft.mounts),
+            self._model_mount_path_default_draft(request_draft.mounts, destination),
             self._variant_baseline_to_draft(bundle.variant),
         ]
         if bundle.preset is not None:
@@ -142,12 +152,14 @@ class RevisionDraftReader:
     def _model_mount_path_default_draft(
         self,
         mounts: MountMetadata,
+        destination: str,
     ) -> RevisionDraft:
-        """Build the lowest-priority model_path default draft."""
-        model_definition = ModelDefinitionDraft(
-            models=[ModelConfigDraft(model_path=mounts.model_mount_destination)]
+        """Build the lowest-priority draft: the mount destination and the model_path from it."""
+        model_definition = ModelDefinitionDraft(models=[ModelConfigDraft(model_path=destination)])
+        return RevisionDraft(
+            mounts=replace(mounts, model_mount_destination=destination),
+            model_definition=model_definition,
         )
-        return RevisionDraft(mounts=mounts, model_definition=model_definition)
 
     async def _read_vfolder_drafts(
         self,
