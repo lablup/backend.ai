@@ -56,6 +56,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.deployment.creator import DeploymentPolicyConfig
+from ai.backend.manager.data.deployment.route_error import ReplicaWaitData, RouteErrorData
 from ai.backend.manager.data.deployment.scale import (
     AutoScalingRule,
     AutoScalingRuleCreator,
@@ -1729,6 +1730,28 @@ class DeploymentDBSource:
                 )
                 for history in histories
             ])
+            return total_updated
+
+    async def record_route_waits(
+        self,
+        waits: Mapping[ReplicaID, ReplicaWaitData | None],
+    ) -> int:
+        """Record why each provisioning route waits to be placed; None clears the wait.
+
+        Replaces the route's ``error_data``: a provisioning route holds no failure.
+        """
+        if not waits:
+            return 0
+        async with self._reconcile_ops.write_ops() as w:
+            total_updated = 0
+            for route_id, wait in waits.items():
+                updated = await w.batch_update_in_global(
+                    ReplicaBatchUpdater(
+                        replica_ids=[route_id],
+                        error_data=OptionalState.update(RouteErrorData(wait=wait)),
+                    )
+                )
+                total_updated += len(updated)
             return total_updated
 
     async def _get_last_route_histories_by_category(

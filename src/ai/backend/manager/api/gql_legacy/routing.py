@@ -162,9 +162,14 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
         return await Routing.from_row(ctx, row)
 
     async def resolve_error(self, info: graphene.ResolveInfo) -> Any:
-        if self.status != RouteStatus.FAILED_TO_START or not self.error_data:
+        # error_data written by the route coordinator has no "errors" list.
+        if (
+            self.status != RouteStatus.FAILED_TO_START
+            or not self.error_data
+            or "errors" not in self.error_data
+        ):
             return None
-        match self.error_data["type"]:
+        match self.error_data.get("type"):
             case "session_cancelled":
                 session_id = self.error_data["session_id"]
             case _:

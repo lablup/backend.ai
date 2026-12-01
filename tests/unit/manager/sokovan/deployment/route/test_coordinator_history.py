@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -13,6 +14,8 @@ from dateutil.tz import tzutc
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.replica import ReplicaID
+from ai.backend.common.data.model_deployment.types import ReplicaFailureFixableBy
+from ai.backend.manager.data.deployment.route_error import ReplicaFailureData, RouteErrorData
 from ai.backend.manager.data.deployment.types import (
     RouteData,
     RouteHandlerCategory,
@@ -23,6 +26,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
     RouteTransitionTarget,
 )
+from ai.backend.manager.models.routing.updaters import ReplicaBatchUpdater
 from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.sokovan.deployment.route.coordinator import RouteCoordinator
 from ai.backend.manager.sokovan.deployment.route.handlers.base import RouteHandler
@@ -439,3 +443,172 @@ class TestProcessRouteLifecycle:
         )
 
         mock_deployment_repository.update_route_status_bulk_with_history.assert_not_called()
+
+
+# ============================================================
+# Test cases for failure recording in error_data
+# ============================================================
+
+
+@pytest.fixture
+def db_now() -> datetime:
+    return datetime(2026, 12, 1, 9, 0, tzinfo=tzutc())
+
+
+@pytest.fixture
+def coordinator_recording_failures(
+    coordinator_with_provisioning_routes: RouteCoordinator,
+    mock_deployment_repository: AsyncMock,
+    db_now: datetime,
+) -> RouteCoordinator:
+    mock_deployment_repository.get_db_now = AsyncMock(return_value=db_now)
+    return coordinator_with_provisioning_routes
+
+
+def _written_updaters(mock_deployment_repository: AsyncMock) -> list[ReplicaBatchUpdater]:
+    batch_updaters, _histories = (
+        mock_deployment_repository.update_route_status_bulk_with_history.call_args.args
+    )
+    return list(batch_updaters)
+
+
+class TestFailureRecording:
+    """A failure transition that stops the route records ``error_data.failure``."""
+
+    async def test_records_failure_when_route_stops(
+        self,
+        coordinator_recording_failures: RouteCoordinator,
+        mock_deployment_repository: AsyncMock,
+        mock_handler_with_failure: MagicMock,
+        sample_route_data: RouteData,
+        db_now: datetime,
+    ) -> None:
+        coordinator_recording_failures._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_failure
+        }
+
+        await coordinator_recording_failures.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        (updater,) = _written_updaters(mock_deployment_repository)
+        assert list(updater.replica_ids) == [sample_route_data.route_id]
+        assert updater.error_data.value() == RouteErrorData(
+            failure=ReplicaFailureData(
+                phase="provisioning",
+                message="Test failure",
+                occurred_at=db_now,
+                hints={"detail": "Detailed error message"},
+            )
+        )
+
+    async def test_records_given_hints_and_classification(
+        self,
+        coordinator_recording_failures: RouteCoordinator,
+        mock_deployment_repository: AsyncMock,
+        mock_handler_with_failure: MagicMock,
+        sample_route_data: RouteData,
+        db_now: datetime,
+    ) -> None:
+        mock_handler_with_failure.execute = AsyncMock(
+            return_value=RouteExecutionResult(
+                errors=[
+                    RouteExecutionError(
+                        route_info=sample_route_data,
+                        reason="Route warming-up timed out waiting for healthy probe",
+                        error_detail="Elapsed 1805s exceeds initial_delay 1800.0s",
+                        error_code="health-check-timeout",
+                        fixable_by=ReplicaFailureFixableBy.USER,
+                        hints={"elapsed_seconds": "1805", "initial_delay_seconds": "1800"},
+                        log_tail="CUDA out of memory",
+                    )
+                ]
+            )
+        )
+        coordinator_recording_failures._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_failure
+        }
+
+        await coordinator_recording_failures.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        (updater,) = _written_updaters(mock_deployment_repository)
+        assert updater.error_data.value() == RouteErrorData(
+            failure=ReplicaFailureData(
+                phase="provisioning",
+                message="Route warming-up timed out waiting for healthy probe",
+                occurred_at=db_now,
+                code="health-check-timeout",
+                fixable_by=ReplicaFailureFixableBy.USER,
+                hints={"elapsed_seconds": "1805", "initial_delay_seconds": "1800"},
+                log_tail="CUDA out of memory",
+            )
+        )
+
+    async def test_writes_one_updater_per_failed_route(
+        self,
+        coordinator_recording_failures: RouteCoordinator,
+        mock_deployment_repository: AsyncMock,
+        mock_handler_with_failure: MagicMock,
+        sample_route_data: RouteData,
+    ) -> None:
+        other_route = replace(sample_route_data, route_id=ReplicaID(uuid4()))
+        mock_handler_with_failure.execute = AsyncMock(
+            return_value=RouteExecutionResult(
+                errors=[
+                    RouteExecutionError(route_info=route, reason="failed", error_detail="")
+                    for route in (sample_route_data, other_route)
+                ]
+            )
+        )
+        coordinator_recording_failures._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_failure
+        }
+
+        await coordinator_recording_failures.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        updaters = _written_updaters(mock_deployment_repository)
+        assert [list(u.replica_ids) for u in updaters] == [
+            [sample_route_data.route_id],
+            [other_route.route_id],
+        ]
+        for updater in updaters:
+            failure = updater.error_data.value().failure
+            assert failure is not None
+            assert failure.hints is None
+
+    async def test_skips_failure_record_when_route_keeps_running(
+        self,
+        coordinator_recording_failures: RouteCoordinator,
+        mock_deployment_repository: AsyncMock,
+        mock_handler_with_stale: MagicMock,
+        sample_route_data: RouteData,
+    ) -> None:
+        """A health check failure changes only the health status: nothing is recorded."""
+        running_route = replace(sample_route_data, status=RouteStatus.RUNNING)
+        mock_handler_with_stale.execute = AsyncMock(
+            return_value=RouteExecutionResult(
+                errors=[
+                    RouteExecutionError(
+                        route_info=running_route, reason="unhealthy", error_detail=""
+                    )
+                ]
+            )
+        )
+        mock_deployment_repository.search_route_datas_with_last_history = AsyncMock(
+            return_value=[running_route]
+        )
+        coordinator_recording_failures._route_handlers = {
+            RouteLifecycleType.HEALTH_CHECK: mock_handler_with_stale
+        }
+
+        await coordinator_recording_failures.process_route_lifecycle(
+            RouteLifecycleType.HEALTH_CHECK
+        )
+
+        (updater,) = _written_updaters(mock_deployment_repository)
+        assert updater.error_data.optional_value() is None
+        mock_deployment_repository.get_db_now.assert_not_called()

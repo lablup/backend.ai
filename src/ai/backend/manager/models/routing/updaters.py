@@ -7,10 +7,12 @@ from dataclasses import dataclass, field
 from typing import Any, override
 from uuid import UUID
 
+import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
+from ai.backend.manager.data.deployment.route_error import RouteErrorData
 from ai.backend.manager.data.deployment.types import (
     RouteHealthStatus,
     RouteStatus,
@@ -19,6 +21,7 @@ from ai.backend.manager.data.deployment.types import (
 )
 from ai.backend.manager.data.model_serving.types import RoutingData
 from ai.backend.manager.models.clauses import QueryCondition
+from ai.backend.manager.models.routing.error_data import write_route_error_data
 from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.searchable_fields import ReplicaSearchableFields
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
@@ -82,7 +85,8 @@ class ReplicaBatchUpdater(DataBatchUpdater[RoutingRow, RoutingData]):
     """Moves every named replica to the same statuses.
 
     ``sub_status`` is a :class:`TriState` because a replica leaving the
-    PROVISIONING stage clears it explicitly.
+    PROVISIONING stage clears it explicitly. ``error_data`` replaces the whole column;
+    an empty :class:`RouteErrorData` clears it.
     """
 
     replica_ids: Sequence[UUID]
@@ -90,6 +94,7 @@ class ReplicaBatchUpdater(DataBatchUpdater[RoutingRow, RoutingData]):
     health_status: OptionalState[RouteHealthStatus] = field(default_factory=OptionalState.nop)
     traffic_status: OptionalState[RouteTrafficStatus] = field(default_factory=OptionalState.nop)
     sub_status: TriState[RouteSubStatus] = field(default_factory=TriState.nop)
+    error_data: OptionalState[RouteErrorData] = field(default_factory=OptionalState.nop)
 
     @property
     @override
@@ -116,6 +121,8 @@ class ReplicaBatchUpdater(DataBatchUpdater[RoutingRow, RoutingData]):
         self.health_status.update_dict(values, "health_status")
         self.traffic_status.update_dict(values, "traffic_status")
         self.sub_status.update_dict(values, "sub_status")
+        if (error_data := self.error_data.optional_value()) is not None:
+            values["error_data"] = write_route_error_data(error_data) or sa.null()
         return values
 
     @override

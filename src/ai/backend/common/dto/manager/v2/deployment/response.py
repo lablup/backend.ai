@@ -20,8 +20,10 @@ from ai.backend.common.data.model_deployment.types import (
     ActivenessStatus,
     LivenessStatus,
     ReadinessStatus,
+    ReplicaFailureFixableBy,
     RouteHealthStatus,
     RouteStatus,
+    RouteSubStatus,
     RouteTrafficStatus,
 )
 from ai.backend.common.dto.manager.v2.deployment.types import (
@@ -40,6 +42,7 @@ from ai.backend.common.dto.manager.v2.deployment.types import (
     RollingUpdateStrategySpecInfo,
 )
 from ai.backend.common.dto.manager.v2.deployment_options import DeploymentOptionsInfo
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import MountPermission
 
 __all__ = (
@@ -63,8 +66,12 @@ __all__ = (
     "GetAutoScalingRulePayload",
     "GetDeploymentPolicyPayload",
     "ReplaceDeploymentOptionsPayload",
+    "ReplicaFailureHintInfo",
+    "ReplicaFailureInfo",
+    "ReplicaMissingResourceInfo",
     "ReplicaNode",
     "ReplicaStatusChangedPayload",
+    "ReplicaWaitInfo",
     "RevisionNode",
     "RouteNode",
     "ScaleDeploymentPayload",
@@ -453,6 +460,54 @@ class SearchDeploymentPoliciesPayload(BaseResponseModel):
     has_previous_page: bool = Field(description="Whether a previous page exists")
 
 
+class ReplicaFailureHintInfo(BaseResponseModel):
+    """One value that explains a replica failure, such as a limit and the measured value."""
+
+    name: str = Field(description="Name of the value")
+    value: str = Field(description="The value as text")
+
+
+class ReplicaFailureInfo(BaseResponseModel):
+    """Why a replica failed."""
+
+    code: str | None = Field(
+        default=None, description="Failure code. Null when the failure is not classified."
+    )
+    fixable_by: ReplicaFailureFixableBy | None = Field(
+        default=None,
+        description="Who can fix the cause. Null when the failure is not classified.",
+    )
+    phase: str = Field(description="The route lifecycle phase in which the replica failed")
+    message: str = Field(description="What failed")
+    hints: list[ReplicaFailureHintInfo] = Field(
+        default_factory=list, description="Values that explain the failure"
+    )
+    log_tail: str | None = Field(
+        default=None,
+        description="The last lines of the replica container log, masked. Null when not kept.",
+    )
+    occurred_at: datetime = Field(description="When the failure was recorded")
+
+
+class ReplicaMissingResourceInfo(BaseResponseModel):
+    """A resource slot that has too little capacity to place the replica."""
+
+    slot_name: str = Field(description="Resource slot name")
+    requested: str = Field(description="Amount the replica requests")
+    available: str | None = Field(
+        default=None, description="Largest amount available. Null when unknown."
+    )
+
+
+class ReplicaWaitInfo(BaseResponseModel):
+    """Why a replica is waiting to be placed."""
+
+    reason: str = Field(description="Why the replica is waiting")
+    missing_resources: list[ReplicaMissingResourceInfo] = Field(
+        default_factory=list, description="Resource slots with too little capacity"
+    )
+
+
 class ReplicaNode(BaseResponseModel):
     """Node model representing a deployment replica (user-facing view of routing row)."""
 
@@ -473,6 +528,27 @@ class ReplicaNode(BaseResponseModel):
     traffic_status: RouteTrafficStatus = Field(description="Traffic status of the replica")
     health_status: RouteHealthStatus = Field(description="Health check status of the replica")
     created_at: datetime = Field(description="Creation timestamp")
+    sub_status: RouteSubStatus | None = Field(
+        default=None,
+        description=f"Progress within the status. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    last_transition_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When the replica entered its current status and sub-status. "
+            f"Added in {NEXT_RELEASE_VERSION}."
+        ),
+    )
+    failure: ReplicaFailureInfo | None = Field(
+        default=None,
+        description=f"Why the replica failed. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    wait: ReplicaWaitInfo | None = Field(
+        default=None,
+        description=(
+            f"Why the provisioning replica is waiting to be placed. Added in {NEXT_RELEASE_VERSION}."
+        ),
+    )
 
 
 class SearchReplicasPayload(BaseResponseModel):

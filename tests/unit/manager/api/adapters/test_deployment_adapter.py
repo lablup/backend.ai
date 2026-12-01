@@ -24,7 +24,14 @@ from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.data.model_deployment.types import DeploymentStrategy, ModelDeploymentStatus
+from ai.backend.common.data.model_deployment.types import (
+    ActivenessStatus,
+    DeploymentStrategy,
+    LivenessStatus,
+    ModelDeploymentStatus,
+    ReadinessStatus,
+)
+from ai.backend.common.data.model_deployment.types import RouteSubStatus as CommonRouteSubStatus
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.common.dto.manager.v2.deployment.request import (
     AdminSearchDeploymentsInput,
@@ -34,6 +41,12 @@ from ai.backend.common.dto.manager.v2.deployment.request import (
     ModelDeploymentNetworkAccessInput,
     ScopedSearchDeploymentsInput,
     UpdateDeploymentInput,
+)
+from ai.backend.common.dto.manager.v2.deployment.response import (
+    ReplicaFailureHintInfo,
+    ReplicaFailureInfo,
+    ReplicaMissingResourceInfo,
+    ReplicaWaitInfo,
 )
 from ai.backend.common.dto.manager.v2.deployment.types import DeploymentScope
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
@@ -63,6 +76,12 @@ from ai.backend.manager.actions.v2.validators import ActionValidators
 from ai.backend.manager.api.adapters.deployment.adapter import (
     DeploymentAdapter,
 )
+from ai.backend.manager.data.deployment.route_error import (
+    ReplicaFailureData,
+    ReplicaMissingResourceData,
+    ReplicaWaitData,
+    RouteErrorData,
+)
 from ai.backend.manager.data.deployment.types import (
     ClusterConfigData,
     DeploymentNetworkData,
@@ -74,11 +93,16 @@ from ai.backend.manager.data.deployment.types import (
     ModelDeploymentData,
     ModelDeploymentMetadataInfo,
     ModelMountConfigData,
+    ModelReplicaData,
     ModelRevisionData,
     ModelRuntimeConfigData,
     PresetAttributionData,
     ReplicaStateData,
     ResourceConfigData,
+    RouteHealthStatus,
+    RouteStatus,
+    RouteSubStatus,
+    RouteTrafficStatus,
 )
 from ai.backend.manager.data.model_serving.types import ScalingState
 from ai.backend.manager.errors.auth import InsufficientPrivilege
@@ -580,3 +604,103 @@ class TestDesignatedAgentInputs:
         assert await self._updated_with(adapter, processors, updating) == frozenset({
             AgentUUID(agent)
         })
+
+
+_REPLICA_CREATED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+_REPLICA_TRANSITION_AT = datetime(2026, 12, 1, 9, 5, tzinfo=UTC)
+
+
+def _replica_data(
+    status: RouteStatus,
+    sub_status: RouteSubStatus | None,
+    error: RouteErrorData,
+) -> ModelReplicaData:
+    return ModelReplicaData(
+        id=uuid4(),
+        deployment_id=uuid4(),
+        revision_id=uuid4(),
+        session_id=None,
+        readiness_status=ReadinessStatus.NOT_CHECKED,
+        liveness_status=LivenessStatus.NOT_CHECKED,
+        activeness_status=ActivenessStatus.INACTIVE,
+        status=status,
+        traffic_status=RouteTrafficStatus.INACTIVE,
+        health_status=RouteHealthStatus.NOT_CHECKED,
+        detail={},
+        created_at=_REPLICA_CREATED_AT,
+        sub_status=sub_status,
+        last_transition_at=_REPLICA_TRANSITION_AT,
+        error=error,
+    )
+
+
+@pytest.fixture
+def waiting_error() -> RouteErrorData:
+    return RouteErrorData(
+        wait=ReplicaWaitData(
+            reason="No agent has enough resources",
+            missing_resources=(
+                ReplicaMissingResourceData(slot_name="cuda.shares", requested="2", available="1"),
+            ),
+        )
+    )
+
+
+class TestReplicaDataToDTO:
+    """Tests for DeploymentAdapter._replica_data_to_dto: sub-status, transition, failure, wait."""
+
+    def test_starting_replica_carries_sub_status_and_transition_time(self) -> None:
+        dto = DeploymentAdapter._replica_data_to_dto(
+            _replica_data(RouteStatus.PROVISIONING, RouteSubStatus.WARMING_UP, RouteErrorData())
+        )
+
+        assert dto.sub_status == CommonRouteSubStatus.WARMING_UP
+        assert dto.last_transition_at == _REPLICA_TRANSITION_AT
+        assert dto.failure is None
+        assert dto.wait is None
+
+    def test_failed_replica_carries_failure(self) -> None:
+        error = RouteErrorData(
+            failure=ReplicaFailureData(
+                phase="check-warming-up-routes",
+                message="Route warming-up timed out waiting for healthy probe",
+                occurred_at=_REPLICA_TRANSITION_AT,
+                hints={"elapsed_seconds": "1805", "initial_delay_seconds": "1800"},
+            )
+        )
+
+        dto = DeploymentAdapter._replica_data_to_dto(
+            _replica_data(RouteStatus.TERMINATING, RouteSubStatus.DRAINING, error)
+        )
+
+        assert dto.failure == ReplicaFailureInfo(
+            code=None,
+            fixable_by=None,
+            phase="check-warming-up-routes",
+            message="Route warming-up timed out waiting for healthy probe",
+            hints=[
+                ReplicaFailureHintInfo(name="elapsed_seconds", value="1805"),
+                ReplicaFailureHintInfo(name="initial_delay_seconds", value="1800"),
+            ],
+            log_tail=None,
+            occurred_at=_REPLICA_TRANSITION_AT,
+        )
+
+    def test_provisioning_replica_carries_wait(self, waiting_error: RouteErrorData) -> None:
+        dto = DeploymentAdapter._replica_data_to_dto(
+            _replica_data(RouteStatus.PROVISIONING, RouteSubStatus.STARTING, waiting_error)
+        )
+
+        assert dto.wait == ReplicaWaitInfo(
+            reason="No agent has enough resources",
+            missing_resources=[
+                ReplicaMissingResourceInfo(slot_name="cuda.shares", requested="2", available="1")
+            ],
+        )
+
+    def test_wait_is_hidden_after_provisioning(self, waiting_error: RouteErrorData) -> None:
+        dto = DeploymentAdapter._replica_data_to_dto(
+            _replica_data(RouteStatus.RUNNING, None, waiting_error)
+        )
+
+        assert dto.wait is None
