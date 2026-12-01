@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 330" width="680" height="330" role="img" aria-label="오류 코드와 REST, GQL 응답"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="330" rx="12"/>
+<rect class="box" x="30" y="20" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="43.0" text-anchor="middle">오류 세 종류</text>
+<text class="s" x="340.0" y="61.0" text-anchor="middle">entity 오류(domain = entity 종류), field 오류(owner-field 종류), system 오류(ErrorDomain)</text>
+<path class="ac" d="M340 76 L340 104"/>
+<polygon class="ah" points="334,98 346,98 340,104"/>
+<rect class="acc" x="30" y="104" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="127.0" text-anchor="middle">error_code = {domain}_{operation}_{detail}</text>
+<text class="s" x="340.0" y="145.0" text-anchor="middle">낱말은 하이픈으로 잇고 operation 은 soft-delete, restore, purge 같은 동작 이름</text>
+<path class="ac" d="M180 160 L180 196"/>
+<polygon class="ah" points="174,190 186,190 180,196"/>
+<path class="ac" d="M500 160 L500 196"/>
+<polygon class="ah" points="494,190 506,190 500,196"/>
+<rect class="box" x="30" y="196" width="300" height="84" rx="10"/>
+<text class="t" x="180.0" y="224.0" text-anchor="middle">REST</text>
+<text class="s" x="180.0" y="242.0" text-anchor="middle">application/problem+json</text>
+<text class="s" x="180.0" y="260.0" text-anchor="middle">type, title, error_code, msg, data</text>
+<rect class="box" x="350" y="196" width="300" height="84" rx="10"/>
+<text class="t" x="500.0" y="224.0" text-anchor="middle">GQL</text>
+<text class="s" x="500.0" y="242.0" text-anchor="middle">errors[].extensions.code = error_code</text>
+<text class="s" x="500.0" y="260.0" text-anchor="middle">입력 검증 오류는 extensions.errors 추가</text>
+<text class="s" x="340" y="304" text-anchor="middle">4xx 는 사유를 그대로, 5xx 는 title 만 보임. 예상 못 한 오류는 internal-error</text>
+</svg>

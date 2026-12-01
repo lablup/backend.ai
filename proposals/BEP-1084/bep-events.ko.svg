@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 450" width="740" height="450" role="img" aria-label="상태와 이벤트 경로"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="740" height="450" rx="12"/>
+<rect class="box" x="30" y="40" width="200" height="56" rx="10"/>
+<text class="t" x="130.0" y="63.0" text-anchor="middle">cluster gateway</text>
+<text class="s" x="130.0" y="81.0" text-anchor="middle">watch 결과로 보고</text>
+<rect class="box" x="30" y="130" width="200" height="56" rx="10"/>
+<text class="t" x="130.0" y="153.0" text-anchor="middle">agent gateway</text>
+<text class="s" x="130.0" y="171.0" text-anchor="middle">터널로 보고</text>
+<rect class="box" x="30" y="220" width="200" height="56" rx="10"/>
+<text class="t" x="130.0" y="243.0" text-anchor="middle">Storage Proxy</text>
+<text class="s" x="130.0" y="261.0" text-anchor="middle">완료 보고</text>
+<rect class="acc" x="290" y="40" width="190" height="56" rx="10"/>
+<text class="t" x="385.0" y="63.0" text-anchor="middle">Manager worker</text>
+<text class="s" x="385.0" y="81.0" text-anchor="middle">상태 쓰기, 전이 함수로만</text>
+<rect class="acc" x="290" y="175" width="190" height="56" rx="10"/>
+<text class="t" x="385.0" y="198.0" text-anchor="middle">Manager api</text>
+<text class="s" x="385.0" y="216.0" text-anchor="middle">의도 쓰기, 보고 수신</text>
+<rect class="box" x="560" y="100" width="170" height="56" rx="10"/>
+<text class="t" x="645.0" y="123.0" text-anchor="middle">Postgres</text>
+<text class="s" x="645.0" y="141.0" text-anchor="middle">의도, 상태, 보고, 이벤트</text>
+<rect class="ext" x="290" y="300" width="190" height="56" rx="10"/>
+<text class="t" x="385.0" y="323.0" text-anchor="middle">WebUI</text>
+<text class="s" x="385.0" y="341.0" text-anchor="middle">GQL subscription</text>
+<path class="ac" d="M230 68 L260 68 L260 158"/>
+<path class="ac" d="M230 158 L260 158 L260 203 L290 203"/>
+<polygon class="ah" points="284,197 284,209 290,203"/>
+<path class="ac" d="M230 248 L260 248 L260 203"/>
+<path class="ac" d="M480 68 L510 68 L510 128 L560 128"/>
+<polygon class="ah" points="554,122 554,134 560,128"/>
+<path class="ac" d="M480 203 L510 203 L510 128"/>
+<path class="ln" d="M385 231 L385 300"/>
+<polygon class="al" points="379,294 391,294 385,300"/>
+<text class="s" x="395" y="270" text-anchor="start">이벤트</text>
+<text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
+<text class="s" x="30" y="395" text-anchor="start">의도는 api, 상태는 worker, 보고는 reporter(api 의 보고 수신 경로)가 씀</text>
+<text class="s" x="30" y="415" text-anchor="start">깨우기: NOTIFY 를 받는 LISTEN 과 주기적 확인</text>
+</svg>

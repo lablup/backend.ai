@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" role="img" aria-label="보고 경로"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="350" rx="12"/>
+<rect class="box" x="30" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="95.0" y="67.0" text-anchor="middle">node agent</text>
+<text class="s" x="95.0" y="85.0" text-anchor="middle">전이, pull, 목록</text>
+<rect class="acc" x="195" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="260.0" y="67.0" text-anchor="middle">agent gateway</text>
+<text class="s" x="260.0" y="85.0" text-anchor="middle">버퍼, 재시도</text>
+<rect class="acc" x="360" y="40" width="130" height="64" rx="10"/>
+<text class="t" x="425.0" y="67.0" text-anchor="middle">Manager api</text>
+<text class="s" x="425.0" y="85.0" text-anchor="middle">터널 종단</text>
+<rect class="ext" x="525" y="40" width="125" height="64" rx="10"/>
+<text class="t" x="587.5" y="67.0" text-anchor="middle">Postgres</text>
+<text class="s" x="587.5" y="85.0" text-anchor="middle">보고 + NOTIFY</text>
+<rect class="ext" x="30" y="130" width="130" height="64" rx="10"/>
+<text class="t" x="95.0" y="157.0" text-anchor="middle">kube-apiserver</text>
+<text class="s" x="95.0" y="175.0" text-anchor="middle">클러스터 안</text>
+<rect class="acc" x="195" y="130" width="130" height="64" rx="10"/>
+<text class="t" x="260.0" y="157.0" text-anchor="middle">cluster gateway</text>
+<text class="s" x="260.0" y="175.0" text-anchor="middle">watch 결과, 상태 없음</text>
+<path class="ac" d="M160 72 L195 72"/>
+<polygon class="ah" points="189,66 189,78 195,72"/>
+<path class="ac" d="M325 72 L360 72"/>
+<polygon class="ah" points="354,66 354,78 360,72"/>
+<path class="ac" d="M490 72 L525 72"/>
+<polygon class="ah" points="519,66 519,78 525,72"/>
+<path class="ln" d="M160 162 L195 162"/>
+<polygon class="al" points="189,156 189,168 195,162"/>
+<path class="ac" d="M325 162 L342 162 L342 82"/>
+<text class="s" x="30" y="235" text-anchor="start">두 gateway 가 api 로 연 터널로 보고를 보내고 worker 는 보고를 받지 않음. NOTIFY 와 주기적 확인으로 읽음</text>
+<text class="s" x="30" y="257" text-anchor="start">api 가 모두 내려가 있으면 agent gateway 가 보관했다가 다시 보냄</text>
+<text class="s" x="30" y="279" text-anchor="start">cluster gateway 는 상태가 없어 놓친 보고를 worker 의 list 비교로 복구</text>
+<text class="s" x="30" y="301" text-anchor="start">api 는 observed_at 비교와 upsert 로 같은 보고를 여러 번 받아도 한 번만 반영</text>
+</svg>

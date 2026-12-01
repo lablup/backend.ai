@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 310" width="760" height="310" role="img" aria-label="바이너리와 contract"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="310" rx="12"/>
+<rect class="acc" x="20" y="20" width="226" height="56" rx="10"/>
+<text class="t" x="133.0" y="43.0" text-anchor="middle">Manager api</text>
+<text class="s" x="133.0" y="61.0" text-anchor="middle">동작 API, 보고 수신</text>
+<rect class="acc" x="267" y="20" width="226" height="56" rx="10"/>
+<text class="t" x="380.0" y="43.0" text-anchor="middle">worker</text>
+<text class="s" x="380.0" y="61.0" text-anchor="middle">sokovan, reconciler</text>
+<rect class="box" x="514" y="20" width="226" height="56" rx="10"/>
+<text class="t" x="627.0" y="43.0" text-anchor="middle">agent gateway</text>
+<text class="s" x="627.0" y="61.0" text-anchor="middle">bare-metal 사이트마다</text>
+<rect class="box" x="20" y="96" width="226" height="56" rx="10"/>
+<text class="t" x="133.0" y="119.0" text-anchor="middle">cluster gateway</text>
+<text class="s" x="133.0" y="137.0" text-anchor="middle">Kubernetes 클러스터마다</text>
+<rect class="box" x="267" y="96" width="226" height="56" rx="10"/>
+<text class="t" x="380.0" y="119.0" text-anchor="middle">node agent</text>
+<text class="s" x="380.0" y="137.0" text-anchor="middle">bare-metal 노드마다</text>
+<rect class="box" x="514" y="96" width="226" height="56" rx="10"/>
+<text class="t" x="627.0" y="119.0" text-anchor="middle">kernel entrypoint</text>
+<text class="s" x="627.0" y="137.0" text-anchor="middle">커널마다 상주</text>
+<rect class="acc" x="20" y="180" width="720" height="56" rx="10"/>
+<text class="t" x="380.0" y="203.0" text-anchor="middle">internal/contract/&lt;계약&gt;/</text>
+<text class="s" x="380.0" y="221.0" text-anchor="middle">컴포넌트 사이 요청, 보고 타입. 컴포넌트끼리는 contract 만 import</text>
+<text class="s" x="20" y="266" text-anchor="start">바이너리마다 cmd/&lt;바이너리&gt; 와 internal/&lt;바이너리&gt;/app 한 쌍. api 와 worker 는 별도 바이너리</text>
+<text class="s" x="20" y="288" text-anchor="start">Storage Proxy 는 나중에 추가할 v2 Storage Proxy BEP</text>
+</svg>

@@ -1,0 +1,32 @@
+<!-- context-for-ai
+type: detail-doc
+parent: BEP-1088 (v2 Extension Points)
+scope: timeout, failure policy, signature and retry of webhook calls
+depends-on: [mechanisms.md]
+-->
+
+# BEP-1088: Webhook policy
+
+## Design
+
+### Call policy
+
+![Webhook call policy](ext-webhook.svg)
+
+An authentication webhook is called synchronously per request and denies on failure. Event and notification webhooks are delivered asynchronously from the event row, and a failure does not affect the host.
+
+| Item | Authentication webhook | Event, notification webhook |
+|---|---|---|
+| Call | Synchronous, one per authentication request | Asynchronous, one per event row |
+| `timeout` | Configured value | Configured value |
+| `failure_policy` | `deny` (default) or `allow` | Give up after retries, only record it |
+| Retry | None | The host retries with increasing intervals up to a count limit |
+| Signature | HMAC over the request body, verified with the secret in the configuration | Same |
+| Order | Called in the configured order, the first decision is used | No order guarantee, the service handles duplicate delivery |
+
+Rejected alternative: make `allow` the default failure policy of the authentication webhook, because authentication opens when the authentication service stops.
+
+## References
+
+- Kubernetes admission webhook: precedent for `failurePolicy` and `admissionReviewVersions`
+- Envoy ext_authz: precedent for `failure_mode_allow`

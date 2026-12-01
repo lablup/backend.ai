@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 262" width="680" height="262" role="img" aria-label="가입 토큰과 컴포넌트 토큰 발급"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="262" rx="12"/>
+<rect class="ext" x="15" y="40" width="150" height="70" rx="10"/>
+<text class="t" x="90.0" y="61.0" text-anchor="middle">가입 토큰</text>
+<text class="s" x="90.0" y="79.0" text-anchor="middle">api 서버 인증서 지문</text>
+<text class="s" x="90" y="97" text-anchor="middle">짧은 수명, 등록 수 제한</text>
+<rect class="acc" x="190" y="40" width="150" height="70" rx="10"/>
+<text class="t" x="265.0" y="69.0" text-anchor="middle">컴포넌트 첫 연결</text>
+<text class="s" x="265.0" y="88.0" text-anchor="middle">지문으로 api 서버 확인</text>
+<rect class="acc" x="365" y="40" width="150" height="70" rx="10"/>
+<text class="t" x="440.0" y="69.0" text-anchor="middle">api 가 등록 row 생성</text>
+<text class="s" x="440.0" y="88.0" text-anchor="middle">컴포넌트 토큰 발급</text>
+<rect class="box" x="540" y="40" width="125" height="70" rx="10"/>
+<text class="t" x="602.5" y="69.0" text-anchor="middle">이후 연결</text>
+<text class="s" x="602.5" y="88.0" text-anchor="middle">토큰으로 인증</text>
+<path class="ac" d="M165 75 L190 75"/>
+<polygon class="ah" points="184,69 184,81 190,75"/>
+<path class="ac" d="M340 75 L365 75"/>
+<polygon class="ah" points="359,69 359,81 365,75"/>
+<path class="ac" d="M515 75 L540 75"/>
+<polygon class="ah" points="534,69 534,81 540,75"/>
+<text class="s" x="20" y="160" text-anchor="start">컴포넌트 토큰은 &lt;row id&gt;.&lt;비밀 부분&gt; 형식이고 DB 에는 hash 를 저장</text>
+<text class="s" x="20" y="178" text-anchor="start">(BEP-1086 의 개인 토큰과 같은 형식)</text>
+<text class="s" x="20" y="204" text-anchor="start">node agent 는 사이트 가입 토큰으로 agent gateway 에 연결하고</text>
+<text class="s" x="20" y="222" text-anchor="start">gateway 가 터널로 api 에 등록을 요청</text>
+<text class="s" x="20" y="240" text-anchor="start">토큰의 지문으로 서버를 확인하는 방식은 kubeadm, k3s, Teleport 와 같음</text>
+</svg>

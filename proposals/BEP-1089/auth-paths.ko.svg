@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 390" width="760" height="390" role="img" aria-label="컴포넌트 사이 인증 경로"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="760" height="390" rx="12"/>
+<rect class="acc" x="30" y="255" width="140" height="56" rx="10"/>
+<text class="t" x="100.0" y="287.0" text-anchor="middle">worker</text>
+<rect class="box" x="300" y="20" width="160" height="50" rx="10"/>
+<text class="t" x="380.0" y="49.0" text-anchor="middle">cluster gateway</text>
+<rect class="box" x="300" y="95" width="160" height="50" rx="10"/>
+<text class="t" x="380.0" y="124.0" text-anchor="middle">agent gateway</text>
+<rect class="box" x="300" y="170" width="160" height="50" rx="10"/>
+<text class="t" x="380.0" y="199.0" text-anchor="middle">node agent</text>
+<rect class="box" x="300" y="255" width="160" height="56" rx="10"/>
+<text class="t" x="380.0" y="287.0" text-anchor="middle">Storage Proxy</text>
+<rect class="acc" x="590" y="95" width="140" height="56" rx="10"/>
+<text class="t" x="660.0" y="127.0" text-anchor="middle">Manager api</text>
+<rect class="box" x="590" y="230" width="140" height="50" rx="10"/>
+<text class="t" x="660.0" y="259.0" text-anchor="middle">Envoy</text>
+<path class="ac" d="M170 283 L300 283"/>
+<polygon class="ah" points="294,277 294,289 300,283"/>
+<path class="ac" d="M460 45 L525 45"/>
+<path class="ac" d="M460 120 L525 120"/>
+<path class="ac" d="M460 283 L525 283"/>
+<path class="ac" d="M525 45 L525 283"/>
+<path class="ac" d="M525 123 L590 123"/>
+<polygon class="ah" points="584,117 584,129 590,123"/>
+<path class="ac" d="M380 170 L380 145"/>
+<polygon class="ah" points="374,151 386,151 380,145"/>
+<path class="ac" d="M660 230 L660 151"/>
+<polygon class="ah" points="654,157 666,157 660,151"/>
+<text class="s" x="668" y="195" text-anchor="start">ext_authz</text>
+<text class="s" x="180" y="275" text-anchor="start">요청</text>
+<text class="s" x="470" y="100" text-anchor="start">터널</text>
+<text class="s" x="470" y="40" text-anchor="start">터널</text>
+<text class="s" x="30" y="340" text-anchor="start">gateway, Storage Proxy → api 와 Envoy → api 는 TLS 위에서 컴포넌트 토큰으로 인증</text>
+<text class="s" x="30" y="362" text-anchor="start">node agent 와 agent gateway 사이는 node agent 가 먼저 연결한 연결. 외부 webhook 은 본문 HMAC</text>
+</svg>
