@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import gzip
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -79,8 +80,35 @@ def port_frontend(mocker: pytest_mock.MockerFixture) -> PortFrontend:
 class _ServingPortFrontend:
     port: int
     bodies_received_by_backend: list[bytes]
-    hanging_handler_started: asyncio.Event
-    hanging_handler_cancelled: asyncio.Event
+
+
+@dataclass(frozen=True)
+class _ServingHangingPortFrontend:
+    port: int
+    handler_started: asyncio.Event
+    handler_cancelled: asyncio.Event
+
+
+@asynccontextmanager
+async def _serve_port_frontend(
+    mocker: pytest_mock.MockerFixture,
+    port: int,
+    proxy_http: Callable[[web.Request], Awaitable[web.Response]],
+) -> AsyncIterator[None]:
+    root_context = mocker.MagicMock()
+    proxy_worker_config = root_context.local_config.proxy_worker
+    proxy_worker_config.tls_listen = False
+    proxy_worker_config.trusted_proxies = []
+    proxy_worker_config.port_proxy.bind_host = "127.0.0.1"
+    proxy_worker_config.port_proxy.bind_port_range = (port, port)
+    frontend = PortFrontend(root_context=root_context)
+    frontend.circuits = {port: create_circuit(port).model_copy(update={"open_to_public": True})}
+    frontend.backends = {port: mocker.MagicMock(proxy_http=proxy_http)}
+    await frontend.start()
+    try:
+        yield
+    finally:
+        await frontend.stop()
 
 
 @pytest.fixture
@@ -88,40 +116,41 @@ async def serving_port_frontend(
     mocker: pytest_mock.MockerFixture,
     unused_tcp_port: int,
 ) -> AsyncIterator[_ServingPortFrontend]:
-    root_context = mocker.MagicMock()
-    proxy_worker_config = root_context.local_config.proxy_worker
-    proxy_worker_config.tls_listen = False
-    proxy_worker_config.trusted_proxies = []
-    proxy_worker_config.port_proxy.bind_host = "127.0.0.1"
-    proxy_worker_config.port_proxy.bind_port_range = (unused_tcp_port, unused_tcp_port)
     bodies_received_by_backend: list[bytes] = []
-    hanging_handler_started = asyncio.Event()
-    hanging_handler_cancelled = asyncio.Event()
 
     async def record_request_body(request: web.Request) -> web.Response:
-        if request.path == "/hang":
-            hanging_handler_started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                hanging_handler_cancelled.set()
-                raise
         bodies_received_by_backend.append(await request.read())
         return web.Response()
 
-    frontend = PortFrontend(root_context=root_context)
-    frontend.circuits = {
-        unused_tcp_port: create_circuit(unused_tcp_port).model_copy(update={"open_to_public": True})
-    }
-    frontend.backends = {unused_tcp_port: mocker.MagicMock(proxy_http=record_request_body)}
-    await frontend.start()
-    yield _ServingPortFrontend(
-        port=unused_tcp_port,
-        bodies_received_by_backend=bodies_received_by_backend,
-        hanging_handler_started=hanging_handler_started,
-        hanging_handler_cancelled=hanging_handler_cancelled,
-    )
-    await frontend.stop()
+    async with _serve_port_frontend(mocker, unused_tcp_port, record_request_body):
+        yield _ServingPortFrontend(
+            port=unused_tcp_port,
+            bodies_received_by_backend=bodies_received_by_backend,
+        )
+
+
+@pytest.fixture
+async def serving_hanging_port_frontend(
+    mocker: pytest_mock.MockerFixture,
+    unused_tcp_port: int,
+) -> AsyncIterator[_ServingHangingPortFrontend]:
+    handler_started = asyncio.Event()
+    handler_cancelled = asyncio.Event()
+
+    async def hang(request: web.Request) -> web.Response:
+        handler_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            handler_cancelled.set()
+            raise
+
+    async with _serve_port_frontend(mocker, unused_tcp_port, hang):
+        yield _ServingHangingPortFrontend(
+            port=unused_tcp_port,
+            handler_started=handler_started,
+            handler_cancelled=handler_cancelled,
+        )
 
 
 class TestPortFrontend:
@@ -205,81 +234,17 @@ class TestPortFrontend:
                 assert response.status == 200
 
         assert serving_port_frontend.bodies_received_by_backend == [_GZIP_REQUEST_BODY]
-<<<<<<< HEAD
-=======
 
     async def test_client_disconnect_cancels_the_backend_handler(
         self,
-        serving_port_frontend: _ServingPortFrontend,
+        serving_hanging_port_frontend: _ServingHangingPortFrontend,
     ) -> None:
         async with aiohttp.ClientSession() as session:
             request = asyncio.create_task(
-                session.post(f"http://127.0.0.1:{serving_port_frontend.port}/hang", data=b"{}")
+                session.post(f"http://127.0.0.1:{serving_hanging_port_frontend.port}/", data=b"{}")
             )
-            await asyncio.wait_for(serving_port_frontend.hanging_handler_started.wait(), 5)
+            await asyncio.wait_for(serving_hanging_port_frontend.handler_started.wait(), 5)
             request.cancel()
             await asyncio.gather(request, return_exceptions=True)
 
-        await asyncio.wait_for(serving_port_frontend.hanging_handler_cancelled.wait(), 5)
-
-
-class TestIngressLifecycle:
-    @pytest.fixture
-    async def frontend_serving_an_ingress(
-        self, mocker: pytest_mock.MockerFixture
-    ) -> AsyncIterator[_FrontendServingAnIngress]:
-        root_context = mocker.MagicMock()
-        proxy_worker_config = root_context.local_config.proxy_worker
-        proxy_worker_config.client_pool_cleanup_interval = 60.0
-        proxy_worker_config.client_pool_keep_inflight_sessions = False
-        circuit = create_circuit(_PORT)
-        served_ingress = circuit.to_ingress(_AUTHORITY)
-        circuit_with_a_new_route = circuit.model_copy(
-            update={
-                "route_info": [
-                    RouteInfo(
-                        route_id=UUID("5a1f0b7e-2d0c-4f43-9a3e-0d6c7b1e8f21"),
-                        session_id=UUID("c2a4e6f8-1b3d-4c5e-8f7a-9b0c1d2e3f40"),
-                        session_name=None,
-                        kernel_host="127.0.0.2",
-                        kernel_port=30730,
-                        protocol=ProxyProtocol.HTTP,
-                        traffic_ratio=1.0,
-                    )
-                ]
-            }
-        )
-        frontend = PortFrontend(root_context=root_context)
-        frontend.backends[served_ingress.frontend.key()] = await frontend.initialize_backend(
-            served_ingress, circuit
-        )
-        yield _FrontendServingAnIngress(
-            frontend=frontend,
-            served_ingress=served_ingress,
-            ingress_with_a_new_route=circuit_with_a_new_route.to_ingress(_AUTHORITY),
-            update_route_pool=mocker.spy(RoutePool, "update"),
-            close_route_pool=mocker.spy(RoutePool, "close"),
-        )
-        await frontend.remove_all_ingresses()
-
-    async def test_update_hands_the_new_ingress_to_the_backend_and_its_route_pool(
-        self, frontend_serving_an_ingress: _FrontendServingAnIngress
-    ) -> None:
-        situation = frontend_serving_an_ingress
-        await situation.frontend.update_ingress(situation.ingress_with_a_new_route)
-
-        backend = situation.frontend.backends[situation.served_ingress.frontend.key()]
-        assert backend.ingress == situation.ingress_with_a_new_route
-        situation.update_route_pool.assert_called_once_with(
-            ANY, situation.ingress_with_a_new_route.backend
-        )
-
-    async def test_remove_closes_the_route_pool_and_drops_the_backend(
-        self, frontend_serving_an_ingress: _FrontendServingAnIngress
-    ) -> None:
-        situation = frontend_serving_an_ingress
-        await situation.frontend.remove_ingress(situation.served_ingress.frontend)
-
-        assert situation.frontend.backends == {}
-        situation.close_route_pool.assert_called_once()
->>>>>>> 7247ce8f4 (fix(BAI-1737): cancel the App Proxy handler when the client disconnects (#17452))
+        await asyncio.wait_for(serving_hanging_port_frontend.handler_cancelled.wait(), 5)
