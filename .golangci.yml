@@ -168,6 +168,22 @@ linters:
               desc: reconcile does not import the DB driver
             - pkg: database/sql
               desc: reconcile does not import the SQL packages
+        contract:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/contract/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: contract imports only domain
+            - pkg: github.com/jackc/pgx
+              desc: contract does not import the DB driver
+            - pkg: database/sql
+              desc: contract does not import the SQL packages
+            - pkg: net/http
+              desc: contract does not import net/http
         runtime:
           files:
             - ${base-path}/internal/runtime/**
