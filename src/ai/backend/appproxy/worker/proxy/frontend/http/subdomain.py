@@ -64,6 +64,7 @@ class SubdomainFrontend(BaseHTTPFrontend[str]):
             app,
             keepalive_timeout=30.0,
             auto_decompress=False,  # transparently pass the request body
+            handler_cancellation=True,
         )
         await runner.setup()
         service_addr = self.wildcard_config.bind_addr
