@@ -138,11 +138,15 @@ async def proxy(
     reuse = False
 
     root_ctx: RootContext = request.app["_root.context"]
-    token_id = params.token
     session_id = params.session_id
+    try:
+        token_id = UUID(params.token)
+    except ValueError:
+        # A token that is not a UUID cannot exist, so it is rejected like a missing one.
+        raise ObjectNotFound(object_name="token") from None
 
     async with root_ctx.db.begin_readonly_session() as sess:
-        token = await Token.get(sess, UUID(token_id))
+        token = await Token.get(sess, token_id)
 
     if token.session_id != session_id:
         log.warning(
