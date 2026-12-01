@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, ClassVar, Self, override
 from uuid import UUID
 
 import yarl
@@ -447,6 +447,16 @@ class MountMetadata:
     # Subpath within the model vfolder. ``None`` means the vfolder root.
     vfolder_subpath: str | None = None
 
+    # The deployment id keeps the model path, and the name served under it, unique.
+    DEPLOYMENT_ID_TOKEN: ClassVar[str] = "{deployment_id}"
+    DEFAULT_MODEL_MOUNT_DESTINATION: ClassVar[str] = "/{deployment_id}-models"
+
+    def with_deployment_id(self, deployment_id: DeploymentID) -> MountMetadata:
+        destination = self.model_mount_destination.replace(
+            self.DEPLOYMENT_ID_TOKEN, str(deployment_id)
+        )
+        return replace(self, model_mount_destination=destination)
+
 
 @dataclass
 class ReplicaSpec:
@@ -665,6 +675,12 @@ class RevisionDraft:
     model_definition: ModelDefinitionDraft | None = None
     # Runtime variant preset values (carried alongside; merged by ``preset_id``)
     runtime_variant_preset_values: list[RuntimeVariantPresetValueData] | None = None
+
+    def with_deployment_id(self, deployment_id: DeploymentID) -> RevisionDraft:
+        """Return a draft whose model mount destination has the deployment id filled in."""
+        if self.mounts is None:
+            return self
+        return replace(self, mounts=self.mounts.with_deployment_id(deployment_id))
 
     def merge(self, other: RevisionDraft) -> RevisionDraft:
         """Return a new draft with ``other`` layered on top of ``self``."""

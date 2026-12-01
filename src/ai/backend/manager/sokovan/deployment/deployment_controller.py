@@ -411,7 +411,7 @@ class DeploymentController:
 
         drafts = await self._revision_draft_reader.read_for_deployment_revision(
             runtime_variant_id=runtime_variant_id,
-            request_draft=overrides,
+            request_draft=overrides.with_deployment_id(endpoint_id),
             preset_id=preset_id,
         )
         merged = functools.reduce(RevisionDraft.merge, drafts, RevisionDraft())

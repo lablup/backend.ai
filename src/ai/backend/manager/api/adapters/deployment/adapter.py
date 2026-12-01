@@ -214,6 +214,7 @@ from ai.backend.manager.data.deployment.types import (
     ModelReplicaData,
     ModelRevisionData,
     MountInfo,
+    MountMetadata,
     ReplicaGroupData,
     ReplicaOperationScope,
     ReplicaSpec,
@@ -638,7 +639,10 @@ class DeploymentAdapter(BaseAdapter):
             mounts_creator = VFolderMountsCreator(
                 model_vfolder_id=initial_revision.model_mount_config.vfolder_id,
                 model_definition_path=initial_revision.model_mount_config.definition_path,
-                model_mount_destination=initial_revision.model_mount_config.mount_destination,
+                model_mount_destination=(
+                    initial_revision.model_mount_config.mount_destination
+                    or MountMetadata.DEFAULT_MODEL_MOUNT_DESTINATION
+                ),
                 extra_mounts=[
                     MountInfo(
                         vfolder_id=m.vfolder_id,
@@ -1354,7 +1358,10 @@ class DeploymentAdapter(BaseAdapter):
         mounts_creator = VFolderMountsCreator(
             model_vfolder_id=input.model_mount_config.vfolder_id,
             model_definition_path=input.model_mount_config.definition_path,
-            model_mount_destination=input.model_mount_config.mount_destination,
+            model_mount_destination=(
+                input.model_mount_config.mount_destination
+                or MountMetadata.DEFAULT_MODEL_MOUNT_DESTINATION
+            ),
             extra_mounts=extra_mounts,
             model_mount_perm=input.model_mount_config.mount_perm,
             vfolder_subpath=input.model_mount_config.subpath,

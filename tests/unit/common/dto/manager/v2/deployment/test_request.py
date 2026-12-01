@@ -73,6 +73,24 @@ def _make_create_revision_input_dto(**kwargs: object) -> CreateRevisionInput:
 class TestModelMountConfigInput:
     """Tests for ModelMountConfigInput model."""
 
+    def test_mount_destination_defaults_to_none(self) -> None:
+        config = ModelMountConfigInput(vfolder_id=VFolderUUID(uuid.uuid4()))
+        assert config.mount_destination is None
+
+    def test_null_mount_destination_is_accepted(self) -> None:
+        config = ModelMountConfigInput.model_validate({
+            "vfolder_id": str(uuid.uuid4()),
+            "mount_destination": None,
+        })
+        assert config.mount_destination is None
+
+    def test_parent_segment_in_mount_destination_is_rejected(self) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            ModelMountConfigInput.model_validate({
+                "vfolder_id": str(uuid.uuid4()),
+                "mount_destination": "/models/../etc",
+            })
+
     def test_definition_path_defaults_to_none(self) -> None:
         config = ModelMountConfigInput(
             vfolder_id=VFolderUUID(uuid.uuid4()),
