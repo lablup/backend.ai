@@ -20,7 +20,8 @@
 <rect class="box" x="40" y="340" width="250" height="50" rx="10"/>
 <text class="t" x="165.0" y="369.0" text-anchor="middle">agent gateway → node agent</text>
 <rect class="ext" x="390" y="340" width="250" height="50" rx="10"/>
-<text class="t" x="515.0" y="369.0" text-anchor="middle">Pod, Job, Deployment, Service</text>
+<text class="t" x="515.0" y="360.0" text-anchor="middle">cluster gateway → kube API</text>
+<text class="s" x="515.0" y="378.0" text-anchor="middle">Pod, Job, Deployment, Service</text>
 <path class="ac" d="M340 86 L340 130"/>
 <polygon class="ah" points="334,124 346,124 340,130"/>
 <path class="ac" d="M300 186 L300 213 L165 213 L165 240"/>
@@ -31,5 +32,5 @@
 <polygon class="al" points="159,334 171,334 165,340"/>
 <path class="ln" d="M515 296 L515 340"/>
 <polygon class="al" points="509,334 521,334 515,340"/>
-<text class="s" x="40" y="420" text-anchor="start">보고: gateway webhook(api 가 받음), informer watch(worker) → 같은 보고 table</text>
+<text class="s" x="40" y="420" text-anchor="start">보고: agent gateway 와 cluster gateway 가 api 의 보고 수신 경로로 보냄 → 같은 보고 table</text>
 </svg>

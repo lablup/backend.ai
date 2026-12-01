@@ -10,7 +10,7 @@
 <text class="s" x="105.0" y="93.0" text-anchor="middle">브라우저, CLI</text>
 <rect class="acc" x="230" y="40" width="300" height="76" rx="10"/>
 <text class="t" x="380.0" y="64.0" text-anchor="middle">Envoy</text>
-<text class="s" x="380.0" y="82.0" text-anchor="middle">k8s: Envoy Gateway, HTTPRoute</text>
+<text class="s" x="380.0" y="82.0" text-anchor="middle">k8s: 클러스터마다 Envoy Gateway, HTTPRoute</text>
 <text class="s" x="380.0" y="100.0" text-anchor="middle">bare-metal: 사이트 Envoy, 설정 파일</text>
 <rect class="box" x="580" y="20" width="150" height="56" rx="10"/>
 <text class="t" x="655.0" y="43.0" text-anchor="middle">ext_authz</text>
@@ -18,9 +18,9 @@
 <rect class="box" x="580" y="100" width="150" height="56" rx="10"/>
 <text class="t" x="655.0" y="123.0" text-anchor="middle">커널 안의 앱</text>
 <text class="s" x="655.0" y="141.0" text-anchor="middle">entrypoint 가 기동</text>
-<rect class="acc" x="230" y="170" width="140" height="56" rx="10"/>
-<text class="t" x="300.0" y="193.0" text-anchor="middle">Manager worker</text>
-<text class="s" x="300.0" y="211.0" text-anchor="middle">HTTPRoute 기록</text>
+<rect class="acc" x="205" y="170" width="175" height="56" rx="10"/>
+<text class="t" x="292.5" y="193.0" text-anchor="middle">Manager worker</text>
+<text class="s" x="292.5" y="211.0" text-anchor="middle">api 터널로 HTTPRoute 기록</text>
 <rect class="box" x="390" y="170" width="140" height="56" rx="10"/>
 <text class="t" x="460.0" y="193.0" text-anchor="middle">agent gateway</text>
 <text class="s" x="460.0" y="211.0" text-anchor="middle">설정 파일 원자적 교체</text>
