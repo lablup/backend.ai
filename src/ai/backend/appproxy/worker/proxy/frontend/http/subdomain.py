@@ -65,6 +65,8 @@ class SubdomainFrontend(BaseHTTPFrontend[str]):
             app,
             keepalive_timeout=30.0,
             auto_decompress=False,  # transparently pass the request body
+            # cancel the handler on client disconnect so the upstream request closes too
+            handler_cancellation=True,
         )
         await runner.setup()
         service_addr = self.wildcard_config.bind_addr
