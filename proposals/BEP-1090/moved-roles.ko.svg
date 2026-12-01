@@ -1,42 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" role="img" aria-label="상주 runner 의 역할 이동"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 380" width="680" height="380" role="img" aria-label="kernel entrypoint 밖에서 맡는 역할"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
-.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
-@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.dl{fill:none;stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:4 3}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.dl{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="350" rx="12"/>
-<rect class="acc" x="30" y="20" width="220" height="56" rx="10"/>
-<text class="t" x="140.0" y="43.0" text-anchor="middle">entrypoint</text>
-<text class="s" x="140.0" y="61.0" text-anchor="middle">uid, 초기 설정, 앱 기동</text>
-<rect class="box" x="30" y="100" width="190" height="36" rx="10"/>
-<text class="t" x="125.0" y="122.0" text-anchor="middle">활동 보고</text>
-<rect class="box" x="290" y="100" width="360" height="36" rx="10"/>
-<text class="t" x="470.0" y="122.0" text-anchor="middle">Envoy 접근 기록 (BEP-1092)</text>
-<path class="ln" d="M220 118 L290 118"/>
-<polygon class="al" points="284,112 284,124 290,118"/>
-<rect class="box" x="30" y="144" width="190" height="36" rx="10"/>
-<text class="t" x="125.0" y="166.0" text-anchor="middle">파일 작업</text>
-<rect class="box" x="290" y="144" width="360" height="36" rx="10"/>
-<text class="t" x="470.0" y="166.0" text-anchor="middle">node agent (BEP-1089)</text>
-<path class="ln" d="M220 162 L290 162"/>
-<polygon class="al" points="284,156 284,168 290,162"/>
-<rect class="box" x="30" y="188" width="190" height="36" rx="10"/>
-<text class="t" x="125.0" y="210.0" text-anchor="middle">코드 실행</text>
-<rect class="box" x="290" y="188" width="360" height="36" rx="10"/>
-<text class="t" x="470.0" y="210.0" text-anchor="middle">유지 시 node agent exec (BEP-1086)</text>
-<path class="ln" d="M220 206 L290 206"/>
-<polygon class="al" points="284,200 284,212 290,206"/>
-<rect class="box" x="30" y="232" width="190" height="36" rx="10"/>
-<text class="t" x="125.0" y="254.0" text-anchor="middle">프로세스 감시, 신호</text>
-<rect class="box" x="290" y="232" width="360" height="36" rx="10"/>
-<text class="t" x="470.0" y="254.0" text-anchor="middle">컨테이너 런타임, node agent</text>
-<path class="ln" d="M220 250 L290 250"/>
-<polygon class="al" points="284,244 284,256 290,250"/>
-<rect class="box" x="30" y="276" width="190" height="36" rx="10"/>
-<text class="t" x="125.0" y="298.0" text-anchor="middle">WebSocket 터널</text>
-<rect class="box" x="290" y="276" width="360" height="36" rx="10"/>
-<text class="t" x="470.0" y="298.0" text-anchor="middle">Envoy, gateway (BEP-1092)</text>
-<path class="ln" d="M220 294 L290 294"/>
-<polygon class="al" points="284,288 284,300 290,294"/>
-<text class="s" x="30" y="334" text-anchor="start">왼쪽은 Python runner 가 하던 역할, 오른쪽은 v2 에서 맡는 곳</text>
+<rect class="bg" width="680" height="380" rx="12"/>
+<text class="h" x="30" y="32" text-anchor="start">main 의 kernel runner 역할</text>
+<text class="h" x="360" y="32" text-anchor="start">v2 에서 맡는 곳</text>
+<rect class="box" x="30" y="44" width="260" height="50" rx="10"/>
+<text class="t" x="160.0" y="73.0" text-anchor="middle">활동 보고, 마지막 접근</text>
+<rect class="acc" x="360" y="44" width="290" height="50" rx="10"/>
+<text class="t" x="505.0" y="73.0" text-anchor="middle">Envoy 접근 기록 (BEP-1092)</text>
+<path class="ac" d="M290 69 L360 69"/>
+<polygon class="ah" points="354,63 354,75 360,69"/>
+<rect class="box" x="30" y="110" width="260" height="50" rx="10"/>
+<text class="t" x="160.0" y="139.0" text-anchor="middle">파일 목록과 전송</text>
+<rect class="acc" x="360" y="110" width="290" height="50" rx="10"/>
+<text class="t" x="505.0" y="139.0" text-anchor="middle">Storage Proxy</text>
+<path class="ac" d="M290 135 L360 135"/>
+<polygon class="ah" points="354,129 354,141 360,135"/>
+<rect class="box" x="30" y="176" width="260" height="50" rx="10"/>
+<text class="t" x="160.0" y="205.0" text-anchor="middle">프로세스 감시, OOM</text>
+<rect class="acc" x="360" y="176" width="290" height="50" rx="10"/>
+<text class="t" x="505.0" y="205.0" text-anchor="middle">container runtime, kubelet 이벤트</text>
+<path class="ac" d="M290 201 L360 201"/>
+<polygon class="ah" points="354,195 354,207 360,201"/>
+<rect class="box" x="30" y="242" width="260" height="50" rx="10"/>
+<text class="t" x="160.0" y="271.0" text-anchor="middle">model service health</text>
+<rect class="acc" x="360" y="242" width="290" height="50" rx="10"/>
+<text class="t" x="505.0" y="271.0" text-anchor="middle">readinessProbe, node agent 의 HTTP probe</text>
+<path class="ac" d="M290 267 L360 267"/>
+<polygon class="ah" points="354,261 354,273 360,267"/>
+<rect class="box" x="30" y="308" width="260" height="50" rx="10"/>
+<text class="t" x="160.0" y="337.0" text-anchor="middle">코드 실행</text>
+<rect class="ext" x="360" y="308" width="290" height="50" rx="10"/>
+<text class="t" x="505.0" y="337.0" text-anchor="middle">후속 단계에서 kernel entrypoint</text>
+<path class="ac" d="M290 333 L360 333"/>
+<polygon class="ah" points="354,327 354,339 360,333"/>
 </svg>
