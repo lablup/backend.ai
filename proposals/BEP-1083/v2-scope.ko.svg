@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 438" width="680" height="438" role="img" aria-label="v2 의 범위, 빌드, DB schema"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="438" rx="12"/>
+<rect class="box" x="30" y="20" width="620" height="58" rx="10"/>
+<text class="t" x="46" y="54.0" text-anchor="start">지움</text>
+<text class="s" x="150" y="44.0" text-anchor="start">src/, Python 테스트, script, 도구, Pants 와 Python 빌드 파일,</text>
+<text class="s" x="150" y="62.0" text-anchor="start">Python service Docker 이미지, 구성 요소 설정, fixtures/, docs/</text>
+<rect class="box" x="30" y="88" width="620" height="58" rx="10"/>
+<text class="t" x="46" y="122.0" text-anchor="start">남김</text>
+<text class="s" x="150" y="112.0" text-anchor="start">seeds/, proposals/, glossary/, changelog 이력, 관측 설정,</text>
+<text class="s" x="150" y="130.0" text-anchor="start">docker-compose.halfstack-main.yml, api/legacy/ 의 API 계약 파일</text>
+<rect class="acc" x="30" y="156" width="620" height="58" rx="10"/>
+<text class="t" x="46" y="190.0" text-anchor="start">저장소 루트</text>
+<text class="s" x="150" y="180.0" text-anchor="start">go.mod(모듈 github.com/lablup/backend.ai),</text>
+<text class="s" x="150" y="198.0" text-anchor="start">cmd/, internal/, api/, migrations/</text>
+<rect class="box" x="30" y="224" width="620" height="40" rx="10"/>
+<text class="t" x="46" y="249.0" text-anchor="start">CI</text>
+<text class="s" x="150" y="248.0" text-anchor="start">Go job 만 있음. .py, pants.toml, BUILD, pyproject.toml 이 다시 생기면 실패</text>
+<rect class="box" x="30" y="274" width="620" height="58" rx="10"/>
+<text class="t" x="46" y="308.0" text-anchor="start">PR gate</text>
+<text class="s" x="150" y="298.0" text-anchor="start">DB 테스트가 PR 을 차단. tests/integration/ 은 별도 job 으로 실행</text>
+<text class="s" x="150" y="316.0" text-anchor="start">테스트 캐시는 main push 에서만 저장하고 PR 은 복원만 함</text>
+<rect class="box" x="30" y="342" width="620" height="76" rx="10"/>
+<text class="t" x="46" y="385.0" text-anchor="start">DB schema</text>
+<text class="s" x="150" y="366.0" text-anchor="start">0001_initial_schema.sql 은 v2 생성 시점의 alembic head</text>
+<text class="s" x="150" y="384.0" text-anchor="start">첫 릴리스 전에 goose 형식으로 한 번 변환한 뒤 0001 수정 금지</text>
+<text class="s" x="150" y="402.0" text-anchor="start">번호가 goose 버전, schema 변경은 새 파일, goose 가 migration 을 실행</text>
+</svg>
