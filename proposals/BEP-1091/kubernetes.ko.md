@@ -13,7 +13,7 @@ depends-on: []
 
 ![Kubernetes 장치 경로](acc-k8s.ko.svg)
 
-Kubernetes 는 DRA 를 기본으로 하고, 제조사 DRA driver 가 없거나 alpha 인 경우 device plugin 을 씁니다. 장치는 kube-scheduler 가 고르고 worker 는 `ResourceSlice` 나 `status.allocatable` 에서 노드별 남은 자원만 계산합니다.
+Kubernetes 는 DRA 를 기본으로 하고, 제조사 DRA driver 가 없거나 alpha 인 경우 device plugin 을 씁니다. 장치는 kube-scheduler 가 고르고 worker 는 cluster gateway 를 거친 list 로 `ResourceSlice` 나 `status.allocatable` 에서 노드별 남은 자원만 계산합니다.
 
 | 제조사 | Kubernetes 장치 경로 |
 |---|---|
