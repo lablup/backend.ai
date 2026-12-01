@@ -135,6 +135,7 @@ async def serving_hanging_subdomain_frontend(
         except asyncio.CancelledError:
             handler_cancelled.set()
             raise
+        return web.Response()
 
     async with _serve_subdomain_frontend(mocker, unused_tcp_port, hang):
         yield _ServingHangingSubdomainFrontend(

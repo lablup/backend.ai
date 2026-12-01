@@ -144,6 +144,7 @@ async def serving_hanging_port_frontend(
         except asyncio.CancelledError:
             handler_cancelled.set()
             raise
+        return web.Response()
 
     async with _serve_port_frontend(mocker, unused_tcp_port, hang):
         yield _ServingHangingPortFrontend(
