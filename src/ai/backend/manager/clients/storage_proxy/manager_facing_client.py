@@ -49,8 +49,8 @@ from ai.backend.manager.config.unified import StorageProxyClientTimeoutConfig
 from ai.backend.manager.defs import DEFAULT_CHUNK_SIZE
 from ai.backend.manager.errors.storage import (
     StorageProxyConnectionError,
+    StorageProxyFileContentEmpty,
     StorageProxyTimeoutError,
-    UnexpectedStorageProxyResponseError,
 )
 
 storage_proxy_client_resilience = Resilience(
@@ -792,7 +792,7 @@ class StorageProxyManagerFacingClient:
                     break
                 chunks += chunk
             if not chunks:
-                raise UnexpectedStorageProxyResponseError(
+                raise StorageProxyFileContentEmpty(
                     f"No content received for {volume}/{vfid}/{relpath}"
                 )
             return chunks
