@@ -75,7 +75,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 
 | 항목 | 규칙 |
 |---|---|
-| 스키마 차이 검사 | Go 스키마가 바뀐 곳을 검사 |
+| 스키마 차이 검사 | 나눈 스키마 원본을 합친 결과를 `api/legacy/` 스냅숏과 비교해 바뀐 곳을 검사 |
 | `relay-compiler` 검사 | WebUI 의 `relay-compiler` 를 Go 스키마에 실행 |
 | 상태 값 | adapter 가 옛 상태 값을 계산해 반환 |
 | 깨지는 변경 | 허용 목록에 항목과 WebUI 이슈를 함께 추가 |
@@ -104,7 +104,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 
 1. goose(기반 단계): goose 가 migration 을 실행하고 0001 이 첫 migration(BAI-1699)
 2. PR gate(기반 단계): DB 테스트가 PR 을 차단(BAI-1700)
-3. WebUI 호환 검사(기반 단계): 스키마 차이 검사와 `relay-compiler` 검사가 동작(BAI-1704)
+3. WebUI 호환 검사(기반 단계): 합친 스키마의 차이 검사와 `relay-compiler` 검사가 동작(BAI-1704)
 4. API 전체 단계: 모든 엔티티 API 가 WebUI 호환 검사를 통과(BAI-1012)
 5. worker 붙이기 단계: reconciler 가 시나리오 row 통과, SSO 와 TOTP 동작(BAI-1013)
 6. Storage Proxy(worker 붙이기 단계): 시나리오 row 통과(BAI-1014)
