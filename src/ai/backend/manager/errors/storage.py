@@ -392,6 +392,21 @@ class UnexpectedStorageProxyResponseError(BackendAIError, web.HTTPInternalServer
         )
 
 
+class StorageProxyFileContentEmpty(BackendAIError, web.HTTPInternalServerError):
+    """Raised when the storage proxy sends no content for a file: the file is missing or empty."""
+
+    error_type = "https://api.backend.ai/probs/storage-proxy-file-content-empty"
+    error_title = "The storage proxy sent no content for the file."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.STORAGE_PROXY,
+            operation=ErrorOperation.READ,
+            error_detail=ErrorDetail.NOT_FOUND,
+        )
+
+
 class UnsupportedStorageTypeError(BackendAIError, web.HTTPBadRequest):
     error_type = "https://api.backend.ai/probs/unsupported-storage-type"
     error_title = "Unsupported storage type."
