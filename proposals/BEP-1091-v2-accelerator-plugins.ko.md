@@ -1,0 +1,91 @@
+<!-- context-for-ai
+type: master-bep
+scope: v2 node agent 의 가속기 plugin interface, CDI 부착, Kubernetes 장치 경로, 제조사 범위
+detail-docs: [kubernetes.ko.md, vendors.ko.md]
+key-constraints: [plugin 을 붙이는 방식은 BEP-1088, CDI spec 은 제조사 도구가 생성, 분할 GPU 방식은 후속 BEP 에서 정함]
+phases: 4
+-->
+
+# v2 가속기 plugin
+
+## 목표
+
+v2 node agent 가 Go 가속기 plugin 으로 장치를 발견하고 할당하며 CDI 로 컨테이너에 붙이고, Kubernetes 는 DRA 로 같은 slot 을 제공합니다.
+
+| 목표 | 현재 | 완료 기준 | 관련 이슈 |
+|---|---|---|---|
+| Go plugin interface | 가속기 plugin 코드가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | mock plugin 으로 발견, 할당, 부착, 지표, 복원이 동작 | BAI-1729 |
+| CDI 장치 부착 | CDI 장치 이름을 만드는 코드가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | CDI 를 지원하는 제조사의 장치가 CDI 장치 이름으로 컨테이너에 붙음 | BAI-1729 |
+| Kubernetes 장치 경로 | slot 과 device class 의 대응이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 대응 표 설정으로 DRA 나 device plugin 장치가 slot 으로 보임 | BAI-1729 |
+| 첫 릴리스 제조사 5개 | 제조사 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | NVIDIA, AMD, Rebellions, Furiosa RNGD, Gaudi 의 장치로 커널이 실행 | BAI-1729 |
+
+## 목표가 아닌 것
+
+- plugin 을 붙이는 방식, 설정, 배포, 버전: BEP-1088 에서 다룹니다.
+- node agent 의 HTTP 계약: BEP-1089 에서 다룹니다.
+- 분할 GPU 방식(MPS, time-slicing, DRA 공유): 첫 릴리스 후 후속 BEP 에서 정합니다.
+- 후속 제조사와 동적 MIG: 제조사 범위 문서의 후속 표를 따라 후속으로 다룹니다.
+- 제조사별 CDI spec 생성 도구와 장치 이름: 제조사 plugin 구현 단계에서 정합니다.
+- Rebellions 의 Kubernetes 장치 경로: 구현 순서 4 에서 정합니다.
+- Kata 실행 환경: 첫 릴리스 범위 밖입니다.
+
+## 문서 목록
+
+| 문서 | 내용 |
+|---|---|
+| [Kubernetes 장치 경로](./BEP-1091/kubernetes.ko.md) | DRA 기본, device plugin 폴백, slot 과 device class 대응 |
+| [제조사 범위](./BEP-1091/vendors.ko.md) | 첫 릴리스와 후속 제조사의 지원 상태, 분할 GPU 후보 |
+
+## 설계
+
+### plugin interface
+
+![가속기 plugin interface](BEP-1091/acc-interface.ko.svg)
+
+node agent 가 interface 를 정의하고 plugin 이 구현하며, plugin 을 붙이는 방식은 BEP-1088 의 종류 표를 따릅니다. slot 이름(`cuda.device`, `rocm.device` 등)은 Manager 와 사용자 API 의 계약이므로 main 과 같게 유지합니다.
+
+| 항목 | main 의 Python(`src/ai/backend/agent/resources.py`) | v2 |
+|---|---|---|
+| 발견 | `list_devices` | 노드의 장치를 열거하고 장치 정보를 반환 |
+| slot | `available_slots`, `get_metadata` | slot 이름과 표시 메타데이터를 선언 |
+| 할당 맵 | `create_alloc_map` | 장치 단위 할당, 토폴로지가 필요하면 plugin 이 선택 |
+| 부착 결과 | `generate_docker_args`, `generate_mounts`, `get_hooks` | CDI 장치 이름 목록, CDI 가 없는 제조사는 장치 노드 목록 |
+| 지표 | `gather_node_measures`, `gather_container_measures` | 노드와 컨테이너 지표를 Prometheus 로 노출 |
+| 복원 | `restore_from_container`, `get_attached_devices` | agent 재시작 후 할당을 복원 |
+
+기각한 대안: docker 인자와 마운트를 만드는 메서드를 유지. CDI spec 이 장치 노드, 마운트, 환경 변수, hook 을 선언하므로 plugin 의 책임에서 뺍니다.
+
+### CDI 장치 부착
+
+![CDI 장치 부착](BEP-1091/acc-cdi.ko.svg)
+
+CDI spec 파일은 제조사 도구가 만들고 plugin 은 장치 이름만 고르며, container runtime 이 이름으로 장치를 붙입니다. node agent 는 기동 때 container engine 의 CDI 지원을 검사합니다.
+
+| 항목 | 규칙 |
+|---|---|
+| spec 생성 | 제조사 도구가 `/etc/cdi` 나 `/var/run/cdi` 에 생성, plugin 은 spec 을 만들지 않음 |
+| 엔진 검사 | 기동 때 engine 이 CDI 를 지원하는지 확인하고 지원하지 않으면 해당 plugin 을 켜지 않음 |
+| 장치 식별 | 할당 기록은 CDI 가 쓰는 UUID 로 저장, 인덱스로 저장하지 않음 |
+| 복원 | CDI 만 쓰면 컨테이너 설정에 장치 노드가 없으므로 할당을 agent 상태 파일이나 컨테이너 label 에 기록 |
+| CDI 없는 제조사 | plugin 이 장치 노드 목록을 반환 |
+
+## 영향
+
+- BEP-1016: v2 쪽을 이 BEP 가 대체하며 hook 의 mounts 반환은 CDI 로 대체합니다.
+- BEP-1044: v2 쪽의 장치 단위 할당을 이 BEP 의 할당 맵이 대체합니다.
+- main 의 Python: BEP-1016, BEP-1044 대로 유지합니다.
+- 운영자: 제조사 CDI 도구를 노드에 설치하고 CDI spec 을 생성합니다.
+
+## 구현 순서
+
+1. interface 와 mock plugin: 발견, 할당, 부착, 지표, 복원이 mock 으로 동작(이슈 미정)
+2. NVIDIA plugin: GPU 단위 할당과 정적 MIG 가 CDI 로 붙음(이슈 미정)
+3. 나머지 제조사 plugin: AMD, Rebellions, Furiosa RNGD, Gaudi 의 장치로 커널이 실행(이슈 미정)
+4. Kubernetes 대응 표: DRA 와 device plugin 장치가 slot 으로 보임(이슈 미정)
+
+## 참고
+
+- BEP-1084 v2 전체 아키텍처
+- BEP-1088 v2 확장 지점
+- BEP-1016 Accelerator Interface v2, BEP-1044 Multi-Agent Device Split
+- CNCF Container Device Interface, Kubernetes Dynamic Resource Allocation
