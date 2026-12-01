@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="Mapping of slot to device class"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="200" rx="12"/>
+<rect class="box" x="30" y="30" width="170" height="64" rx="10"/>
+<text class="t" x="115.0" y="57.0" text-anchor="middle">slot</text>
+<text class="s" x="115.0" y="75.0" text-anchor="middle">cuda.device etc.</text>
+<rect class="acc" x="255" y="30" width="170" height="64" rx="10"/>
+<text class="t" x="340.0" y="57.0" text-anchor="middle">Mapping table (config)</text>
+<text class="s" x="340.0" y="75.0" text-anchor="middle">Not in code</text>
+<rect class="ext" x="480" y="30" width="170" height="64" rx="10"/>
+<text class="t" x="565.0" y="57.0" text-anchor="middle">device class</text>
+<text class="s" x="565.0" y="75.0" text-anchor="middle">or resource name</text>
+<path class="ac" d="M200 62 L255 62"/>
+<polygon class="ah" points="249,56 249,68 255,62"/>
+<path class="ac" d="M425 62 L480 62"/>
+<polygon class="ah" points="474,56 474,68 480,62"/>
+<text class="s" x="30" y="140" text-anchor="start">DRA maps to a device class, device plugin to a resource name</text>
+</svg>
