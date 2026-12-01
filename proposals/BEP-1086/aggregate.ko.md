@@ -28,7 +28,7 @@ depends-on: [operations.ko.md, bulk.ko.md]
 
 ![aggregate 계산과 상한](aggregate-calc.ko.svg)
 
-계산은 BEP-1080 대로 total 과 groups 를 `GROUPING SETS` 쿼리 하나로 구하고, measure 별 쿼리를 REPEATABLE READ 트랜잭션 하나에서 실행합니다. 계산 방식은 `store/postgres` 의 measure 에만 있고 service 와 transport 에는 나타나지 않습니다. 요청 scope 수, groupBy 필드 수, group 수의 상한은 설정 값입니다.
+계산은 BEP-1080 대로 total 과 groups 를 `GROUPING SETS` 쿼리 하나로 구하고, measure 별 쿼리를 REPEATABLE READ 트랜잭션 하나에서 실행합니다. 계산 방식은 `store/postgres/service` 의 measure 에만 있고 service 와 api 에는 나타나지 않습니다. 요청 scope 수, groupBy 필드 수, group 수의 상한은 설정 값입니다.
 
 | 종류 | 값 |
 |---|---|

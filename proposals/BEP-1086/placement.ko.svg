@@ -7,16 +7,16 @@
 <rect class="bg" width="680" height="400" rx="12"/>
 <rect class="acc" x="30" y="20" width="290" height="56" rx="10"/>
 <text class="t" x="175.0" y="43.0" text-anchor="middle">REST handler</text>
-<text class="s" x="175.0" y="61.0" text-anchor="middle">transport/rest/&lt;tag&gt;, 생성한 코드 위</text>
+<text class="s" x="175.0" y="61.0" text-anchor="middle">api/rest/&lt;tag&gt;, 생성한 코드 위</text>
 <rect class="acc" x="360" y="20" width="290" height="56" rx="10"/>
 <text class="t" x="505.0" y="43.0" text-anchor="middle">GQL resolver</text>
-<text class="s" x="505.0" y="61.0" text-anchor="middle">transport/graphql, 생성한 코드 위</text>
+<text class="s" x="505.0" y="61.0" text-anchor="middle">api/graphql, 생성한 코드 위</text>
 <path class="ln" d="M175 76 L175 110 L340 110"/>
 <path class="ln" d="M505 76 L505 110 L340 110"/>
 <path class="ac" d="M340 110 L340 130"/>
 <polygon class="ah" points="334,124 346,124 340,130"/>
 <rect class="box" x="30" y="130" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="153.0" text-anchor="middle">Service interface (transport 이 정의)</text>
+<text class="t" x="340.0" y="153.0" text-anchor="middle">Service interface (api 가 정의)</text>
 <text class="s" x="340.0" y="171.0" text-anchor="middle">시그니처는 domain 타입만. REST 와 GQL 이 같은 동작을 호출</text>
 <path class="ac" d="M340 186 L340 210"/>
 <polygon class="ah" points="334,204 346,204 340,210"/>
@@ -26,7 +26,7 @@
 <path class="ac" d="M340 280 L340 304"/>
 <polygon class="ah" points="334,298 346,298 340,304"/>
 <rect class="box" x="30" y="304" width="300" height="56" rx="10"/>
-<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres</text>
+<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres/service</text>
 <text class="s" x="180.0" y="345.0" text-anchor="middle">트랜잭션을 맡고 service 를 모름</text>
 <rect class="ext" x="360" y="304" width="290" height="56" rx="10"/>
 <text class="t" x="505.0" y="327.0" text-anchor="middle">Postgres</text>

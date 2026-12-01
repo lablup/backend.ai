@@ -1,36 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 380" width="680" height="380" role="img" aria-label="기존 스키마에서 생성하는 transport 와 호환 검사"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="스키마 원본에서 생성하는 api 와 호환 검사"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="380" rx="12"/>
+<rect class="bg" width="680" height="420" rx="12"/>
 <rect class="box" x="30" y="20" width="300" height="64" rx="10"/>
-<text class="t" x="180.0" y="47.0" text-anchor="middle">v2-schema.graphql</text>
-<text class="s" x="180.0" y="65.0" text-anchor="middle">Query 240, Mutation 414, Subscription 6</text>
+<text class="t" x="180.0" y="47.0" text-anchor="middle">api/graphql/&lt;엔티티&gt;.graphqls</text>
+<text class="s" x="180.0" y="65.0" text-anchor="middle">엔티티마다 한 파일, common.graphqls</text>
 <rect class="box" x="350" y="20" width="300" height="64" rx="10"/>
-<text class="t" x="500.0" y="47.0" text-anchor="middle">openapi.json</text>
-<text class="s" x="500.0" y="65.0" text-anchor="middle">경로 783개 중 /v2 아래 503개</text>
+<text class="t" x="500.0" y="47.0" text-anchor="middle">api/openapi/&lt;tag&gt;.yaml</text>
+<text class="s" x="500.0" y="65.0" text-anchor="middle">tag 마다 한 파일, components/*.yaml</text>
 <path class="ac" d="M180 84 L180 116"/>
 <polygon class="ah" points="174,110 186,110 180,116"/>
 <path class="ac" d="M500 84 L500 116"/>
 <polygon class="ah" points="494,110 506,110 500,116"/>
 <rect class="acc" x="30" y="116" width="300" height="50" rx="10"/>
 <text class="t" x="180.0" y="136.0" text-anchor="middle">gqlgen</text>
-<text class="s" x="180.0" y="154.0" text-anchor="middle">transport/graphql</text>
+<text class="s" x="180.0" y="154.0" text-anchor="middle">api/graphql/gen</text>
 <rect class="acc" x="350" y="116" width="300" height="50" rx="10"/>
 <text class="t" x="500.0" y="136.0" text-anchor="middle">oapi-codegen</text>
-<text class="s" x="500.0" y="154.0" text-anchor="middle">tag 별 transport/rest/&lt;tag&gt;</text>
-<rect class="ext" x="30" y="200" width="620" height="84" rx="10"/>
-<text class="t" x="44" y="219.0" text-anchor="start">WebUI 호환 검사 (BEP-1083)</text>
-<text class="s" x="44" y="237.0" text-anchor="start">스키마 차이 검사, WebUI 의 relay-compiler 검사</text>
-<text class="s" x="44" y="255.0" text-anchor="start">깨지는 변경은 허용 목록에 항목과 WebUI 이슈를 함께 추가</text>
-<text class="s" x="44" y="273.0" text-anchor="start">옛 상태 값은 adapter 가 계산해 반환</text>
+<text class="s" x="500.0" y="154.0" text-anchor="middle">tag 별 api/rest/&lt;tag&gt;/gen</text>
+<rect class="ext" x="30" y="200" width="620" height="112" rx="10"/>
+<text class="t" x="44" y="222" text-anchor="start">WebUI 호환 검사 (BEP-1083)</text>
+<text class="s" x="44" y="242" text-anchor="start">나눈 스키마를 합친 결과로 스키마 차이 검사, WebUI 의 relay-compiler 검사</text>
+<text class="s" x="44" y="260" text-anchor="start">스냅숏 api/legacy/: Query 240, Mutation 414, Subscription 6 필드, /v2 아래 경로 503개</text>
+<text class="s" x="44" y="278" text-anchor="start">깨지는 변경은 허용 목록에 항목과 WebUI 이슈를 함께 추가</text>
+<text class="s" x="44" y="296" text-anchor="start">옛 상태 값은 adapter 가 계산해 반환</text>
 <path class="ln" d="M180 166 L180 200"/>
 <polygon class="al" points="174,194 186,194 180,200"/>
 <path class="ln" d="M500 166 L500 200"/>
 <polygon class="al" points="494,194 506,194 500,200"/>
-<rect class="box" x="30" y="304" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="327.0" text-anchor="middle">제공하지 않음</text>
-<text class="s" x="340.0" y="345.0" text-anchor="middle">/v2 밖 경로 280개(/auth, /admin/*, /acl 등)와 v1 동작</text>
+<rect class="box" x="30" y="340" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="363.0" text-anchor="middle">제공하지 않음</text>
+<text class="s" x="340.0" y="381.0" text-anchor="middle">/v2 밖 경로 280개(/auth, /admin/*, /acl 등)와 v1 동작</text>
 </svg>

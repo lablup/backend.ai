@@ -2,7 +2,7 @@
 type: master-bep
 scope: v2 Go API 의 패키지 배치, 기존 REST 와 GQL 호환, 표준 동작, 오류 형식, scope, 이벤트, 인증 틀
 detail-docs: [operations.ko.md, bulk.ko.md, scoped-writes.ko.md, aggregate.ko.md, events.ko.md, auth.ko.md]
-key-constraints: [Go 는 v2 API 만 제공, 스키마 원본은 api/legacy/ 의 v2-schema.graphql 과 openapi.json, 요청 안에서 외부 호출 없음, 상위 BEP 는 링크하고 다시 쓰지 않음]
+key-constraints: [Go 는 v2 API 만 제공, 스키마 원본은 api/graphql/ 의 엔티티별 .graphqls 와 api/openapi/ 의 tag 별 yaml(BEP-1085), api/legacy/ 는 호환 검사 기준 스냅숏, 요청 안에서 외부 호출 없음, 상위 BEP 는 링크하고 다시 쓰지 않음]
 phases: 6
 -->
 
@@ -14,7 +14,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| 엔티티별 패키지 배치 | transport, service, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, service, store 로 요청에 응답 | BAI-1012 |
+| 엔티티별 패키지 배치 | api, service, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, service, store 로 요청에 응답 | BAI-1012 |
 | 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | 생성한 코드가 WebUI 호환 검사를 통과 | BAI-1012 |
 | 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
@@ -49,22 +49,22 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 ![엔티티 하나의 패키지 배치와 요청 흐름](BEP-1086/placement.ko.svg)
 
-엔티티 하나는 BEP-1085 의 계층 패키지에 아래 표처럼 놓입니다. REST handler 와 GQL resolver 는 transport 가 정의한 Service interface 의 같은 동작을 호출하고 시그니처에는 domain 타입만 둡니다. Python 에서 REST 와 GQL 이 공유하던 Adapter 는 이 interface 가 대신하고, gate 와 감사 기록은 `service` 의 모든 동작이 거칩니다.
+엔티티 하나는 BEP-1085 의 계층 패키지에 아래 표처럼 놓입니다. REST handler 와 GQL resolver 는 api 가 정의한 Service interface 의 같은 동작을 호출하고 시그니처에는 domain 타입만 둡니다. Python 에서 REST 와 GQL 이 공유하던 Adapter 는 이 interface 가 대신하고, gate 와 감사 기록은 `service` 의 모든 동작이 거칩니다.
 
 | 패키지(`internal/` 아래) | 이 BEP 에서 맡는 것 |
 |---|---|
 | `domain/<엔티티>` | 엔티티 타입, 동작 입력 타입 |
-| `transport/rest/<tag>` | 생성한 REST 코드와 domain 타입 사이의 변환 |
-| `transport/graphql` | resolver, 선택한 필드의 전달, DataLoader |
-| `service` | gate, 감사 기록, guard, 의도 기록, 이벤트 row 추가. 요청 안에서 외부 호출 없음 |
-| `store/postgres` | 쿼리, 트랜잭션, 요청한 필드의 SELECT |
+| `api/rest/<tag>` | handler. 생성한 REST 코드와 domain 타입 사이의 변환 |
+| `api/graphql/resolver` | 엔티티별 `<엔티티>.resolvers.go`(손으로 작성), 선택한 필드의 전달, DataLoader. `api/graphql/gen/` 은 생성 코드 |
+| `service/<엔티티>` | gate, 감사 기록, guard, 의도 기록, 이벤트 row 추가. 요청 안에서 외부 호출 없음 |
+| `store/postgres/service/<엔티티>` | 쿼리, 트랜잭션, 요청한 필드의 SELECT |
 | `assembly/<엔티티>` | 위 구성 요소의 조립 |
 
 ### 기존 REST, GQL 호환
 
-![기존 스키마에서 생성하는 transport 와 호환 검사](BEP-1086/compat.ko.svg)
+![스키마 원본에서 생성하는 api 와 호환 검사](BEP-1086/compat.ko.svg)
 
-transport 는 `api/legacy/` 의 `v2-schema.graphql`(Query 240, Mutation 414, Subscription 6 필드)과 `openapi.json`(경로 783개 중 `/v2` 아래 503개)에서 생성하므로 필드와 경로 이름이 그대로 유지되고, aggregate 와 scope 쓰기는 이 BEP 가 스키마에 추가합니다. Go 는 v2 API 만 제공하므로 `/v2` 밖의 경로 280개는 제공하지 않고, 호환은 BEP-1083 의 스키마 차이 검사와 `relay-compiler` 검사로 확인합니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
+api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고 이 원본은 `api/legacy/` 스냅숏의 `v2-schema.graphql`(Query 240, Mutation 414, Subscription 6 필드)과 `openapi.json`(경로 783개 중 `/v2` 아래 503개)을 나눈 것이므로 필드와 경로 이름이 그대로 유지되고, aggregate 와 scope 쓰기는 이 BEP 가 스키마에 추가합니다. Go 는 v2 API 만 제공하므로 `/v2` 밖의 경로 280개는 제공하지 않고, 호환은 BEP-1083 의 스키마 차이 검사와 `relay-compiler` 검사로 확인하며, 나눈 스키마를 합쳐 스냅숏과 비교하는 도구는 [BEP-1085 구현 순서](./BEP-1085-v2-go-code.ko.md#구현-순서)의 스키마 분리 도구 단계가 맡습니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
 
 | 지점 | Go 의 동작 |
 |---|---|
