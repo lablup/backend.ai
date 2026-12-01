@@ -13881,7 +13881,7 @@ input ModelMountConfigInput
   @join__type(graph: STRAWBERRY)
 {
   vfolderId: ID!
-  mountDestination: String!
+  mountDestination: String = null
   definitionPath: String = null
 
   """
