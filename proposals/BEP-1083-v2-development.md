@@ -11,26 +11,30 @@ Implemented-Version:
 
 ## Goals
 
-Develop the Go replacements of the manager, agent and storage proxy on the long-lived development branch `v2`, and land them on `main` at once when the replacement is complete.
+Develop the Go replacements of the manager, agent and storage proxy on the long-lived branch `v2`, and land them on `main` at once when the replacement is complete.
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| `v2` split and `main` freeze | No `v2` branch and no `main` freeze rule | `v2` exists, CI rejects new alembic migration files, and AGENTS.md rules stop Python feature development | BAI-1110 |
-| Directories | No `go.mod` or Go directory at the repository root | The Python is removed, and `go.mod`, `cmd/`, `internal/`, `api/` and `migrations/` exist | BAI-1112 |
-| Code generation, lint, tests and DB schema | No go tool commands and no goose migration | Code generation, lint and tests run with go tools, and the alembic head is the first goose migration | BAI-1113 |
-| `v2` Go CI | No Go CI job for PRs whose base is `v2` | `v2` has only Go jobs, and CI fails when a removed file reappears | BAI-1114 |
-| Same-standard check | No language-independent API contract test | The same contract test passes on both the Python and Go versions | BAI-1115 |
-| Go working rules | AGENTS.md on `v2` is not the Go working rules | AGENTS.md on `v2` holds the Go working rules | BAI-1116 |
-| Transition and release | No `v2` → `main` transition procedure or preview release procedure | `v2` lands as one merge commit, and the stable version is released after the preview runs | - |
+| goose and DB schema | No goose runner (`go.mod`) | goose runs migrations and 0001 (the alembic head) is the first migration | BAI-1699 |
+| PR gate | No PR block on DB tests (`.github/workflows/ci.yml`) | DB tests block a PR | BAI-1700 |
+| Same-standard check | No API contract test passes on the Go version (`tests/integration/`) | The same contract test passes on the Python and Go versions | BAI-1012 |
+| WebUI compatibility check | No WebUI compatibility check against the Go schema (`.github/workflows/ci.yml`) | The WebUI compatibility check finds 0 items outside the allow list | BAI-1704, BAI-1012 |
+| Transition and release | No `v2` → `main` transition procedure or preview release procedure (`.github/workflows/release.yml`) | `v2` passes the verification and transition stage and lands as one merge commit, and the stable version is released after the preview runs | (issue TBD) |
 
 ## Non-goals
 
-- Go replacement of the client, CLI, webserver and app proxy: their Python is removed from `v2`.
-- Go replacement of the account manager, kernel runner and accelerator plugins: their Python is removed from `v2`.
+- Kernel entrypoint: BEP-1090. Accelerator plugins: BEP-1091. App access: BEP-1092.
+- webserver: its functions move to the Manager api and the WebUI static container. BEP-1084 covers it.
+- client, CLI: a Go CLI and an OpenAPI-generated client are built new. A separate Epic runs them in parallel.
+- account manager: outside the first release.
+- Remote Kubernetes clusters: outside the first release.
+- Go code structure (layers, assembly, DB access, test rules): BEP-1085 v2 Go Code Structure (BAI-1220).
 
 ## Design
 
 ### Branch and `main` freeze
+
+![Branch and main freeze](BEP-1083/branch-freeze.svg)
 
 `main` accepts only bug fixes and is not synchronized to `v2`. `v2` lands on `main` as one merge commit when the replacement is complete. A bug fix PR that changes the manager, agent or storage proxy carries the label `require:v2-port`, and the same fix is applied to the Go code on `v2`.
 
@@ -43,68 +47,79 @@ Develop the Go replacements of the manager, agent and storage proxy on the long-
 
 ### `v2` scope, build and DB schema
 
+![v2 scope, build and DB schema](BEP-1083/v2-scope.svg)
+
 `v2` holds no Python. Build, code generation, lint and tests use go tools, and the tool versions are pinned by the tool directive of `go.mod`.
 
 | Item | Content |
 |---|---|
 | Removed | `src/`, the Python tests, scripts and tools, Pants and the Python build files, the Python service Docker images, the component configurations, `fixtures/`, `docs/` |
-| Kept | `seeds/`, `proposals/`, `glossary/`, the changelog history, the observability configurations, `docker-compose.halfstack-main.yml`, the API contracts in `api/legacy/` |
+| Kept | `seeds/`, `proposals/`, `glossary/`, the changelog history, the observability configurations, `docker-compose.halfstack-main.yml`, the API contract files in `api/legacy/` |
 | Repository root | `go.mod` (module `github.com/lablup/backend.ai`), `cmd/`, `internal/`, `api/`, `migrations/` |
 | CI | `v2` has only Go jobs. CI fails when a `.py` file, `pants.toml`, `BUILD` or `pyproject.toml` reappears |
-| DB schema | The alembic head when `v2` is created is the first goose migration. Later schema changes are only `v2` goose migrations |
+| PR gate | DB tests block a PR. `tests/integration/` runs as a separate job. The test cache is saved only on a main push and a PR only restores it. `-trimpath` is fixed |
 
-### Transition procedure
+| DB schema | Rule |
+|---|---|
+| First migration | `0001_initial_schema.sql` is the alembic head when `v2` is created |
+| File format | 0001 is converted once to the goose format (`-- +goose Up`) before the first v2 release. 0001 is not modified afterwards |
+| Numbering | The number in the file name (`0001_`) is the goose version. A schema change is a new file |
+| Runner | goose runs the migrations in the embed FS |
+| Upgrade | `migrate schema` and `migrate import` belong to the verification and transition stage |
 
-The `v2` → `main` transition follows the order below. When `main` is merged into the transition branch, modify/delete conflicts are resolved as deletions.
+### Work order and WebUI compatibility
+
+![Work order and WebUI compatibility](BEP-1083/work-stages.svg)
+
+A language-independent API contract test checks the Python and Go versions against the same standard.
+
+| Stage | Content | Done when |
+|---|---|---|
+| 1. Foundation | BEP-1084, this BEP revision, initial setup | One entity passes REST, GQL, service, store, migration, the 4 test kinds, depguard (BEP-1085) and the PR gate |
+| 2. Whole API | Move every entity onto the frame of the foundation stage. The api records the intent in the DB (including the event and authentication frames) | The WebUI compatibility check finds 0 items outside the allow list, and the API rows of the scenarios pass |
+| 3. Worker attachment | On the worker frame, one reconciler at a time (runtime: fake → Kubernetes → bare-metal), reporter, Storage Proxy, SSO and TOTP (on the authentication frame of the whole API stage). The Go CLI runs in parallel in a separate Epic | The scenario rows of each reconciler pass |
+| 4. Verification and transition | All scenarios (`tests/integration/`), load, `migrate`, Helm chart, documents, `v2` → `main` transition | All scenarios and the upgrade scenario pass, and `v2` lands on `main` as a merge commit |
+
+Go provides only the v2 API, and the checks below verify WebUI compatibility.
+
+| Item | Rule |
+|---|---|
+| Schema diff check | The merged result of the split schema sources is compared with the `api/legacy/` snapshot and the changed places are checked |
+| `relay-compiler` check | The WebUI `relay-compiler` runs against the Go schema |
+| Status values | The adapter computes and returns the old status values |
+| Breaking change | The item and the WebUI issue are added to the allow list together |
+| WebUI screens | The views are not changed first; only the broken places are fixed |
+
+### Transition procedure and release
+
+![Transition procedure and release](BEP-1083/switch-over.svg)
+
+The transition follows the order below, and merge and release are separate.
 
 | Order | Work |
 |---|---|
 | 1 | Freeze `main` briefly |
-| 2 | Merge `main` into the transition branch. Resolve modify/delete conflicts as deletions, and delete again the removed directories that reappeared through files `main` newly added |
+| 2 | Merge `main` into the transition branch. Resolve modify/delete conflicts as deletions, and delete again the directories that reappeared through files `main` newly added |
 | 3 | Cross-check the Go ports of bug fixes (`require:v2-port`) against the conflict list |
 | 4 | Create the `v2` → `main` PR and merge it with a merge commit |
-
-### Release and verification
-
-Merge and release are separate. The preview runs after the merge, then the stable version is released, and LTS stays with the Python release branches. A language-independent API contract test checks the Python and Go versions against the same standard.
-
-## Evidence
-
-A 3-month history simulation and Bun's Zig → Rust transition.
-
-| 3-month history simulation | Result | Design it supports |
-|---|---|---|
-| Modify/delete conflicts | 2,314 | Transition step 2: resolve modify/delete conflicts as deletions |
-| Content conflicts | 0 | Transition step 2: resolve modify/delete conflicts as deletions |
-| Files `main` newly added | Reappear in the removed directories | Transition step 2: delete the removed directories again |
-
-| Bun PR (oven-sh/bun) | Fact | Design it supports |
-|---|---|---|
-| #30412 `Rewrite Bun in Rust` | Created 2026-05-08, merged 2026-05-14. Squash merge | Contrast |
-| #32621 `Remove the .zig porting-reference sources` | Merged 2026-06-25, 6 weeks after #30412. Deleted 1,270 old Zig source files | Contrast |
-| #30733 `http: port fetch TCP keepalive to on_open in lib.rs` | Merged 2026-05-14. #30412 branched before #30627 merged, so the TCP keepalive call was not ported to Rust, and `fetch-tcp-keepalive.test.ts` failed in the Linux test job | Transition step 3: cross-check the conflict list, and `require:v2-port` |
-
-Contrast: Bun squash-merged and deleted the old code separately 6 weeks later. This BEP removes it on `v2` beforehand and lands with a merge commit.
+| 5 | The stable version is released after the preview runs. LTS stays with the Python release branches |
 
 ## Impact
 
-- `main` contributors: CI rejects a new alembic migration file.
-- `main` contributors: AGENTS.md rules stop Python feature development.
-- `main` contributors: a bug fix that changes the manager, agent or storage proxy carries `require:v2-port`.
-- CI: a PR whose base is `v2` runs only Go jobs, and fails when a removed file reappears.
-- CI: a PR to `main` rejects a new alembic migration file.
-- DB schema: After the transition, schema changes use only goose migrations.
-- Release: The stable version is released after the preview. LTS stays with the Python release branches.
+- WebUI developers: handle the WebUI issue of each breaking change registered in the allow list.
+- Operators: the schema change tool changes from alembic to goose.
 
 ## Implementation Order
 
-1. `main` freeze rules and `v2` creation (BAI-1110): two labels, CI that rejects a new alembic migration file
-2. Removal of the Python and the Go module skeleton (BAI-1112): `go.mod` and the top-level directories
-3. Commands and DB test environment (BAI-1113), Go CI (BAI-1114): in parallel. First goose migration: BAI-1113
-4. API contract test frame (BAI-1115), Go working rules in `v2` AGENTS.md (BAI-1116): in parallel
-5. Transition: the `v2` → `main` merge commit by the transition procedure
-6. Release: the stable version after the preview runs
+1. goose (foundation stage): goose runs migrations and 0001 is the first migration (BAI-1699)
+2. PR gate (foundation stage): DB tests block a PR (BAI-1700)
+3. WebUI compatibility check (foundation stage): merged schema diff check and `relay-compiler` check run (BAI-1704)
+4. Whole API stage: every entity API passes the WebUI compatibility check (BAI-1012)
+5. Worker attachment stage: reconcilers pass their scenario rows, and SSO and TOTP work (BAI-1013)
+6. Storage Proxy (worker attachment stage): the scenario rows pass (BAI-1014)
+7. Verification and transition stage: all scenarios pass, then `v2` lands on `main` (issue TBD)
 
 ## References
 
-- Bun: oven-sh/bun #30412, #32621, #30733
+- BEP-1084 v2 Architecture, BEP-1085 v2 Go Code Structure (BAI-1220)
+- BAI-1685: the issue that wrote this BEP
