@@ -1,6 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 465" width="680" height="465" role="img" aria-label="v2 components"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 670" width="800" height="670" role="img" aria-label="v2 components"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
-.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}
-@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}}
-</style><rect class="bg" width="680" height="465" rx="12"/><rect class="ext" x="30" y="30" width="150" height="50" rx="10"/><text class="t" x="105.0" y="59.0" text-anchor="middle">webui, client</text><rect class="acc" x="230" y="30" width="200" height="56" rx="10"/><text class="t" x="330.0" y="57.0" text-anchor="middle">manager api</text><text class="s" x="330.0" y="73.0" text-anchor="middle">HTTP API, some static files</text><rect class="acc" x="230" y="140" width="200" height="56" rx="10"/><text class="t" x="330.0" y="167.0" text-anchor="middle">manager worker</text><text class="s" x="330.0" y="183.0" text-anchor="middle">sokovan, runtime interface</text><rect class="box" x="480" y="85" width="170" height="56" rx="10"/><text class="t" x="565.0" y="112.0" text-anchor="middle">Postgres</text><text class="s" x="565.0" y="128.0" text-anchor="middle">manager only</text><rect class="box" x="30" y="260" width="180" height="56" rx="10"/><text class="t" x="120.0" y="287.0" text-anchor="middle">agent gateway</text><text class="s" x="120.0" y="303.0" text-anchor="middle">bare metal, one per site</text><rect class="box" x="30" y="360" width="180" height="50" rx="10"/><text class="t" x="120.0" y="384.0" text-anchor="middle">node agent</text><text class="s" x="120.0" y="400.0" text-anchor="middle">one per node</text><rect class="ext" x="260" y="260" width="180" height="56" rx="10"/><text class="t" x="350.0" y="287.0" text-anchor="middle">kube-apiserver</text><text class="s" x="350.0" y="303.0" text-anchor="middle">k8s</text><rect class="box" x="490" y="260" width="160" height="56" rx="10"/><text class="t" x="570.0" y="287.0" text-anchor="middle">storage proxy</text><text class="s" x="570.0" y="303.0" text-anchor="middle">one per volume</text><rect class="box" x="260" y="360" width="180" height="50" rx="10"/><text class="t" x="350.0" y="384.0" text-anchor="middle">kernel runner</text><text class="s" x="350.0" y="400.0" text-anchor="middle">inside the kernel</text><rect class="box" x="490" y="360" width="160" height="50" rx="10"/><text class="t" x="570.0" y="384.0" text-anchor="middle">App Proxy</text><text class="s" x="570.0" y="400.0" text-anchor="middle">bare metal only</text><path class="ac" d="M180 58 H230"/><path class="ln" d="M430 58 H455 V113 H480"/><path class="ln" d="M430 168 H455 V113"/><path class="ac" d="M330 86 V140"/><path class="ac" d="M300 196 V228 H120 V260"/><path class="ac" d="M350 196 V260"/><path class="ac" d="M400 196 V228 H570 V260"/><path class="ln" d="M120 316 V360"/><path class="ln" d="M210 385 H260"/><path class="ln" d="M440 385 H490"/><text class="s" x="30" y="445" text-anchor="start">HTTP and webhooks only, no Redis, etcd or MQ. node agent and kernel runner report via the gateway</text></svg>
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="800" height="670" rx="12"/>
+<rect class="ext" x="16" y="166" width="768" height="108" rx="10"/>
+<text class="s" x="275" y="266" text-anchor="middle">Manager network</text>
+<rect class="ext" x="30" y="20" width="120" height="40" rx="10"/>
+<text class="t" x="90.0" y="44.0" text-anchor="middle">CLI</text>
+<rect class="box" x="30" y="80" width="120" height="40" rx="10"/>
+<text class="t" x="90.0" y="104.0" text-anchor="middle">client SDK</text>
+<rect class="ext" x="170" y="20" width="170" height="48" rx="10"/>
+<text class="t" x="255.0" y="39.0" text-anchor="middle">Browser</text>
+<text class="s" x="255.0" y="57.0" text-anchor="middle">WebUI static container</text>
+<rect class="acc" x="30" y="180" width="200" height="64" rx="10"/>
+<text class="t" x="130.0" y="207.0" text-anchor="middle">Manager api</text>
+<text class="s" x="130.0" y="225.0" text-anchor="middle">GQL, REST v2, ext_authz</text>
+<rect class="box" x="320" y="180" width="170" height="64" rx="10"/>
+<text class="t" x="405.0" y="207.0" text-anchor="middle">Postgres</text>
+<text class="s" x="405.0" y="225.0" text-anchor="middle">connects to Manager only</text>
+<rect class="acc" x="570" y="180" width="200" height="64" rx="10"/>
+<text class="t" x="670.0" y="207.0" text-anchor="middle">Manager worker</text>
+<text class="s" x="670.0" y="225.0" text-anchor="middle">sokovan, reconciler</text>
+<rect class="acc" x="380" y="60" width="170" height="56" rx="10"/>
+<text class="t" x="465.0" y="83.0" text-anchor="middle">Envoy</text>
+<text class="s" x="465.0" y="101.0" text-anchor="middle">app access, to the app</text>
+<rect class="box" x="30" y="380" width="200" height="56" rx="10"/>
+<text class="t" x="130.0" y="403.0" text-anchor="middle">Storage Proxy</text>
+<text class="s" x="130.0" y="421.0" text-anchor="middle">vfolder files, quota</text>
+<rect class="box" x="320" y="380" width="180" height="56" rx="10"/>
+<text class="t" x="410.0" y="403.0" text-anchor="middle">agent gateway</text>
+<text class="s" x="410.0" y="421.0" text-anchor="middle">bare-metal, per site</text>
+<rect class="box" x="320" y="460" width="180" height="50" rx="10"/>
+<text class="t" x="410.0" y="480.0" text-anchor="middle">node agent</text>
+<text class="s" x="410.0" y="498.0" text-anchor="middle">containers, kernel start</text>
+<rect class="box" x="560" y="380" width="170" height="56" rx="10"/>
+<text class="t" x="645.0" y="403.0" text-anchor="middle">cluster gateway</text>
+<text class="s" x="645.0" y="421.0" text-anchor="middle">k8s, per cluster</text>
+<rect class="ext" x="560" y="466" width="170" height="50" rx="10"/>
+<text class="t" x="645.0" y="486.0" text-anchor="middle">kube-apiserver</text>
+<text class="s" x="645.0" y="504.0" text-anchor="middle">Kubernetes</text>
+<path class="ln" d="M90 60 L90 80"/>
+<polygon class="al" points="84,74 96,74 90,80"/>
+<path class="ac" d="M90 120 L90 180"/>
+<polygon class="ah" points="84,174 96,174 90,180"/>
+<path class="ln" d="M200 68 L200 180"/>
+<polygon class="al" points="194,174 206,174 200,180"/>
+<path class="ln" d="M340 44 L465 44 L465 60"/>
+<polygon class="al" points="459,54 471,54 465,60"/>
+<path class="ln" d="M380 98 L260 98 L260 190 L230 190"/>
+<polygon class="al" points="236,184 236,196 230,190"/>
+<text class="s" x="320" y="92" text-anchor="middle">ext_authz</text>
+<path class="ac" d="M230 212 L320 212"/>
+<polygon class="ah" points="314,206 314,218 320,212"/>
+<text class="s" x="275" y="206" text-anchor="middle">write, read</text>
+<path class="ac" d="M490 196 L570 196"/>
+<polygon class="ah" points="564,190 564,202 570,196"/>
+<text class="s" x="530" y="190" text-anchor="middle">LISTEN</text>
+<path class="ac" d="M570 230 L490 230"/>
+<polygon class="ah" points="496,224 496,236 490,230"/>
+<text class="s" x="530" y="246" text-anchor="middle">periodic check</text>
+<path class="ac" d="M610 244 L610 285 L130 285 L130 244"/>
+<polygon class="ah" points="124,250 136,250 130,244"/>
+<text class="s" x="400" y="279" text-anchor="middle">request (internal HTTP, to the api replica holding the connection)</text>
+<path class="ac" d="M750 244 L750 560 L130 560 L130 436"/>
+<polygon class="ah" points="124,442 136,442 130,436"/>
+<text class="s" x="440" y="554" text-anchor="middle">vfolder request</text>
+<path class="ln" d="M80 380 L80 244"/>
+<polygon class="al" points="74,250 86,250 80,244"/>
+<text class="s" x="88" y="330" text-anchor="start">completion report</text>
+<path class="ln" d="M390 380 L390 330 L180 330 L180 244"/>
+<polygon class="al" points="174,250 186,250 180,244"/>
+<text class="s" x="285" y="324" text-anchor="middle">gateway tunnel (WebSocket)</text>
+<path class="ln" d="M560 408 L540 408 L540 330 L390 330"/>
+<text class="s" x="548" y="360" text-anchor="start">tunnel</text>
+<path class="ln" d="M410 436 L410 460"/>
+<path class="ln" d="M645 436 L645 466"/>
+<polygon class="al" points="639,460 651,460 645,466"/>
+<path class="ln" d="M30 100 L14 100 L14 408 L30 408" stroke-dasharray="4 3"/>
+<polygon class="al" points="24,402 24,414 30,408"/>
+<text class="s" x="30" y="596" text-anchor="start">Dashed: the client requests Storage Proxy directly with a file token the api signed</text>
+<text class="s" x="30" y="616" text-anchor="start">The gateway opens the tunnel to the api first; requests and reports use it. The worker calls the api, takes no external request</text>
+<text class="s" x="30" y="636" text-anchor="start">The worker never connects to the gateway or kube-apiserver directly. Connections use a component token over TLS</text>
+<text class="s" x="30" y="654" text-anchor="start">The worker writes HTTPRoute via the api tunnel and the cluster gateway; the agent gateway writes the site Envoy config</text>
+</svg>

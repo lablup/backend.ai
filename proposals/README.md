@@ -158,7 +158,7 @@ BEP numbers start from 1000.
 | [1086](BEP-1086-v2-api.md) | v2 API | HyeokJin Kim | Draft |
 | [1087](BEP-1087-v2-worker.md) | v2 Worker | HyeokJin Kim | Draft |
 | [1088](BEP-1088-v2-extension-points.md) | v2 Extension Points | HyeokJin Kim | Draft |
-| [1089](BEP-1089-v2-agent-contract.md) | v2 Agent Gateway and Node Agent Contract | HyeokJin Kim | Draft |
+| [1089](BEP-1089-v2-agent-contract.md) | v2 Gateway and Node Agent Contract | HyeokJin Kim | Draft |
 | [1090](BEP-1090-v2-kernel-entrypoint.md) | v2 Kernel Entrypoint | HyeokJin Kim | Draft |
 | [1091](BEP-1091-v2-accelerator-plugins.md) | v2 Accelerator Plugins | HyeokJin Kim | Draft |
 | [1092](BEP-1092-v2-app-access.md) | v2 App Access | HyeokJin Kim | Draft |

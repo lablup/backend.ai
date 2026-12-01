@@ -9,31 +9,29 @@ Implemented-Version:
 
 # v2 Architecture
 
-> BEP number 1084 is the next number in `proposals/README.md`, to be reserved.
-
 ## Goals
 
-Rewrite every v2 component in Go, run sessions on bare metal and Kubernetes through the same sokovan flow, and connect components with HTTP and Postgres only.
+Rewrite the v2 Manager api, worker, agent gateway, cluster gateway, node agent, Storage Proxy and kernel entrypoint in Go, run sessions on bare-metal and Kubernetes through the same sokovan flow, connect the components only through HTTP, WebSocket and Postgres, and authenticate them with component tokens.
 
-| Goal | Current | Done when | Issue |
+| Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Component set and boundaries | One manager, Python agent, Callosum RPC (`agent/server.py`) | manager api, worker, agent gateway and node agent run in Go | BAI-1219 |
-| HTTP and webhooks between components | 23 paths through Redis and etcd | Components start without Redis or etcd and one session runs end to end | BAI-1219 |
-| Runtime interface with two implementations | Kubernetes backend is a PoC (`agent/kubernetes/`) | The same sokovan calls run sessions on bare metal and on Kubernetes | BAI-1219 |
-| Kubernetes object mapping | No mapping rule | Interactive, batch and deployment become the objects defined below | BAI-1219 |
-| Event delivery and catch-up | Redis streams and SSE (`manager/event_dispatcher/`) | Several api replicas deliver the same events through a GQL subscription | BAI-1219 |
-| Service registration | `service_catalog` filled by registration events | Components register with manager api over HTTP and send heartbeats | BAI-1219 |
-| App access and webserver removal | app proxy with its own DB, Python webserver | Apps are reached through Envoy Gateway on Kubernetes and the Go App Proxy on bare metal | BAI-1219 |
+| Component layout, gateway connection and service registration | No separate api, worker, gateway, node agent or kernel entrypoint (`cmd/` has only `doc.go`) | Components start without Valkey, etcd or MQ and register over HTTP, and a worker inside the Manager network runs one session end to end through the gateway tunnel of the api on Kubernetes clusters (remote ones included) and bare-metal sites | BAI-1012, BAI-1013 |
+| Authentication between components | No component token authentication (Python uses ZeroMQ CURVE between manager and agent and a shared secret header from manager to Storage Proxy: `rpc_auth_manager_public_key` in `src/ai/backend/agent/config/unified.py` and the shared secret in the storage configuration) | A component registers with a join token and its connections authenticate with a component token | BAI-1013 |
+| Runtime interface and Kubernetes object mapping | No runtime interface or Kubernetes object mapping (`internal/` has only `doc.go`, `dbtest` and `example`) | Sessions of both runtimes run through the same sokovan calls and the objects are created as specified | BAI-1013 |
+| State model and worker execution | No columns that split intent, state and report, and no independent worker (`internal/` has only `doc.go`, `dbtest` and `example`) | Intent, state and report are split, and a worker wakes with Postgres alone and runs one at a time | BAI-1013 |
+| API, event delivery, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, several api replicas deliver the same event through a GQL subscription, and SSO login and TOTP work | BAI-1012, BAI-1013 |
+| App access | No Envoy configuration or ext_authz path (`cmd/` has only `doc.go`) | Apps are reached through Envoy Gateway per cluster on Kubernetes and the site Envoy on bare-metal | BAI-1013 |
+| Upload and download | No Go Storage Proxy (`cmd/` has only `doc.go`) | The Go Storage Proxy handles upload and download with file tokens the api signs | BAI-1014 |
 
 ## Non-goals
 
-- Field-level API changes: covered by the v2 API impact analysis (RP-303) and a follow-up API BEP.
-- Branching, freeze and switch-over: covered by BEP-1083.
-- storage proxy internals (quota, vendor APIs, file transfer): covered by BEP-1078.
-- Interactive execution in images without Jupyter: not supported in the first v2 release.
-- Kubernetes 1.36 and earlier, Kueue integration: handled separately once a customer needs it.
-- agent gateway redundancy: one per site at first, redundancy handled separately.
-- tpu, ipu, warboy and hyperaccel accelerators: handled after customer demand is confirmed.
+- Details of API, worker, extension points, gateway contract, entrypoint, accelerators, app access: BEP-1086 to 1092.
+- Storage Proxy details: a v2 Storage Proxy BEP to be added later covers them.
+- Branch and transition: BEP-1083 covers them.
+- Go code structure: BEP-1085 covers it.
+- Go CLI: a separate Epic covers it.
+- account manager, image commit, automatic rollback and code execution (session execute): excluded from the first release.
+- Kueue integration, agent gateway redundancy, some accelerators, mTLS and a private CA: follow-ups.
 
 ## Design
 
@@ -41,107 +39,117 @@ Rewrite every v2 component in Go, run sessions on bare metal and Kubernetes thro
 
 ![v2 components](BEP-1084/bep-components.svg)
 
-The manager splits into api and worker, and only the manager uses the database (Postgres). Components talk only through HTTP requests and webhooks, with no MQ, Redis or etcd. Bare-metal nodes connect out to the agent gateway first, so sites behind NAT work.
+The worker and Postgres stay inside the Manager network, and one gateway per execution environment first opens a WebSocket tunnel to the Manager api (a component token over TLS), so the worker sends requests to the api replica holding the tunnel and that replica forwards them. Components use only HTTP requests, WebSocket and Postgres wake-ups with no MQ, Valkey or etcd, and the api receives the reports of the gateways and Storage Proxy while the worker takes no external request.
 
 | Component | Role |
 |---|---|
-| manager api | HTTP API, GQL subscription, ext_authz, index.html, `/config.toml`, `/version.json` |
-| manager worker | sokovan, runtime interface, writes HTTPRoutes and App Proxy routes |
-| agent gateway | One per bare-metal site, forwards requests, sends event webhooks |
-| node agent | One per bare-metal node, containers, devices (CDI), commit, multi-node network (BEP-1079) |
-| kernel runner | Static Go binary in the kernel, apps, terminal (ttyd), activity reports |
-| storage proxy | vfolder directories, quota, file transfer directly with users |
-| App Proxy | App forwarding on bare metal, replaced by Envoy Gateway on Kubernetes |
+| WebUI static container | Serves `index.html`, configuration and static files. Bare-metal uses the same static image |
+| Manager api | Operations under `/api` (GQL, REST v2, subscription) and file token signing (BEP-1086), report receipt, gateway tunnel termination and worker request relay (BEP-1089), ext_authz (BEP-1092) |
+| Manager worker | sokovan, reconcilers, runtime interface (BEP-1087), HTTPRoute records (BEP-1092). It does not connect to the gateway or kube-apiserver directly and runs no informer |
+| gateway, node agent | One gateway per execution environment. A bare-metal site has an agent gateway and one node agent per node, a Kubernetes cluster has a cluster gateway (one per cluster, stateless) (BEP-1089, BEP-1079) |
+| kernel entrypoint | A static Go binary resident in every kernel. Startup setup, app start and stop, command execution (BEP-1090) |
+| Storage Proxy | vfolder directories, quota, file transfer (directly with the client). Details in a v2 Storage Proxy BEP to be added later |
+| Envoy | App access. Envoy Gateway per registered Kubernetes cluster, the site Envoy on bare-metal (BEP-1092) |
 
 | Connection | Method |
 |---|---|
-| Node → manager | node agent → agent gateway (WebSocket) → manager api (webhook) |
-| Service lookup | One `service_catalog`, HTTP registration and heartbeat, Service DNS name on Kubernetes |
-| Upload and download tokens | Signed by the manager with an asymmetric key, verified by storage proxy with the public key |
-| Metrics | Prometheus scrapes, sites behind NAT use remote_write from a Prometheus agent in the site |
+| Environment → Manager | The WebSocket tunnel a gateway opens to the api first (the connection row is in `service_catalog`). On bare-metal, node agent → agent gateway (WebSocket, the node connects first) → tunnel. On Kubernetes, the cluster gateway reports the watch results of managed label objects through the same tunnel |
+| Worker → environment | The worker sends an internal HTTP request to the api replica that holds the gateway connection, and the replica forwards it through the tunnel to the gateway (kernel pull, create, delete, list, app start and stop). The cluster gateway relays the kube API requests of the worker. The worker requests Storage Proxy directly |
+| Storage Proxy → Manager | The Manager api receives the completion report |
+| Service discovery | One `service_catalog`. A component registers over HTTP and refreshes periodically. A component inside the Manager cluster registers its Kubernetes Service DNS. A gateway is registered by its tunnel connection row (BEP-1089) |
+| File access | The client requests Storage Proxy directly with a file token for upload, download and file listing. The worker reads the model definition and the client reads the task log |
+| Authentication | Connections between components use a component token over TLS, an external webhook an HMAC of the body (BEP-1088). Registration and identity check: BEP-1089, kernel entrypoint: BEP-1090 |
+| Metrics | Prometheus scrape. A site behind NAT uses remote_write from a Prometheus agent inside the site |
 
-Rejected: a separate RPC such as Callosum or gRPC. One HTTP contract serves bare metal and Kubernetes.
+Rejected alternative: a separate RPC such as Callosum or gRPC, since one HTTP contract serves both bare-metal and Kubernetes.
 
 ### Runtime interface and two implementations
 
-![Runtime interface and two implementations](BEP-1084/bep-runtime.svg)
+![runtime interface and two implementations](BEP-1084/bep-runtime.svg)
 
-sokovan keeps calling and receiving kernel events as today, and the resource group's runtime kind (`driver`) selects the implementation below it. On bare metal sokovan picks the node; on Kubernetes sokovan handles quota, fair share and admission only, and kube-scheduler picks the node. On Kubernetes a request is sent only when some node has room by per-node free resources, and the node sokovan found is passed only as a preference.
+sokovan makes the calls and receives the kernel reports, and only the implementation below is chosen by the runtime kind (`driver`) of the resource group. On bare-metal sokovan picks the node; on Kubernetes it handles only quota, fair share and admission, sends a request only when a node has room by its remaining resources and passes its pick only as a preferred condition, and kube-scheduler picks the node.
 
-| Operation | Bare metal | Kubernetes |
+| Operation | bare-metal | Kubernetes |
 |---|---|---|
-| Image preparation | node agent pulls | kubelet pulls, state derived from Pod status |
-| Kernel creation | node agent creates the container through the gateway | Creates the objects below, Workload API gang placement for several Pods |
-| Kernel deletion, listing | node agent through the gateway | Deletes the objects, lists by label |
-| Events | gateway webhook | informer watch, one worker per cluster |
-| agent id | Configured id | `<cluster ref>_<node name>` |
-| Devices | Accelerator plugin in node agent (Go, CDI) | DRA and vendor drivers, fractional GPU by NVIDIA DRA driver, Backend.AI maps slots to device classes |
+| Image preparation | The node agent pulls | kubelet pulls. Images are not pre-pulled to nodes, and Node `status.images` (read with a list through the cluster gateway) is only a placement hint |
+| Kernel creation | The node agent creates the container through the agent gateway (BEP-1089) | The objects below are created through the cluster gateway, and several Pods are placed as a gang with the Workload API |
+| Kernel deletion, list | The node agent through the agent gateway | Objects are deleted through the cluster gateway and listed by label |
+| Image commit | The node agent commits | Not supported in the first release, reported as a capability |
+| Report | The agent gateway reports over the tunnel and the api records it (BEP-1089) | The cluster gateway reports the watch results of managed label objects through the same tunnel (BEP-1089) |
+| Agent id | The configured id | `<cluster reference>_<node name>` |
+| Device | The accelerator plugin of the node agent (Go, CDI, BEP-1091) | DRA and the vendor driver, slot → device class mapping. Partitioned GPUs follow BEP-1091 |
 
 | Backend.AI unit | Kubernetes object |
 |---|---|
 | interactive session | Pod |
 | batch session | Job |
-| replica group | Deployment + Service, drain by a readinessGates condition |
-| deployment | HTTPRoute, group ratio by backendRefs weight |
-| revision | ReplicaSet of the group Deployment, revision id in a Pod template annotation |
+| Replica group | Deployment + Service, drain through a readinessGates condition |
+| deployment | HTTPRoute, the group ratio as backendRefs weight |
+| Revision | The ReplicaSet of the group Deployment, the revision id in a Pod template annotation |
 
-Rejected: a CRD with an operator, or a cluster agent per cluster. The manager database is the single source of truth, so the worker calls kube-apiserver directly.
+Rejected alternative: a CRD and an operator, since the Manager DB is the only source of truth and the stateless cluster gateway fits that principle.
 
 ### State and events
 
-![State and event paths](BEP-1084/bep-events.svg)
+![State and event path](BEP-1084/bep-events.svg)
 
-The manager database is the single source of truth, and the worker changes state only through allowed transition functions and conditional updates. Event rows store `pg_current_xact_id()`, and api replicas receive ids through LISTEN/NOTIFY and read the content from the database. A reconnected replica re-reads from its (xact id, event id) cursor up to `pg_snapshot_xmin`.
+The Manager DB is the only source of truth, and the row of an asynchronous entity is split into the intent the api records, the state the worker records and the runtime report the reporter records. The worker changes the state only through allowed transition functions and conditional updates, the api writes only to the DB and reads only the DB when it answers a request, and an api replica receives the id through LISTEN/NOTIFY and reads the content from the DB.
 
 | Item | Rule |
 |---|---|
-| LISTEN connection | One per replica, a direct connection that bypasses the pool and PgBouncer |
-| Stalled catch-up | Set `idle_in_transaction_session_timeout`, past the limit use a margin with deduplication |
-| Missed webhook | The worker fetches the kernel list and compares it with the database |
-| Client events | One GQL subscription, SSE `/events/session` and `/events/background-task` are not provided |
+| Intent columns | Include `intent_seq` and `intent_changed_at`. The api writes them with one UPDATE and appends to history in the same transaction |
+| State columns | `status` and `reconciled_seq`. The worker writes them. There is no reason column, and the reason is a scheduling history row |
+| Runtime report | A 1:1 report table `<entity>_reports`. The reporter writes it: the agent gateway, cluster gateway and Storage Proxy all use the report receipt path of the api |
+| In-progress state and lifetime | `-ing` is the difference between intent and state. user, project and domain have only lifetime intent and lifetime state columns |
+| Deletion lifetime | Deletion request → restore grace (optional) → `terminating` → `deleted` → batch permanent deletion from the child tables after the retention period |
+| Restore grace | Set per entity (0 is immediate). session and deployment have no grace |
+| Permanent deletion failure | Orphan cleanup is a safety net. The only failure exit is force purge, recorded in the audit log |
 
-Rejected: Redis streams or etcd watch. Postgres alone carries state and events without an MQ.
+| Item | Rule |
+|---|---|
+| Wake-up | NOTIFY. The worker uses LISTEN and a periodic check |
+| Single execution | One worker per lease runs by the `term` of the `leases` table. A reconciler that uses only the DB takes the global lease, and a reconciler that calls an execution environment takes a lease per environment (BEP-1087) |
+| Event rows, client events | Delivery rows are kept briefly, one GQL subscription (BEP-1086) |
+| Missed report | The worker takes the kernel list through the gateway and compares it with the DB (BEP-1087) |
+
+Rejected alternative: a single status, since splitting intent and state expresses the in-progress state as their difference.
 
 ### App access and authentication
 
-![App access paths](BEP-1084/bep-app-access.svg)
+![App access path](BEP-1084/bep-app-access.svg)
 
-On Kubernetes apps are reached through HTTPRoutes written by the worker, Envoy Gateway and ext_authz in manager api, and on bare metal through the Go App Proxy with the same contract. SSH, VNC and RDP use the runner's WebSocket tunnel by default, and port mode is also provided. The webserver is removed, and login sessions move to the manager database and an HttpOnly cookie.
+On Kubernetes apps are reached through the Envoy Gateway of each registered cluster and the HTTPRoute the worker records through the api tunnel and the cluster gateway, and on bare-metal through the site Envoy and the Envoy configuration file the agent gateway replaces, both authenticated by ext_authz of the Manager api. In the first release SSH, VNC and RDP use the HTTP CONNECT tunnel of the CLI with a port mode, and the Manager api handles login sessions, SSO and TOTP in place of the webserver (BEP-1086, BEP-1092).
 
-| Item | Rule |
-|---|---|
-| HTTPRoute unit | One per session, one per deployment |
-| Port mode | A port pool set at install as TCP listeners, IP allow list and the app's own authentication |
-| Serving access token | `<row id>.<secret>`, only the hash in the database, found by id and compared in constant time |
-| Last access | Runner connection activity reports, ext_authz runs once when a WebSocket opens |
-| Static files | Static container on Kubernetes, api binary on bare metal |
-| Login session | manager database, HttpOnly cookie only, no `X-BackendAI-SessionID` header |
+| Item | Principle | Details |
+|---|---|---|
+| API format | GQL and REST v2 with the same DTO | BEP-1086 |
+| Credentials | A personal bearer token and a cookie login session. keypair HMAC is not accepted | BEP-1086 |
+| SSO, TOTP | Implemented in the Manager api, authentication plugins in BEP-1088 | BEP-1086, BEP-1088 |
+| App access | Envoy, ext_authz, port mode, CLI tunnel, last access | BEP-1092 |
+| Envoy configuration file replacement | The agent gateway replaces the site Envoy configuration file | BEP-1089 |
 
-Rejected: Envoy with xDS on bare metal. It adds components to operate, so the Go App Proxy follows the same contract.
+Rejected alternative: a Go App Proxy for bare-metal, since it adds a new Go proxy service to maintain (HTTP edge cases, WebSocket, TCP).
 
 ## Impact
 
-- webui: changes together on the v2 branch, using GQL subscriptions and cookies only.
-- Installation: Redis and etcd go away. Bare metal needs Docker 28.3 or later.
-- Kubernetes: needs 1.37 or later, a dedicated node pool, Envoy Gateway and DRA drivers.
-- Postgres operation: needs direct LISTEN connections and an idle-in-transaction time limit.
-- Upgrade: data moves at an upgrade point with `migrate schema` and `migrate import`.
-- BEP-1083: its non-goals (keeping webserver, app proxy and kernel runner) change to match this BEP.
+- WebUI: compatibility changes with the GQL subscription, the `/api` path and cookie login.
+- Installation: bare-metal needs Docker 28.3 or later, the WebUI static image and one Envoy process per site.
+- Kubernetes: 1.37 or later and a dedicated node pool are needed, and remote clusters are supported.
+- The cluster needs Envoy Gateway, a DRA driver (a device plugin without it) and storage for vfolders.
+- A customer cluster installs with one chart and a join token registration (BEP-1089).
+- Postgres operation: needs a direct LISTEN connection, an idle in transaction timeout and a per-server pool cap.
 
 ## Implementation Order
 
-1. manager api and worker: Postgres event rows, LISTEN/NOTIFY, `service_catalog` registration
-2. Runtime interface and Kubernetes interactive: Pod creation, informer events, fit check
-3. Bare-metal execution: agent gateway, node agent, Go kernel runner, accelerator plugins
-4. Kubernetes batch and deployment: Job, replica group Deployment, HTTPRoute
-5. App access: Envoy Gateway, ext_authz, Go App Proxy, serving access tokens, tunnel, port mode
-6. Webserver removal: login sessions in the database, cookies, static files, webui event switch
-7. Upgrade: `migrate schema`, `migrate import`, schema comparison check
+1. API (BAI-1012): every entity API records the intent in the DB and delivers events through a GQL subscription
+2. Worker and runtime (BAI-1013): session execution through the api tunnel, component tokens, app access, SSO, TOTP
+3. Storage Proxy (BAI-1014): the Go Storage Proxy handles upload and download with file tokens the api signs
 
 ## References
 
-- RP-282 v2 architecture recommendation and other services' practice
-- RP-283 Existing behaviour of node-side components compared with v2
-- RP-303 v2 API impact analysis
-- BEP-1078 Storage Proxy Enhancement, BEP-1079 VXLAN Overlay Cluster Network, BEP-1083 v2 Development
+- BEP-1079 VXLAN Overlay Cluster Network, BEP-1083 v2 Development, BEP-1085 v2 Go Code Structure
+- BEP-1086 v2 API (BAI-1015), BEP-1087 v2 Worker (BAI-1016), BEP-1088 Extension Points
+- BEP-1089 Gateway and Node Agent Contract, BEP-1090 Kernel Entrypoint
+- BEP-1091 Accelerator Plugins, BEP-1092 App Access
+- A v2 Storage Proxy BEP to be added later
 - Kubernetes Workload API, gang scheduling (1.37 beta)
