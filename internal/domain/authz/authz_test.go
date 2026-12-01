@@ -25,6 +25,18 @@ func TestPrincipalContext(t *testing.T) {
 	}
 }
 
+func TestZeroRoleIsNoRole(t *testing.T) {
+	var p authz.Principal
+	if p.Role != authz.RoleUnknown {
+		t.Fatalf("zero role = %d", p.Role)
+	}
+	for _, r := range []authz.SystemRole{authz.Superadmin, authz.Monitor, authz.User} {
+		if p.Role == r {
+			t.Fatalf("zero role equals %d", r)
+		}
+	}
+}
+
 func TestPermissionBits(t *testing.T) {
 	cases := map[authz.Permission]uint16{
 		authz.PermissionRead:       1,

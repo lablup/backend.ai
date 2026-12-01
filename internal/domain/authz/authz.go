@@ -7,12 +7,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-// SystemRole is the system-wide role of a user.
+// SystemRole is the system-wide role of a user. The zero value is RoleUnknown,
+// which holds no role.
 type SystemRole int
 
 // The system roles.
 const (
-	Superadmin SystemRole = iota
+	RoleUnknown SystemRole = iota
+	Superadmin
 	Monitor
 	User
 )
