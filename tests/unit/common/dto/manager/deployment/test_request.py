@@ -5,6 +5,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
+from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.dto.manager.deployment.request import (
     ExtraVFolderMountInput,
     ModelMountConfigInput,
@@ -14,7 +15,7 @@ from ai.backend.common.exception import BackendAISchemaValidationFailed
 
 class TestModelMountConfigInput:
     def test_mount_destination_defaults_to_none(self) -> None:
-        config = ModelMountConfigInput(vfolder_id=uuid.uuid4())
+        config = ModelMountConfigInput(vfolder_id=VFolderUUID(uuid.uuid4()))
         assert config.mount_destination is None
 
     def test_null_mount_destination_is_accepted(self) -> None:

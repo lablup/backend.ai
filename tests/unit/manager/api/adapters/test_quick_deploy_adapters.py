@@ -14,9 +14,9 @@ from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.common.dto.manager.v2.model_card.request import DeployModelCardInput
 from ai.backend.common.dto.manager.v2.vfolder.request import DeployVFolderInput
+from ai.backend.common.types import VFolderUsageMode
 from ai.backend.manager.api.adapters.model_card.adapter import ModelCardAdapter
 from ai.backend.manager.api.adapters.vfolder.adapter import VFolderAdapter
-from ai.backend.manager.data.vfolder.types import VFolderUsageMode
 from ai.backend.manager.services.deployment.actions.create_deployment import (
     CreateDeploymentAction,
 )
