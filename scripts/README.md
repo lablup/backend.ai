@@ -32,6 +32,7 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 |---|---|---|
 | `.github/scripts/check-removed-files.sh` | Fails when a file matching one of the given name patterns is in the repository | auto: `ci.yml` |
 | `.github/scripts/check-build-tag.sh` | Fails when a Go file of the given packages is in the default build, that is, lacks the build tag | auto: `ci.yml` |
+| `.github/scripts/check-lint-fixture.sh` | Runs golangci-lint on the fixture `internal/lintfixture/testdata/overlay/` in a temporary module and fails unless depguard rejects exactly the imports marked `// want:depguard` | auto: `ci.yml` |
 | `.github/scripts/open-go-generate-pr.sh` | Opens a `skip:changelog` pull request with the files `go generate ./...` changed on a push to `v2` | auto: `ci.yml` |
 | `.github/scripts/cancel-superseded-runs.sh` | Cancels the workflow runs that a newer push to the same branch superseded | auto: `cancel-superseded.yml` |
 | `.github/scripts/delete-ref-caches.sh` | Deletes every cache entry under a ref, such as a closed pull request's | auto: `cleanup-pr-caches.yml` |

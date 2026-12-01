@@ -57,6 +57,8 @@ jobs:
           cache-prefix: lint
       - name: Lint
         run: go tool golangci-lint run
+      - name: Check that the lint rejects the layer violations of the fixture
+        run: .github/scripts/check-lint-fixture.sh
       - name: Save the Go caches
         if: github.event_name == 'push'
         uses: actions/cache/save@v5
