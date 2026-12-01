@@ -1,0 +1,59 @@
+package entity
+
+import (
+	"database/sql/driver"
+	"fmt"
+
+	"github.com/google/uuid"
+)
+
+// FieldKind is a marker for one kind of field row owned by an entity.
+type FieldKind interface{ FieldType() Type }
+
+// FieldID is the identifier of a field row of kind F.
+type FieldID[F FieldKind] struct{ v uuid.UUID }
+
+// NewFieldID wraps v as a FieldID of kind F.
+func NewFieldID[F FieldKind](v uuid.UUID) FieldID[F] { return FieldID[F]{v: v} }
+
+// ParseFieldID parses the text form of a UUID as a FieldID of kind F.
+func ParseFieldID[F FieldKind](s string) (FieldID[F], error) {
+	v, err := uuid.Parse(s)
+	if err != nil {
+		return FieldID[F]{}, fmt.Errorf("parse %s field id: %w", fieldType[F](), err)
+	}
+	return FieldID[F]{v: v}, nil
+}
+
+func fieldType[F FieldKind]() Type {
+	var f F
+	return f.FieldType()
+}
+
+// UUID returns the underlying UUID.
+func (id FieldID[F]) UUID() uuid.UUID { return id.v }
+
+// FieldType returns the field type of F.
+func (id FieldID[F]) FieldType() Type { return fieldType[F]() }
+
+// String returns the text form of the UUID.
+func (id FieldID[F]) String() string { return id.v.String() }
+
+// MarshalText implements encoding.TextMarshaler.
+func (id FieldID[F]) MarshalText() ([]byte, error) { return []byte(id.v.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (id *FieldID[F]) UnmarshalText(b []byte) error {
+	v, err := uuid.ParseBytes(b)
+	if err != nil {
+		return fmt.Errorf("parse %s field id: %w", fieldType[F](), err)
+	}
+	id.v = v
+	return nil
+}
+
+// Scan implements sql.Scanner.
+func (id *FieldID[F]) Scan(src any) error { return id.v.Scan(src) }
+
+// Value implements driver.Valuer.
+func (id FieldID[F]) Value() (driver.Value, error) { return id.v.Value() }
