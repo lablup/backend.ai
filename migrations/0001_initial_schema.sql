@@ -3,6 +3,8 @@
 -- alembic revision ae624fa26235 (head), created with `mgr schema oneshot`.
 -- The alembic_version table is not included.
 
+-- +goose Up
+
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -144,6 +146,7 @@ CREATE TYPE public.vfolderusagemode AS ENUM (
 -- Name: uuid_generate_v7(); Type: FUNCTION; Schema: public; Owner: -
 --
 
+-- +goose StatementBegin
 CREATE FUNCTION public.uuid_generate_v7() RETURNS uuid
     LANGUAGE plpgsql
     AS $$
@@ -164,6 +167,7 @@ BEGIN
       placing int2send((x'7000'::int | (ticks & 4095)::int)::int2) from 7 for 2
     ), 'hex')::uuid;
 END $$;
+-- +goose StatementEnd
 
 
 SET default_tablespace = '';
