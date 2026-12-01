@@ -1,0 +1,14 @@
+AllocatedResourceSlotOrder:
+  description: Order specification for allocated resource slot search.
+  properties:
+    direction:
+      $ref: '#/components/schemas/OrderDirection'
+      default: ASC
+      description: Order direction.
+    field:
+      $ref: '#/components/schemas/AllocatedResourceSlotOrderField'
+      description: Field to order by.
+  required:
+    - field
+  title: AllocatedResourceSlotOrder
+  type: object

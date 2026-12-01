@@ -1,0 +1,48 @@
+NullableDateTimeFilter:
+  description: |-
+    Filter for nullable datetime fields.
+
+    Extends DateTimeFilter with is_null support for columns that allow NULL values
+    (e.g., last_triggered_at). Use DateTimeFilter for NOT NULL columns.
+  properties:
+    after:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: After this datetime (exclusive)
+      title: After
+    before:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Before this datetime (exclusive)
+      title: Before
+    equals:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Exact datetime match
+      title: Equals
+    is_null:
+      anyOf:
+        - type: boolean
+        - type: "null"
+      default: null
+      description: 'Filter by null status: true = IS NULL, false = IS NOT NULL'
+      title: Is Null
+    not_equals:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Not equal to this datetime
+      title: Not Equals
+  title: NullableDateTimeFilter
+  type: object

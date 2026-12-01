@@ -1,0 +1,417 @@
+"""
+Added in 26.4.2. Input for creating a keypair resource policy.
+"""
+input CreateKeypairResourcePolicyInput {
+  """
+  Policy name. Must be unique.
+  """
+  name: String!
+  """
+  Default for unspecified resource slots (LIMITED or UNLIMITED).
+  """
+  defaultForUnspecified: String!
+  """
+  Total resource slot limits.
+  """
+  totalResourceSlots: [ResourceSlotEntryInput!]!
+  """
+  Maximum session lifetime in seconds.
+  """
+  maxSessionLifetime: Int!
+  """
+  Maximum concurrent sessions.
+  """
+  maxConcurrentSessions: Int!
+  """
+  Maximum containers per session.
+  """
+  maxContainersPerSession: Int!
+  """
+  Idle timeout in seconds.
+  """
+  idleTimeout: Int!
+  """
+  Maximum pending sessions. Null means unlimited.
+  """
+  maxPendingSessionCount: Int = null
+  """
+  Added in 26.8.0. Highest scheduling priority a session created with this policy may declare. Null means uncapped.
+  """
+  maxPriority: Int = null
+  """
+  Maximum pending session resource slots.
+  """
+  maxPendingSessionResourceSlots: [ResourceSlotEntryInput!] = null
+  """
+  Maximum concurrent SFTP sessions.
+  """
+  maxConcurrentSftpSessions: Int! = 1
+  """
+  Allowed vfolder host permissions.
+  """
+  allowedVfolderHosts: [VFolderHostPermissionEntryInput!]!
+}
+
+"""
+Added in 26.4.2. Payload for keypair resource policy create/update mutations.
+"""
+type CreateKeypairResourcePolicyPayload {
+  """
+  The keypair resource policy.
+  """
+  keypairResourcePolicy: KeypairResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Payload for keypair resource policy deletion.
+"""
+type DeleteKeypairResourcePolicyPayload {
+  """
+  Name of the deleted policy.
+  """
+  name: String!
+}
+
+"""
+Added in 26.4.4. Nested filter for keypairs assigned to a keypair resource policy. Filters policies linked to at least one keypair matching all specified conditions.
+"""
+input KeypairResourcePolicyKeypairNestedFilter {
+  userId: UUIDFilter = null
+}
+
+"""
+Added in 26.4.2. Keypair resource policy defining session and storage limits for API keypairs.
+"""
+type KeypairResourcePolicyV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the policy.
+  """
+  entityId: UUID!
+  """
+  Policy name.
+  """
+  name: String!
+  """
+  Timestamp when the policy was created.
+  """
+  createdAt: DateTime
+  """
+  Default resource allocation for unspecified slots (LIMITED or UNLIMITED).
+  """
+  defaultForUnspecified: String!
+  """
+  Total resource slot limits for sessions.
+  """
+  totalResourceSlots: [ResourceLimitEntry!]!
+  """
+  Maximum session lifetime in seconds.
+  """
+  maxSessionLifetime: Int!
+  """
+  Maximum concurrent sessions allowed.
+  """
+  maxConcurrentSessions: Int!
+  """
+  Maximum pending sessions. Null means unlimited.
+  """
+  maxPendingSessionCount: Int
+  """
+  Added in 26.8.0. Highest scheduling priority a session created with this policy may declare. Null means uncapped.
+  """
+  maxPriority: Int
+  """
+  Maximum resource slots for pending sessions. Null means unlimited.
+  """
+  maxPendingSessionResourceSlots: [ResourceLimitEntry!]
+  """
+  Maximum concurrent SFTP sessions allowed.
+  """
+  maxConcurrentSftpSessions: Int!
+  """
+  Maximum containers allowed per session.
+  """
+  maxContainersPerSession: Int!
+  """
+  Idle timeout for sessions in seconds.
+  """
+  idleTimeout: Int!
+  """
+  Allowed vfolder host permissions.
+  """
+  allowedVfolderHosts: [VFolderHostPermissionEntry!]!
+  """
+  Added in 26.4.4. Keypairs assigned to this resource policy. Superadmin only — the policy node itself is readable by its own holder.
+  """
+  keypairs(filter: KeypairFilter = null, orderBy: [KeypairOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KeyPairConnection
+}
+
+"""
+Added in 26.4.2. Paginated connection for keypair resource policies.
+"""
+type KeypairResourcePolicyV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [KeypairResourcePolicyV2Edge!]!
+  """
+  Total number of matching policies.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type KeypairResourcePolicyV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KeypairResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Filter for keypair resource policies.
+"""
+input KeypairResourcePolicyV2Filter {
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxSessionLifetime: IntFilter = null
+  maxConcurrentSessions: IntFilter = null
+  maxContainersPerSession: IntFilter = null
+  idleTimeout: IntFilter = null
+  maxConcurrentSftpSessions: IntFilter = null
+  maxPendingSessionCount: IntFilter = null
+  """
+  Added in 26.8.0. Filter by the max scheduling priority ceiling.
+  """
+  maxPriority: IntFilter = null
+  """
+  Added in 26.4.4. Filter policies by their assigned keypairs. A policy matches if at least one of its keypairs satisfies the conditions.
+  """
+  keypair: KeypairResourcePolicyKeypairNestedFilter = null
+  """
+  Added in 26.10.0. Filter by keypair resource policy ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [KeypairResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [KeypairResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [KeypairResourcePolicyV2Filter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for keypair resource policies.
+"""
+input KeypairResourcePolicyV2OrderBy {
+  """
+  Field to order by.
+  """
+  field: KeypairResourcePolicyV2OrderField! = CREATED_AT
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering keypair resource policies.
+"""
+enum KeypairResourcePolicyV2OrderField {
+  NAME
+  CREATED_AT
+  MAX_SESSION_LIFETIME
+  MAX_CONCURRENT_SESSIONS
+  MAX_CONTAINERS_PER_SESSION
+  IDLE_TIMEOUT
+  MAX_CONCURRENT_SFTP_SESSIONS
+  MAX_PENDING_SESSION_COUNT
+  MAX_PRIORITY
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk keypair resource policy operation: the policies processed and the ones that failed.
+"""
+type PartialBulkKeypairResourcePoliciesPayload {
+  """
+  The policies processed, as they now stand.
+  """
+  successes: [KeypairResourcePolicyV2!]!
+  """
+  The policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several keypair resource policies, each answered for separately.
+"""
+input PartialBulkPurgeKeypairResourcePoliciesInput {
+  """
+  IDs of the keypair resource policies to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several keypair resource policies, each answered for separately.
+"""
+input PartialBulkUpdateKeypairResourcePoliciesInput {
+  """
+  The keypair resource policies to update, each with its fields.
+  """
+  items: [PartialBulkUpdateKeypairResourcePolicyItemInput!]!
+}
+
+"""
+Added in 26.10.0. One keypair resource policy of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateKeypairResourcePolicyItemInput {
+  """
+  ID of the keypair resource policy to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the policy.
+  """
+  input: UpdateKeypairResourcePolicyInput!
+}
+
+"""
+Added in 26.10.0. Payload for keypair resource policy purge.
+"""
+type PurgeKeypairResourcePolicyPayload {
+  """
+  Global ID of the purged keypair resource policy.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged keypair resource policy.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Input for updating a keypair resource policy. All fields optional.
+"""
+input UpdateKeypairResourcePolicyInput {
+  """
+  Updated default for unspecified.
+  """
+  defaultForUnspecified: String
+  """
+  Updated resource slot limits.
+  """
+  totalResourceSlots: [ResourceSlotEntryInput!]
+  """
+  Updated max session lifetime.
+  """
+  maxSessionLifetime: Int
+  """
+  Updated max concurrent sessions.
+  """
+  maxConcurrentSessions: Int
+  """
+  Updated max pending sessions.
+  """
+  maxPendingSessionCount: Int
+  """
+  Added in 26.8.0. Updated max scheduling priority. Set to null to clear (uncapped).
+  """
+  maxPriority: Int
+  """
+  Updated max pending session resource slots.
+  """
+  maxPendingSessionResourceSlots: [ResourceSlotEntryInput!]
+  """
+  Updated max concurrent SFTP sessions.
+  """
+  maxConcurrentSftpSessions: Int
+  """
+  Updated max containers per session.
+  """
+  maxContainersPerSession: Int
+  """
+  Updated idle timeout.
+  """
+  idleTimeout: Int
+  """
+  Updated vfolder host permissions.
+  """
+  allowedVfolderHosts: [VFolderHostPermissionEntryInput!]
+}
+
+"""
+Added in 26.4.2. Payload for keypair resource policy update mutation.
+"""
+type UpdateKeypairResourcePolicyPayload {
+  """
+  The updated keypair resource policy.
+  """
+  keypairResourcePolicy: KeypairResourcePolicyV2!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new keypair resource policy (admin only).
+  """
+  adminCreateKeypairResourcePolicyV2(input: CreateKeypairResourcePolicyInput!): CreateKeypairResourcePolicyPayload
+  """
+  Added in 26.4.2. Update a keypair resource policy (admin only). Only provided fields will be updated.
+  """
+  adminUpdateKeypairResourcePolicyV2(name: String!, input: UpdateKeypairResourcePolicyInput!): UpdateKeypairResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateKeypairResourcePolicyV2`.")
+  """
+  Added in 26.4.2. Delete a keypair resource policy (admin only).
+  """
+  adminDeleteKeypairResourcePolicyV2(name: String!): DeleteKeypairResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeKeypairResourcePolicyV2`.")
+  """
+  Added in 26.10.0. Update a keypair resource policy. Only provided fields will be updated.
+  """
+  updateKeypairResourcePolicyV2(id: UUID!, input: UpdateKeypairResourcePolicyInput!): UpdateKeypairResourcePolicyPayload!
+  """
+  Added in 26.10.0. Permanently remove a keypair resource policy.
+  """
+  purgeKeypairResourcePolicyV2(id: UUID!): PurgeKeypairResourcePolicyPayload!
+  """
+  Added in 26.10.0. Update several keypair resource policies, answering for each one.
+  """
+  partialBulkUpdateKeypairResourcePoliciesV2(input: PartialBulkUpdateKeypairResourcePoliciesInput!): PartialBulkKeypairResourcePoliciesPayload!
+  """
+  Added in 26.10.0. Permanently remove several keypair resource policies, answering for each one.
+  """
+  partialBulkPurgeKeypairResourcePoliciesV2(input: PartialBulkPurgeKeypairResourcePoliciesInput!): PartialBulkKeypairResourcePoliciesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a single keypair resource policy by name (admin only).
+  """
+  adminKeypairResourcePolicyV2(name: String!): KeypairResourcePolicyV2
+  """
+  Added in 26.4.2. List all keypair resource policies with pagination (admin only).
+  """
+  adminKeypairResourcePoliciesV2(filter: KeypairResourcePolicyV2Filter = null, orderBy: [KeypairResourcePolicyV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KeypairResourcePolicyV2Connection
+  """
+  Added in 26.4.2. Get the current user's keypair resource policy.
+  """
+  myKeypairResourcePolicyV2: KeypairResourcePolicyV2
+}

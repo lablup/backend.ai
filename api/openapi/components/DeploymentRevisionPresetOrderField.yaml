@@ -1,0 +1,7 @@
+DeploymentRevisionPresetOrderField:
+  enum:
+    - name
+    - rank
+    - created_at
+  title: DeploymentRevisionPresetOrderField
+  type: string

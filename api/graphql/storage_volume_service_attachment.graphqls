@@ -1,0 +1,129 @@
+"""
+Added in 26.10.0. A storage volume as one service has it attached.
+"""
+type StorageVolumeServiceAttachment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  ID of the service the volume is attached to.
+  """
+  serviceCatalogId: UUID!
+  """
+  ID of the attached volume.
+  """
+  storageVolumeId: UUID!
+  """
+  When the service last checked the volume. Null until the first check.
+  """
+  statusCheckedAt: DateTime
+  """
+  Creation timestamp.
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp.
+  """
+  updatedAt: DateTime!
+  """
+  The attached volume.
+  """
+  storageVolume: StorageVolumeV2!
+  """
+  The service the volume is attached to.
+  """
+  serviceCatalog: ServiceCatalog!
+}
+
+"""
+Added in 26.10.0. Paginated connection for storage volume service attachments.
+"""
+type StorageVolumeServiceAttachmentConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection.
+  """
+  edges: [StorageVolumeServiceAttachmentEdge!]!
+  """
+  Total number of storage volume service attachments matching the query.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.10.0. One storage volume service attachment within a connection.
+"""
+type StorageVolumeServiceAttachmentEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: StorageVolumeServiceAttachment!
+}
+
+"""
+Added in 26.10.0. Filter for the storage volume service attachments.
+"""
+input StorageVolumeServiceAttachmentFilter {
+  """
+  Filter by when the service last checked the volume.
+  """
+  statusCheckedAt: NullableDateTimeFilter = null
+  """
+  Filter by conditions on the attached volume.
+  """
+  storageVolume: StorageVolumeFilter = null
+  """
+  Filter by conditions on the service the volume is attached to.
+  """
+  serviceCatalog: ServiceCatalogFilter = null
+  """
+  Combine multiple filters with AND logic.
+  """
+  AND: [StorageVolumeServiceAttachmentFilter!] = null
+  """
+  Combine multiple filters with OR logic.
+  """
+  OR: [StorageVolumeServiceAttachmentFilter!] = null
+  """
+  Negate the given filters.
+  """
+  NOT: [StorageVolumeServiceAttachmentFilter!] = null
+}
+
+"""
+Added in 26.10.0. Specifies ordering for the storage volume service attachments.
+"""
+input StorageVolumeServiceAttachmentOrderBy {
+  """
+  The field to order by.
+  """
+  field: StorageVolumeServiceAttachmentOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.10.0. Fields available for ordering the storage volume service attachments.
+"""
+enum StorageVolumeServiceAttachmentOrderField {
+  STATUS_CHECKED_AT
+  CREATED_AT
+  UPDATED_AT
+}
+
+extend type Query {
+  """
+  Added in 26.10.0. Page through every storage volume service attachment. Admin only.
+  """
+  adminStorageVolumeServiceAttachments(filter: StorageVolumeServiceAttachmentFilter = null, orderBy: [StorageVolumeServiceAttachmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): StorageVolumeServiceAttachmentConnection
+}

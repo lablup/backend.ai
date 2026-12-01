@@ -1,0 +1,1033 @@
+components:
+  schemas:
+    AdminSearchProjectsInput:
+      description: Input for admin search of projects with cursor and offset pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchProjectsInput
+      type: object
+    AssignUsersToProjectInput:
+      description: Input for assigning users to a project.
+      properties:
+        role_id:
+          description: UUID of the project role to assign to the users.
+          format: uuid
+          title: Role Id
+          type: string
+        user_ids:
+          description: List of user UUIDs to assign to the project.
+          items:
+            format: uuid
+            type: string
+          title: User Ids
+          type: array
+      required:
+        - user_ids
+        - role_id
+      title: AssignUsersToProjectInput
+      type: object
+    CreateProjectContainerRegistryRelationsInput:
+      description: Input for creating relations between projects and container registries.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_ProjectContainerRegistryRelationInput_'
+          description: The project and container registry pairs to relate. At least one.
+      required:
+        - items
+      title: CreateProjectContainerRegistryRelationsInput
+      type: object
+    CreateProjectInput:
+      description: Input for creating a new project.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Optional description of the project.
+          title: Description
+        domain_name:
+          description: Name of the domain this project belongs to.
+          title: Domain Name
+          type: string
+        integration_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: External system integration identifier for the project.
+          title: Integration Name
+        name:
+          description: Project name. Must be unique within the domain.
+          maxLength: 64
+          title: Name
+          type: string
+        resource_policy:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Name of the resource policy to apply to this project.
+          title: Resource Policy
+        type:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectType'
+            - type: "null"
+          default: null
+          description: Project type. Defaults to GENERAL if not specified.
+      required:
+        - name
+        - domain_name
+      title: CreateProjectInput
+      type: object
+    DeleteProjectInput:
+      description: Input for soft-deleting a group.
+      properties:
+        group_id:
+          description: UUID of the group to soft-delete.
+          format: uuid
+          title: Group Id
+          type: string
+      required:
+        - group_id
+      title: DeleteProjectInput
+      type: object
+    NonEmptyList_PartialBulkUpdateProjectItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateProjectItemInput'
+      minItems: 1
+      type: array
+    NonEmptyList_ProjectContainerRegistryRelationInput_:
+      items:
+        $ref: '#/components/schemas/ProjectContainerRegistryRelationInput'
+      minItems: 1
+      type: array
+    PartialBulkDeleteProjectsInput:
+      description: Input for soft-deleting several projects, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the projects to soft-delete.
+      required:
+        - ids
+      title: PartialBulkDeleteProjectsInput
+      type: object
+    PartialBulkRestoreProjectsInput:
+      description: Input for restoring several soft-deleted projects, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the projects to restore.
+      required:
+        - ids
+      title: PartialBulkRestoreProjectsInput
+      type: object
+    PartialBulkUpdateProjectItemInput:
+      description: One project of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the project to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateProjectInput'
+          description: Fields to update on the project.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateProjectItemInput
+      type: object
+    PartialBulkUpdateProjectsInput:
+      description: Input for updating several projects, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateProjectItemInput_'
+          description: The projects to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateProjectsInput
+      type: object
+    ProjectContainerRegistryRelationInput:
+      description: One project and one container registry, the two ends of a relation.
+      properties:
+        container_registry_id:
+          description: ID of the container registry.
+          format: uuid
+          title: Container Registry Id
+          type: string
+        project_id:
+          description: ID of the project.
+          format: uuid
+          title: Project Id
+          type: string
+      required:
+        - project_id
+        - container_registry_id
+      title: ProjectContainerRegistryRelationInput
+      type: object
+    ProjectDomainFilter:
+      description: Nested filter for the domain a project belongs to.
+      properties:
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          title: Is Active
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+      title: ProjectDomainFilter
+      type: object
+    ProjectFilter:
+      description: Filter criteria for searching groups.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Combine filters with AND logic.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the specified filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Combine filters with OR logic.
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation timestamp.
+        description:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by project description.
+        domain:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectDomainFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: 'Filter by the domain holding the project. Deprecated: search domains first, then narrow by `domain_name`.'
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by domain name.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by project ID.
+        id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Deprecated since 26.10.0. Use `entity_id`.
+        integration_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the external integration name.
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by active status.
+          title: Is Active
+        modified_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by last modification timestamp.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by group name.
+        type:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by project type.
+        user:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectUserFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: 'Filter by the users enrolled in the project. Deprecated: search users first, then pass their ids as the `user` scope.'
+      title: ProjectFilter
+      type: object
+    ProjectOrder:
+      description: Order specification for project search results.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ProjectOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ProjectOrder
+      type: object
+    ProjectOrderField:
+      description: Fields available for ordering projects.
+      enum:
+        - id
+        - name
+        - created_at
+        - modified_at
+        - is_active
+        - type
+        - domain_name
+        - description
+        - integration_name
+        - user_username
+        - user_email
+      title: ProjectOrderField
+      type: string
+    ProjectScope:
+      description: |-
+        Scope for the scoped project query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty.
+      properties:
+        container_registry:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Container registries whose related projects are being read
+          title: Container Registry
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose projects are being read
+          title: Domain
+        resource_group:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Resource groups whose projects are being read
+          title: Resource Group
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose project memberships are being read
+          title: User
+      title: ProjectScope
+      type: object
+    ProjectType:
+      description: Project type determining its purpose and behavior.
+      enum:
+        - general
+        - model-store
+        - personal
+      title: ProjectType
+      type: string
+    ProjectTypeFilter:
+      description: Filter for project type fields.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectType'
+            - type: "null"
+          default: null
+        in_:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectType'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectType'
+            - type: "null"
+          default: null
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectType'
+              type: array
+            - type: "null"
+          default: null
+          title: Not In
+      title: ProjectTypeFilter
+      type: object
+    ProjectUserFilter:
+      description: Nested filter for users belonging to a project.
+      properties:
+        email:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          title: Is Active
+        username:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+      title: ProjectUserFilter
+      type: object
+    PurgeProjectContainerRegistryRelationsInput:
+      description: Input for purging relations between projects and container registries.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_ProjectContainerRegistryRelationInput_'
+          description: The project and container registry pairs whose relations to purge. At least one.
+      required:
+        - items
+      title: PurgeProjectContainerRegistryRelationsInput
+      type: object
+    PurgeProjectInput:
+      description: Input for permanently purging a group and all associated data.
+      properties:
+        group_id:
+          description: UUID of the group to permanently purge.
+          format: uuid
+          title: Group Id
+          type: string
+      required:
+        - group_id
+      title: PurgeProjectInput
+      type: object
+    RestoreProjectInput:
+      description: Input for restoring a soft-deleted group.
+      properties:
+        group_id:
+          description: UUID of the group to restore.
+          format: uuid
+          title: Group Id
+          type: string
+      required:
+        - group_id
+      title: RestoreProjectInput
+      type: object
+    ScopedSearchProjectsInput:
+      description: Input for searching the projects the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/ProjectScope'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchProjectsInput
+      type: object
+    UnassignUsersFromProjectInput:
+      description: Input for unassigning users from a project.
+      properties:
+        user_ids:
+          description: List of user UUIDs to unassign from the project.
+          items:
+            format: uuid
+            type: string
+          title: User Ids
+          type: array
+      required:
+        - user_ids
+      title: UnassignUsersFromProjectInput
+      type: object
+    UpdateProjectInput:
+      description: Input for updating group information. All fields optional — only provided fields will be updated.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated group description. Omit to leave unchanged; null clears.
+          title: Description
+        integration_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated external integration identifier. Omit to leave unchanged; null clears.
+          title: Integration Name
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          deprecated: true
+          description: Deprecated since 26.10.0. Use the project delete and restore operations. false soft-deletes the project and true restores it, as those operations do; nothing happens when it is already in that state. Omit to leave unchanged.
+          title: Is Active
+        name:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          description: New group name. Omit to leave unchanged.
+          title: Name
+        resource_policy:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Name of the updated resource policy to apply to this group. Omit to leave unchanged.
+          title: Resource Policy
+      title: UpdateProjectInput
+      type: object
+paths:
+  /v2/projects:
+    post:
+      description: |
+        Create a new project (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/projects.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/{project_id}:
+    get:
+      description: |
+        Retrieve a single project by UUID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.get
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+    patch:
+      description: |
+        Update a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.update
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/{project_id}/delete:
+    post:
+      description: |
+        Soft-delete a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.delete
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/{project_id}/restore:
+    post:
+      description: |
+        Restore a soft-deleted project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.restore
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/{project_id}/users/assign:
+    post:
+      description: |
+        Assign users to a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.assign_users
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignUsersToProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/{project_id}/users/unassign:
+    post:
+      description: |
+        Unassign users from a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.unassign_users
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnassignUsersFromProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/container-registry-relations/create:
+    post:
+      description: |
+        Create relations between projects and container registries.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.create_container_registry_relations
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectContainerRegistryRelationsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/container-registry-relations/purge:
+    post:
+      description: |
+        Purge relations between projects and container registries.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.purge_container_registry_relations
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeProjectContainerRegistryRelationsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/projects/{project_id}/delete`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/projects.admin_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/my/search:
+    post:
+      description: |
+        Search the projects the current user is a member of.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/partial-bulk-delete:
+    post:
+      description: |
+        Soft-delete several projects, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.partial_bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/partial-bulk-restore:
+    post:
+      description: |
+        Restore several soft-deleted projects, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.partial_bulk_restore
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/partial-bulk-update:
+    post:
+      description: |
+        Update several projects, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/purge:
+    post:
+      description: |
+        Permanently purge a project (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/projects.admin_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/restore:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/projects/{project_id}/restore`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/projects.admin_restore
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/scoped/search:
+    post:
+      description: |
+        Search the projects the named scopes reach, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/projects.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects
+  /v2/projects/search:
+    post:
+      description: |
+        Search projects with filters, orders, and pagination (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/projects.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchProjectsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/projects

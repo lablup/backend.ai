@@ -1,0 +1,19 @@
+ResourceSlotEntryInput:
+  description: |-
+    Single resource slot entry with resource type and quantity.
+
+    Shared across all domains that accept resource allocations (session, deployment, etc.).
+  properties:
+    quantity:
+      description: Quantity of the resource as a decimal string.
+      title: Quantity
+      type: string
+    resource_type:
+      description: Resource type identifier (e.g., 'cpu', 'mem').
+      title: Resource Type
+      type: string
+  required:
+    - resource_type
+    - quantity
+  title: ResourceSlotEntryInput
+  type: object

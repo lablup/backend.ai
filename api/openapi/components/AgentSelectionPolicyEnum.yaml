@@ -1,0 +1,7 @@
+AgentSelectionPolicyEnum:
+  description: Scheduling constraint applied to ``SchedulingTargetInput.designated_agents``.
+  enum:
+    - strict
+    - preferred
+  title: AgentSelectionPolicyEnum
+  type: string

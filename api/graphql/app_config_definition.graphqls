@@ -1,0 +1,216 @@
+"""
+Added in 26.7.0. A registered app config.
+"""
+type AppConfigDefinition implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the app config definition.
+  """
+  entityId: UUID!
+  """
+  Registered config name.
+  """
+  configName: String!
+  """
+  Creation timestamp (UTC).
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp (UTC).
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 26.7.0. Paginated connection for app config definition records.
+"""
+type AppConfigDefinitionConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [AppConfigDefinitionEdge!]!
+  """
+  Total number of app config definition records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type AppConfigDefinitionEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AppConfigDefinition!
+}
+
+"""
+Added in 26.7.0. Filter input for querying app config definitions.
+"""
+input AppConfigDefinitionFilter {
+  """
+  Filter by config name.
+  """
+  configName: StringFilter = null
+  """
+  Filter by creation datetime.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Filter by last update datetime.
+  """
+  updatedAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by definition ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [AppConfigDefinitionFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [AppConfigDefinitionFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [AppConfigDefinitionFilter!] = null
+}
+
+"""
+Added in 26.7.0. Specifies ordering for app config definition results.
+"""
+input AppConfigDefinitionOrderBy {
+  """
+  The field to order by.
+  """
+  field: AppConfigDefinitionOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.7.0. Fields available for ordering app config definition results.
+"""
+enum AppConfigDefinitionOrderField {
+  CONFIG_NAME
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.7.0. Input for registering a new app config definition.
+"""
+input CreateAppConfigDefinitionInput {
+  """
+  Unique config name to register.
+  """
+  configName: String!
+}
+
+"""
+Added in 26.7.0. Payload for app config definition creation.
+"""
+type CreateAppConfigDefinitionPayload {
+  """
+  The created app config definition.
+  """
+  appConfigDefinition: AppConfigDefinition!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk app config definition operation: the definitions processed and the ones that failed.
+"""
+type PartialBulkAppConfigDefinitionsPayload {
+  """
+  The app config definitions processed, as they stood when processed.
+  """
+  successes: [AppConfigDefinition!]!
+  """
+  The app config definitions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several app config definitions, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigDefinitionsInput {
+  """
+  IDs of the app config definitions to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.7.0. Input for purging an app config definition.
+"""
+input PurgeAppConfigDefinitionInput {
+  """
+  App config definition id to purge.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.7.0. Payload for app config definition purge.
+"""
+type PurgeAppConfigDefinitionPayload {
+  """
+  Added in 26.10.0. Global ID of the purged app config definition.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged app config definition.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged app config definition.
+  """
+  entityId: UUID!
+}
+
+extend type Mutation {
+  """
+  Added in 26.7.0. Register a new app config definition (super admin only).
+  """
+  adminCreateAppConfigDefinition(input: CreateAppConfigDefinitionInput!): CreateAppConfigDefinitionPayload
+  """
+  Added in 26.7.0. Purge an app config definition by id (super admin only).
+  """
+  adminPurgeAppConfigDefinition(input: PurgeAppConfigDefinitionInput!): PurgeAppConfigDefinitionPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeAppConfigDefinition`.")
+  """
+  Added in 26.10.0. Purge an app config definition by id, with the allow-list entries and fragments under it.
+  """
+  purgeAppConfigDefinition(input: PurgeAppConfigDefinitionInput!): PurgeAppConfigDefinitionPayload!
+  """
+  Added in 26.10.0. Purge several app config definitions, answering for each one.
+  """
+  partialBulkPurgeAppConfigDefinitions(input: PartialBulkPurgeAppConfigDefinitionsInput!): PartialBulkAppConfigDefinitionsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.7.0. Get a single app config definition by id (super admin only).
+  """
+  adminAppConfigDefinition(id: UUID!): AppConfigDefinition
+  """
+  Added in 26.7.0. Search app config definitions with filtering, ordering, and pagination (super admin only).
+  """
+  adminAppConfigDefinitions(filter: AppConfigDefinitionFilter = null, orderBy: [AppConfigDefinitionOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): AppConfigDefinitionConnection
+}

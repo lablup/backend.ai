@@ -1,0 +1,195 @@
+components:
+  schemas:
+    AdminSearchDomainUsageBucketsInput:
+      description: Input for admin search of domain usage buckets (no scope).
+      properties:
+        domain_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by domain name
+          title: Domain Name
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+        resource_group:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by resource group
+          title: Resource Group
+      title: AdminSearchDomainUsageBucketsInput
+      type: object
+    AdminSearchProjectUsageBucketsInput:
+      description: Input for admin search of project usage buckets (no scope).
+      properties:
+        domain_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by domain name
+          title: Domain Name
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Filter by project ID
+          title: Project Id
+        resource_group:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by resource group
+          title: Resource Group
+      title: AdminSearchProjectUsageBucketsInput
+      type: object
+    AdminSearchUserUsageBucketsInput:
+      description: Input for admin search of user usage buckets (no scope).
+      properties:
+        domain_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by domain name
+          title: Domain Name
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Filter by project ID
+          title: Project Id
+        resource_group:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Filter by resource group
+          title: Resource Group
+        user_uuid:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Filter by user UUID
+          title: User Uuid
+      title: AdminSearchUserUsageBucketsInput
+      type: object
+paths:
+  /v2/resource-usage/domains/search:
+    post:
+      description: |
+        Search domain usage buckets without scope restriction.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-usage.admin_search_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDomainUsageBucketsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-usage
+  /v2/resource-usage/projects/search:
+    post:
+      description: |
+        Search project usage buckets without scope restriction.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-usage.admin_search_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchProjectUsageBucketsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-usage
+  /v2/resource-usage/users/search:
+    post:
+      description: |
+        Search user usage buckets without scope restriction.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-usage.admin_search_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchUserUsageBucketsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-usage

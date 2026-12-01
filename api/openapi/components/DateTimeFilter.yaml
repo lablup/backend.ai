@@ -1,0 +1,37 @@
+DateTimeFilter:
+  description: Filter for datetime fields supporting range and equality operations.
+  properties:
+    after:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: After this datetime (exclusive)
+      title: After
+    before:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Before this datetime (exclusive)
+      title: Before
+    equals:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Exact datetime match
+      title: Equals
+    not_equals:
+      anyOf:
+        - format: date-time
+          type: string
+        - type: "null"
+      default: null
+      description: Not equal to this datetime
+      title: Not Equals
+  title: DateTimeFilter
+  type: object

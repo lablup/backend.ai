@@ -1,0 +1,932 @@
+components:
+  schemas:
+    CreateDeploymentRevisionPresetInput:
+      properties:
+        bootstrap_script:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Bootstrap script.
+          title: Bootstrap Script
+        cluster_mode:
+          description: Cluster mode.
+          maxLength: 16
+          title: Cluster Mode
+          type: string
+        cluster_size:
+          description: Cluster size.
+          minimum: 1
+          title: Cluster Size
+          type: integer
+        deployment_strategy:
+          $ref: '#/components/schemas/DeploymentStrategyInput'
+          description: Default deployment strategy (rolling or blue-green) for deployments created from this preset.
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Description.
+          title: Description
+        environ:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EnvironmentVariableEntryInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Environment variables.
+          title: Environ
+        image_id:
+          description: Container image UUID.
+          format: uuid
+          title: Image Id
+          type: string
+        model_definition:
+          anyOf:
+            - $ref: '#/components/schemas/PresetModelDefinitionInput'
+            - type: "null"
+          default: null
+          description: Model definition configuration. Optional; each model requires a service block, while name/model_path may be omitted to inherit merge-chain defaults.
+        name:
+          description: Preset name.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        open_to_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Default open_to_public for deployments created from this preset.
+          title: Open To Public
+        preset_values:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PresetValueInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Preset values from runtime variant presets.
+          title: Preset Values
+        replica_count:
+          description: Default replica count for deployments created from this preset.
+          minimum: 0
+          title: Replica Count
+          type: integer
+        resource_opts:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceOptsEntryDTO'
+              type: array
+            - type: "null"
+          default: null
+          description: Additional resource options.
+          title: Resource Opts
+        resource_slots:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Resource slot allocations.
+          title: Resource Slots
+        revision_history_limit:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Default revision history limit for deployments created from this preset.
+          title: Revision History Limit
+        runtime_variant_id:
+          description: ID of the runtime variant this preset belongs to.
+          format: uuid
+          title: Runtime Variant Id
+          type: string
+        startup_command:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Startup command.
+          title: Startup Command
+      required:
+        - runtime_variant_id
+        - name
+        - image_id
+        - cluster_mode
+        - cluster_size
+        - replica_count
+        - deployment_strategy
+      title: CreateDeploymentRevisionPresetInput
+      type: object
+    EnvironmentVariableEntryInput:
+      description: |-
+        A single environment variable entry with key and value.
+
+        Shared across all domains that accept environment variable lists (session, deployment, etc.).
+      properties:
+        key:
+          description: Environment variable key.
+          title: Key
+          type: string
+        value:
+          description: Environment variable value.
+          title: Value
+          type: string
+      required:
+        - key
+        - value
+      title: EnvironmentVariableEntryInput
+      type: object
+    NonEmptyList_UpdateDeploymentRevisionPresetInput_:
+      items:
+        $ref: '#/components/schemas/UpdateDeploymentRevisionPresetInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeDeploymentRevisionPresetsInput:
+      description: Input for permanently removing several presets, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the presets to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeDeploymentRevisionPresetsInput
+      type: object
+    PartialBulkUpdateDeploymentRevisionPresetsInput:
+      description: Input for updating several presets, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateDeploymentRevisionPresetInput_'
+          description: The presets to update, each naming its preset by `id`.
+      required:
+        - items
+      title: PartialBulkUpdateDeploymentRevisionPresetsInput
+      type: object
+    PresetModelConfigInput:
+      properties:
+        metadata:
+          anyOf:
+            - $ref: '#/components/schemas/PresetModelMetadataInput'
+            - type: "null"
+          default: null
+          description: Metadata about the model.
+        model_path:
+          anyOf:
+            - minLength: 1
+              type: string
+            - type: "null"
+          default: null
+          description: Path to the model file. Optional; defaults to the model mount destination at revision resolution.
+          title: Model Path
+        name:
+          anyOf:
+            - minLength: 1
+              type: string
+            - type: "null"
+          default: null
+          description: Name of the model. Optional; defaults to the runtime variant baseline's model name at revision resolution.
+          title: Name
+        service:
+          $ref: '#/components/schemas/PresetModelServiceConfigInput'
+          description: Configuration for the model service.
+      required:
+        - service
+      title: PresetModelConfigInput
+      type: object
+    PresetModelDefinitionInput:
+      properties:
+        models:
+          description: List of models in the model definition. Exactly one model is supported.
+          items:
+            $ref: '#/components/schemas/PresetModelConfigInput'
+          maxItems: 1
+          minItems: 1
+          title: Models
+          type: array
+      required:
+        - models
+      title: PresetModelDefinitionInput
+      type: object
+    PresetModelHealthCheckInput:
+      properties:
+        enable:
+          default: false
+          description: Whether the route is health-checked. When false the route activates immediately and the remaining fields are ignored.
+          title: Enable
+          type: boolean
+        expected_status_code:
+          default: 200
+          description: Expected HTTP status code for a healthy response.
+          exclusiveMinimum: 100
+          title: Expected Status Code
+          type: integer
+        initial_delay:
+          default: 1800
+          description: Initial delay in seconds before the first health check.
+          minimum: 0
+          title: Initial Delay
+          type: number
+        interval:
+          default: 10
+          description: Interval in seconds between health checks.
+          title: Interval
+          type: number
+        max_retries:
+          default: 10
+          description: Maximum number of retries for health check.
+          title: Max Retries
+          type: integer
+        max_wait_time:
+          default: 15
+          description: Maximum time in seconds to wait for a health check response.
+          title: Max Wait Time
+          type: number
+        path:
+          default: /health
+          description: Path to check for health status.
+          title: Path
+          type: string
+      title: PresetModelHealthCheckInput
+      type: object
+    PresetModelMetadataInput:
+      properties:
+        architecture:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Architecture of the model.
+          title: Architecture
+        author:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Author of the model.
+          title: Author
+        category:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Category of the model.
+          title: Category
+        created:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Creation date of the model.
+          title: Created
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Description of the model.
+          title: Description
+        framework:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Frameworks used by the model.
+          title: Framework
+        label:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Labels for the model.
+          title: Label
+        last_modified:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Last modified date of the model.
+          title: Last Modified
+        license:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: License of the model.
+          title: License
+        min_resource:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Minimum resource requirements for the model.
+          title: Min Resource
+        task:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Task type of the model.
+          title: Task
+        title:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Title of the model.
+          title: Title
+        version:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Version of the model.
+          title: Version
+      title: PresetModelMetadataInput
+      type: object
+    PresetModelServiceConfigInput:
+      properties:
+        command:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Single-string command to start the model service.
+          title: Command
+        health_check:
+          anyOf:
+            - $ref: '#/components/schemas/PresetModelHealthCheckInput'
+            - type: "null"
+          default: null
+          description: Health check configuration for the model service.
+        port:
+          anyOf:
+            - exclusiveMinimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Port number for the model service. Must be greater than 1. Optional; defaults to the runtime variant baseline's port at revision resolution.
+          title: Port
+        pre_start_actions:
+          description: Pre-start actions to execute before starting the model service. May be empty.
+          items:
+            $ref: '#/components/schemas/PreStartAction'
+          title: Pre Start Actions
+          type: array
+        shell:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: /bin/bash
+          description: Shell used to run the command. If set, the kernel runs `[shell, '-c', command]`; null or empty disables shell wrapping.
+          title: Shell
+        start_command:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Deprecated. Command to start the model service. Use `command` instead.
+          title: Start Command
+      title: PresetModelServiceConfigInput
+      type: object
+    PresetValueInput:
+      description: |-
+        A concrete value bound to a runtime variant preset (by ``preset_id``).
+
+        Shared by the deployment-revision flow (``ModelRuntimeConfigInput``) and the
+        DeploymentRevisionPreset template flow. Defined here, the lower-level module,
+        so ``deployment_revision_preset.request`` can import it without a cycle.
+      properties:
+        preset_id:
+          description: Runtime variant preset ID.
+          format: uuid
+          title: Preset Id
+          type: string
+        value:
+          description: Value for this preset.
+          title: Value
+          type: string
+      required:
+        - preset_id
+        - value
+      title: PresetValueInput
+      type: object
+    ResourceOptsEntryDTO:
+      description: Single resource option entry input with name and value.
+      properties:
+        name:
+          description: The name of this resource option (e.g., 'shmem').
+          title: Name
+          type: string
+        value:
+          description: The value for this resource option (e.g., '64m').
+          title: Value
+          type: string
+      required:
+        - name
+        - value
+      title: ResourceOptsEntryDTO
+      type: object
+    UpdateDeploymentRevisionPresetInput:
+      properties:
+        bootstrap_script:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Bootstrap Script
+        cluster_mode:
+          anyOf:
+            - maxLength: 16
+              type: string
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Cluster Mode
+        cluster_size:
+          anyOf:
+            - ge: 1
+              type: integer
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Cluster Size
+        deployment_strategy:
+          anyOf:
+            - $ref: '#/components/schemas/DeploymentStrategyInput'
+            - type: "null"
+          title: Deployment Strategy
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Description
+        environ:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EnvironmentVariableEntryInput'
+              type: array
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Environ
+        id:
+          description: Preset ID.
+          format: uuid
+          title: Id
+          type: string
+        image_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          title: Image Id
+        model_definition:
+          anyOf:
+            - $ref: '#/components/schemas/UpdatePresetModelDefinitionInput'
+            - type: "null"
+          title: Model Definition
+        name:
+          anyOf:
+            - maxLength: 256
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Name
+        open_to_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          title: Open To Public
+        preset_values:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PresetValueInput'
+              type: array
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Preset Values
+        rank:
+          anyOf:
+            - ge: 0
+              type: integer
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Rank
+        replica_count:
+          anyOf:
+            - ge: 0
+              type: integer
+            - type: "null"
+          title: Replica Count
+        resource_opts:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceOptsEntryDTO'
+              type: array
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Resource Opts
+        resource_slots:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Resource Slots
+        revision_history_limit:
+          anyOf:
+            - ge: 0
+              type: integer
+            - type: "null"
+          title: Revision History Limit
+        runtime_variant_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Runtime Variant Id
+        startup_command:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Startup Command
+      required:
+        - id
+      title: UpdateDeploymentRevisionPresetInput
+      type: object
+    UpdatePresetModelConfigInput:
+      description: Patch for a single preset model entry. Omit a field to keep its current stored value.
+      properties:
+        metadata:
+          anyOf:
+            - $ref: '#/components/schemas/UpdatePresetModelMetadataInput'
+            - type: "null"
+          title: Metadata
+        model_path:
+          anyOf:
+            - minLength: 1
+              type: string
+            - type: "null"
+          title: Model Path
+        name:
+          anyOf:
+            - minLength: 1
+              type: string
+            - type: "null"
+          title: Name
+        service:
+          anyOf:
+            - $ref: '#/components/schemas/UpdatePresetModelServiceConfigInput'
+            - type: "null"
+          title: Service
+      title: UpdatePresetModelConfigInput
+      type: object
+    UpdatePresetModelDefinitionInput:
+      description: Patch for a preset's model definition. Omit `models` to keep the current model entry.
+      properties:
+        models:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UpdatePresetModelConfigInput'
+              maxItems: 1
+              type: array
+            - type: "null"
+          title: Models
+      title: UpdatePresetModelDefinitionInput
+      type: object
+    UpdatePresetModelHealthCheckInput:
+      description: Patch for a preset model's health check. Omit a field to keep its current stored value.
+      properties:
+        enable:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          title: Enable
+        expected_status_code:
+          anyOf:
+            - exclusiveMinimum: 100
+              type: integer
+            - type: "null"
+          title: Expected Status Code
+        initial_delay:
+          anyOf:
+            - minimum: 0
+              type: number
+            - type: "null"
+          title: Initial Delay
+        interval:
+          anyOf:
+            - type: number
+            - type: "null"
+          title: Interval
+        max_retries:
+          anyOf:
+            - type: integer
+            - type: "null"
+          title: Max Retries
+        max_wait_time:
+          anyOf:
+            - type: number
+            - type: "null"
+          title: Max Wait Time
+        path:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Path
+      title: UpdatePresetModelHealthCheckInput
+      type: object
+    UpdatePresetModelMetadataInput:
+      description: Patch for a preset model's metadata. Omit a field to keep its current stored value.
+      properties:
+        architecture:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Architecture
+        author:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Author
+        category:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Category
+        created:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Created
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Description
+        framework:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          title: Framework
+        label:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          title: Label
+        license:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: License
+        min_resource:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          title: Min Resource
+        task:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Task
+        title:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Title
+        version:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Version
+      title: UpdatePresetModelMetadataInput
+      type: object
+    UpdatePresetModelServiceConfigInput:
+      description: Patch for a preset model's service config. Omit a field to keep its current stored value.
+      properties:
+        command:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Command
+        health_check:
+          anyOf:
+            - $ref: '#/components/schemas/UpdatePresetModelHealthCheckInput'
+            - type: "null"
+          title: Health Check
+        port:
+          anyOf:
+            - exclusiveMinimum: 1
+              type: integer
+            - type: "null"
+          title: Port
+        pre_start_actions:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PreStartAction'
+              type: array
+            - type: "null"
+          title: Pre Start Actions
+        shell:
+          anyOf:
+            - type: string
+            - type: "null"
+          title: Shell
+        start_command:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          title: Start Command
+      title: UpdatePresetModelServiceConfigInput
+      type: object
+paths:
+  /v2/deployments/revision-presets:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/deployments/revision-presets.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentRevisionPresetInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+  /v2/deployments/revision-presets/{preset_id}:
+    delete:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.purge
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.get
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+    patch:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.update
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDeploymentRevisionPresetInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+  /v2/deployments/revision-presets/{preset_id}/resource-slots/search:
+    post:
+      description: |
+        Search resource slots allocated to a deployment revision preset.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.search_resource_slots
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchAllocatedResourceSlotsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+  /v2/deployments/revision-presets/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several presets, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDeploymentRevisionPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+  /v2/deployments/revision-presets/partial-bulk-update:
+    post:
+      description: |
+        Update several presets, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDeploymentRevisionPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets
+  /v2/deployments/revision-presets/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/deployments/revision-presets.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentRevisionPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/deployments/revision-presets

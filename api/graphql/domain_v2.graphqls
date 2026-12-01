@@ -1,0 +1,505 @@
+"""
+Added in 26.4.2. Payload containing allowed domain names.
+"""
+type AllowedDomainsPayload {
+  """
+  Allowed domain names.
+  """
+  items: [String!]!
+}
+
+"""
+Added in 26.4.2. Input for creating a new domain.
+"""
+input CreateDomainInput {
+  """
+  Domain name. Must be unique across the system.
+  """
+  name: String!
+  """
+  Optional description.
+  """
+  description: String = null
+  """
+  Whether the domain is active.
+  """
+  isActive: Boolean! = true
+  """
+  Allowed Docker registry URLs.
+  """
+  allowedDockerRegistries: [String!] = null
+  """
+  External integration identifier.
+  """
+  integrationName: String = null
+}
+
+"""
+Added in 26.4.2. Payload for domain deletion mutation.
+"""
+type DeleteDomainPayload {
+  """
+  Whether the deletion was successful.
+  """
+  deleted: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `domain`.")
+  """
+  Added in 26.10.0. The soft-deleted domain.
+  """
+  domain: DomainV2!
+}
+
+"""
+Added in 26.2.0. Basic domain information. Contains identity and descriptive fields for the domain.
+"""
+type DomainBasicInfo {
+  """
+  Domain name (primary key).
+  """
+  name: String!
+  """
+  Optional description of the domain.
+  """
+  description: String
+  """
+  External system integration identifier.
+  """
+  integrationName: String
+}
+
+"""
+Added in 26.2.0. Domain lifecycle information. Contains activation status and timestamp tracking.
+"""
+type DomainLifecycleInfo {
+  """
+  Whether the domain is active. Inactive domains cannot create new projects or perform operations.
+  """
+  isActive: Boolean!
+  """
+  Added in 26.9.0. Whether this is the default domain. At most one domain carries the marker.
+  """
+  isDefault: Boolean!
+  """
+  Timestamp when the domain was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp when the domain was last modified.
+  """
+  modifiedAt: DateTime!
+}
+
+"""
+Added in 26.4.2. Payload for domain mutation responses.
+"""
+type DomainPayload {
+  """
+  The domain entity.
+  """
+  domain: DomainV2!
+}
+
+"""
+Added in 26.2.0. Domain container registry configuration. Contains allowed container registry URLs for this domain.
+"""
+type DomainRegistryInfo {
+  """
+  List of allowed container registry URLs. Empty list means no restrictions on registry access.
+  """
+  allowedDockerRegistries: [String!]!
+}
+
+"""
+Added in 26.4.2. Payload for domain resource allocation query.
+"""
+type DomainResourceAllocationV2 {
+  """
+  Domain resource usage.
+  """
+  domain: ScopeResourceUsageV2!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped domain query. Each list is OR'd internally, and every scope named is authorized before the read runs.
+"""
+input DomainScope {
+  """
+  Resource groups whose domains are being read.
+  """
+  resourceGroup: [UUIDScope!] = null
+  """
+  Added in 26.10.0. Container registries whose related domains are being read.
+  """
+  containerRegistry: [UUIDScope!] = null
+}
+
+"""
+Added in 24.09.0. 
+"""
+input DomainUsageScope {
+  """
+  Resource group to filter usage buckets by.
+  """
+  resourceGroupName: String!
+}
+
+"""
+Added in 26.2.0. Nested filter for users belonging to a domain. Filters domains that have at least one user matching all specified conditions.
+"""
+input DomainUserNestedFilter {
+  username: StringFilter = null
+  email: StringFilter = null
+  isActive: Boolean = null
+}
+
+"""
+Added in 26.2.0. Domain entity with structured field groups. Formerly DomainNode. Provides comprehensive domain information organized into logical categories: basic_info (identity), registry (container registries), and lifecycle (status/timestamps). All fields use typed structures instead of JSON scalars. Resource allocation and storage permissions are provided through separate dedicated APIs.
+"""
+type DomainV2 implements Node @key(fields: "id") {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the domain.
+  """
+  entityId: UUID!
+  """
+  Basic domain information including name and description.
+  """
+  basicInfo: DomainBasicInfo!
+  """
+  Container registry configuration.
+  """
+  registry: DomainRegistryInfo!
+  """
+  Lifecycle information including activation status and timestamps.
+  """
+  lifecycle: DomainLifecycleInfo!
+  """
+  Fair share record for this domain in the specified resource group. Returns the scheduling priority configuration for this domain. Always returns an object, even if no explicit configuration exists (in which case default values are used).
+  """
+  fairShare(scope: DomainFairShareScope!): DomainFairShare
+  """
+  Added in 26.4.0. Active resource usage overview for this domain. Returns the currently occupied resource slots and the number of active sessions.
+  """
+  activeResourceOverview: ActiveResourceOverview
+  """
+  Usage buckets for this domain, filtered by resource group. Returns aggregated resource usage statistics over time.
+  """
+  usageBuckets(scope: DomainUsageScope!, filter: DomainUsageBucketFilter = null, orderBy: [DomainUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainUsageBucketConnection
+  """
+  Projects belonging to this domain.
+  """
+  projects(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Users belonging to this domain.
+  """
+  users(filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.9.0. Resource groups this domain may schedule on.
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection
+  """
+  Added in 26.10.0. Container registries this domain is allowed to use.
+  """
+  containerRegistries(filter: ContainerRegistryV2Filter = null, orderBy: [ContainerRegistryV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ContainerRegistryV2Connection
+  """
+  Added in 26.10.0. System session environ rows bound to this domain itself, soft-deleted ones included.
+  """
+  systemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SystemSessionEnvironConnection
+}
+
+"""
+Added in 26.2.0. Paginated connection for domain records. Provides relay-style cursor-based pagination for efficient traversal of domain data. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type DomainV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [DomainV2Edge!]!
+  """
+  Total number of domain records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type DomainV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: DomainV2!
+}
+
+"""
+Added in 26.2.0. Filter input for querying domains. Supports filtering by name, description, active status, timestamps, and nested project/user filters. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input DomainV2Filter {
+  name: StringFilter = null
+  """
+  Added in 26.9.0. Filter by domain uuid.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by domain ID.
+  """
+  entityId: UUIDFilter = null
+  description: StringFilter = null
+  isActive: Boolean = null
+  createdAt: DateTimeFilter = null
+  modifiedAt: DateTimeFilter = null
+  """
+  Filter by the projects the domain holds.
+  """
+  project: DomainProjectNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search projects first, then narrow by their domain.")
+  """
+  Filter by the users the domain holds.
+  """
+  user: DomainUserNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search users first, then narrow by their domain.")
+  AND: [DomainV2Filter!] = null
+  OR: [DomainV2Filter!] = null
+  NOT: [DomainV2Filter!] = null
+}
+
+"""
+Added in 26.2.0. Specifies ordering for domain query results. Combine field selection with direction to sort results. Default direction is DESC (descending).
+"""
+input DomainV2OrderBy {
+  field: DomainV2OrderField! = CREATED_AT
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.2.0. Fields available for ordering domain query results. CREATED_AT: Order by creation timestamp. MODIFIED_AT: Order by last modification timestamp. NAME: Order by domain name alphabetically. IS_ACTIVE: Order by active status. PROJECT_NAME: Order by project name. USER_USERNAME: Order by username. USER_EMAIL: Order by user email.
+"""
+enum DomainV2OrderField {
+  CREATED_AT
+  MODIFIED_AT
+  NAME
+  IS_ACTIVE
+  PROJECT_NAME @deprecated(reason: "Deprecated since 26.9.0. A domain holds many projects, so this order folds them into a single project name. Narrow the results with the matching filter instead.")
+  USER_USERNAME @deprecated(reason: "Deprecated since 26.9.0. A domain holds many users, so this order folds them into a single username. Narrow the results with the matching filter instead.")
+  USER_EMAIL @deprecated(reason: "Deprecated since 26.9.0. A domain holds many users, so this order folds them into a single email address. Narrow the results with the matching filter instead.")
+}
+
+"""
+Added in 26.1.0. Input item for a single domain weight in bulk upsert. Represents one domain's weight configuration.
+"""
+input DomainWeightInputItem {
+  """
+  Name of the domain to update weight for.
+  """
+  domainName: String!
+  """
+  Priority weight multiplier. Higher weight = higher priority allocation ratio. Set to null to use resource group's default_weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several domains, each answered for separately.
+"""
+input PartialBulkDeleteDomainsInput {
+  """
+  IDs of the domains to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk domain operation: the domains processed and the ones that failed.
+"""
+type PartialBulkDomainsPayload {
+  """
+  The domains processed, as they now stand.
+  """
+  successes: [DomainV2!]!
+  """
+  The domains not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted domains, each answered for separately.
+"""
+input PartialBulkRestoreDomainsInput {
+  """
+  IDs of the domains to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One domain of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateDomainItemInput {
+  """
+  ID of the domain to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the domain.
+  """
+  input: UpdateDomainInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several domains, each answered for separately.
+"""
+input PartialBulkUpdateDomainsInput {
+  """
+  The domains to update, each with its fields.
+  """
+  items: [PartialBulkUpdateDomainItemInput!]!
+}
+
+"""
+Added in 26.4.2. Payload for domain permanent deletion mutation.
+"""
+type PurgeDomainPayload {
+  """
+  Whether the purge was successful.
+  """
+  purged: Boolean!
+}
+
+"""
+Added in 26.9.0. Payload for domain restore mutation.
+"""
+type RestoreDomainPayload {
+  """
+  Whether the restore was successful.
+  """
+  restored: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `domain`.")
+  """
+  Added in 26.10.0. The restored domain.
+  """
+  domain: DomainV2!
+}
+
+"""
+Added in 26.4.2. Input for updating domain information. All fields optional.
+"""
+input UpdateDomainInput {
+  """
+  New domain name.
+  """
+  name: String
+  """
+  New description.
+  """
+  description: String
+  """
+  `false` runs `deleteDomainV2` and `true` runs `restoreDomainV2`; nothing happens when the domain is already in that state.
+  """
+  isActive: Boolean @deprecated(reason: "Deprecated since 26.10.0. Use `deleteDomainV2` or `restoreDomainV2`.")
+  """
+  New allowed Docker registry URLs.
+  """
+  allowedDockerRegistries: [String!]
+  """
+  New external integration identifier.
+  """
+  integrationName: String
+}
+
+"""
+Added in 26.2.0. Nested filter for the domain a user belongs to. Filters users whose domain matches all specified conditions.
+"""
+input UserDomainNestedFilter {
+  name: StringFilter = null
+  isActive: Boolean = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Update allowed domains for a resource group (admin only).
+  """
+  adminUpdateAllowedDomainsForResourceGroupV2(input: UpdateAllowedDomainsForResourceGroupInput!): AllowedDomainsPayload
+  """
+  Added in 26.4.2. Create a new domain (admin only). Requires superadmin privileges.
+  """
+  adminCreateDomainV2(input: CreateDomainInput!): DomainPayload
+  """
+  Added in 26.4.2. Update a domain (admin only). Requires superadmin privileges. Only provided fields will be updated.
+  """
+  adminUpdateDomainV2(domainName: String!, input: UpdateDomainInput!): DomainPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateDomainV2`.")
+  """
+  Added in 26.4.2. Soft-delete a domain (admin only). Requires superadmin privileges.
+  """
+  adminDeleteDomainV2(domainName: String!): DeleteDomainPayload @deprecated(reason: "Deprecated since 26.10.0. Use `deleteDomainV2`.")
+  """
+  Added in 26.9.0. Restore a soft-deleted domain (admin only). Requires superadmin privileges.
+  """
+  adminRestoreDomainV2(domainName: String!): RestoreDomainPayload @deprecated(reason: "Deprecated since 26.10.0. Use `restoreDomainV2`.")
+  """
+  Added in 26.4.2. Permanently purge a domain and all associated data (admin only). Requires superadmin privileges.
+  """
+  adminPurgeDomainV2(domainName: String!): PurgeDomainPayload
+  """
+  Added in 26.10.0. Update a domain. Only provided fields will be updated.
+  """
+  updateDomainV2(id: UUID!, input: UpdateDomainInput!): DomainPayload!
+  """
+  Added in 26.10.0. Soft-delete a domain.
+  """
+  deleteDomainV2(id: UUID!): DeleteDomainPayload!
+  """
+  Added in 26.10.0. Restore a soft-deleted domain.
+  """
+  restoreDomainV2(id: UUID!): RestoreDomainPayload!
+  """
+  Added in 26.10.0. Update several domains, answering for each one.
+  """
+  partialBulkUpdateDomainsV2(input: PartialBulkUpdateDomainsInput!): PartialBulkDomainsPayload!
+  """
+  Added in 26.10.0. Soft-delete several domains, answering for each one.
+  """
+  partialBulkDeleteDomainsV2(input: PartialBulkDeleteDomainsInput!): PartialBulkDomainsPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted domains, answering for each one.
+  """
+  partialBulkRestoreDomainsV2(input: PartialBulkRestoreDomainsInput!): PartialBulkDomainsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get allowed domains for a resource group (admin only).
+  """
+  adminAllowedDomainsForResourceGroupV2(resourceGroupName: String!): AllowedDomainsPayload
+  """
+  Added in 26.2.0. Get a single domain by name. Returns an error if domain is not found.
+  """
+  domainV2(domainName: String!): DomainV2
+  """
+  Added in 26.2.0. List all domains with filtering and pagination (admin only). Requires superadmin privileges.
+  """
+  adminDomainsV2(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  """
+  Added in 26.2.0. List domains within resource group scope.
+  """
+  rgDomainsV2(scope: ResourceGroupDomainScope!, filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  """
+  Added in 26.9.0. Page through the domains the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedDomainsV2(scope: DomainScope!, filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  """
+  Added in 26.2.0. Get the domain that a project belongs to. Returns an error if project or domain is not found.
+  """
+  projectDomainV2(projectId: UUID!): DomainV2
+  """
+  Added in 26.4.2. Get domain resource allocation (admin only).
+  """
+  adminDomainResourceAllocationV2(domainName: String!): DomainResourceAllocationV2
+}

@@ -1,0 +1,116 @@
+components:
+  schemas:
+    NonEmptyList_UpdateAppConfigAllowListInput_:
+      items:
+        $ref: '#/components/schemas/UpdateAppConfigAllowListInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeAppConfigAllowListsInput:
+      description: Input for purging several allow-list entries, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the allow-list entries to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeAppConfigAllowListsInput
+      type: object
+    PartialBulkUpdateAppConfigAllowListsInput:
+      description: Input for updating several allow-list entries, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateAppConfigAllowListInput_'
+          description: The allow-list entries to update, each with its id and fields.
+      required:
+        - items
+      title: PartialBulkUpdateAppConfigAllowListsInput
+      type: object
+paths:
+  /v2/app-config-allow-lists/{app_config_allow_list_id}:
+    delete:
+      description: |
+        Purge an app config allow-list entry by id, with the fragments it admits.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-allow-lists.purge
+      parameters:
+        - in: path
+          name: app_config_allow_list_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-lists
+    patch:
+      description: |
+        Update an app config allow-list entry's rank by id.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-allow-lists.update
+      parameters:
+        - in: path
+          name: app_config_allow_list_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAppConfigAllowListInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-lists
+  /v2/app-config-allow-lists/partial-bulk-purge:
+    post:
+      description: |
+        Purge several app config allow-list entries, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-allow-lists.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAppConfigAllowListsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-lists
+  /v2/app-config-allow-lists/partial-bulk-update:
+    post:
+      description: |
+        Update several app config allow-list entries, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-allow-lists.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateAppConfigAllowListsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-lists

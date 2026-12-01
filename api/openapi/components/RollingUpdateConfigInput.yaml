@@ -1,0 +1,15 @@
+RollingUpdateConfigInput:
+  description: Configuration for rolling update strategy.
+  properties:
+    max_surge:
+      default: 1
+      description: Maximum additional replicas during update
+      title: Max Surge
+      type: integer
+    max_unavailable:
+      default: 0
+      description: Maximum unavailable replicas during update
+      title: Max Unavailable
+      type: integer
+  title: RollingUpdateConfigInput
+  type: object

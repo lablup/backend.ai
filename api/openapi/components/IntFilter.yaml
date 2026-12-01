@@ -1,0 +1,47 @@
+IntFilter:
+  description: Filter for integer fields supporting equality and comparison operations.
+  properties:
+    equals:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Exact integer match
+      title: Equals
+    greater_than:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Greater than this integer
+      title: Greater Than
+    greater_than_or_equal:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Greater than or equal to this integer
+      title: Greater Than Or Equal
+    less_than:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Less than this integer
+      title: Less Than
+    less_than_or_equal:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Less than or equal to this integer
+      title: Less Than Or Equal
+    not_equals:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: Not equal to this integer
+      title: Not Equals
+  title: IntFilter
+  type: object

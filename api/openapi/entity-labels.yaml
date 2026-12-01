@@ -1,0 +1,322 @@
+components:
+  schemas:
+    EntityLabelOrder:
+      description: Ordering specification for labels.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          $ref: '#/components/schemas/EntityLabelOrderField'
+      required:
+        - field
+      title: EntityLabelOrder
+      type: object
+    EntityLabelOrderField:
+      description: Fields available for ordering labels.
+      enum:
+        - key
+        - value
+        - created_at
+      title: EntityLabelOrderField
+      type: string
+    EntityTarget:
+      description: |-
+        One entity, named by its type and its id.
+
+        The type is a plain string rather than a closed enum: an entity type is declared
+        where its operations are wired, so `entityTypes` is what lists the valid ones.
+      properties:
+        entity_id:
+          description: ID of the entity
+          format: uuid
+          title: Entity Id
+          type: string
+        entity_type:
+          description: Type of the entity, as `entityTypes` lists them
+          minLength: 1
+          title: Entity Type
+          type: string
+      required:
+        - entity_type
+        - entity_id
+      title: EntityTarget
+      type: object
+    PartialBulkPurgeEntityLabelInput:
+      description: Input for taking several labels off in one call, each named by its own id.
+      properties:
+        ids:
+          description: Ids of the labels to take off
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          title: Ids
+          type: array
+      required:
+        - ids
+      title: PartialBulkPurgeEntityLabelInput
+      type: object
+    PartialBulkUpsertEntityLabelInput:
+      description: |-
+        Input for putting several keys on several entities in one call. An entity may
+        appear in several items; its keys are written together or refused together.
+      properties:
+        items:
+          description: The labels to put, each naming the entity it goes on
+          items:
+            $ref: '#/components/schemas/UpsertEntityLabelInput'
+          minItems: 1
+          title: Items
+          type: array
+      required:
+        - items
+      title: PartialBulkUpsertEntityLabelInput
+      type: object
+    SearchEntityLabelsInput:
+      description: Input for reading the labels on the entities named.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/EntityLabelFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EntityLabelOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+        scope:
+          description: The entities whose labels to read (OR across items)
+          items:
+            $ref: '#/components/schemas/EntityTarget'
+          minItems: 1
+          title: Scope
+          type: array
+      required:
+        - scope
+      title: SearchEntityLabelsInput
+      type: object
+    UpsertEntityLabelInput:
+      description: Input for putting one key on one entity, replacing the value it carries.
+      properties:
+        key:
+          description: Label key
+          maxLength: 255
+          minLength: 1
+          title: Key
+          type: string
+        target:
+          $ref: '#/components/schemas/EntityTarget'
+          description: The entity to label
+        value:
+          description: Label value
+          maxLength: 255
+          minLength: 1
+          title: Value
+          type: string
+      required:
+        - target
+        - key
+        - value
+      title: UpsertEntityLabelInput
+      type: object
+paths:
+  /v2/entity-labels:
+    put:
+      description: |
+        Set one key on an entity, replacing the value it carries.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.upsert_label
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertEntityLabelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/{label_id}:
+    delete:
+      description: |
+        Take one label off, named by its own id.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.purge_label
+      parameters:
+        - in: path
+          name: label_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/bulk-purge:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/entity-labels/partial-bulk-purge`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.bulk_purge_labels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeEntityLabelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/entity-labels/partial-bulk-upsert`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.bulk_upsert_labels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpsertEntityLabelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/partial-bulk-purge:
+    post:
+      description: |
+        Take several labels off in one call, answering per label.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.partial_bulk_purge_labels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeEntityLabelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/partial-bulk-upsert:
+    post:
+      description: |
+        Set keys on several entities in one call, answering per entity.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.partial_bulk_upsert_labels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpsertEntityLabelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels
+  /v2/entity-labels/search:
+    post:
+      description: |
+        Read the labels on the entities named.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-labels.search_labels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchEntityLabelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-labels

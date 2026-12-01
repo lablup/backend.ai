@@ -1,0 +1,280 @@
+components:
+  schemas:
+    AdminPurgeClientIPMaskingPolicyInput:
+      description: Drop one target's policy so it falls back to the default.
+      properties:
+        id:
+          description: Policy ID
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: AdminPurgeClientIPMaskingPolicyInput
+      type: object
+    AdminSearchClientIPMaskingPoliciesInput:
+      description: Read the masking set for every target.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ClientIPMaskingPolicyFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ClientIPMaskingPolicyOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: AdminSearchClientIPMaskingPoliciesInput
+      type: object
+    AdminUpsertClientIPMaskingPolicyInput:
+      description: Set the masking one target gets.
+      properties:
+        ipv4_prefix:
+          anyOf:
+            - maximum: 32
+              minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: IPv4 bits 'truncate' keeps; the rest are zeroed. Null takes the built-in width of 24.
+          title: Ipv4 Prefix
+        ipv6_prefix:
+          anyOf:
+            - maximum: 128
+              minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: IPv6 bits 'truncate' keeps; the rest are zeroed. Null takes the built-in width of 48.
+          title: Ipv6 Prefix
+        mode:
+          $ref: '#/components/schemas/ClientIPMaskingMode'
+          description: Masking applied before the address is stored
+        target_type:
+          $ref: '#/components/schemas/ClientIPMaskingTarget'
+          description: Which recorded client IP to govern
+      required:
+        - target_type
+        - mode
+      title: AdminUpsertClientIPMaskingPolicyInput
+      type: object
+    ClientIPMaskingMode:
+      enum:
+        - none
+        - truncate
+        - drop
+      title: ClientIPMaskingMode
+      type: string
+    ClientIPMaskingPolicyFilter:
+      properties:
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by client IP masking policy ID.
+        mode:
+          anyOf:
+            - $ref: '#/components/schemas/ClientIPMaskingMode'
+            - type: "null"
+          default: null
+          description: Filter by masking mode.
+        target_type:
+          anyOf:
+            - $ref: '#/components/schemas/ClientIPMaskingTarget'
+            - type: "null"
+          default: null
+          description: Filter by the governed target.
+      title: ClientIPMaskingPolicyFilter
+      type: object
+    ClientIPMaskingPolicyOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/ClientIPMaskingPolicyOrderField'
+      required:
+        - field
+      title: ClientIPMaskingPolicyOrder
+      type: object
+    ClientIPMaskingPolicyOrderField:
+      enum:
+        - target_type
+        - mode
+        - created_at
+        - updated_at
+      title: ClientIPMaskingPolicyOrderField
+      type: string
+    ClientIPMaskingTarget:
+      description: |-
+        Which recorded client IP a policy row governs.
+
+        ``DEFAULT`` is the fallback the other targets inherit; it is a target value rather
+        than a column so a row exists for each and no row has to be singled out.
+      enum:
+        - default
+        - login_history
+        - audit_logs
+      title: ClientIPMaskingTarget
+      type: string
+    PartialBulkPurgeClientIPMaskingPoliciesInput:
+      description: Input for dropping several policies, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the policies to drop.
+      required:
+        - ids
+      title: PartialBulkPurgeClientIPMaskingPoliciesInput
+      type: object
+paths:
+  /v2/client-ip-masking-policies/{policy_id}:
+    delete:
+      description: |
+        Drop one target's policy so it falls back to the default.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/client-ip-masking-policies.purge
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/client-ip-masking-policies
+  /v2/client-ip-masking-policies/partial-bulk-purge:
+    post:
+      description: |
+        Drop several policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/client-ip-masking-policies.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeClientIPMaskingPoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/client-ip-masking-policies
+  /v2/client-ip-masking-policies/purge:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/client-ip-masking-policies/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/client-ip-masking-policies.admin_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPurgeClientIPMaskingPolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/client-ip-masking-policies
+  /v2/client-ip-masking-policies/search:
+    post:
+      description: |
+        Read the masking set for every target.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/client-ip-masking-policies.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchClientIPMaskingPoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/client-ip-masking-policies
+  /v2/client-ip-masking-policies/upsert:
+    post:
+      description: |
+        Set the masking one target gets.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/client-ip-masking-policies.upsert
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpsertClientIPMaskingPolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/client-ip-masking-policies

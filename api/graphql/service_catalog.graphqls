@@ -1,0 +1,132 @@
+"""
+Added in 26.3.0. A registered service instance in the catalog.
+"""
+type ServiceCatalog implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the service catalog.
+  """
+  entityId: UUID!
+  """
+  Logical group name (e.g., 'manager', 'agent', 'storage-proxy').
+  """
+  serviceGroup: String!
+  """
+  Unique instance identifier within the group.
+  """
+  instanceId: String!
+  """
+  Human-readable display name.
+  """
+  displayName: String!
+  """
+  Version of the service instance.
+  """
+  version: String!
+  """
+  Labels for categorization and filtering.
+  """
+  labels: JSON!
+  """
+  Health status of the service.
+  """
+  status: ServiceCatalogStatus!
+  """
+  When the service instance started.
+  """
+  startupTime: DateTime!
+  """
+  When the service was first registered.
+  """
+  registeredAt: DateTime!
+  """
+  Last heartbeat timestamp.
+  """
+  lastHeartbeat: DateTime!
+  """
+  Hash of the service configuration.
+  """
+  configHash: String!
+  """
+  Added in 26.10.0. The storage volumes attached to this service, one attachment per volume.
+  """
+  storageVolumeAttachments(filter: StorageVolumeServiceAttachmentFilter = null, orderBy: [StorageVolumeServiceAttachmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): StorageVolumeServiceAttachmentConnection
+}
+
+"""
+Added in 26.3.0. Filter for service catalog queries.
+"""
+input ServiceCatalogFilter {
+  """
+  Filter by service group name. Supports equals, contains, startsWith, and endsWith.
+  """
+  serviceGroup: StringFilter = null
+  """
+  Filter by health status. Supports equals, in, not_equals, and not_in operations.
+  """
+  status: ServiceCatalogStatusFilter = null
+  """
+  Added in 26.10.0. Filter by service ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [ServiceCatalogFilter!] = null
+  OR: [ServiceCatalogFilter!] = null
+  NOT: [ServiceCatalogFilter!] = null
+}
+
+"""
+Added in 26.3.0. Specifies the field and direction for ordering service catalog queries.
+"""
+input ServiceCatalogOrderBy {
+  field: ServiceCatalogOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering service catalog queries.
+"""
+enum ServiceCatalogOrderField {
+  SERVICE_GROUP
+  REGISTERED_AT
+}
+
+"""
+Added in 26.3.0. Health status of a service in the catalog.
+"""
+enum ServiceCatalogStatus {
+  HEALTHY
+  UNHEALTHY
+  DEREGISTERED
+}
+
+"""
+Added in 26.3.0. Filter for ServiceCatalogStatus enum fields. Supports equals, in, not_equals, and not_in operations.
+"""
+input ServiceCatalogStatusFilter {
+  """
+  Exact match for service catalog status.
+  """
+  equals: ServiceCatalogStatus = null
+  """
+  Match any of the provided statuses.
+  """
+  in: [ServiceCatalogStatus!] = null
+  """
+  Exclude exact status match.
+  """
+  notEquals: ServiceCatalogStatus = null
+  """
+  Exclude any of the provided statuses.
+  """
+  notIn: [ServiceCatalogStatus!] = null
+}
+
+extend type Query {
+  """
+  Added in 26.3.0. Query service catalog entries. Admin only.
+  """
+  adminServiceCatalogs(filter: ServiceCatalogFilter = null, orderBy: [ServiceCatalogOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): [ServiceCatalog!]
+}

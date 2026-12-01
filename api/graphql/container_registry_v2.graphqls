@@ -1,0 +1,515 @@
+"""
+Added in 26.2.0. Scope for querying images within a specific container registry.
+"""
+input ContainerRegistryScope {
+  """
+  UUID of the container registry to scope the query to.
+  """
+  registryId: UUID!
+}
+
+"""
+Added in 26.4.0. Container registry type.
+"""
+enum ContainerRegistryType {
+  DOCKER
+  HARBOR
+  HARBOR2
+  GITHUB
+  GITLAB
+  ECR
+  ECR_PUB
+  LOCAL
+  OCP
+}
+
+"""
+Added in 26.4.2. Filter by container registry type.
+"""
+input ContainerRegistryTypeFilter {
+  equals: ContainerRegistryType = null
+  notEquals: ContainerRegistryType = null
+  in_: [ContainerRegistryType!] = null
+  notIn: [ContainerRegistryType!] = null
+}
+
+"""
+Added in 26.4.0. Container registry node.
+"""
+type ContainerRegistryV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the container registry.
+  """
+  entityId: UUID!
+  """
+  URL of the container registry
+  """
+  url: String!
+  """
+  Name of the container registry
+  """
+  registryName: String!
+  """
+  Type of the container registry
+  """
+  type: ContainerRegistryType!
+  """
+  Project or namespace within the registry
+  """
+  project: String
+  """
+  Username for registry authentication
+  """
+  username: String
+  """
+  Masked password for registry authentication
+  """
+  password: String
+  """
+  Whether SSL verification is enabled
+  """
+  sslVerify: Boolean
+  """
+  Whether this registry is globally accessible
+  """
+  isGlobal: Boolean
+  """
+  Extra metadata for the container registry
+  """
+  extra: JSON
+  """
+  Added in 26.10.0. Domains this container registry is related to.
+  """
+  domains(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  """
+  Added in 26.10.0. Projects this container registry is related to.
+  """
+  projects(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+}
+
+"""
+Added in 26.4.2. Paginated connection for container registries.
+"""
+type ContainerRegistryV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ContainerRegistryV2Edge!]!
+  """
+  Total number of matching registries.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ContainerRegistryV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ContainerRegistryV2!
+}
+
+"""
+Added in 26.4.2. Filter for container registries.
+"""
+input ContainerRegistryV2Filter {
+  registryName: StringFilter = null
+  type: ContainerRegistryTypeFilter = null
+  isGlobal: Boolean = null
+  """
+  Added in 26.10.0. Filter by container registry ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [ContainerRegistryV2Filter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [ContainerRegistryV2Filter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [ContainerRegistryV2Filter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for container registries.
+"""
+input ContainerRegistryV2OrderBy {
+  """
+  Field to order by.
+  """
+  field: ContainerRegistryV2OrderField! = REGISTRY_NAME
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering container registries.
+"""
+enum ContainerRegistryV2OrderField {
+  REGISTRY_NAME
+  URL
+  TYPE
+  IS_GLOBAL
+}
+
+"""
+Added in 26.4.2. Input for creating a container registry.
+"""
+input CreateContainerRegistryInputV2 {
+  """
+  URL of the container registry.
+  """
+  url: String!
+  """
+  Unique name of the container registry.
+  """
+  registryName: String!
+  """
+  Type of the container registry.
+  """
+  type: ContainerRegistryType!
+  """
+  Project or namespace.
+  """
+  project: String = null
+  """
+  Username for authentication.
+  """
+  username: String = null
+  """
+  Password for authentication.
+  """
+  password: String = null
+  """
+  Whether to verify SSL.
+  """
+  sslVerify: Boolean = null
+  """
+  Whether globally accessible.
+  """
+  isGlobal: Boolean = null
+  """
+  Extra metadata.
+  """
+  extra: JSON = null
+}
+
+"""
+Added in 26.4.2. Payload for container registry create/update mutations.
+"""
+type CreateContainerRegistryPayload {
+  """
+  The container registry.
+  """
+  registry: ContainerRegistryV2!
+}
+
+"""
+Added in 26.10.0. Input for creating relations between domains and container registries.
+"""
+input CreateDomainContainerRegistryRelationsInput {
+  """
+  The domain and container registry pairs to relate. At least one.
+  """
+  items: [DomainContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for creating relations between domains and container registries.
+"""
+type CreateDomainContainerRegistryRelationsPayload {
+  """
+  The relations this request created. A relation that already exists is left out.
+  """
+  items: [DomainContainerRegistryRelation!]!
+}
+
+"""
+Added in 26.10.0. Input for creating relations between projects and container registries.
+"""
+input CreateProjectContainerRegistryRelationsInput {
+  """
+  The project and container registry pairs to relate. At least one.
+  """
+  items: [ProjectContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for creating relations between projects and container registries.
+"""
+type CreateProjectContainerRegistryRelationsPayload {
+  """
+  The relations this request created. A relation that already exists is left out.
+  """
+  items: [ProjectContainerRegistryRelation!]!
+}
+
+"""
+Added in 26.4.2. Payload for container registry deletion.
+"""
+type DeleteContainerRegistryPayload {
+  """
+  ID of the deleted registry.
+  """
+  id: String!
+}
+
+"""
+Added in 26.10.0. A relation between one domain and one container registry.
+"""
+type DomainContainerRegistryRelation {
+  """
+  ID of the domain.
+  """
+  domainId: UUID!
+  """
+  ID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 26.10.0. One domain and one container registry, the two ends of a relation.
+"""
+input DomainContainerRegistryRelationInput {
+  """
+  ID of the domain.
+  """
+  domainId: UUID!
+  """
+  ID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk container registry operation: the registries processed and the ones that failed.
+"""
+type PartialBulkContainerRegistriesPayload {
+  """
+  The container registries processed, as they stood.
+  """
+  successes: [ContainerRegistryV2!]!
+  """
+  The container registries not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several container registries, each answered for separately.
+"""
+input PartialBulkPurgeContainerRegistriesInput {
+  """
+  IDs of the container registries to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. A relation between one project and one container registry.
+"""
+type ProjectContainerRegistryRelation {
+  """
+  ID of the project.
+  """
+  projectId: UUID!
+  """
+  ID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 26.10.0. One project and one container registry, the two ends of a relation.
+"""
+input ProjectContainerRegistryRelationInput {
+  """
+  ID of the project.
+  """
+  projectId: UUID!
+  """
+  ID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 26.10.0. Payload for container registry purge.
+"""
+type PurgeContainerRegistryPayload {
+  """
+  Added in 26.10.0. Global ID of the purged container registry.
+  """
+  purgedId: ID!
+  """
+  ID of the purged registry.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged container registry.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.10.0. Input for purging relations between domains and container registries.
+"""
+input PurgeDomainContainerRegistryRelationsInput {
+  """
+  The domain and container registry pairs whose relations to purge. At least one.
+  """
+  items: [DomainContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for purging relations between domains and container registries.
+"""
+type PurgeDomainContainerRegistryRelationsPayload {
+  """
+  The relations this request purged. A relation that does not exist is left out.
+  """
+  items: [DomainContainerRegistryRelation!]!
+}
+
+"""
+Added in 26.10.0. Input for purging relations between projects and container registries.
+"""
+input PurgeProjectContainerRegistryRelationsInput {
+  """
+  The project and container registry pairs whose relations to purge. At least one.
+  """
+  items: [ProjectContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for purging relations between projects and container registries.
+"""
+type PurgeProjectContainerRegistryRelationsPayload {
+  """
+  The relations this request purged. A relation that does not exist is left out.
+  """
+  items: [ProjectContainerRegistryRelation!]!
+}
+
+"""
+Added in 26.4.2. Input for updating a container registry. All fields optional except id.
+"""
+input UpdateContainerRegistryInput {
+  """
+  ID of the registry to update.
+  """
+  id: String!
+  """
+  Updated URL.
+  """
+  url: String = null
+  """
+  Updated registry name.
+  """
+  registryName: String = null
+  """
+  Updated type.
+  """
+  type: ContainerRegistryType = null
+  """
+  Updated project.
+  """
+  project: String = null
+  """
+  Updated username.
+  """
+  username: String = null
+  """
+  Updated password.
+  """
+  password: String = null
+  """
+  Updated SSL verification.
+  """
+  sslVerify: Boolean = null
+  """
+  Updated global accessibility.
+  """
+  isGlobal: Boolean = null
+  """
+  Updated extra metadata.
+  """
+  extra: JSON = null
+}
+
+"""
+Added in 26.4.2. Payload for container registry update mutation.
+"""
+type UpdateContainerRegistryPayload {
+  """
+  The updated container registry.
+  """
+  registry: ContainerRegistryV2!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new container registry (admin only).
+  """
+  adminCreateContainerRegistryV2(input: CreateContainerRegistryInputV2!): CreateContainerRegistryPayload
+  """
+  Added in 26.4.2. Update a container registry (admin only).
+  """
+  adminUpdateContainerRegistryV2(input: UpdateContainerRegistryInput!): UpdateContainerRegistryPayload
+  """
+  Added in 26.4.2. Delete a container registry (admin only).
+  """
+  adminDeleteContainerRegistryV2(id: String!): DeleteContainerRegistryPayload @deprecated(reason: "Deprecated since 26.10.0. Use `adminPurgeContainerRegistryV2`.")
+  """
+  Added in 26.10.0. Purge a container registry (admin only).
+  """
+  adminPurgeContainerRegistryV2(id: UUID!): PurgeContainerRegistryPayload!
+  """
+  Added in 26.10.0. Purge several container registries (admin only), answering for each one.
+  """
+  adminPartialBulkPurgeContainerRegistriesV2(input: PartialBulkPurgeContainerRegistriesInput!): PartialBulkContainerRegistriesPayload!
+  """
+  Added in 26.10.0. Create relations between domains and container registries. A relation that already exists is left as it stands.
+  """
+  createDomainContainerRegistryRelations(input: CreateDomainContainerRegistryRelationsInput!): CreateDomainContainerRegistryRelationsPayload
+  """
+  Added in 26.10.0. Purge relations between domains and container registries. A relation that does not exist is skipped.
+  """
+  purgeDomainContainerRegistryRelations(input: PurgeDomainContainerRegistryRelationsInput!): PurgeDomainContainerRegistryRelationsPayload
+  """
+  Added in 26.10.0. Create relations between projects and container registries. A relation that already exists is left as it stands.
+  """
+  createProjectContainerRegistryRelations(input: CreateProjectContainerRegistryRelationsInput!): CreateProjectContainerRegistryRelationsPayload
+  """
+  Added in 26.10.0. Purge relations between projects and container registries. A relation that does not exist is skipped.
+  """
+  purgeProjectContainerRegistryRelations(input: PurgeProjectContainerRegistryRelationsInput!): PurgeProjectContainerRegistryRelationsPayload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. List container registries with filtering, ordering, and pagination (admin only).
+  """
+  adminContainerRegistriesV2(filter: ContainerRegistryV2Filter = null, orderBy: [ContainerRegistryV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ContainerRegistryV2Connection
+}

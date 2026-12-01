@@ -1,0 +1,338 @@
+"""
+Added in 26.9.0. Input for registering a new resource slot type.
+"""
+input CreateResourceSlotTypeInput {
+  """
+  Unique slot name to register.
+  """
+  slotName: String!
+  """
+  Category of the slot type: one of 'count', 'bytes', 'unique', 'unified'.
+  """
+  slotType: String!
+  """
+  Whether a session request must name this slot.
+  """
+  required: Boolean! = false
+  """
+  Whether the scheduler considers this slot when placing sessions.
+  """
+  enabled: Boolean! = true
+  """
+  Human-readable name.
+  """
+  displayName: String! = ""
+  """
+  Longer description.
+  """
+  description: String! = ""
+  """
+  Unit label (e.g., 'GiB').
+  """
+  displayUnit: String! = ""
+  """
+  Icon identifier for UIs.
+  """
+  displayIcon: String! = ""
+  """
+  Number formatting rules. Defaults to decimal with no rounding.
+  """
+  numberFormat: NumberFormatInput = null
+  """
+  Display ordering rank. Lower values appear first.
+  """
+  rank: Int! = 0
+}
+
+"""
+Added in 26.9.0. Payload for resource slot type registration.
+"""
+type CreateResourceSlotTypePayload {
+  """
+  The registered resource slot type.
+  """
+  resourceSlotType: ResourceSlotType!
+}
+
+"""
+Added in 26.3.0. Display number format configuration for a resource slot type.
+"""
+type NumberFormat {
+  """
+  Whether to use binary (1024-based) or decimal (1000-based) prefixes.
+  """
+  binary: Boolean!
+  """
+  Number of decimal places to round to when displaying values.
+  """
+  roundLength: Int!
+}
+
+"""
+Added in 26.9.0. Number format configuration written with a resource slot type.
+"""
+input NumberFormatInput {
+  """
+  Whether to use binary (1024-based) or decimal (1000-based) prefixes.
+  """
+  binary: Boolean! = false
+  """
+  Number of decimal places to round to when displaying values.
+  """
+  roundLength: Int! = 0
+}
+
+"""
+Added in 26.10.0. Input for purging several resource slot types, each answered for separately.
+"""
+input PartialBulkPurgeResourceSlotTypesInput {
+  """
+  IDs of the resource slot types to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk resource slot type operation: the slot types processed and the ones that failed.
+"""
+type PartialBulkResourceSlotTypesPayload {
+  """
+  The resource slot types processed, as they stood.
+  """
+  successes: [ResourceSlotType!]!
+  """
+  The resource slot types not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.9.0. Input for removing a resource slot type.
+"""
+input PurgeResourceSlotTypeInput {
+  """
+  Slot name identifying the slot type to remove.
+  """
+  slotName: String!
+}
+
+"""
+Added in 26.9.0. Payload for resource slot type removal.
+"""
+type PurgeResourceSlotTypePayload {
+  """
+  Added in 26.10.0. Global ID of the purged resource slot type.
+  """
+  purgedId: ID!
+  """
+  Slot name of the removed resource slot type.
+  """
+  slotName: String!
+  """
+  Added in 26.10.0. UUID of the purged resource slot type.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.3.0. A registered resource slot type describing display metadata
+and formatting rules for a specific resource (e.g., cpu, mem, cuda.device).
+"""
+type ResourceSlotType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the resource slot type.
+  """
+  entityId: UUID!
+  """
+  Unique identifier for the resource slot (e.g., 'cpu', 'mem', 'cuda.device').
+  """
+  slotName: String!
+  """
+  Category of the slot type: one of 'count', 'bytes', 'unique', 'unified'.
+  """
+  slotType: String!
+  """
+  Added in 26.9.0. Whether a session request must name this slot.
+  """
+  required: Boolean!
+  """
+  Added in 26.9.0. Whether the scheduler considers this slot when placing sessions. A disabled slot is ignored by the image slot-type rule.
+  """
+  enabled: Boolean!
+  """
+  Human-readable name for display in UIs.
+  """
+  displayName: String!
+  """
+  Longer description of what this resource slot represents.
+  """
+  description: String!
+  """
+  Unit label used when displaying resource amounts (e.g., 'GiB', 'cores').
+  """
+  displayUnit: String!
+  """
+  Icon identifier for UI rendering (e.g., 'cpu', 'memory', 'gpu').
+  """
+  displayIcon: String!
+  """
+  Number formatting rules (binary vs decimal prefix, rounding).
+  """
+  numberFormat: NumberFormat!
+  """
+  Display ordering rank. Lower values appear first.
+  """
+  rank: Int!
+}
+
+"""
+Added in 26.3.0. Relay-style connection for paginated resource slot types.
+"""
+type ResourceSlotTypeConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ResourceSlotTypeEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ResourceSlotTypeEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ResourceSlotType!
+}
+
+"""
+Added in 26.3.0. Filter criteria for querying resource slot types.
+"""
+input ResourceSlotTypeFilter {
+  slotName: StringFilter = null
+  slotType: StringFilter = null
+  displayName: StringFilter = null
+  """
+  Added in 26.10.0. Filter by resource slot type ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [ResourceSlotTypeFilter!] = null
+  OR: [ResourceSlotTypeFilter!] = null
+  NOT: [ResourceSlotTypeFilter!] = null
+}
+
+"""
+Added in 26.3.0. Ordering specification for resource slot types.
+"""
+input ResourceSlotTypeOrderBy {
+  field: ResourceSlotTypeOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering resource slot types.
+"""
+enum ResourceSlotTypeOrderField {
+  SLOT_NAME
+  RANK
+  DISPLAY_NAME
+}
+
+"""
+Added in 26.9.0. Input for updating a resource slot type. The slot name and slot type are immutable; omitted fields stay unchanged.
+"""
+input UpdateResourceSlotTypeInput {
+  """
+  Slot name identifying the slot type to update.
+  """
+  slotName: String!
+  """
+  Whether a session request must name this slot.
+  """
+  required: Boolean = null
+  """
+  Whether the scheduler considers this slot when placing sessions.
+  """
+  enabled: Boolean = null
+  """
+  Human-readable name.
+  """
+  displayName: String = null
+  """
+  Longer description.
+  """
+  description: String = null
+  """
+  Unit label (e.g., 'GiB').
+  """
+  displayUnit: String = null
+  """
+  Icon identifier for UIs.
+  """
+  displayIcon: String = null
+  """
+  Number formatting rules.
+  """
+  numberFormat: NumberFormatInput = null
+  """
+  Display ordering rank.
+  """
+  rank: Int = null
+}
+
+"""
+Added in 26.9.0. Payload for resource slot type update.
+"""
+type UpdateResourceSlotTypePayload {
+  """
+  The updated resource slot type.
+  """
+  resourceSlotType: ResourceSlotType!
+}
+
+extend type Mutation {
+  """
+  Added in 26.9.0. Register a new resource slot type (super admin only).
+  """
+  adminCreateResourceSlotType(input: CreateResourceSlotTypeInput!): CreateResourceSlotTypePayload
+  """
+  Added in 26.9.0. Update a resource slot type by slot name (super admin only).
+  """
+  adminUpdateResourceSlotType(input: UpdateResourceSlotTypeInput!): UpdateResourceSlotTypePayload
+  """
+  Added in 26.9.0. Remove a resource slot type by slot name (super admin only).
+  """
+  adminPurgeResourceSlotType(input: PurgeResourceSlotTypeInput!): PurgeResourceSlotTypePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeResourceSlotType`.")
+  """
+  Added in 26.10.0. Remove a resource slot type, refusing while anything still references it.
+  """
+  purgeResourceSlotType(id: UUID!): PurgeResourceSlotTypePayload!
+  """
+  Added in 26.10.0. Remove several resource slot types, answering for each one.
+  """
+  partialBulkPurgeResourceSlotTypes(input: PartialBulkPurgeResourceSlotTypesInput!): PartialBulkResourceSlotTypesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.3.0. Returns a single resource slot type by slot_name, or null.
+  """
+  resourceSlotType(slotName: String!): ResourceSlotType
+  """
+  Added in 26.3.0. Returns resource slot types with pagination and filtering.
+  """
+  resourceSlotTypes(filter: ResourceSlotTypeFilter = null, orderBy: [ResourceSlotTypeOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceSlotTypeConnection
+}

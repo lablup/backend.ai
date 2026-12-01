@@ -1,0 +1,281 @@
+components:
+  schemas:
+    AdminSearchAgentsInput:
+      description: Input for admin-scoped paginated agent search with cursor and offset pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AgentFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/AgentUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; agents the caller cannot read are left out.
+      title: AdminSearchAgentsInput
+      type: object
+    AgentFilter:
+      description: Filter for agents.
+      properties:
+        resource_group:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by resource group name. Supports equals, contains, starts_with, ends_with, and their case-insensitive and negated variants.
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/AgentStatusEnumFilter'
+            - type: "null"
+          default: null
+          description: Filter by agent status. Supports equals, in, not_equals, and not_in operations.
+      title: AgentFilter
+      type: object
+    AgentOrder:
+      description: Order specification for agents.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: asc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/AgentOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: AgentOrder
+      type: object
+    AgentOrderField:
+      description: Fields available for ordering agents.
+      enum:
+        - id
+        - status
+        - resource_group
+      title: AgentOrderField
+      type: string
+    AgentStatusEnum:
+      description: Agent statuses available for filtering.
+      enum:
+        - ALIVE
+        - LOST
+        - RESTARTING
+        - TERMINATED
+      title: AgentStatusEnum
+      type: string
+    AgentStatusEnumFilter:
+      description: |-
+        Filter for agent status enum fields.
+
+        Supports equals, in, not_equals, and not_in operations,
+        following the Strawberry GQL EnumFilter pattern.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/AgentStatusEnum'
+            - type: "null"
+          default: null
+          description: Exact match for agent status.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided statuses.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/AgentStatusEnum'
+            - type: "null"
+          default: null
+          description: Exclude exact status match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided statuses.
+          title: Not In
+      title: AgentStatusEnumFilter
+      type: object
+    AgentUsage:
+      description: |-
+        Uses narrowing the agents read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Agents the caller cannot read
+        are left out even when a listed entity is tied to them.
+      properties:
+        used_by:
+          anyOf:
+            - $ref: '#/components/schemas/AgentUsedBy'
+            - type: "null"
+          default: null
+          description: Entities whose use of the agent narrows the result
+      title: AgentUsage
+      type: object
+    AgentUsedBy:
+      description: Entities whose use of the agent narrows the result.
+      properties:
+        session:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Sessions running a kernel on the agent
+          title: Session
+      title: AgentUsedBy
+      type: object
+    ConflictingSessionCleanupPolicyEnum:
+      description: How to clean up sessions that conflict with an agent's resource group change.
+      enum:
+        - terminate
+        - reschedule
+      title: ConflictingSessionCleanupPolicyEnum
+      type: string
+    UpdateAgentResourceGroupBody:
+      description: |-
+        Mutable part of an agent resource-group change.
+
+        Used directly as the REST request body, where the agent ID is supplied as a
+        URL path segment instead of a body field. ``UpdateAgentResourceGroupInput``
+        extends this with the agent ID for the GQL/adapter call path.
+      properties:
+        force:
+          default: false
+          description: When false, the change is rejected with a conflict error if the agent still has active sessions or unterminated sessions or deployments of other resource groups designate it. When true, the group is changed anyway, the active sessions are cleaned up per the policy, and those designations are removed.
+          title: Force
+          type: boolean
+        policy:
+          anyOf:
+            - $ref: '#/components/schemas/ConflictingSessionCleanupPolicyEnum'
+            - type: "null"
+          default: null
+          description: How to handle sessions still running on the agent under the old resource group. Defaults to 'terminate', which is currently the only supported policy.
+        resource_group_id:
+          description: UUID of the target resource group to move the agent into.
+          format: uuid
+          title: Resource Group Id
+          type: string
+      required:
+        - resource_group_id
+      title: UpdateAgentResourceGroupBody
+      type: object
+paths:
+  /v2/agents/{agent_id}/resource-group:
+    patch:
+      description: |
+        Change an agent's resource group (superadmin only).
+
+        The agent ID comes from the URL path; the adapter merges it with the body.
+
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/agents.update_resource_group
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentResourceGroupBody'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/agents
+  /v2/agents/search:
+    post:
+      description: |
+        Search agents with filters, orders, and pagination (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/agents.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAgentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/agents
+  /v2/agents/total-resources:
+    get:
+      description: |
+        Retrieve aggregate resource capacity/usage across all agents (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/agents.get_total_resources
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/agents

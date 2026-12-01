@@ -1,0 +1,39 @@
+MountItemInput:
+  description: |-
+    A single virtual folder mount specification.
+
+    Shared by the session enqueue input and the session-options kernel
+    execution spec (lives here to avoid a session <-> session_options
+    circular import).
+  properties:
+    mount_path:
+      anyOf:
+        - type: string
+        - type: "null"
+      default: null
+      description: Custom mount path. Uses default path if omitted.
+      title: Mount Path
+    permission:
+      anyOf:
+        - type: string
+        - type: "null"
+      default: null
+      description: Mount permission override ('rw' or 'ro').
+      title: Permission
+    subpath:
+      anyOf:
+        - minLength: 1
+          type: string
+        - type: "null"
+      default: null
+      description: Subpath within the vfolder to mount. Omit (null) to mount the vfolder root. Empty string is rejected.
+      title: Subpath
+    vfolder_id:
+      description: Virtual folder UUID to mount.
+      format: uuid
+      title: Vfolder Id
+      type: string
+  required:
+    - vfolder_id
+  title: MountItemInput
+  type: object

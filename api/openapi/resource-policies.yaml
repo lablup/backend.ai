@@ -1,0 +1,1586 @@
+components:
+  schemas:
+    AdminSearchKeypairResourcePoliciesInput:
+      description: Input for admin search of keypair resource policies.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/KeypairResourcePolicyFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KeypairResourcePolicyOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchKeypairResourcePoliciesInput
+      type: object
+    AdminSearchProjectResourcePoliciesInput:
+      description: Input for admin search of project resource policies.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectResourcePolicyFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectResourcePolicyOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchProjectResourcePoliciesInput
+      type: object
+    AdminSearchUserResourcePoliciesInput:
+      description: Input for admin search of user resource policies.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/UserResourcePolicyFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserResourcePolicyOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchUserResourcePoliciesInput
+      type: object
+    CreateKeypairResourcePolicyInput:
+      description: Input for creating a new keypair resource policy.
+      properties:
+        allowed_vfolder_hosts:
+          description: Allowed vfolder host permissions for this policy.
+          items:
+            $ref: '#/components/schemas/VFolderHostPermissionEntryInput'
+          title: Allowed Vfolder Hosts
+          type: array
+        default_for_unspecified:
+          $ref: '#/components/schemas/DefaultForUnspecified'
+          description: Default resource allocation for unspecified resource slots.
+        idle_timeout:
+          description: Idle timeout for sessions in seconds.
+          title: Idle Timeout
+          type: integer
+        max_concurrent_sessions:
+          description: Maximum number of concurrent sessions allowed.
+          title: Max Concurrent Sessions
+          type: integer
+        max_concurrent_sftp_sessions:
+          description: Maximum number of concurrent SFTP sessions allowed.
+          title: Max Concurrent Sftp Sessions
+          type: integer
+        max_containers_per_session:
+          description: Maximum number of containers allowed per session.
+          title: Max Containers Per Session
+          type: integer
+        max_pending_session_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of sessions in pending state. Null means unlimited.
+          title: Max Pending Session Count
+        max_pending_session_resource_slots:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Maximum resource slots occupied by pending sessions. Null means unlimited.
+          title: Max Pending Session Resource Slots
+        max_priority:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Highest scheduling priority a session may declare. Null means uncapped.
+          title: Max Priority
+        max_session_lifetime:
+          description: Maximum lifetime of a session in seconds.
+          title: Max Session Lifetime
+          type: integer
+        name:
+          description: Policy name. Must be non-empty after stripping whitespace.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        total_resource_slots:
+          description: Total resource slot limits for sessions using this policy.
+          items:
+            $ref: '#/components/schemas/ResourceSlotEntryInput'
+          title: Total Resource Slots
+          type: array
+      required:
+        - name
+        - default_for_unspecified
+        - total_resource_slots
+        - max_session_lifetime
+        - max_concurrent_sessions
+        - max_concurrent_sftp_sessions
+        - max_containers_per_session
+        - idle_timeout
+        - allowed_vfolder_hosts
+      title: CreateKeypairResourcePolicyInput
+      type: object
+    CreateProjectResourcePolicyInput:
+      description: Input for creating a new project resource policy.
+      properties:
+        max_network_count:
+          description: Maximum number of networks a project can create.
+          title: Max Network Count
+          type: integer
+        max_quota_scope_size:
+          $ref: '#/components/schemas/BinarySizeInput'
+          description: Maximum quota scope size (e.g., '1g', '536870912').
+        max_vfolder_count:
+          description: Maximum number of vfolders a project can have.
+          title: Max Vfolder Count
+          type: integer
+        name:
+          description: Policy name. Must be non-empty after stripping whitespace.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+      required:
+        - name
+        - max_vfolder_count
+        - max_quota_scope_size
+        - max_network_count
+      title: CreateProjectResourcePolicyInput
+      type: object
+    CreateUserResourcePolicyInput:
+      description: Input for creating a new user resource policy.
+      properties:
+        max_concurrent_logins:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of concurrent authenticated login sessions per user. Null means unlimited. Must be >= 1 when set. Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions.
+          title: Max Concurrent Logins
+        max_customized_image_count:
+          description: Maximum number of customized images a user can create.
+          title: Max Customized Image Count
+          type: integer
+        max_quota_scope_size:
+          $ref: '#/components/schemas/BinarySizeInput'
+          description: Maximum quota scope size (e.g., '1g', '536870912').
+        max_session_count_per_model_session:
+          description: Maximum number of sessions allowed per model session.
+          title: Max Session Count Per Model Session
+          type: integer
+        max_vfolder_count:
+          description: Maximum number of vfolders a user can create.
+          title: Max Vfolder Count
+          type: integer
+        name:
+          description: Policy name. Must be non-empty after stripping whitespace.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+      required:
+        - name
+        - max_vfolder_count
+        - max_quota_scope_size
+        - max_session_count_per_model_session
+        - max_customized_image_count
+      title: CreateUserResourcePolicyInput
+      type: object
+    DefaultForUnspecified:
+      enum:
+        - LIMITED
+        - UNLIMITED
+      title: DefaultForUnspecified
+      type: string
+    KeypairResourcePolicyFilter:
+      description: Filter for keypair resource policy search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KeypairResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KeypairResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KeypairResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation time.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by keypair resource policy ID.
+        idle_timeout:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by idle timeout.
+        keypair:
+          anyOf:
+            - $ref: '#/components/schemas/KeypairResourcePolicyKeypairNestedFilter'
+            - type: "null"
+          default: null
+          description: Nested filter on keypairs assigned to this policy. Matches policies linked to at least one keypair satisfying the conditions.
+        max_concurrent_sessions:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max concurrent sessions.
+        max_concurrent_sftp_sessions:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max concurrent SFTP sessions.
+        max_containers_per_session:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max containers per session.
+        max_pending_session_count:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max pending session count.
+        max_priority:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max scheduling priority.
+        max_session_lifetime:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max session lifetime.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by policy name.
+      title: KeypairResourcePolicyFilter
+      type: object
+    KeypairResourcePolicyKeypairNestedFilter:
+      description: |-
+        Nested filter for keypairs attached to a keypair resource policy.
+
+        Filters policies that have at least one keypair matching all specified
+        conditions.
+      properties:
+        user_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the UUID of the keypair owner.
+      title: KeypairResourcePolicyKeypairNestedFilter
+      type: object
+    KeypairResourcePolicyOrder:
+      description: Order specification for keypair resource policy search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction.
+        field:
+          $ref: '#/components/schemas/KeypairResourcePolicyOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: KeypairResourcePolicyOrder
+      type: object
+    KeypairResourcePolicyOrderField:
+      description: Fields available for ordering keypair resource policies.
+      enum:
+        - name
+        - created_at
+        - max_session_lifetime
+        - max_concurrent_sessions
+        - max_containers_per_session
+        - idle_timeout
+        - max_concurrent_sftp_sessions
+        - max_pending_session_count
+        - max_priority
+      title: KeypairResourcePolicyOrderField
+      type: string
+    NonEmptyList_PartialBulkUpdateKeypairResourcePolicyItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateKeypairResourcePolicyItemInput'
+      minItems: 1
+      type: array
+    NonEmptyList_PartialBulkUpdateProjectResourcePolicyItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateProjectResourcePolicyItemInput'
+      minItems: 1
+      type: array
+    NonEmptyList_PartialBulkUpdateUserResourcePolicyItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateUserResourcePolicyItemInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeKeypairResourcePoliciesInput:
+      description: Input for purging several keypair resource policies, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the keypair resource policies to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeKeypairResourcePoliciesInput
+      type: object
+    PartialBulkPurgeProjectResourcePoliciesInput:
+      description: Input for purging several project resource policies, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the project resource policies to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeProjectResourcePoliciesInput
+      type: object
+    PartialBulkPurgeUserResourcePoliciesInput:
+      description: Input for purging several user resource policies, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the user resource policies to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeUserResourcePoliciesInput
+      type: object
+    PartialBulkUpdateKeypairResourcePoliciesInput:
+      description: Input for updating several keypair resource policies, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateKeypairResourcePolicyItemInput_'
+          description: The keypair resource policies to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateKeypairResourcePoliciesInput
+      type: object
+    PartialBulkUpdateKeypairResourcePolicyItemInput:
+      description: One keypair resource policy of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the keypair resource policy to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateKeypairResourcePolicyInput'
+          description: Fields to update on the policy.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateKeypairResourcePolicyItemInput
+      type: object
+    PartialBulkUpdateProjectResourcePoliciesInput:
+      description: Input for updating several project resource policies, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateProjectResourcePolicyItemInput_'
+          description: The project resource policies to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateProjectResourcePoliciesInput
+      type: object
+    PartialBulkUpdateProjectResourcePolicyItemInput:
+      description: One project resource policy of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the project resource policy to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateProjectResourcePolicyInput'
+          description: Fields to update on the policy.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateProjectResourcePolicyItemInput
+      type: object
+    PartialBulkUpdateUserResourcePoliciesInput:
+      description: Input for updating several user resource policies, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateUserResourcePolicyItemInput_'
+          description: The user resource policies to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateUserResourcePoliciesInput
+      type: object
+    PartialBulkUpdateUserResourcePolicyItemInput:
+      description: One user resource policy of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the user resource policy to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateUserResourcePolicyInput'
+          description: Fields to update on the policy.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateUserResourcePolicyItemInput
+      type: object
+    ProjectResourcePolicyFilter:
+      description: Filter for project resource policy search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation time.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by project resource policy ID.
+        max_network_count:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max network count.
+        max_quota_scope_size:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max quota scope size.
+        max_vfolder_count:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max vfolder count.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by policy name.
+      title: ProjectResourcePolicyFilter
+      type: object
+    ProjectResourcePolicyOrder:
+      description: Order specification for project resource policy search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction.
+        field:
+          $ref: '#/components/schemas/ProjectResourcePolicyOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ProjectResourcePolicyOrder
+      type: object
+    ProjectResourcePolicyOrderField:
+      description: Fields available for ordering project resource policies.
+      enum:
+        - name
+        - created_at
+        - max_vfolder_count
+        - max_quota_scope_size
+        - max_network_count
+      title: ProjectResourcePolicyOrderField
+      type: string
+    UpdateKeypairResourcePolicyInput:
+      description: Input for updating a keypair resource policy. All fields optional for partial update.
+      properties:
+        allowed_vfolder_hosts:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderHostPermissionEntryInput'
+              type: array
+            - type: "null"
+          description: Updated vfolder host permissions. Omit to leave unchanged.
+          title: Allowed Vfolder Hosts
+        default_for_unspecified:
+          anyOf:
+            - $ref: '#/components/schemas/DefaultForUnspecified'
+            - type: "null"
+          description: Updated default resource allocation. Omit to leave unchanged.
+          title: Default For Unspecified
+        idle_timeout:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated idle timeout in seconds. Omit to leave unchanged.
+          title: Idle Timeout
+        max_concurrent_sessions:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated maximum concurrent sessions. Omit to leave unchanged.
+          title: Max Concurrent Sessions
+        max_concurrent_sftp_sessions:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max concurrent SFTP sessions. Omit to leave unchanged.
+          title: Max Concurrent Sftp Sessions
+        max_containers_per_session:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max containers per session. Omit to leave unchanged.
+          title: Max Containers Per Session
+        max_pending_session_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max pending sessions. Omit to leave unchanged; null clears.
+          title: Max Pending Session Count
+        max_pending_session_resource_slots:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          description: Updated max pending session resource slots. Omit to leave unchanged; null clears.
+          title: Max Pending Session Resource Slots
+        max_priority:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max priority. Omit to leave unchanged; null clears.
+          title: Max Priority
+        max_session_lifetime:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated maximum session lifetime in seconds. Omit to leave unchanged.
+          title: Max Session Lifetime
+        total_resource_slots:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          description: Updated resource slot limits. Omit to leave unchanged.
+          title: Total Resource Slots
+      title: UpdateKeypairResourcePolicyInput
+      type: object
+    UpdateProjectResourcePolicyInput:
+      description: Input for updating a project resource policy. All fields optional for partial update.
+      properties:
+        max_network_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max network count. Omit to leave unchanged.
+          title: Max Network Count
+        max_quota_scope_size:
+          anyOf:
+            - $ref: '#/components/schemas/BinarySizeInput'
+            - type: "null"
+          description: Updated max quota scope size. Omit to leave unchanged.
+          title: Max Quota Scope Size
+        max_vfolder_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max vfolder count. Omit to leave unchanged.
+          title: Max Vfolder Count
+      title: UpdateProjectResourcePolicyInput
+      type: object
+    UpdateUserResourcePolicyInput:
+      description: Input for updating a user resource policy. All fields optional for partial update.
+      properties:
+        max_concurrent_logins:
+          anyOf:
+            - ge: 1
+              type: integer
+            - type: "null"
+          description: Updated maximum number of concurrent authenticated login sessions per user. Omit to leave unchanged; null clears (unlimited). Must be >= 1 when set. Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions.
+          title: Max Concurrent Logins
+        max_customized_image_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max customized image count. Omit to leave unchanged.
+          title: Max Customized Image Count
+        max_quota_scope_size:
+          anyOf:
+            - $ref: '#/components/schemas/BinarySizeInput'
+            - type: "null"
+          description: Updated max quota scope size. Omit to leave unchanged.
+          title: Max Quota Scope Size
+        max_session_count_per_model_session:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max sessions per model session. Omit to leave unchanged.
+          title: Max Session Count Per Model Session
+        max_vfolder_count:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Updated max vfolder count. Omit to leave unchanged.
+          title: Max Vfolder Count
+      title: UpdateUserResourcePolicyInput
+      type: object
+    UserResourcePolicyFilter:
+      description: Filter for user resource policy search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserResourcePolicyFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation time.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by user resource policy ID.
+        max_concurrent_logins:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max concurrent logins.
+        max_customized_image_count:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max customized image count.
+        max_quota_scope_size:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max quota scope size.
+        max_session_count_per_model_session:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max sessions per model session.
+        max_vfolder_count:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by max vfolder count.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by policy name.
+      title: UserResourcePolicyFilter
+      type: object
+    UserResourcePolicyOrder:
+      description: Order specification for user resource policy search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction.
+        field:
+          $ref: '#/components/schemas/UserResourcePolicyOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: UserResourcePolicyOrder
+      type: object
+    UserResourcePolicyOrderField:
+      description: Fields available for ordering user resource policies.
+      enum:
+        - name
+        - created_at
+        - max_vfolder_count
+        - max_concurrent_logins
+        - max_quota_scope_size
+        - max_session_count_per_model_session
+        - max_customized_image_count
+      title: UserResourcePolicyOrderField
+      type: string
+    VFolderHostPermissionEntryInput:
+      description: A single vfolder host with its granted permissions (for create/update input).
+      properties:
+        host:
+          description: Virtual folder host name (e.g., 'default', 'nfs-vol1').
+          title: Host
+          type: string
+        permissions:
+          description: List of permission values (e.g., 'mount-in-session', 'upload-file').
+          items:
+            type: string
+          title: Permissions
+          type: array
+      required:
+        - host
+        - permissions
+      title: VFolderHostPermissionEntryInput
+      type: object
+paths:
+  /v2/resource-policies/keypair:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_create_keypair_resource_policy
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKeypairResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/{name}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/resource-policies/keypair/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_delete_keypair_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    get:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_get_keypair_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Deprecated. Use `PATCH /v2/resource-policies/keypair/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_update_keypair_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateKeypairResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/{policy_id}:
+    delete:
+      description: |
+        Permanently remove a keypair resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.purge_keypair_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Update a keypair resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.update_keypair_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateKeypairResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/my:
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.my_keypair_resource_policy
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several keypair resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_purge_keypair_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeKeypairResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/partial-bulk-update:
+    post:
+      description: |
+        Update several keypair resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_update_keypair_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateKeypairResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/keypair/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_search_keypair_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchKeypairResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_create_project_resource_policy
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/{name}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/resource-policies/project/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_delete_project_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    get:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_get_project_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Deprecated. Use `PATCH /v2/resource-policies/project/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_update_project_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/{policy_id}:
+    delete:
+      description: |
+        Permanently remove a project resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.purge_project_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Update a project resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.update_project_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several project resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_purge_project_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeProjectResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/partial-bulk-update:
+    post:
+      description: |
+        Update several project resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_update_project_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateProjectResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/projects/{project_id}:
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.scoped_project_resource_policy
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/project/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_search_project_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchProjectResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_create_user_resource_policy
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/{name}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/resource-policies/user/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_delete_user_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    get:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_get_user_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Deprecated. Use `PATCH /v2/resource-policies/user/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_update_user_resource_policy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/{policy_id}:
+    delete:
+      description: |
+        Permanently remove a user resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.purge_user_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+    patch:
+      description: |
+        Update a user resource policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.update_user_resource_policy
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserResourcePolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/my:
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.my_user_resource_policy
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several user resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_purge_user_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeUserResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/partial-bulk-update:
+    post:
+      description: |
+        Update several user resource policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-policies.partial_bulk_update_user_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateUserResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies
+  /v2/resource-policies/user/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-policies.admin_search_user_resource_policies
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchUserResourcePoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-policies

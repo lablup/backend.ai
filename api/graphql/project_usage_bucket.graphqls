@@ -1,0 +1,160 @@
+"""
+Added in 26.1.0. Project-level usage bucket representing aggregated resource consumption for a specific time period. Usage buckets store historical data used to calculate fair share factors.
+"""
+type ProjectUsageBucket implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the usage bucket.
+  """
+  fieldId: UUID!
+  """
+  UUID of the project this usage bucket belongs to.
+  """
+  projectId: UUID!
+  """
+  Name of the domain the project belongs to.
+  """
+  domainName: String!
+  """
+  Name of the scaling group this usage was recorded in.
+  """
+  resourceGroupName: String!
+  """
+  Metadata about the usage measurement period and timestamps.
+  """
+  metadata: UsageBucketMetadata!
+  """
+  Aggregated resource usage during this period. Contains the total compute resources consumed by all workloads in this project during the measurement period (cpu cores, memory bytes, accelerator usage).
+  """
+  resourceUsage: ResourceSlot!
+  """
+  Snapshot of total available capacity in the scaling group at the end of this period. Used as a reference to calculate relative usage and fair share factors.
+  """
+  capacitySnapshot: ResourceSlot!
+  """
+  Added in 26.2.0. Average daily resource usage during this period. Calculated as resource_usage divided by bucket duration in days. For each resource type, this represents the average amount consumed per day. Units match the resource type (e.g., CPU cores, memory bytes).
+  """
+  averageDailyUsage: ResourceSlot
+  """
+  Added in 26.2.0. Usage ratio against total available capacity for each resource. Calculated as resource_usage divided by capacity_snapshot. Represents the fraction of total capacity consumed (resource-seconds / resource). The result is in seconds, where 86400 means full utilization for one day. Values can exceed this if usage exceeds capacity.
+  """
+  usageCapacityRatio: ResourceSlot
+  """
+  Added in 26.8.0. The project entity this usage bucket belongs to.
+  """
+  project: ProjectV2
+  """
+  Added in 26.8.0. The domain entity this usage bucket belongs to.
+  """
+  domain: DomainV2
+  """
+  Added in 26.8.0. The resource group this usage was recorded in.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Added in 26.1.0. User usage buckets belonging to this project. Returns paginated user-level usage history for all users in this project within the same scaling group.
+  """
+  userUsageBuckets(filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserUsageBucketConnection
+}
+
+"""
+Added in 26.1.0. Paginated connection for project usage bucket records. Provides relay-style cursor-based pagination for browsing historical usage data by time period. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type ProjectUsageBucketConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ProjectUsageBucketEdge!]!
+  """
+  Total number of project usage bucket records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ProjectUsageBucketEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ProjectUsageBucket!
+}
+
+"""
+Added in 26.1.0. Filter input for querying project usage bucket records. Usage buckets contain historical resource consumption data aggregated by time period for projects. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input ProjectUsageBucketFilter {
+  """
+  Filter by scaling group name. Scaling groups define where usage was recorded. Supports equals, contains, startsWith, and endsWith operations.
+  """
+  resourceGroup: StringFilter = null
+  """
+  Filter by project UUID. This filters usage buckets for a specific project. Supports equals operation for exact match.
+  """
+  projectId: UUIDFilter = null
+  """
+  Filter by domain name. This filters usage buckets for projects within a specific domain. Supports equals, contains, startsWith, and endsWith operations.
+  """
+  domainName: StringFilter = null
+  """
+  Filter by usage measurement period start date.
+  """
+  periodStart: DateFilter = null
+  """
+  Filter by usage measurement period end date.
+  """
+  periodEnd: DateFilter = null
+  """
+  Added in 26.10.0. Filter by project usage bucket ID.
+  """
+  fieldId: UUIDFilter = null
+  """
+  Combine multiple filters with AND logic. All conditions must match.
+  """
+  AND: [ProjectUsageBucketFilter!] = null
+  """
+  Combine multiple filters with OR logic. At least one condition must match.
+  """
+  OR: [ProjectUsageBucketFilter!] = null
+  """
+  Negate the specified filters. Records matching these conditions will be excluded.
+  """
+  NOT: [ProjectUsageBucketFilter!] = null
+}
+
+"""
+Added in 26.1.0. Specifies ordering for project usage bucket query results. Combine field selection with direction to sort results. Default direction is DESC (most recent first).
+"""
+input ProjectUsageBucketOrderBy {
+  """
+  The field to order by. See UsageBucketOrderField for available options.
+  """
+  field: UsageBucketOrderField!
+  """
+  Sort direction. ASC for chronological order (oldest first), DESC for reverse chronological order (most recent first).
+  """
+  direction: OrderDirection! = DESC
+}
+
+extend type Query {
+  """
+  Added in 26.2.0. List project usage buckets (admin only).
+  """
+  adminProjectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectUsageBucketConnection
+  """
+  Added in 26.1.0. List project usage buckets (superadmin only).
+  """
+  projectUsageBuckets(filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectUsageBucketConnection @deprecated(reason: "Use admin_project_usage_buckets instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

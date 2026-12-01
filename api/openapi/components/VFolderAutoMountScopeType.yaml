@@ -1,0 +1,9 @@
+VFolderAutoMountScopeType:
+  description: |-
+    Scope whose sessions a vfolder is auto-mounted into; a personal project is a project,
+    and a user scope is mapped to the user directly.
+  enum:
+    - project
+    - user
+  title: VFolderAutoMountScopeType
+  type: string

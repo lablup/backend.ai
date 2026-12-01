@@ -1,0 +1,114 @@
+"""
+Added in 26.3.0. Session scheduling history record.
+"""
+type SessionSchedulingHistory implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the session scheduling history record.
+  """
+  fieldId: UUID!
+  sessionId: ID!
+  phase: String!
+  fromStatus: String
+  toStatus: String
+  result: SchedulingResult!
+  errorCode: String
+  message: String
+  subSteps: [SubStepResultGQL!]!
+  attempts: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  """
+  Added in 26.4.3. The session this history record belongs to.
+  """
+  session: SessionV2
+}
+
+"""
+Added in 26.3.0. Session scheduling history connection.
+"""
+type SessionSchedulingHistoryConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [SessionSchedulingHistoryEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type SessionSchedulingHistoryEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: SessionSchedulingHistory!
+}
+
+"""
+Added in 24.09.0. Filter for session scheduling history
+"""
+input SessionSchedulingHistoryFilter {
+  """
+  Filter by history record ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `fieldId`.")
+  """
+  Added in 26.10.0. Filter by history record ID.
+  """
+  fieldId: UUIDFilter = null
+  sessionId: UUIDFilter = null
+  phase: StringFilter = null
+  fromStatus: [String!] = null
+  toStatus: [String!] = null
+  result: SchedulingResultFilter = null
+  errorCode: StringFilter = null
+  message: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  AND: [SessionSchedulingHistoryFilter!] = null
+  OR: [SessionSchedulingHistoryFilter!] = null
+  NOT: [SessionSchedulingHistoryFilter!] = null
+}
+
+"""
+Added in 24.09.0. Order by specification for session scheduling history
+"""
+input SessionSchedulingHistoryOrderBy {
+  field: SessionSchedulingHistoryOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering session scheduling history
+"""
+enum SessionSchedulingHistoryOrderField {
+  CREATED_AT
+  UPDATED_AT
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. List session scheduling history (admin only)
+  """
+  adminSessionSchedulingHistories(filter: SessionSchedulingHistoryFilter = null, orderBy: [SessionSchedulingHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionSchedulingHistoryConnection
+  """
+  Added in 26.2.0. Get scheduling history for a specific session.
+  """
+  sessionScopedSchedulingHistories(scope: SessionScope!, filter: SessionSchedulingHistoryFilter = null, orderBy: [SessionSchedulingHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionSchedulingHistoryConnection
+  """
+  Added in 26.4.2. List session scheduling history (superadmin only)
+  """
+  sessionSchedulingHistories(filter: SessionSchedulingHistoryFilter = null, orderBy: [SessionSchedulingHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionSchedulingHistoryConnection @deprecated(reason: "Use admin_session_scheduling_histories instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

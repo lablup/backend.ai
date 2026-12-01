@@ -1,0 +1,16 @@
+components:
+  securitySchemes:
+    TokenAuth:
+      description: Check https://docs.backend.ai/en/latest/manager/common-api/auth.html for more information
+      in: header
+      name: 'Authorization: BackendAI'
+      type: ApiKey
+info:
+  contact:
+    email: contect@lablup.com
+    name: Lablup Inc.
+    url: https://docs.backend.ai
+  description: Backend.AI Manager REST API specification
+  title: Backend.AI Manager API
+  version: 26.10.0a12
+openapi: 3.1.0

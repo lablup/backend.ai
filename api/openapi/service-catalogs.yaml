@@ -1,0 +1,207 @@
+components:
+  schemas:
+    AdminSearchServiceCatalogsInput:
+      description: |-
+        Input for searching service catalog entries with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceCatalogFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchServiceCatalogsInput
+      type: object
+    ServiceCatalogFilter:
+      description: Filter conditions for service catalog search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical AND of multiple filter conditions.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical NOT of filter conditions.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical OR of multiple filter conditions.
+          title: Or
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by service ID.
+        service_group:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by service group name.
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceCatalogStatusFilter'
+            - type: "null"
+          default: null
+          description: Filter by health status.
+      title: ServiceCatalogFilter
+      type: object
+    ServiceCatalogOrder:
+      description: Order specification for service catalog search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ServiceCatalogOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ServiceCatalogOrder
+      type: object
+    ServiceCatalogOrderField:
+      description: Fields available for ordering service catalog entries.
+      enum:
+        - service_group
+        - display_name
+        - registered_at
+        - last_heartbeat
+        - status
+      title: ServiceCatalogOrderField
+      type: string
+    ServiceCatalogStatus:
+      enum:
+        - healthy
+        - unhealthy
+        - deregistered
+      title: ServiceCatalogStatus
+      type: string
+    ServiceCatalogStatusFilter:
+      description: Filter for ServiceCatalogStatus enum field.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceCatalogStatus'
+            - type: "null"
+          default: null
+        in_:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogStatus'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceCatalogStatus'
+            - type: "null"
+          default: null
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ServiceCatalogStatus'
+              type: array
+            - type: "null"
+          default: null
+          title: Not In
+      title: ServiceCatalogStatusFilter
+      type: object
+paths:
+  /v2/service-catalogs/search:
+    post:
+      description: |
+        Search service catalog entries with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/service-catalogs.admin_search_service_catalogs
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchServiceCatalogsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/service-catalogs

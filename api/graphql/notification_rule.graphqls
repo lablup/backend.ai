@@ -1,0 +1,354 @@
+"""
+Added in 24.09.0. Input for creating a notification rule
+"""
+input CreateNotificationRuleInput {
+  name: String!
+  description: String = null
+  """
+  The rule type field.
+  """
+  ruleType: NotificationRuleType!
+  channelId: ID!
+  messageTemplate: String!
+  enabled: Boolean! = true
+}
+
+"""
+Added in 26.3.0. Payload for create notification rule mutation.
+"""
+type CreateNotificationRulePayload {
+  """
+  Created notification rule
+  """
+  rule: NotificationRule!
+}
+
+"""
+Added in 24.09.0. Input for deleting a notification rule
+"""
+input DeleteNotificationRuleInput {
+  id: ID!
+}
+
+"""
+Added in 26.3.0. Payload for delete notification rule mutation.
+"""
+type DeleteNotificationRulePayload {
+  """
+  ID of the deleted notification rule.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.3.0. Notification rule.
+"""
+type NotificationRule implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the notification rule.
+  """
+  entityId: UUID!
+  name: String!
+  description: String
+  ruleType: NotificationRuleType!
+  """
+  Added in 26.8.0. ID of the channel this rule dispatches through.
+  """
+  channelId: UUID!
+  messageTemplate: String!
+  enabled: Boolean!
+  createdAt: DateTime!
+  """
+  The channel this rule dispatches through.
+  """
+  channel: NotificationChannel!
+}
+
+"""
+Added in 26.3.0. Notification rule connection.
+"""
+type NotificationRuleConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [NotificationRuleEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type NotificationRuleEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: NotificationRule!
+}
+
+"""
+Added in 24.09.0. Filter for notification rules
+"""
+input NotificationRuleFilter {
+  name: StringFilter = null
+  ruleType: NotificationRuleTypeFilter = null
+  enabled: Boolean = null
+  """
+  Added in 26.10.0. Filter by rule ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [NotificationRuleFilter!] = null
+  OR: [NotificationRuleFilter!] = null
+  NOT: [NotificationRuleFilter!] = null
+}
+
+"""
+Added in 24.09.0. Order by specification for notification rules
+"""
+input NotificationRuleOrderBy {
+  field: NotificationRuleOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering notification rules
+"""
+enum NotificationRuleOrderField {
+  NAME
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.3.0. Notification rule types
+"""
+enum NotificationRuleType {
+  SESSION_STARTED
+  SESSION_TERMINATED
+  ARTIFACT_DOWNLOAD_COMPLETED
+  ENDPOINT_LIFECYCLE_CHANGED
+}
+
+"""
+Added in 26.3.0. Filter for notification rule type with equality and membership operators.
+"""
+input NotificationRuleTypeFilter {
+  """
+  Matches rules with this exact type.
+  """
+  equals: NotificationRuleType = null
+  """
+  Matches rules whose type is in this list.
+  """
+  in: [NotificationRuleType!] = null
+  """
+  Excludes rules with this exact type.
+  """
+  notEquals: NotificationRuleType = null
+  """
+  Excludes rules whose type is in this list.
+  """
+  notIn: [NotificationRuleType!] = null
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk notification rule operation: the rules processed and the ones that failed.
+"""
+type PartialBulkNotificationRulesPayload {
+  """
+  The rules processed.
+  """
+  successes: [NotificationRule!]!
+  """
+  The rules not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several notification rules, each answered for separately.
+"""
+input PartialBulkPurgeNotificationRulesInput {
+  """
+  IDs of the rules to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One notification rule of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateNotificationRuleItemInput {
+  """
+  ID of the rule to update.
+  """
+  id: UUID!
+  """
+  Updated rule name.
+  """
+  name: String
+  """
+  Updated rule description. Omit to leave unchanged; null clears.
+  """
+  description: String
+  """
+  Updated message template (max 64KB).
+  """
+  messageTemplate: String
+  """
+  Updated enabled status.
+  """
+  enabled: Boolean
+}
+
+"""
+Added in 26.10.0. Input for updating several notification rules, each answered for separately.
+"""
+input PartialBulkUpdateNotificationRulesInput {
+  """
+  The rules to update, each with its fields.
+  """
+  items: [PartialBulkUpdateNotificationRuleItemInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for notification rule purge.
+"""
+type PurgeNotificationRulePayload {
+  """
+  Added in 26.10.0. Global ID of the purged notification rule.
+  """
+  purgedId: ID!
+  """
+  ID of the purged notification rule.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged notification rule.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 24.09.0. Input for updating a notification rule
+"""
+input UpdateNotificationRuleInput {
+  id: ID!
+  name: String
+  description: String
+  messageTemplate: String
+  enabled: Boolean
+}
+
+"""
+Added in 26.3.0. Payload for update notification rule mutation.
+"""
+type UpdateNotificationRulePayload {
+  """
+  Updated notification rule
+  """
+  rule: NotificationRule!
+}
+
+"""
+Added in 24.09.0. Input for validate notification rule mutation
+"""
+input ValidateNotificationRuleInput {
+  id: ID!
+  notificationData: JSON
+}
+
+"""
+Added in 26.3.0. Payload for validate notification rule mutation.
+"""
+type ValidateNotificationRulePayload {
+  """
+  The rendered message from the template
+  """
+  message: String!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new notification rule (admin only)
+  """
+  adminCreateNotificationRule(input: CreateNotificationRuleInput!): CreateNotificationRulePayload
+  """
+  Added in 26.4.2. Update a notification rule (admin only)
+  """
+  adminUpdateNotificationRule(input: UpdateNotificationRuleInput!): UpdateNotificationRulePayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateNotificationRule`.")
+  """
+  Added in 26.4.2. Delete a notification rule (admin only)
+  """
+  adminDeleteNotificationRule(input: DeleteNotificationRuleInput!): DeleteNotificationRulePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeNotificationRule`.")
+  """
+  Added in 26.4.2. Validate a notification rule (admin only)
+  """
+  adminValidateNotificationRule(input: ValidateNotificationRuleInput!): ValidateNotificationRulePayload
+  """
+  Added in 26.4.2. Update a notification rule
+  """
+  updateNotificationRule(input: UpdateNotificationRuleInput!): UpdateNotificationRulePayload
+  """
+  Added in 26.10.0. Permanently remove a notification rule.
+  """
+  purgeNotificationRule(id: UUID!): PurgeNotificationRulePayload!
+  """
+  Added in 26.10.0. Update several notification rules, answering for each one.
+  """
+  partialBulkUpdateNotificationRules(input: PartialBulkUpdateNotificationRulesInput!): PartialBulkNotificationRulesPayload!
+  """
+  Added in 26.10.0. Permanently remove several notification rules, answering for each one.
+  """
+  partialBulkPurgeNotificationRules(input: PartialBulkPurgeNotificationRulesInput!): PartialBulkNotificationRulesPayload!
+  """
+  Added in 26.4.2. Create a new notification rule
+  """
+  createNotificationRule(input: CreateNotificationRuleInput!): CreateNotificationRulePayload @deprecated(reason: "Use admin_create_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.4.2. Delete a notification rule
+  """
+  deleteNotificationRule(input: DeleteNotificationRuleInput!): DeleteNotificationRulePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeNotificationRule`.")
+  """
+  Added in 26.4.2. Validate a notification rule
+  """
+  validateNotificationRule(input: ValidateNotificationRuleInput!): ValidateNotificationRulePayload @deprecated(reason: "Use admin_validate_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. List available notification rule types
+  """
+  notificationRuleTypes: [NotificationRuleType!]
+  """
+  Added in 26.4.2. Get JSON schema for a notification rule type's message format
+  """
+  notificationRuleTypeSchema(ruleType: NotificationRuleType!): JSON
+  """
+  Added in 26.4.2. Get a notification rule by ID (admin only)
+  """
+  adminNotificationRule(id: ID!): NotificationRule
+  """
+  Added in 26.4.2. List notification rules (admin only)
+  """
+  adminNotificationRules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): NotificationRuleConnection
+  """
+  Added in 26.4.2. Get a notification rule by ID
+  """
+  notificationRule(id: ID!): NotificationRule @deprecated(reason: "Use admin_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.4.2. List notification rules
+  """
+  notificationRules(filter: NotificationRuleFilter = null, orderBy: [NotificationRuleOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): NotificationRuleConnection @deprecated(reason: "Use admin_notification_rules instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

@@ -1,0 +1,57 @@
+DeploymentRevisionPresetFilter:
+  properties:
+    AND:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+          type: array
+        - type: "null"
+      default: null
+      title: And
+    NOT:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+          type: array
+        - type: "null"
+      default: null
+      title: Not
+    OR:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+          type: array
+        - type: "null"
+      default: null
+      title: Or
+    entity_id:
+      anyOf:
+        - $ref: '#/components/schemas/UUIDFilter'
+        - type: "null"
+      default: null
+      description: Added in 26.10.0. Filter by preset ID.
+    id:
+      anyOf:
+        - $ref: '#/components/schemas/UUIDFilter'
+        - type: "null"
+      default: null
+      deprecated: true
+      description: Deprecated since 26.10.0. Use `entity_id`.
+    labels:
+      anyOf:
+        - $ref: '#/components/schemas/EntityLabelNestedFilter'
+        - type: "null"
+      default: null
+      description: Added in 26.10.0. Filter by the labels on the entity.
+    name:
+      anyOf:
+        - $ref: '#/components/schemas/StringFilter'
+        - type: "null"
+      default: null
+    runtime_variant_id:
+      anyOf:
+        - $ref: '#/components/schemas/UUIDFilter'
+        - type: "null"
+      default: null
+  title: DeploymentRevisionPresetFilter
+  type: object

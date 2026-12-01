@@ -1,0 +1,693 @@
+"""
+Added in 26.4.2. Choice item.
+"""
+type ChoiceItem {
+  """
+  Option value.
+  """
+  value: String!
+  """
+  Display label.
+  """
+  label: String!
+}
+
+"""
+Added in 26.4.2. Select/radio UI config.
+"""
+type ChoiceOption {
+  """
+  List of choices.
+  """
+  items: [ChoiceItem!]!
+}
+
+"""
+Added in 26.4.2. Create preset input.
+"""
+input CreateRuntimeVariantPresetInput {
+  """
+  The runtime variant this preset belongs to.
+  """
+  runtimeVariantId: UUID!
+  """
+  Human-readable name of the configurable parameter.
+  """
+  name: String!
+  """
+  Detailed explanation of what this parameter controls.
+  """
+  description: String = null
+  """
+  How the value is applied: 'env' for environment variable, 'args' for command-line argument.
+  """
+  presetTarget: PresetTarget!
+  """
+  Data type for validation (e.g., 'str', 'int', 'float', 'bool', 'flag'). 'flag' is only valid when preset_target is 'args'.
+  """
+  valueType: PresetValueType!
+  """
+  The default value shown to users when creating a deployment.
+  """
+  defaultValue: String = null
+  """
+  For 'env' target, the environment variable name; for 'args' target, the CLI flag name.
+  """
+  key: String!
+  """
+  Added in 26.4.4. Whether this preset parameter must be supplied when building a deployment revision.
+  """
+  required: Boolean! = false
+  """
+  Added in 26.9.0. Runtime version this preset becomes available in. Dot-separated numbers.
+  """
+  addedVersion: String
+  """
+  Added in 26.9.0. Runtime version this preset is removed in, exclusive. Dot-separated numbers.
+  """
+  deprecatedVersion: String
+  """
+  Added in 26.9.0. UI category group for organizing parameters.
+  """
+  category: String
+  """
+  Added in 26.9.0. Human-readable display label for the UI.
+  """
+  displayName: String
+  """
+  Added in 26.9.0. UI rendering options.
+  """
+  uiOption: RuntimeVariantPresetUIOptionInput
+}
+
+"""
+Added in 26.4.2. Create preset payload.
+"""
+type CreateRuntimeVariantPresetPayload {
+  """
+  The created preset.
+  """
+  preset: RuntimeVariantPreset!
+}
+
+"""
+Added in 26.4.2. Delete preset payload.
+"""
+type DeleteRuntimeVariantPresetPayload {
+  """
+  ID of the deleted preset.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.4.2. Number input UI config.
+"""
+type NumberOption {
+  """
+  Minimum value.
+  """
+  min: Float
+  """
+  Maximum value.
+  """
+  max: Float
+}
+
+"""
+Added in 26.10.0. Input for purging several runtime variant presets, each answered for separately.
+"""
+input PartialBulkPurgeRuntimeVariantPresetsInput {
+  """
+  IDs of the presets to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk runtime variant preset operation: the presets processed and the ones that failed.
+"""
+type PartialBulkRuntimeVariantPresetsPayload {
+  """
+  The presets processed, as they stood when processed.
+  """
+  successes: [RuntimeVariantPreset!]!
+  """
+  The presets not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several runtime variant presets, each answered for separately.
+"""
+input PartialBulkUpdateRuntimeVariantPresetsInput {
+  """
+  The presets to update, each with its fields.
+  """
+  items: [UpdateRuntimeVariantPresetInput!]!
+}
+
+"""
+Added in 26.4.2. Target for applying a preset value: environment variable or command-line argument.
+"""
+enum PresetTarget {
+  ENV
+  ARGS
+}
+
+"""
+Added in 26.4.2. Specifies how a runtime variant preset value is applied to the inference container, either as an environment variable or a command-line argument.
+"""
+type PresetTargetSpec {
+  """
+  How the value is applied to the container: 'env' sets it as an environment variable, 'args' appends it as a command-line argument.
+  """
+  presetTarget: PresetTarget!
+  """
+  Data type used for input validation (e.g., 'str', 'int', 'float', 'bool', 'flag').
+  """
+  valueType: PresetValueType!
+  """
+  The default value shown to users when they create a deployment using this preset.
+  """
+  defaultValue: String
+  """
+  For 'env' target, the environment variable name (e.g., VLLM_TENSOR_PARALLEL_SIZE); for 'args' target, the CLI flag name (e.g., --tensor-parallel).
+  """
+  key: String!
+}
+
+"""
+Added in 26.4.2. Data type for preset value validation.
+"""
+enum PresetValueType {
+  STR
+  INT
+  FLOAT
+  BOOL
+  FLAG
+}
+
+"""
+Added in 26.10.0. Payload for runtime variant preset purge.
+"""
+type PurgeRuntimeVariantPresetPayload {
+  """
+  Global ID of the purged runtime variant preset.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged runtime variant preset.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Defines a configurable parameter for a runtime variant. Each preset maps a user-facing setting (e.g., tensor parallelism, quantization) to either an environment variable or a command-line argument that is applied to the inference container.
+"""
+type RuntimeVariantPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the runtime variant preset.
+  """
+  entityId: UUID!
+  """
+  The runtime variant this preset belongs to.
+  """
+  runtimeVariantId: UUID!
+  """
+  Human-readable name of the configurable parameter (e.g., 'Tensor Parallel Size', 'Quantization').
+  """
+  name: String!
+  """
+  Detailed explanation of what this parameter controls and how it affects inference behavior.
+  """
+  description: String
+  """
+  Display ordering among presets of the same runtime variant, with lower values shown first.
+  """
+  rank: Int!
+  """
+  Specification defining how the user-provided value is applied to the inference container.
+  """
+  targetSpec: PresetTargetSpec!
+  """
+  Added in 26.4.4. Whether this preset parameter must be supplied when building a deployment revision.
+  """
+  required: Boolean!
+  """
+  Added in 26.9.0. Runtime version this preset became available in; null means it always was.
+  """
+  addedVersion: String
+  """
+  Added in 26.9.0. Runtime version this preset was removed in, exclusive; null means it is still offered.
+  """
+  deprecatedVersion: String
+  """
+  UI category group for organizing parameters.
+  """
+  category: String
+  """
+  Human-readable display label for the UI.
+  """
+  displayName: String
+  """
+  UI rendering options.
+  """
+  uiOption: UIOption
+  """
+  Timestamp when this preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the last modification to this preset.
+  """
+  updatedAt: DateTime
+  """
+  Added in 26.8.0. The runtime variant this preset belongs to. Fetch its name and other attributes in a single query alongside the preset list.
+  """
+  runtimeVariant: RuntimeVariant
+}
+
+"""
+Added in 26.9.0. Choice item input.
+"""
+input RuntimeVariantPresetChoiceItemInput {
+  """
+  Option value.
+  """
+  value: String!
+  """
+  Display label.
+  """
+  label: String!
+}
+
+"""
+Added in 26.9.0. Select UI config input.
+"""
+input RuntimeVariantPresetChoiceOptionInput {
+  """
+  List of choices.
+  """
+  items: [RuntimeVariantPresetChoiceItemInput!]!
+}
+
+"""
+Added in 26.4.2. Paginated list of runtime variant presets.
+"""
+type RuntimeVariantPresetConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RuntimeVariantPresetEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RuntimeVariantPresetEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: RuntimeVariantPreset!
+}
+
+"""
+Added in 26.4.2. Filter for presets.
+"""
+input RuntimeVariantPresetFilter {
+  """
+  Name filter.
+  """
+  name: StringFilter = null
+  """
+  Variant ID filter.
+  """
+  runtimeVariantId: UUIDFilter = null
+  """
+  Added in 26.9.0. Keep only presets valid at this runtime version, that is added_version <= version < deprecated_version. Dot-separated numbers.
+  """
+  runtimeVersion: String = null
+  """
+  Added in 26.10.0. Filter by preset ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [RuntimeVariantPresetFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [RuntimeVariantPresetFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [RuntimeVariantPresetFilter!] = null
+}
+
+"""
+Added in 26.9.0. Number input UI config input.
+"""
+input RuntimeVariantPresetNumberOptionInput {
+  """
+  Minimum value.
+  """
+  min: Float = null
+  """
+  Maximum value.
+  """
+  max: Float = null
+}
+
+"""
+Added in 26.4.2. Order specification.
+"""
+input RuntimeVariantPresetOrderBy {
+  """
+  Field to order by.
+  """
+  field: RuntimeVariantPresetOrderField!
+  """
+  ASC or DESC.
+  """
+  direction: String! = "ASC"
+}
+
+"""
+Added in 26.4.2. Order fields for runtime variant presets.
+"""
+enum RuntimeVariantPresetOrderField {
+  NAME
+  RANK
+  CREATED_AT
+  ADDED_VERSION
+  DEPRECATED_VERSION
+}
+
+"""
+Added in 26.9.0. Slider UI config input.
+"""
+input RuntimeVariantPresetSliderOptionInput {
+  """
+  Minimum value.
+  """
+  min: Float!
+  """
+  Maximum value.
+  """
+  max: Float!
+  """
+  Increment step.
+  """
+  step: Float! = 1
+}
+
+"""
+Added in 26.9.0. Text input UI config input.
+"""
+input RuntimeVariantPresetTextOptionInput {
+  """
+  Placeholder text.
+  """
+  placeholder: String = null
+}
+
+"""
+Added in 26.9.0. UI rendering options input.
+"""
+input RuntimeVariantPresetUIOptionInput {
+  """
+  UI render type.
+  """
+  uiType: RuntimeVariantPresetUIType!
+  """
+  Slider config.
+  """
+  slider: RuntimeVariantPresetSliderOptionInput = null
+  """
+  Number input config.
+  """
+  number: RuntimeVariantPresetNumberOptionInput = null
+  """
+  Select config.
+  """
+  choices: RuntimeVariantPresetChoiceOptionInput = null
+  """
+  Text input config.
+  """
+  text: RuntimeVariantPresetTextOptionInput = null
+}
+
+"""
+Added in 26.9.0. UI control type for a runtime variant preset.
+"""
+enum RuntimeVariantPresetUIType {
+  SLIDER
+  NUMBER_INPUT
+  SELECT
+  CHECKBOX
+  TEXT_INPUT
+}
+
+"""
+Added in 26.4.4. A runtime variant preset value materialised on a revision.
+"""
+type RuntimeVariantPresetValue {
+  """
+  The runtime variant preset this value is bound to.
+  """
+  preset: RuntimeVariantPreset
+  """
+  The preset this value is bound to.
+  """
+  presetId: UUID!
+  """
+  Value bound to the preset.
+  """
+  value: String!
+}
+
+"""
+Added in 26.4.4. A mapping of a runtime variant preset to a specific value, used to auto-configure runtime parameters when this deployment preset is applied.
+"""
+type RuntimeVariantPresetValueEntry {
+  """
+  The runtime variant preset that this value applies to.
+  """
+  presetId: UUID!
+  """
+  The concrete value to set for the referenced preset parameter.
+  """
+  value: String!
+}
+
+"""
+Added in 26.4.4. A mapping of a runtime variant preset to a concrete value, used to auto-configure runtime parameters when this deployment preset is applied.
+"""
+input RuntimeVariantPresetValueEntryInput {
+  """
+  The runtime variant preset that this value applies to.
+  """
+  presetId: UUID!
+  """
+  The concrete value to set for the referenced preset parameter.
+  """
+  value: String!
+}
+
+"""
+Added in 26.4.4. A concrete value for one of a runtime variant's configurable presets, keyed by the runtime variant preset ID (from the runtimeVariantPresets query). Distinct from a DeploymentRevisionPreset, which is a saved template selected via revision_preset_id.
+"""
+input RuntimeVariantPresetValueInput {
+  """
+  The runtime variant preset (from runtimeVariantPresets) this value applies to.
+  """
+  presetId: UUID!
+  """
+  The concrete value to set for the referenced runtime variant preset parameter.
+  """
+  value: String!
+}
+
+"""
+Added in 26.4.2. Slider UI config.
+"""
+type SliderOption {
+  """
+  Minimum value.
+  """
+  min: Float!
+  """
+  Maximum value.
+  """
+  max: Float!
+  """
+  Increment step.
+  """
+  step: Float!
+}
+
+"""
+Added in 26.4.2. Text input UI config.
+"""
+type TextOption {
+  """
+  Placeholder text.
+  """
+  placeholder: String
+}
+
+"""
+Added in 26.4.2. UI rendering options.
+"""
+type UIOption {
+  """
+  UI render type.
+  """
+  uiType: String!
+  """
+  Slider config.
+  """
+  slider: SliderOption
+  """
+  Number input config.
+  """
+  number: NumberOption
+  """
+  Select/radio config.
+  """
+  choices: ChoiceOption
+  """
+  Text input config.
+  """
+  text: TextOption
+}
+
+"""
+Added in 26.4.2. Update preset input.
+"""
+input UpdateRuntimeVariantPresetInput {
+  """
+  Preset ID.
+  """
+  id: UUID!
+  """
+  New name.
+  """
+  name: String
+  """
+  New description.
+  """
+  description: String
+  """
+  New rank.
+  """
+  rank: Int
+  """
+  New target.
+  """
+  presetTarget: PresetTarget
+  """
+  New value type. 'flag' is only valid when the effective preset_target is 'args' (the stored target applies when preset_target is omitted).
+  """
+  valueType: PresetValueType
+  """
+  New default value.
+  """
+  defaultValue: String
+  """
+  New key.
+  """
+  key: String
+  """
+  Added in 26.4.4. New required flag.
+  """
+  required: Boolean
+  """
+  Added in 26.9.0. New version this preset becomes available in.
+  """
+  addedVersion: String
+  """
+  Added in 26.9.0. New version this preset is removed in, exclusive.
+  """
+  deprecatedVersion: String
+  """
+  Added in 26.9.0. New UI category group.
+  """
+  category: String
+  """
+  Added in 26.9.0. New human-readable display label.
+  """
+  displayName: String
+  """
+  Added in 26.9.0. New UI rendering options.
+  """
+  uiOption: RuntimeVariantPresetUIOptionInput
+}
+
+"""
+Added in 26.4.2. Update preset payload.
+"""
+type UpdateRuntimeVariantPresetPayload {
+  """
+  The updated preset.
+  """
+  preset: RuntimeVariantPreset!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a runtime variant preset (superadmin only).
+  """
+  adminCreateRuntimeVariantPreset(input: CreateRuntimeVariantPresetInput!): CreateRuntimeVariantPresetPayload
+  """
+  Added in 26.4.2. Update a runtime variant preset (superadmin only).
+  """
+  adminUpdateRuntimeVariantPreset(input: UpdateRuntimeVariantPresetInput!): UpdateRuntimeVariantPresetPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateRuntimeVariantPreset`.")
+  """
+  Added in 26.4.2. Delete a runtime variant preset (superadmin only).
+  """
+  adminDeleteRuntimeVariantPreset(id: UUID!): DeleteRuntimeVariantPresetPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeRuntimeVariantPreset`.")
+  """
+  Added in 26.10.0. Update a runtime variant preset. Only provided fields will be updated.
+  """
+  updateRuntimeVariantPreset(input: UpdateRuntimeVariantPresetInput!): UpdateRuntimeVariantPresetPayload!
+  """
+  Added in 26.10.0. Purge a runtime variant preset.
+  """
+  purgeRuntimeVariantPreset(id: UUID!): PurgeRuntimeVariantPresetPayload!
+  """
+  Added in 26.10.0. Update several runtime variant presets, answering for each one.
+  """
+  partialBulkUpdateRuntimeVariantPresets(input: PartialBulkUpdateRuntimeVariantPresetsInput!): PartialBulkRuntimeVariantPresetsPayload!
+  """
+  Added in 26.10.0. Purge several runtime variant presets, answering for each one.
+  """
+  partialBulkPurgeRuntimeVariantPresets(input: PartialBulkPurgeRuntimeVariantPresetsInput!): PartialBulkRuntimeVariantPresetsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Search runtime variant presets.
+  """
+  runtimeVariantPresets(filter: RuntimeVariantPresetFilter = null, orderBy: [RuntimeVariantPresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RuntimeVariantPresetConnection
+  """
+  Added in 26.4.2. Get a single runtime variant preset by ID.
+  """
+  runtimeVariantPreset(id: UUID!): RuntimeVariantPreset
+}

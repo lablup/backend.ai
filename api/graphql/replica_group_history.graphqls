@@ -1,0 +1,135 @@
+"""
+Added in 26.8.0. Replica-group scheduling history record.
+"""
+type ReplicaGroupHistory implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the replica group history record.
+  """
+  fieldId: UUID!
+  deploymentId: ID!
+  category: ReplicaGroupHistoryCategory!
+  phase: String!
+  fromStatus: String
+  toStatus: String
+  result: SchedulingResult!
+  errorCode: String
+  message: String
+  subSteps: [SubStepResultGQL!]!
+  attempts: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  """
+  The deployment the replica group belongs to.
+  """
+  deployment: ModelDeployment
+}
+
+"""
+Added in 26.8.0. Handler category that produced a replica-group history row
+"""
+enum ReplicaGroupHistoryCategory {
+  LIFECYCLE
+  SCALING
+}
+
+"""
+Added in 26.8.0. Replica-group scheduling history connection.
+"""
+type ReplicaGroupHistoryConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ReplicaGroupHistoryEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ReplicaGroupHistoryEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ReplicaGroupHistory!
+}
+
+"""
+Added in 26.8.0. Filter for replica-group scheduling history
+"""
+input ReplicaGroupHistoryFilter {
+  """
+  Filter by history record ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `fieldId`.")
+  """
+  Added in 26.10.0. Filter by history record ID.
+  """
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  category: [ReplicaGroupHistoryCategory!] = null
+  phase: StringFilter = null
+  fromStatus: [String!] = null
+  toStatus: [String!] = null
+  result: SchedulingResultFilter = null
+  errorCode: StringFilter = null
+  message: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  AND: [ReplicaGroupHistoryFilter!] = null
+  OR: [ReplicaGroupHistoryFilter!] = null
+  NOT: [ReplicaGroupHistoryFilter!] = null
+}
+
+"""
+Added in 26.8.0. Order by specification for replica-group scheduling history
+"""
+input ReplicaGroupHistoryOrderBy {
+  field: ReplicaGroupHistoryOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.8.0. Fields available for ordering replica-group scheduling history
+"""
+enum ReplicaGroupHistoryOrderField {
+  CREATED_AT
+  UPDATED_AT
+  PHASE
+  FROM_STATUS
+  TO_STATUS
+  RESULT
+  ATTEMPTS
+}
+
+"""
+Added in 26.8.0. Scope for replica-group scheduling history query. All items are OR'd; raises an error if every field is empty.
+"""
+input ReplicaGroupHistoryScope {
+  """
+  Deployment IDs to get the history of every owned replica group for. The scoped search is single-target for now, so exactly one item is accepted across all fields.
+  """
+  deployment: [UUIDScope!] = null
+}
+
+extend type Query {
+  """
+  Added in 26.8.0. List replica-group scheduling history (superadmin only)
+  """
+  adminReplicaGroupHistories(filter: ReplicaGroupHistoryFilter = null, orderBy: [ReplicaGroupHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ReplicaGroupHistoryConnection
+  """
+  Added in 26.8.0. Get scheduling history for the replica groups of a specific deployment.
+  """
+  scopedReplicaGroupHistories(scope: ReplicaGroupHistoryScope!, filter: ReplicaGroupHistoryFilter = null, orderBy: [ReplicaGroupHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ReplicaGroupHistoryConnection
+}

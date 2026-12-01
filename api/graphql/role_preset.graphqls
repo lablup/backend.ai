@@ -1,0 +1,600 @@
+"""
+Added in 26.10.0. Payload returned after adding permission entries to a role preset, all or none.
+"""
+type AtomicBulkAddRolePresetPermissionsPayload {
+  """
+  Permission entries that were added.
+  """
+  items: [RolePermissionPreset!]!
+}
+
+"""
+Added in 26.4.4. Input for bulk-soft-deleting role presets.
+"""
+input BulkDeleteRolePresetsInput {
+  """
+  Role preset UUIDs to soft-delete.
+  """
+  rolePresetIds: [ID!]!
+}
+
+"""
+Added in 26.4.4. Payload returned after bulk-soft-deleting role presets.
+"""
+type BulkDeleteRolePresetsPayload {
+  """
+  Role presets that were soft-deleted.
+  """
+  items: [RolePreset!]!
+  """
+  Role preset IDs that failed to soft-delete.
+  """
+  failed: [BulkRolePresetFailureInfo!]!
+}
+
+"""
+Added in 26.4.4. Input for bulk-hard-deleting role presets.
+"""
+input BulkPurgeRolePresetsInput {
+  """
+  Role preset UUIDs to purge.
+  """
+  rolePresetIds: [ID!]!
+}
+
+"""
+Added in 26.4.4. Payload returned after bulk-hard-deleting role presets.
+"""
+type BulkPurgeRolePresetsPayload {
+  """
+  Role presets that were purged.
+  """
+  items: [RolePreset!]!
+  """
+  Role preset IDs that failed to purge.
+  """
+  failed: [BulkRolePresetFailureInfo!]!
+}
+
+"""
+Added in 26.4.4. Input for bulk-restoring soft-deleted role presets.
+"""
+input BulkRestoreRolePresetsInput {
+  """
+  Role preset UUIDs to restore.
+  """
+  rolePresetIds: [ID!]!
+}
+
+"""
+Added in 26.4.4. Payload returned after bulk-restoring soft-deleted role presets.
+"""
+type BulkRestoreRolePresetsPayload {
+  """
+  Role presets that were restored.
+  """
+  items: [RolePreset!]!
+  """
+  Role preset IDs that failed to restore.
+  """
+  failed: [BulkRolePresetFailureInfo!]!
+}
+
+"""
+Added in 26.4.4. Failure detail for a single role preset ID in a bulk operation.
+"""
+type BulkRolePresetFailureInfo {
+  """
+  Role preset ID that the operation failed on.
+  """
+  rolePresetId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.4. Input for creating a new role preset.
+"""
+input CreateRolePresetInput {
+  """
+  Role preset name.
+  """
+  name: String!
+  """
+  Scope type this preset targets (e.g., domain, project).
+  """
+  scopeType: String!
+  """
+  Default value for the `auto_assign` flag on roles instantiated from this preset.
+  """
+  autoAssign: Boolean! = false
+  """
+  Added in 26.10.0. Whether a personal project's owner is mapped to the role made from this preset. Allowed only on a project preset.
+  """
+  autoAssignToOwner: Boolean! = false
+  """
+  Permission entries carried by the preset.
+  """
+  permissions: [RolePermissionPresetEntryInput!]!
+}
+
+"""
+Added in 26.4.4. Payload returned after creating a role preset.
+"""
+type CreateRolePresetPayload {
+  """
+  Created role preset.
+  """
+  rolePreset: RolePreset!
+}
+
+"""
+Added in 26.10.0. Payload returned after soft-deleting a role preset.
+"""
+type DeleteRolePresetPayload {
+  """
+  Soft-deleted role preset.
+  """
+  rolePreset: RolePreset!
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several role presets, each answered for separately.
+"""
+input PartialBulkDeleteRolePresetsInput {
+  """
+  IDs of the role presets to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several role presets, each answered for separately.
+"""
+input PartialBulkPurgeRolePresetsInput {
+  """
+  IDs of the role presets to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for removing several role preset permission entries, each answered for separately.
+"""
+input PartialBulkRemoveRolePresetPermissionsInput {
+  """
+  IDs of the permission entries to remove.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted role presets, each answered for separately.
+"""
+input PartialBulkRestoreRolePresetsInput {
+  """
+  IDs of the role presets to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk role preset permission operation: the entries processed and the ones that failed.
+"""
+type PartialBulkRolePresetPermissionsPayload {
+  """
+  The permission entries processed, as they stood.
+  """
+  successes: [RolePermissionPreset!]!
+  """
+  The permission entries not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk role preset operation: the role presets processed and the ones that failed.
+"""
+type PartialBulkRolePresetsPayload {
+  """
+  The role presets processed, as they now stand.
+  """
+  successes: [RolePreset!]!
+  """
+  The role presets not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One role preset of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateRolePresetItemInput {
+  """
+  ID of the role preset to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the role preset.
+  """
+  input: UpdateRolePresetBodyInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several role presets, each answered for separately.
+"""
+input PartialBulkUpdateRolePresetsInput {
+  """
+  The role presets to update, each with its fields.
+  """
+  items: [PartialBulkUpdateRolePresetItemInput!]!
+}
+
+"""
+Added in 26.10.0. Payload returned after purging a role preset.
+"""
+type PurgeRolePresetPayload {
+  """
+  Added in 26.10.0. Global ID of the purged role preset.
+  """
+  purgedId: ID!
+  """
+  Purged role preset, as it stood.
+  """
+  rolePreset: RolePreset! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged role preset.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.10.0. Payload returned after restoring a role preset.
+"""
+type RestoreRolePresetPayload {
+  """
+  Restored role preset.
+  """
+  rolePreset: RolePreset!
+}
+
+"""
+Added in 26.4.4. Role preset entity implementing the Relay Node pattern.
+"""
+type RolePreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the role preset.
+  """
+  entityId: UUID!
+  """
+  Role preset name.
+  """
+  name: String!
+  """
+  Scope type this preset targets (e.g., domain, project). A preset of the `global` type reads as the global entity its role is created in: `global` or `public`.
+  """
+  scopeType: String!
+  """
+  Added in 26.10.0. Jinja template rendering the name of each role instantiated from this preset.
+  """
+  roleNameTemplate: String
+  """
+  Default value for the `auto_assign` flag copied onto roles instantiated from this preset.
+  """
+  autoAssign: Boolean!
+  """
+  Added in 26.10.0. Whether a personal project's owner is mapped to the role made from this preset. Allowed only on a project preset.
+  """
+  autoAssignToOwner: Boolean!
+  """
+  Soft-delete flag. Set by the delete mutation and cleared by the restore mutation; archived rows are excluded from default searches.
+  """
+  deleted: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `deletedAt`.")
+  """
+  Added in 26.10.0. Soft-delete time. Set by the delete mutation and cleared by the restore mutation; null while the preset is in use.
+  """
+  deletedAt: DateTime
+  """
+  Creation timestamp.
+  """
+  createdAt: DateTime!
+  """
+  Last modification timestamp.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 26.4.4. Permission entries carried by this role preset.
+  """
+  permissionPresets(filter: RolePermissionPresetFilter = null, orderBy: [RolePermissionPresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RolePermissionPresetConnection
+}
+
+"""
+Added in 26.4.4. Paginated connection for role preset records.
+"""
+type RolePresetConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RolePresetEdge!]!
+  """
+  Total number of role preset records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RolePresetEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: RolePreset!
+}
+
+"""
+Added in 26.4.4. Filter input for querying role presets.
+"""
+input RolePresetFilter {
+  """
+  Added in 26.9.0. Filter by role preset ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by role preset ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Filter by name.
+  """
+  name: StringFilter = null
+  """
+  Filter by scope type.
+  """
+  scopeType: StringFilter = null
+  """
+  Filter by auto-assign flag.
+  """
+  autoAssign: Boolean = null
+  """
+  Added in 26.10.0. Filter by the assign-to-owner flag.
+  """
+  autoAssignToOwner: Boolean = null
+  """
+  Filter by soft-delete flag. Searches exclude soft-deleted rows by default; set this explicitly to `true` to inspect archived presets.
+  """
+  deleted: Boolean = null@deprecated(reason: "Deprecated since 26.10.0. Use `deletedAt`.")
+  """
+  Added in 26.10.0. Filter by soft-delete time. Setting it on the top-level filter includes soft-deleted presets; inside AND, OR or NOT it does not.
+  """
+  deletedAt: NullableDateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by conditions on the permission entries the preset carries.
+  """
+  permissions: RolePresetPermissionNestedFilter = null
+  """
+  Added in 26.10.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  """
+  Combine multiple filters with AND logic. All conditions must match.
+  """
+  AND: [RolePresetFilter!] = null
+  """
+  Combine multiple filters with OR logic. At least one condition must match.
+  """
+  OR: [RolePresetFilter!] = null
+  """
+  Negate the specified filters. Matching records are excluded.
+  """
+  NOT: [RolePresetFilter!] = null
+}
+
+"""
+Added in 26.4.4. Specifies ordering for role preset results.
+"""
+input RolePresetOrderBy {
+  """
+  The field to order by.
+  """
+  field: RolePresetOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.4.4. Fields available for ordering role preset results.
+"""
+enum RolePresetOrderField {
+  NAME
+  SCOPE_TYPE
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.9.0. Filter role presets by conditions on the permission entries they carry.
+"""
+input RolePresetPermissionNestedFilter {
+  """
+  Matches presets carrying at least one permission entry when true, and presets carrying none when false. Says nothing about what the entries hold.
+  """
+  exists: Boolean = null
+  """
+  Matches presets with at least one permission entry satisfying all conditions.
+  """
+  some: RolePermissionPresetFilter = null
+  """
+  Matches presets whose every permission entry satisfies all conditions (also true when the preset carries none).
+  """
+  every: RolePermissionPresetFilter = null
+  """
+  Matches presets with no permission entry satisfying all conditions.
+  """
+  none: RolePermissionPresetFilter = null
+}
+
+"""
+Added in 26.9.0. Uses narrowing a role preset query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only presets the caller can read are returned, even when a listed entity is tied to others.
+"""
+input RolePresetUsage {
+  """
+  Entities whose use of the preset narrows the read.
+  """
+  usedBy: RolePresetUsedBy = null
+}
+
+"""
+Added in 26.9.0. Entities whose use of a role preset narrows the read.
+"""
+input RolePresetUsedBy {
+  """
+  Roles instantiated from the preset.
+  """
+  role: [ID!] = null
+}
+
+"""
+Added in 26.10.0. Fields to update on a role preset. Permission entries are managed via the dedicated add/remove mutations; the `deleted` flag via delete/restore mutations.
+"""
+input UpdateRolePresetBodyInput {
+  """
+  Updated name.
+  """
+  name: String
+  """
+  Updated default value for the `auto_assign` flag of instantiated roles.
+  """
+  autoAssign: Boolean
+  """
+  Added in 26.10.0. Updated value for whether a personal project's owner is mapped to the role made from this preset. Allowed only on a project preset.
+  """
+  autoAssignToOwner: Boolean
+}
+
+"""
+Added in 26.4.4. Input for updating a role preset's metadata. Permission entries are managed via the dedicated add/remove mutations; the `deleted` flag via delete/restore mutations.
+"""
+input UpdateRolePresetInput {
+  """
+  Role preset UUID to update.
+  """
+  rolePresetId: ID!
+  """
+  Updated name.
+  """
+  name: String
+  """
+  Updated default value for the `auto_assign` flag of instantiated roles.
+  """
+  autoAssign: Boolean
+  """
+  Added in 26.10.0. Updated value for whether a personal project's owner is mapped to the role made from this preset. Allowed only on a project preset.
+  """
+  autoAssignToOwner: Boolean
+}
+
+"""
+Added in 26.4.4. Payload returned after updating a role preset.
+"""
+type UpdateRolePresetPayload {
+  """
+  Updated role preset.
+  """
+  rolePreset: RolePreset!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.4. Create a new role preset (admin only).
+  """
+  adminCreateRolePreset(input: CreateRolePresetInput!): CreateRolePresetPayload
+  """
+  Added in 26.4.4. Update an existing role preset's metadata (admin only).
+  """
+  adminUpdateRolePreset(input: UpdateRolePresetInput!): UpdateRolePresetPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateRolePreset`.")
+  """
+  Added in 26.4.4. Bulk-soft-delete role presets (admin only).
+  """
+  adminDeleteRolePresets(input: BulkDeleteRolePresetsInput!): BulkDeleteRolePresetsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkDeleteRolePresets`.")
+  """
+  Added in 26.4.4. Bulk-restore soft-deleted role presets (admin only).
+  """
+  adminRestoreRolePresets(input: BulkRestoreRolePresetsInput!): BulkRestoreRolePresetsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkRestoreRolePresets`.")
+  """
+  Added in 26.4.4. Bulk-hard-delete role presets (admin only).
+  """
+  adminPurgeRolePresets(input: BulkPurgeRolePresetsInput!): BulkPurgeRolePresetsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkPurgeRolePresets`.")
+  """
+  Added in 26.10.0. Update a role preset's metadata. Only provided fields will be updated.
+  """
+  updateRolePreset(id: UUID!, input: UpdateRolePresetBodyInput!): UpdateRolePresetPayload!
+  """
+  Added in 26.10.0. Soft-delete a role preset.
+  """
+  deleteRolePreset(id: UUID!): DeleteRolePresetPayload!
+  """
+  Added in 26.10.0. Restore a soft-deleted role preset.
+  """
+  restoreRolePreset(id: UUID!): RestoreRolePresetPayload!
+  """
+  Added in 26.10.0. Purge a role preset together with its permission entries.
+  """
+  purgeRolePreset(id: UUID!): PurgeRolePresetPayload!
+  """
+  Added in 26.10.0. Update several role presets, answering for each one.
+  """
+  partialBulkUpdateRolePresets(input: PartialBulkUpdateRolePresetsInput!): PartialBulkRolePresetsPayload!
+  """
+  Added in 26.10.0. Soft-delete several role presets, answering for each one.
+  """
+  partialBulkDeleteRolePresets(input: PartialBulkDeleteRolePresetsInput!): PartialBulkRolePresetsPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted role presets, answering for each one.
+  """
+  partialBulkRestoreRolePresets(input: PartialBulkRestoreRolePresetsInput!): PartialBulkRolePresetsPayload!
+  """
+  Added in 26.10.0. Purge several role presets, answering for each one.
+  """
+  partialBulkPurgeRolePresets(input: PartialBulkPurgeRolePresetsInput!): PartialBulkRolePresetsPayload!
+  """
+  Added in 26.10.0. Add permission entries to an existing role preset, all or none.
+  """
+  atomicBulkAddRolePresetPermissions(input: BulkAddRolePermissionPresetsInput!): AtomicBulkAddRolePresetPermissionsPayload!
+  """
+  Added in 26.10.0. Remove several role preset permission entries, answering for each one.
+  """
+  partialBulkRemoveRolePresetPermissions(input: PartialBulkRemoveRolePresetPermissionsInput!): PartialBulkRolePresetPermissionsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.4. Get a single role preset by ID (admin only).
+  """
+  adminRolePreset(id: ID!): RolePreset
+  """
+  Added in 26.4.4. List role presets with filtering and pagination (admin only).
+  """
+  adminRolePresets(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller.
+    """
+    usage: RolePresetUsage = null
+  filter: RolePresetFilter = null, orderBy: [RolePresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RolePresetConnection
+}

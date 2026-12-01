@@ -1,0 +1,407 @@
+components:
+  schemas:
+    AdminRevokeLoginSessionInput:
+      description: Input for revoking a login session (admin).
+      properties:
+        session_id:
+          description: ID of the login session to revoke
+          format: uuid
+          title: Session Id
+          type: string
+      required:
+        - session_id
+      title: AdminRevokeLoginSessionInput
+      type: object
+    AdminSearchLoginSessionsInput:
+      description: Input for searching login sessions (admin).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/LoginSessionFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: AdminSearchLoginSessionsInput
+      type: object
+    AdminUnblockUserInput:
+      description: Input for clearing the failed-login rate limit block for a user (admin).
+      properties:
+        username:
+          description: Username of the user to unblock
+          title: Username
+          type: string
+      required:
+        - username
+      title: AdminUnblockUserInput
+      type: object
+    LoginSessionFilter:
+      description: Filter for login sessions.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: All conditions must match
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: None of the conditions must match
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: At least one condition must match
+          title: Or
+        access_key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Access key filter. Deprecated since 26.10.0. Use `user_id`
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by created_at datetime
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by login session ID.
+        last_accessed_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by last_accessed_at datetime
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/LoginSessionStatusFilter'
+            - type: "null"
+          default: null
+          description: Status filter
+        user_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: User ID filter
+      title: LoginSessionFilter
+      type: object
+    LoginSessionOrder:
+      description: Ordering specification for login sessions.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          $ref: '#/components/schemas/LoginSessionOrderField'
+      required:
+        - field
+      title: LoginSessionOrder
+      type: object
+    LoginSessionOrderField:
+      description: Fields available for ordering login sessions.
+      enum:
+        - created_at
+        - status
+        - last_accessed_at
+      title: LoginSessionOrderField
+      type: string
+    LoginSessionStatus:
+      description: Status of a login session.
+      enum:
+        - active
+        - invalidated
+        - revoked
+      title: LoginSessionStatus
+      type: string
+    LoginSessionStatusFilter:
+      description: Filter for login session status.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/LoginSessionStatus'
+            - type: "null"
+          default: null
+          description: Exact status match
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionStatus'
+              type: array
+            - type: "null"
+          default: null
+          description: Status is in list
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/LoginSessionStatus'
+            - type: "null"
+          default: null
+          description: Excludes exact status match
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionStatus'
+              type: array
+            - type: "null"
+          default: null
+          description: Status is not in list
+          title: Not In
+      title: LoginSessionStatusFilter
+      type: object
+    MyRevokeLoginSessionInput:
+      description: Input for revoking a login session (current user).
+      properties:
+        session_id:
+          description: ID of the login session to revoke
+          format: uuid
+          title: Session Id
+          type: string
+      required:
+        - session_id
+      title: MyRevokeLoginSessionInput
+      type: object
+    MySearchLoginSessionsInput:
+      description: Input for searching login sessions (current user).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/LoginSessionFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginSessionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: MySearchLoginSessionsInput
+      type: object
+paths:
+  /v2/login-sessions/my/revoke:
+    post:
+      description: |
+        Revoke a login session owned by the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-sessions.my_revoke
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyRevokeLoginSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-sessions
+  /v2/login-sessions/my/search:
+    post:
+      description: |
+        Search login sessions owned by the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-sessions.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchLoginSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-sessions
+  /v2/login-sessions/revoke:
+    post:
+      description: |
+        Revoke a login session (admin, no ownership check).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/login-sessions.admin_revoke
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRevokeLoginSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-sessions
+  /v2/login-sessions/search:
+    post:
+      description: |
+        Search login sessions with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/login-sessions.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchLoginSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-sessions
+  /v2/login-sessions/unblock-user:
+    post:
+      description: |
+        Clear the failed-login rate limit block for a user (admin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/login-sessions.admin_unblock_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUnblockUserInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-sessions

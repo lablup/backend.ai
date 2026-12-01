@@ -1,0 +1,658 @@
+"""
+Added in 26.4.4. Error information for a model card that failed during bulk deletion.
+"""
+type BulkDeleteModelCardV2Error {
+  """
+  UUID of the model card that failed to delete.
+  """
+  cardId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.4. Input for bulk-deleting multiple model cards.
+"""
+input BulkDeleteModelCardsV2Input {
+  """
+  List of model card UUIDs to delete.
+  """
+  ids: [UUID!]!
+  """
+  Options for the delete operation.
+  """
+  options: DeleteModelCardV2Options = null
+}
+
+"""
+Added in 26.4.4. Payload for bulk model card deletion.
+"""
+type BulkDeleteModelCardsV2Payload {
+  """
+  UUIDs of model cards that were successfully deleted.
+  """
+  successes: [UUID!]!
+  """
+  List of errors for model cards that failed to delete.
+  """
+  failed: [BulkDeleteModelCardV2Error!]!
+}
+
+"""
+Added in 26.4.2. Create model card input.
+"""
+input CreateModelCardV2Input {
+  """
+  Model card name.
+  """
+  name: String!
+  """
+  VFolder ID.
+  """
+  vfolderId: UUID!
+  """
+  MODEL_STORE project UUID where the model card belongs.
+  """
+  modelStoreProjectId: UUID!
+  """
+  Domain name.
+  """
+  domainName: String = null
+  """
+  Author.
+  """
+  author: String = null
+  """
+  Model title.
+  """
+  title: String = null
+  """
+  Model version.
+  """
+  modelVersion: String = null
+  """
+  Description.
+  """
+  description: String = null
+  """
+  ML task.
+  """
+  task: String = null
+  """
+  Category.
+  """
+  category: String = null
+  """
+  Architecture.
+  """
+  architecture: String = null
+  """
+  Frameworks.
+  """
+  framework: [String!] = null
+  """
+  Labels.
+  """
+  label: [String!] = null
+  """
+  License.
+  """
+  license: String = null
+  """
+  README content.
+  """
+  readme: String = null
+  """
+  Access level (public or internal).
+  """
+  accessLevel: ModelCardV2AccessLevel! = INTERNAL
+}
+
+"""
+Added in 26.4.4. Options for the model card delete operation.
+"""
+input DeleteModelCardV2Options {
+  """
+  If true, also soft-delete (move to trash) the model VFolder(s) associated with the deleted model card(s).
+  """
+  deleteAssociatedVfolder: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Input for deploying a model card as a new deployment.
+"""
+input DeployModelCardV2Input {
+  """
+  Target project UUID for the deployment.
+  """
+  projectId: UUID!
+  """
+  Deployment revision preset UUID.
+  """
+  revisionPresetId: UUID!
+  """
+  Resource group name.
+  """
+  resourceGroup: String!
+  """
+  Number of replicas.
+  """
+  desiredReplicaCount: Int! = 1
+  """
+  Override open_to_public. Defaults to the preset value, then False.
+  """
+  openToPublic: Boolean = null
+  """
+  Override replica_count. Defaults to the preset value, then desired_replica_count.
+  """
+  replicaCount: Int = null
+  """
+  Override revision_history_limit. Defaults to the preset value, then 10.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  Override deployment strategy. Defaults to the preset value, then none.
+  """
+  deploymentStrategy: PresetDeploymentStrategyInput = null
+}
+
+"""
+Added in 26.4.2. Result of deploying a model card.
+"""
+type DeployModelCardV2Payload {
+  """
+  ID of the created deployment.
+  """
+  deploymentId: UUID!
+  """
+  Name of the created deployment.
+  """
+  deploymentName: String!
+}
+
+"""
+Added in 26.4.2. Represents a registered AI model with metadata extracted from model-definition.yaml. A model card links to a VFolder containing the actual model files and belongs to a MODEL_STORE type project for access control scoping.
+"""
+type ModelCardV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the model card.
+  """
+  entityId: UUID!
+  """
+  Display name of the registered model.
+  """
+  name: String!
+  """
+  The VFolder that stores the actual model files, weights, and configuration.
+  """
+  vfolderId: UUID!
+  """
+  The domain this model card belongs to, used for access control scoping.
+  """
+  domainName: String!
+  """
+  The MODEL_STORE type project this model card is associated with for access control.
+  """
+  projectId: UUID!
+  """
+  The user who registered this model card.
+  """
+  creatorId: UUID!
+  """
+  Model metadata including authorship, classification, framework info, and licensing extracted from model-definition.yaml.
+  """
+  metadata: ModelCardV2Metadata!
+  """
+  Minimum resource requirements for serving this model. Each entry maps a resource slot (e.g. 'cpu', 'cuda.shares') to its minimum required quantity. Used to filter compatible deployment revision presets via `available_presets`.
+  """
+  minResource: [ModelCardV2ResourceSlotEntry!]
+  """
+  README content from the model VFolder, typically containing usage instructions and model documentation.
+  """
+  readme: String
+  """
+  Access level of the model card (public or internal).
+  """
+  accessLevel: ModelCardV2AccessLevel!
+  """
+  Timestamp when this model card was registered.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the last modification to this model card.
+  """
+  updatedAt: DateTime
+  """
+  The VFolder that stores this model card's files. Resolved through a DataLoader so that listing many model cards does not trigger N+1 fetches.
+  """
+  vfolder: VFolder
+  """
+  Added in 26.4.3. The domain this model card belongs to.
+  """
+  domain: DomainV2
+  """
+  Added in 26.4.3. The project this model card belongs to.
+  """
+  project: ProjectV2
+  """
+  Added in 26.4.3. The user who created this model card.
+  """
+  creator: UserV2
+  """
+  Deployment revision presets that satisfy this model card's minimum resource requirements. Equivalent to the root `model_card_available_presets` query but scoped to this card.
+  """
+  availablePresets(filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetConnection
+}
+
+"""
+Added in 26.4.2. Access level for model cards.
+"""
+enum ModelCardV2AccessLevel {
+  PUBLIC
+  INTERNAL
+}
+
+"""
+Added in 26.4.2. Paginated list of model cards.
+"""
+type ModelCardV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ModelCardV2Edge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ModelCardV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ModelCardV2!
+}
+
+"""
+Added in 26.4.2. Filter for model cards.
+"""
+input ModelCardV2Filter {
+  """
+  Added in 26.9.0. Filter by model card ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Name filter.
+  """
+  name: StringFilter = null
+  """
+  Added in 26.9.0. Filter by the VFolder holding the model.
+  """
+  vfolderId: UUIDFilter = null
+  """
+  Domain filter.
+  """
+  domainName: StringFilter = null
+  """
+  Project filter.
+  """
+  projectId: UUIDFilter = null
+  """
+  Added in 26.9.0. Filter by the user who created the model card.
+  """
+  creatorId: UUIDFilter = null
+  """
+  Added in 26.9.0. Author filter.
+  """
+  author: StringFilter = null
+  """
+  Added in 26.9.0. Title filter.
+  """
+  title: StringFilter = null
+  """
+  Added in 26.9.0. Model version filter.
+  """
+  modelVersion: StringFilter = null
+  """
+  Added in 26.9.0. Task filter.
+  """
+  task: StringFilter = null
+  """
+  Added in 26.9.0. Category filter.
+  """
+  category: StringFilter = null
+  """
+  Added in 26.9.0. Architecture filter.
+  """
+  architecture: StringFilter = null
+  """
+  Added in 26.9.0. License filter.
+  """
+  license: StringFilter = null
+  """
+  Added in 26.9.0. Access level filter. The column stores the level as text, so this is a string match rather than an enum comparison.
+  """
+  accessLevel: StringFilter = null
+  """
+  Filter by the storage host backing the model card's VFolder. Matches via an EXISTS subquery against the VFolder host column.
+  """
+  storageHost: StringFilter = null@deprecated(reason: "Deprecated since 26.9.0. Search vfolders by host first, then pass their ids as `usedBy.vfolder`.")
+  """
+  Added in 26.9.0. Creation datetime filter.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Update datetime filter.
+  """
+  updatedAt: NullableDateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by conditions on the minimum resource requirements.
+  """
+  minResource: ModelCardV2ResourceRequirementNestedFilter = null
+  """
+  Combine nested filters with logical AND.
+  """
+  AND: [ModelCardV2Filter!] = null
+  """
+  Combine nested filters with logical OR.
+  """
+  OR: [ModelCardV2Filter!] = null
+  """
+  Negate the combined result of nested filters.
+  """
+  NOT: [ModelCardV2Filter!] = null
+}
+
+"""
+Added in 26.4.2. Metadata extracted from the model-definition.yaml file in the model VFolder. Contains authorship, classification, and framework information used for discovery and compatibility checks.
+"""
+type ModelCardV2Metadata {
+  """
+  The author or organization that created this model.
+  """
+  author: String
+  """
+  Human-readable display title for the model.
+  """
+  title: String
+  """
+  Version string of the model (e.g., '1.0', '2.3.1').
+  """
+  modelVersion: String
+  """
+  Brief summary of what the model does and its intended use cases.
+  """
+  description: String
+  """
+  The primary ML task this model performs (e.g., 'text-generation', 'image-classification').
+  """
+  task: String
+  """
+  High-level category for the model (e.g., 'NLP', 'Computer Vision').
+  """
+  category: String
+  """
+  Model architecture name (e.g., 'transformer', 'diffusion', 'CNN').
+  """
+  architecture: String
+  """
+  List of ML frameworks required to run the model (e.g., 'PyTorch', 'TensorFlow', 'JAX').
+  """
+  framework: [String!]!
+  """
+  Classification labels and tags for categorization and search (e.g., 'text-generation', 'vision', 'multilingual').
+  """
+  label: [String!]!
+  """
+  License under which the model is distributed (e.g., 'Apache-2.0', 'MIT').
+  """
+  license: String
+}
+
+"""
+Added in 26.4.2. Order specification.
+"""
+input ModelCardV2OrderBy {
+  """
+  Field to order by.
+  """
+  field: ModelCardV2OrderField!
+  """
+  ASC or DESC.
+  """
+  direction: String! = "ASC"
+}
+
+"""
+Added in 26.4.2. Order fields for model cards.
+"""
+enum ModelCardV2OrderField {
+  ENTITY_ID
+  NAME
+  VFOLDER_ID
+  DOMAIN_NAME
+  PROJECT_ID
+  CREATOR_ID
+  AUTHOR
+  TITLE
+  MODEL_VERSION
+  TASK
+  CATEGORY
+  ARCHITECTURE
+  LICENSE
+  ACCESS_LEVEL
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.9.0. Filter for one minimum resource requirement of a model card.
+"""
+input ModelCardV2ResourceRequirementFilter {
+  """
+  Resource slot name filter.
+  """
+  slotName: StringFilter = null
+  """
+  Minimum quantity filter.
+  """
+  minQuantity: DecimalFilter = null
+}
+
+"""
+Added in 26.9.0. Filter model cards by conditions on their minimum resource requirements.
+"""
+input ModelCardV2ResourceRequirementNestedFilter {
+  """
+  Matches cards that carry at least one requirement when true, and cards carrying none when false. Says nothing about what the requirements hold.
+  """
+  exists: Boolean = null
+  """
+  Matches cards with at least one requirement satisfying all conditions.
+  """
+  some: ModelCardV2ResourceRequirementFilter = null
+  """
+  Matches cards where every requirement satisfies all conditions (also true when the card has none).
+  """
+  every: ModelCardV2ResourceRequirementFilter = null
+  """
+  Matches cards with no requirement satisfying all conditions.
+  """
+  none: ModelCardV2ResourceRequirementFilter = null
+}
+
+"""
+Added in 26.4.2. A single resource requirement entry for a model card. The quantity is represented as a string because model card requirements are descriptive (display/matching) rather than arithmetic.
+"""
+type ModelCardV2ResourceSlotEntry {
+  """
+  Resource type identifier (e.g., 'cpu', 'mem', 'cuda.shares').
+  """
+  resourceType: String!
+  """
+  Minimum required quantity for this resource as a decimal string.
+  """
+  quantity: String!
+}
+
+"""
+Added in 26.4.2. Scope for model card queries within a MODEL_STORE project.
+"""
+input ProjectModelCardV2Scope {
+  """
+  MODEL_STORE project UUID.
+  """
+  projectId: UUID!
+}
+
+"""
+Added in 26.4.2. Result of scanning a MODEL_STORE project for model cards.
+"""
+type ScanProjectModelCardsV2Payload {
+  """
+  Number of newly created model cards.
+  """
+  createdCount: Int!
+  """
+  Number of updated model cards.
+  """
+  updatedCount: Int!
+  """
+  Per-vfolder error messages.
+  """
+  errors: [String!]!
+}
+
+"""
+Added in 26.4.2. Update model card input.
+"""
+input UpdateModelCardV2Input {
+  """
+  Model card ID.
+  """
+  id: UUID!
+  """
+  New name.
+  """
+  name: String
+  """
+  Author.
+  """
+  author: String
+  """
+  Title.
+  """
+  title: String
+  """
+  Version.
+  """
+  modelVersion: String
+  """
+  Description.
+  """
+  description: String
+  """
+  ML task.
+  """
+  task: String
+  """
+  Category.
+  """
+  category: String
+  """
+  Architecture.
+  """
+  architecture: String
+  """
+  Frameworks.
+  """
+  framework: [String!]
+  """
+  Labels.
+  """
+  label: [String!]
+  """
+  License.
+  """
+  license: String
+  """
+  README content.
+  """
+  readme: String
+  """
+  Access level (public or internal).
+  """
+  accessLevel: ModelCardV2AccessLevel
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.4. Bulk-delete model cards (admin only) with per-card partial-failure reporting.
+  """
+  adminBulkDeleteModelCardsV2(input: BulkDeleteModelCardsV2Input!): BulkDeleteModelCardsV2Payload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkPurgeModelCardsV2`.")
+  """
+  Added in 26.4.2. Scan a MODEL_STORE project and upsert model cards from vfolder model-definition.yaml files.
+  """
+  scanProjectModelCardsV2(projectId: UUID!): ScanProjectModelCardsV2Payload
+  """
+  Added in 26.4.2. Deploy a model card by creating a deployment with a revision preset.
+  """
+  deployModelCardV2(cardId: UUID!, input: DeployModelCardV2Input!): DeployModelCardV2Payload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Search all model cards (superadmin only).
+  """
+  adminModelCardsV2(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+    """
+    usage: ModelCardUsage = null
+  filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection
+  """
+  Added in 26.4.2. Search model cards within a MODEL_STORE project.
+  """
+  projectModelCardsV2(scope: ProjectModelCardV2Scope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+    """
+    usage: ModelCardUsage = null
+  filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection
+  """
+  Added in 26.9.0. Page through the model cards the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedModelCardsV2(scope: ModelCardScope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+    """
+    usage: ModelCardUsage = null
+  filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection
+  """
+  Added in 26.10.0. Page through the model cards the current user holds through membership.
+  """
+  myModelCardsV2(
+    """
+    Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+    """
+    usage: ModelCardUsage = null
+  filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection
+  """
+  Added in 26.4.2. Get a single model card by ID.
+  """
+  modelCardV2(id: UUID!): ModelCardV2
+}

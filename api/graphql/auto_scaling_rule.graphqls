@@ -1,0 +1,333 @@
+"""
+Added in 25.1.0. Metric source for auto-scaling rules
+"""
+enum AutoScalingMetricSource {
+  KERNEL
+  INFERENCE_FRAMEWORK
+  PROMETHEUS
+}
+
+"""
+Added in 26.9.0. Filter for the auto-scaling metric source.
+"""
+input AutoScalingMetricSourceFilter {
+  """
+  Metric sources to match.
+  """
+  in: [AutoScalingMetricSource!] = null
+  """
+  Exact metric source match.
+  """
+  equals: AutoScalingMetricSource = null
+  """
+  Excludes metric sources in the list.
+  """
+  notIn: [AutoScalingMetricSource!] = null
+  """
+  Excludes exact metric source match.
+  """
+  notEquals: AutoScalingMetricSource = null
+}
+
+"""
+Added in 25.19.0. An auto-scaling rule for a model deployment.
+"""
+type AutoScalingRule implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the auto scaling rule.
+  """
+  fieldId: UUID!
+  """
+  The source of the scaling metric (e.g. KERNEL, INFERENCE_FRAMEWORK).
+  """
+  metricSource: AutoScalingMetricSource!
+  """
+  The metric name field.
+  """
+  metricName: String!
+  """
+  The minimum threshold for scaling (e.g. 0.5).
+  """
+  minThreshold: Decimal
+  """
+  The maximum threshold for scaling (e.g. 21.0).
+  """
+  maxThreshold: Decimal
+  """
+  The step size for scaling (e.g. 1).
+  """
+  stepSize: Int!
+  """
+  The time window in seconds for scaling (e.g. 60).
+  """
+  timeWindow: Int!
+  """
+  The minimum number of replicas (e.g. 1).
+  """
+  minReplicas: Int
+  """
+  The maximum number of replicas (e.g. 10).
+  """
+  maxReplicas: Int
+  """
+  Added in 26.4.2. The Prometheus query preset ID for PROMETHEUS metric source.
+  """
+  prometheusQueryPresetId: ID
+  createdAt: DateTime!
+  lastTriggeredAt: DateTime
+  """
+  Added in 26.4.3. The Prometheus query preset used for metric-based auto-scaling.
+  """
+  queryPreset: QueryDefinition
+}
+
+"""
+Added in 25.19.0. Connection for auto-scaling rules.
+"""
+type AutoScalingRuleConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [AutoScalingRuleEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type AutoScalingRuleEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AutoScalingRule!
+}
+
+"""
+Added in 25.19.0. 
+"""
+input AutoScalingRuleFilter {
+  createdAt: DateTimeFilter = null
+  lastTriggeredAt: NullableDateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by rule ID.
+  """
+  fieldId: UUIDFilter = null
+  """
+  Added in 26.9.0. Filter by metric source.
+  """
+  metricSource: AutoScalingMetricSourceFilter = null
+  """
+  Added in 26.9.0. Filter by metric name.
+  """
+  metricName: StringFilter = null
+  """
+  Added in 26.9.0. Filter by the scale-down threshold.
+  """
+  minThreshold: DecimalFilter = null
+  """
+  Added in 26.9.0. Filter by the scale-up threshold.
+  """
+  maxThreshold: DecimalFilter = null
+  """
+  Added in 26.9.0. Filter by step size.
+  """
+  stepSize: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the cooldown window.
+  """
+  timeWindow: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the replica floor.
+  """
+  minReplicas: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the replica ceiling.
+  """
+  maxReplicas: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the Prometheus query preset.
+  """
+  prometheusQueryPresetId: UUIDFilter = null
+  AND: [AutoScalingRuleFilter!] = null
+  OR: [AutoScalingRuleFilter!] = null
+  NOT: [AutoScalingRuleFilter!] = null
+}
+
+"""
+Added in 25.19.0. 
+"""
+input AutoScalingRuleOrderBy {
+  field: AutoScalingRuleOrderField!
+  direction: OrderDirection! = DESC
+}
+
+enum AutoScalingRuleOrderField {
+  CREATED_AT
+  FIELD_ID
+  METRIC_SOURCE
+  METRIC_NAME
+  MIN_THRESHOLD
+  MAX_THRESHOLD
+  STEP_SIZE
+  TIME_WINDOW
+  MIN_REPLICAS
+  MAX_REPLICAS
+  PROMETHEUS_QUERY_PRESET_ID
+  LAST_TRIGGERED_AT
+}
+
+"""
+Added in 25.19.0. Input for creating an auto-scaling rule.
+"""
+input CreateAutoScalingRuleInput {
+  modelDeploymentId: ID!
+  metricSource: AutoScalingMetricSource!
+  metricName: String!
+  minThreshold: Decimal
+  maxThreshold: Decimal
+  stepSize: Int!
+  timeWindow: Int!
+  minReplicas: Int
+  maxReplicas: Int
+  prometheusQueryPresetId: ID = null
+}
+
+"""
+Added in 25.19.0. Payload for creating an auto-scaling rule.
+"""
+type CreateAutoScalingRulePayload {
+  """
+  Created auto-scaling rule
+  """
+  rule: AutoScalingRule!
+}
+
+"""
+Added in 25.16.0. Input for deleting an auto-scaling rule
+"""
+input DeleteAutoScalingRuleInput {
+  id: ID!
+}
+
+"""
+Added in 25.19.0. Payload for deleting an auto-scaling rule.
+"""
+type DeleteAutoScalingRulePayload {
+  """
+  ID of the deleted auto-scaling rule
+  """
+  id: ID!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk auto-scaling rule operation: the rules processed and the ones that failed.
+"""
+type PartialBulkAutoScalingRulesPayload {
+  """
+  The rules processed.
+  """
+  successes: [AutoScalingRule!]!
+  """
+  The rules not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for permanently removing several auto-scaling rules, each answered for separately.
+"""
+input PartialBulkPurgeAutoScalingRulesInput {
+  """
+  IDs of the auto-scaling rules to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several auto-scaling rules, each answered for separately.
+"""
+input PartialBulkUpdateAutoScalingRulesInput {
+  """
+  The rules to update, each naming its rule by `id`.
+  """
+  items: [UpdateAutoScalingRuleInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for auto-scaling rule purge.
+"""
+type PurgeAutoScalingRulePayload {
+  """
+  Global ID of the purged auto-scaling rule.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged auto-scaling rule.
+  """
+  fieldId: UUID!
+}
+
+"""
+Added in 25.19.0. Input for updating an auto-scaling rule.
+"""
+input UpdateAutoScalingRuleInput {
+  id: ID!
+  metricSource: AutoScalingMetricSource
+  metricName: String
+  minThreshold: Decimal
+  maxThreshold: Decimal
+  stepSize: Int
+  timeWindow: Int
+  minReplicas: Int
+  maxReplicas: Int
+  prometheusQueryPresetId: ID
+}
+
+"""
+Added in 25.19.0. Payload for updating an auto-scaling rule.
+"""
+type UpdateAutoScalingRulePayload {
+  """
+  Updated auto-scaling rule
+  """
+  rule: AutoScalingRule!
+}
+
+extend type Mutation {
+  """
+  Added in 25.16.0. Create auto scaling rule.
+  """
+  createAutoScalingRule(input: CreateAutoScalingRuleInput!): CreateAutoScalingRulePayload
+  """
+  Added in 25.16.0. Update auto scaling rule.
+  """
+  updateAutoScalingRule(input: UpdateAutoScalingRuleInput!): UpdateAutoScalingRulePayload
+  """
+  Added in 25.16.0. Delete auto scaling rule.
+  """
+  deleteAutoScalingRule(input: DeleteAutoScalingRuleInput!): DeleteAutoScalingRulePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeAutoScalingRule`.")
+  """
+  Added in 26.10.0. Permanently remove an auto-scaling rule.
+  """
+  purgeAutoScalingRule(id: UUID!): PurgeAutoScalingRulePayload!
+  """
+  Added in 26.10.0. Update several auto-scaling rules, answering for each one.
+  """
+  partialBulkUpdateAutoScalingRules(input: PartialBulkUpdateAutoScalingRulesInput!): PartialBulkAutoScalingRulesPayload!
+  """
+  Added in 26.10.0. Permanently remove several auto-scaling rules, answering for each one.
+  """
+  partialBulkPurgeAutoScalingRules(input: PartialBulkPurgeAutoScalingRulesInput!): PartialBulkAutoScalingRulesPayload!
+}

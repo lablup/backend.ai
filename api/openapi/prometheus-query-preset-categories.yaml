@@ -1,0 +1,302 @@
+components:
+  schemas:
+    CategoryFilter:
+      description: Filter for prometheus query preset category search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/CategoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/CategoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/CategoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name
+      title: CategoryFilter
+      type: object
+    CategoryOrder:
+      description: Order specification for prometheus query preset categories.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/CategoryOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: CategoryOrder
+      type: object
+    CategoryOrderField:
+      description: Fields available for ordering prometheus query preset categories.
+      enum:
+        - name
+        - created_at
+      title: CategoryOrderField
+      type: string
+    CreateCategoryInput:
+      description: Input for creating a prometheus query preset category.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Optional category description
+          title: Description
+        name:
+          description: Human-readable category name
+          maxLength: 128
+          minLength: 1
+          title: Name
+          type: string
+      required:
+        - name
+      title: CreateCategoryInput
+      type: object
+    DeleteCategoryInput:
+      description: Input for deleting a prometheus query preset category.
+      properties:
+        id:
+          description: Category ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteCategoryInput
+      type: object
+    PartialBulkPurgeQueryPresetCategoriesInput:
+      description: Input for purging several categories, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the categories to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeQueryPresetCategoriesInput
+      type: object
+    SearchCategoriesInput:
+      description: |-
+        Input for searching prometheus query preset categories with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/CategoryFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - maximum: 1000
+              minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum items to return
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/CategoryOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: SearchCategoriesInput
+      type: object
+paths:
+  /v2/prometheus-query-preset-categories:
+    post:
+      description: |
+        Create a new prometheus query preset category.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/prometheus-query-preset-categories.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories
+  /v2/prometheus-query-preset-categories/{category_id}:
+    delete:
+      description: |
+        Permanently remove a category.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-preset-categories.purge
+      parameters:
+        - in: path
+          name: category_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories
+    get:
+      description: |
+        Get a single category by ID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-preset-categories.get
+      parameters:
+        - in: path
+          name: category_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories
+  /v2/prometheus-query-preset-categories/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/prometheus-query-preset-categories/{category_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/prometheus-query-preset-categories.delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteCategoryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories
+  /v2/prometheus-query-preset-categories/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several categories, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-preset-categories.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeQueryPresetCategoriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories
+  /v2/prometheus-query-preset-categories/search:
+    post:
+      description: |
+        Search prometheus query preset categories.
+
+        Available to any authenticated user since categories are a shared
+        catalog for organizing metric query templates.
+
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-preset-categories.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchCategoriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-preset-categories

@@ -1,0 +1,989 @@
+"""
+Added in 26.2.0. Error information for a failed user in bulk creation.
+"""
+type BulkCreateUserV2Error {
+  """
+  Original position in the input list.
+  """
+  index: Int!
+  """
+  Username of the user that failed.
+  """
+  username: String!
+  """
+  Email of the user that failed.
+  """
+  email: String!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.2.0. Input for bulk creating multiple users. Each user has individual specifications.
+"""
+input BulkCreateUserV2Input {
+  """
+  List of user creation inputs.
+  """
+  users: [CreateUserV2Input!]!
+}
+
+"""
+Added in 26.2.0. Payload for bulk user creation mutation. Deprecated since 26.4.4.
+"""
+type BulkCreateUsersV2Payload {
+  """
+  List of successfully created users.
+  """
+  createdUsers: [UserV2!]!
+  """
+  List of errors for users that failed to create.
+  """
+  failed: [BulkCreateUserV2Error!]!
+}
+
+"""
+Added in 26.3.0. Error information for a failed user in bulk purge.
+"""
+type BulkPurgeUserV2Error {
+  """
+  UUID of the user that failed to purge.
+  """
+  userId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.3.0. Input for permanently deleting multiple users. This action is irreversible.
+"""
+input BulkPurgeUsersV2Input {
+  """
+  List of user UUIDs to purge.
+  """
+  userIds: [UUID!]!
+  """
+  Options for the purge operation.
+  """
+  options: BulkPurgeUsersV2Options = null
+}
+
+"""
+Added in 26.3.0. Options for bulk user purge operation.
+"""
+input BulkPurgeUsersV2Options {
+  """
+  If true, migrate shared virtual folders to the admin user before purging.
+  """
+  purgeSharedVfolders: Boolean! = false
+  """
+  If true, delegate endpoint ownership to the admin user before purging.
+  """
+  delegateEndpointOwnership: Boolean! = false
+}
+
+"""
+Added in 26.3.0. Payload for bulk user permanent deletion mutation.
+"""
+type BulkPurgeUsersV2Payload {
+  """
+  Added in 26.9.0. UUIDs of the users that were purged, in the order they were requested. Together with `failed` this answers for every requested user exactly once.
+  """
+  successes: [UUID!]!
+  """
+  Added in 26.3.0. Number of users successfully purged. Deprecated since 26.9.0.
+  """
+  purgedCount: Int! @deprecated(reason: "Use the length of successes.")
+  """
+  List of errors for users that failed to purge.
+  """
+  failed: [BulkPurgeUserV2Error!]!
+}
+
+"""
+Added in 26.3.0. Error information for a failed user in bulk update.
+"""
+type BulkUpdateUserV2Error {
+  """
+  UUID of the user that failed to update.
+  """
+  userId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.3.0. Input for bulk updating multiple users. Each user has individual update specifications.
+"""
+input BulkUpdateUserV2Input {
+  """
+  List of user update inputs.
+  """
+  users: [BulkUpdateUserV2ItemInput!]!
+}
+
+"""
+Added in 26.3.0. Input for a single user update within a bulk operation. Pairs a user ID with the fields to update.
+"""
+input BulkUpdateUserV2ItemInput {
+  """
+  UUID of the user to update.
+  """
+  userId: UUID!
+  """
+  Fields to update for this user.
+  """
+  input: UpdateUserV2Input!
+}
+
+"""
+Added in 26.3.0. Payload for bulk user update mutation.
+"""
+type BulkUpdateUsersV2Payload {
+  """
+  List of successfully updated users.
+  """
+  updatedUsers: [UserV2!]!
+  """
+  List of errors for users that failed to update.
+  """
+  failed: [BulkUpdateUserV2Error!]!
+}
+
+"""
+Added in 26.2.0. Input for creating a new user. Required fields: email, username, password, domain_name, need_password_change, status, role.
+"""
+input CreateUserV2Input {
+  """
+  User's email address. Must be unique across the system.
+  """
+  email: String!
+  """
+  Unique username for login.
+  """
+  username: String!
+  """
+  Initial password for the user.
+  """
+  password: String!
+  """
+  Domain to assign the user to.
+  """
+  domainName: String!
+  """
+  If true, user must change password on first login.
+  """
+  needPasswordChange: Boolean!
+  """
+  Initial account status.
+  """
+  status: UserStatusV2!
+  """
+  User role determining access permissions.
+  """
+  role: UserRoleV2!
+  """
+  User's full display name.
+  """
+  fullName: String = null
+  """
+  Optional description or notes about the user.
+  """
+  description: String = null
+  """
+  List of project (group) IDs to assign the user to.
+  """
+  groupIds: [UUID!] = null
+  """
+  Allowed client IP addresses or CIDR ranges.
+  """
+  allowedClientIp: [String!] = null
+  """
+  Whether to enable TOTP two-factor authentication.
+  """
+  totpActivated: Boolean! = false
+  """
+  Name of the user resource policy to apply.
+  """
+  resourcePolicy: String! = "default"
+  """
+  Whether this user can create sudo sessions.
+  """
+  sudoSessionEnabled: Boolean! = false
+  """
+  User ID (UID) for container processes.
+  """
+  containerUid: Int = null
+  """
+  Primary group ID (GID) for container processes.
+  """
+  containerMainGid: Int = null
+  """
+  Supplementary group IDs for container processes.
+  """
+  containerGids: [Int!] = null
+}
+
+"""
+Added in 26.2.0. Payload for user creation mutation.
+"""
+type CreateUserV2Payload {
+  """
+  The newly created user.
+  """
+  user: UserV2!
+  """
+  Added in 26.4.4. The default keypair automatically generated for the user, including its one-time secret key.
+  """
+  keypair: CreateKeypairPayload!
+}
+
+"""
+Added in 26.2.0. Payload for single user soft-delete mutation.
+"""
+type DeleteUserV2Payload {
+  """
+  Whether the deletion was successful.
+  """
+  success: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `user`.")
+  """
+  Added in 26.10.0. The soft-deleted user.
+  """
+  user: UserV2!
+}
+
+"""
+Added in 26.2.0. Input for soft-deleting multiple users. Soft delete changes user status to DELETED but preserves data.
+"""
+input DeleteUsersV2Input {
+  """
+  List of user UUIDs to soft-delete.
+  """
+  userIds: [UUID!]!
+}
+
+"""
+Added in 26.2.0. Payload for bulk user soft-delete mutation.
+"""
+type DeleteUsersV2Payload {
+  """
+  Number of users successfully soft-deleted.
+  """
+  deletedCount: Int!
+}
+
+"""
+Added in 26.2.0. Scope for querying users within a specific domain. Used to restrict user queries to a particular domain context.
+"""
+input DomainUserV2Scope {
+  """
+  Domain name to scope the user query. Only users belonging to this domain will be returned.
+  """
+  domainName: String!
+}
+
+"""
+Added in 26.2.0. Common timestamp fields for entity lifecycle tracking. Reusable across different entity types.
+"""
+type EntityTimestamps {
+  """
+  Timestamp when this entity was created.
+  """
+  createdAt: DateTime
+  """
+  Timestamp when this entity was last modified.
+  """
+  modifiedAt: DateTime
+}
+
+"""
+Added in 26.4.4. Filter for integer array fields. Supports 'contains' (column contains this single value), 'contains_any' (column contains any of these values), and 'contains_all' (column contains all of these values).
+"""
+input IntArrayFilter {
+  contains: Int = null
+  containsAny: [Int!] = null
+  containsAll: [Int!] = null
+}
+
+"""
+Added in 26.2.0. Input for permanently deleting a user and all associated data. This action is irreversible.
+"""
+input PurgeUserV2Input {
+  """
+  UUID of the user to purge.
+  """
+  userId: UUID!
+  """
+  Added in 26.4.2. Options for the purge operation.
+  """
+  options: PurgeUserV2Options = null
+}
+
+"""
+Added in 26.4.2. Options for single user purge operation.
+"""
+input PurgeUserV2Options {
+  """
+  If true, migrate shared virtual folders to the admin user before purging.
+  """
+  purgeSharedVfolders: Boolean! = false
+  """
+  If true, delegate endpoint ownership to the admin user before purging.
+  """
+  delegateEndpointOwnership: Boolean! = false
+}
+
+"""
+Added in 26.2.0. Payload for single user permanent deletion mutation.
+"""
+type PurgeUserV2Payload {
+  """
+  Whether the purge was successful.
+  """
+  success: Boolean!
+}
+
+"""
+Added in 26.9.0. Payload for single user restore mutation.
+"""
+type RestoreUserV2Payload {
+  """
+  Whether the restore was successful.
+  """
+  success: Boolean!
+}
+
+"""
+Added in 26.4.2. Error information for a user that failed to be unassigned.
+"""
+type UnassignUserError {
+  """
+  UUID of the user that failed to be unassigned.
+  """
+  userId: UUID!
+  """
+  Error message describing the failure reason.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after clearing a user's failed-login block.
+"""
+type UnblockUserPayload {
+  """
+  Whether the unblock was successful
+  """
+  success: Boolean!
+}
+
+"""
+Added in 26.3.0. Input for updating user information. All fields are optional - only provided fields will be updated.
+"""
+input UpdateUserV2Input {
+  """
+  New username.
+  """
+  username: String
+  """
+  New password.
+  """
+  password: String
+  """
+  Added in 26.10.0. Current password, required when changing your own password.
+  """
+  oldPassword: String
+  """
+  New full display name.
+  """
+  fullName: String
+  """
+  New description.
+  """
+  description: String
+  """
+  New account status, ACTIVE or INACTIVE. DELETED is deprecated since 26.10.0: it is handled as `adminDeleteUserV2`, and ACTIVE on a deleted user as `adminRestoreUserV2`.
+  """
+  status: UserStatusV2
+  """
+  New user role.
+  """
+  role: UserRoleV2
+  """
+  New domain assignment.
+  """
+  domainName: String
+  """
+  New project (group) assignments. Replaces existing assignments.
+  """
+  groupIds: [UUID!]
+  """
+  New allowed client IP addresses or CIDR ranges.
+  """
+  allowedClientIp: [String!]
+  """
+  Set password change requirement.
+  """
+  needPasswordChange: Boolean
+  """
+  New user resource policy name.
+  """
+  resourcePolicy: String
+  """
+  Enable or disable sudo session capability.
+  """
+  sudoSessionEnabled: Boolean
+  """
+  Set the primary API access key.
+  """
+  mainAccessKey: String
+  """
+  New container user ID.
+  """
+  containerUid: Int
+  """
+  New container primary group ID.
+  """
+  containerMainGid: Int
+  """
+  New container supplementary group IDs.
+  """
+  containerGids: [Int!]
+}
+
+"""
+Added in 26.3.0. Payload for user update mutation.
+"""
+type UpdateUserV2Payload {
+  """
+  The updated user.
+  """
+  user: UserV2!
+}
+
+"""
+Added in 26.10.0. Number of sessions a user is running.
+"""
+type UserConcurrency {
+  """
+  User UUID.
+  """
+  userId: UUID!
+  """
+  Number of interactive, batch and inference sessions the user is running.
+  """
+  sessionCount: Int!
+  """
+  Number of system sessions, such as SFTP sessions, the user is running.
+  """
+  privateSessionCount: Int!
+}
+
+"""
+Added in 26.10.0. Payload for user resource allocation query.
+"""
+type UserResourceAllocationV2 {
+  """
+  User resource usage summed across all of the user's keypairs.
+  """
+  user: ScopeResourceUsageV2!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped user query. Each list is OR'd internally and across lists, and every scope named is authorized before the read runs.
+"""
+input UserScope {
+  """
+  Domains whose users are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Projects whose users are being read.
+  """
+  project: [UUIDScope!] = null
+  """
+  Added in 26.9.0. Roles whose holders are being read.
+  """
+  role: [UUIDScope!] = null
+}
+
+"""
+Added in 26.2.0. User account status. ACTIVE: User can log in and use the system. INACTIVE: User account is disabled but preserved. DELETED: User has been soft-deleted. BEFORE_VERIFICATION: User account is pending email verification.
+"""
+enum UserStatusV2 {
+  ACTIVE
+  INACTIVE
+  DELETED
+  BEFORE_VERIFICATION
+}
+
+"""
+Added in 26.2.0. Filter for UserStatusV2 enum fields. Supports equals, in, not_equals, and not_in operations.
+"""
+input UserStatusV2EnumFilter {
+  equals: UserStatusV2 = null
+  """
+  The in  field.
+  """
+  in: [UserStatusV2!] = null
+  notEquals: UserStatusV2 = null
+  notIn: [UserStatusV2!] = null
+}
+
+"""
+Added in 24.09.0. Scope parameters for filtering user usage buckets.
+"""
+input UserUsageScope {
+  """
+  Resource group to filter usage buckets by.
+  """
+  resourceGroupName: String!
+  """
+  Project ID that the user belongs to (required for user-level usage).
+  """
+  projectId: UUID!
+}
+
+"""
+Added in 26.2.0. User entity with structured field groups. Provides comprehensive user information organized into logical categories: basic_info (profile), status (account state), organization (permissions), security (auth settings), container (execution settings), and timestamps.
+"""
+type UserV2 implements Node @key(fields: "id") {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the user.
+  """
+  entityId: UUID!
+  """
+  Basic profile information including username, email, and display name.
+  """
+  basicInfo: UserV2BasicInfo!
+  """
+  Account status and password-related flags.
+  """
+  status: UserV2StatusInfo!
+  """
+  Organizational context including domain, role, and resource policy.
+  """
+  organization: UserV2OrganizationInfo!
+  """
+  Security settings including IP restrictions and TOTP configuration.
+  """
+  security: UserV2SecurityInfo!
+  """
+  Container execution settings including UID/GID mappings.
+  """
+  container: UserV2ContainerSettings!
+  """
+  Creation and modification timestamps.
+  """
+  timestamps: EntityTimestamps!
+  """
+  Fair share record for this user in the specified resource group and project. Returns the scheduling priority configuration for this user. Always returns an object, even if no explicit configuration exists (in which case default values are used).
+  """
+  fairShare(scope: UserFairShareScope!): UserFairShare
+  """
+  Usage buckets for this user, filtered by resource group and project. Returns aggregated resource usage statistics over time.
+  """
+  usageBuckets(scope: UserUsageScope!, filter: UserUsageBucketFilter = null, orderBy: [UserUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserUsageBucketConnection
+  """
+  The domain this user belongs to.
+  """
+  domain: DomainV2
+  """
+  Projects this user is a member of.
+  """
+  projects(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.9.0. Resource groups this user may schedule on.
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection
+  """
+  Added in 26.10.0. VFolders auto-mounted into every session this user creates. Those of the user's personal project are not included.
+  """
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderAutoMountConnection
+}
+
+"""
+Added in 26.2.0. Basic user profile information. Contains identity and descriptive fields for the user account.
+"""
+type UserV2BasicInfo {
+  """
+  Unique username for login. May be null if only email-based login is used.
+  """
+  username: String
+  """
+  User's email address. Used for login and notifications.
+  """
+  email: String!
+  """
+  User's full display name.
+  """
+  fullName: String
+  """
+  Optional description or notes about the user.
+  """
+  description: String
+  """
+  Added in 26.4.2. External system integration identifier.
+  """
+  integrationName: String
+}
+
+"""
+Added in 26.2.0. Paginated connection for user records. Provides relay-style cursor-based pagination for efficient traversal of user data. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type UserV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [UserV2Edge!]!
+  """
+  Total number of user records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.2.0. Container execution settings for the user. Defines UID/GID mappings for containers created by this user.
+"""
+type UserV2ContainerSettings {
+  """
+  User ID (UID) to use inside containers. If null, system default is used.
+  """
+  containerUid: Int
+  """
+  Primary group ID (GID) to use inside containers. If null, system default is used.
+  """
+  containerMainGid: Int
+  """
+  Additional supplementary group IDs for container processes.
+  """
+  containerGids: [Int!]
+}
+
+"""
+An edge in a connection.
+"""
+type UserV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: UserV2!
+}
+
+"""
+Added in 26.2.0. Filter input for querying users. Supports filtering by UUID, username, email, status, domain, integration_name, role, creation time, and nested domain/project filters. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input UserV2Filter {
+  """
+  Filter by user UUID.
+  """
+  uuid: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by user ID.
+  """
+  entityId: UUIDFilter = null
+  username: StringFilter = null
+  email: StringFilter = null
+  """
+  Added in 26.4.4. Filter by full name.
+  """
+  fullName: StringFilter = null
+  """
+  Added in 26.4.4. Filter by description.
+  """
+  description: StringFilter = null
+  status: UserStatusV2EnumFilter = null
+  """
+  Added in 26.4.4. Filter by status info detail.
+  """
+  statusInfo: StringFilter = null
+  domainName: StringFilter = null
+  """
+  Added in 26.9.0. Filter by domain ID.
+  """
+  domainId: UUIDFilter = null
+  """
+  Added in 26.4.2. Filter by external integration identifier.
+  """
+  integrationName: StringFilter = null
+  """
+  Added in 26.4.4. Filter by user resource policy name.
+  """
+  resourcePolicy: StringFilter = null
+  role: UserRoleV2EnumFilter = null
+  """
+  Added in 26.4.4. Filter by whether a password change is required.
+  """
+  needPasswordChange: Boolean = null
+  """
+  Added in 26.4.4. Filter by whether TOTP two-factor auth is activated.
+  """
+  totpActivated: Boolean = null
+  """
+  Added in 26.4.4. Filter by whether sudo sessions are enabled.
+  """
+  sudoSessionEnabled: Boolean = null
+  """
+  Added in 26.4.4. Filter by container UID.
+  """
+  containerUid: IntFilter = null
+  """
+  Added in 26.4.4. Filter by container main GID.
+  """
+  containerMainGid: IntFilter = null
+  """
+  Added in 26.4.4. Filter by container supplementary GIDs.
+  """
+  containerGids: IntArrayFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by last modification timestamp.
+  """
+  modifiedAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by when TOTP two-factor auth was activated.
+  """
+  totpActivatedAt: NullableDateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by conditions on the user's keypairs.
+  """
+  keypairs: UserKeypairNestedFilter = null
+  """
+  Filter by the user's domain. Deprecated since 26.9.0. The condition is evaluated on rows the caller may not be able to read. Use the `domainName` filter, or look the domain up first.
+  """
+  domain: UserDomainNestedFilter = null
+  """
+  Filter by the user's projects. Deprecated since 26.9.0. The condition is evaluated on rows the caller may not be able to read. Use `projectUsersV2`, which reads the users of one project.
+  """
+  project: UserProjectNestedFilter = null
+  """
+  Added in 26.10.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  AND: [UserV2Filter!] = null
+  OR: [UserV2Filter!] = null
+  NOT: [UserV2Filter!] = null
+}
+
+"""
+Added in 26.2.0. Specifies ordering for user query results. Combine field selection with direction to sort results. Default direction is DESC (descending).
+"""
+input UserV2OrderBy {
+  field: UserV2OrderField! = CREATED_AT
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.2.0. Fields available for ordering user query results. Added in 26.9.0: ENTITY_ID, FULL_NAME, DESCRIPTION, STATUS_INFO, ROLE, DOMAIN_ID, INTEGRATION_NAME, RESOURCE_POLICY, NEED_PASSWORD_CHANGE, TOTP_ACTIVATED, TOTP_ACTIVATED_AT, SUDO_SESSION_ENABLED, CONTAINER_UID, CONTAINER_MAIN_GID. Each value orders by the user column of the same name; ENTITY_ID orders by the user's own id and PROJECT_NAME folds the projects the user is on.
+"""
+enum UserV2OrderField {
+  ENTITY_ID
+  CREATED_AT
+  MODIFIED_AT
+  USERNAME
+  EMAIL
+  FULL_NAME
+  DESCRIPTION
+  STATUS
+  STATUS_INFO
+  ROLE
+  DOMAIN_NAME
+  DOMAIN_ID
+  INTEGRATION_NAME
+  RESOURCE_POLICY
+  NEED_PASSWORD_CHANGE
+  TOTP_ACTIVATED
+  TOTP_ACTIVATED_AT
+  SUDO_SESSION_ENABLED
+  CONTAINER_UID
+  CONTAINER_MAIN_GID
+  PROJECT_NAME @deprecated(reason: "Deprecated since 26.9.0. A user belongs to many projects, so this order folds them into a single name. Narrow the results with the `project` filter instead.")
+}
+
+"""
+Added in 26.2.0. User's organizational context and permissions. Contains domain membership, role, and resource policy information.
+"""
+type UserV2OrganizationInfo {
+  """
+  Name of the domain this user belongs to.
+  """
+  domainName: String
+  """
+  Added in 26.9.0. ID of the domain this user belongs to.
+  """
+  domainId: UUID
+  """
+  User's role determining access permissions. See UserRoleV2 enum.
+  """
+  role: UserRoleV2
+  """
+  Name of the user resource policy applied to this user.
+  """
+  resourcePolicy: String!
+  """
+  Primary API access key for this user.
+  """
+  mainAccessKey: String @deprecated(reason: "Deprecated since 26.9.0. Use the keypair's is_default field.")
+}
+
+"""
+Added in 26.2.0. User security settings and authentication configuration. Contains IP restrictions, TOTP settings, and privilege flags.
+"""
+type UserV2SecurityInfo {
+  """
+  List of allowed client IP addresses or CIDR ranges. If set, login is restricted to these IP addresses.
+  """
+  allowedClientIp: [String!]
+  """
+  Whether TOTP (Time-based One-Time Password) two-factor authentication is enabled.
+  """
+  totpActivated: Boolean
+  """
+  Timestamp when TOTP was activated.
+  """
+  totpActivatedAt: DateTime
+  """
+  Whether this user can create sudo (privileged) sessions.
+  """
+  sudoSessionEnabled: Boolean!
+}
+
+"""
+Added in 26.2.0. User account status information. Contains current status and password-related flags.
+"""
+type UserV2StatusInfo {
+  """
+  Current account status. See UserStatusV2 enum for possible values. Replaces the deprecated is_active field.
+  """
+  status: UserStatusV2!
+  """
+  Additional information about the current status, such as reason for deactivation.
+  """
+  statusInfo: String
+  """
+  If true, user must change password on next login.
+  """
+  needPasswordChange: Boolean
+}
+
+"""
+Added in 26.1.0. Input item for a single user weight in bulk upsert. Represents one user's weight configuration within a project.
+"""
+input UserWeightInputItem {
+  """
+  UUID of the user to update weight for.
+  """
+  userUuid: UUID!
+  """
+  ID of the project this user's fair share belongs to.
+  """
+  projectId: UUID!
+  """
+  Name of the domain this project belongs to.
+  """
+  domainName: String!
+  """
+  Priority weight multiplier. Higher weight = higher priority allocation ratio. Set to null to use resource group's default_weight.
+  """
+  weight: Decimal = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.2.0. Create a new user (admin only). Requires superadmin privileges. Automatically creates a default keypair for the user
+  """
+  adminCreateUserV2(input: CreateUserV2Input!): CreateUserV2Payload
+  """
+  Added in 26.2.0. Create multiple users in bulk (admin only). Requires superadmin privileges. Each user has individual specifications. Deprecated since 26.4.4.
+  """
+  adminBulkCreateUsersV2(input: BulkCreateUserV2Input!): BulkCreateUsersV2Payload @deprecated(reason: "Use adminBulkCreateUsersWithKeypairV2 instead, which also returns each created user's generated keypair and secret key.")
+  """
+  Added in 26.3.0. Update multiple users in bulk (admin only). Requires superadmin privileges. Each user has individual update specifications
+  """
+  adminBulkUpdateUsersV2(input: BulkUpdateUserV2Input!): BulkUpdateUsersV2Payload
+  """
+  Added in 26.3.0. Update a user's information (admin only). Requires superadmin privileges. Only provided fields will be updated
+  """
+  adminUpdateUserV2(userId: UUID!, input: UpdateUserV2Input!): UpdateUserV2Payload
+  """
+  Added in 26.2.0. Update the current user's information. Users can only update their own profile. Non-superadmins can set only fullName, password and allowedClientIp. Password changes require oldPassword
+  """
+  updateUserV2(input: UpdateUserV2Input!): UpdateUserV2Payload
+  """
+  Added in 26.2.0. Soft-delete a user (admin only). Requires superadmin privileges. Sets the user status to DELETED but preserves data
+  """
+  adminDeleteUserV2(userId: UUID!): DeleteUserV2Payload
+  """
+  Added in 26.9.0. Restore a soft-deleted user (admin only). Requires superadmin privileges. Sets the user status back to ACTIVE
+  """
+  adminRestoreUserV2(userId: UUID!): RestoreUserV2Payload
+  """
+  Added in 26.2.0. Soft-delete multiple users (admin only). Requires superadmin privileges. Sets user status to DELETED but preserves data
+  """
+  adminDeleteUsersV2(input: DeleteUsersV2Input!): DeleteUsersV2Payload
+  """
+  Added in 26.2.0. Permanently delete a user and all associated data (admin only). Requires superadmin privileges. This action is IRREVERSIBLE. All user data, sessions, and resources will be deleted
+  """
+  adminPurgeUserV2(input: PurgeUserV2Input!): PurgeUserV2Payload
+  """
+  Added in 26.3.0. Permanently delete multiple users in bulk (admin only). Requires superadmin privileges. This action is IRREVERSIBLE. All user data will be deleted
+  """
+  adminBulkPurgeUsersV2(input: BulkPurgeUsersV2Input!): BulkPurgeUsersV2Payload
+  """
+  Added in 26.4.2. Clear the failed-login rate limit block for a user. (admin only)
+  """
+  adminUnblockUser(username: String!): UnblockUserPayload
+}
+
+extend type Query {
+  """
+  Added in 26.2.0. Get a single user by UUID (admin only). Requires superadmin privileges. Returns an error if user is not found.
+  """
+  adminUserV2(userId: UUID!): UserV2
+  """
+  Added in 26.2.0. List all users with filtering and pagination (admin only). Requires superadmin privileges.
+  """
+  adminUsersV2(filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.2.0. List users within a specific domain. Requires domain admin privileges or higher.
+  """
+  domainUsersV2(scope: DomainUserV2Scope!, filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.2.0. Get the current authenticated user's information. Returns the user associated with the current session. Returns an error if not authenticated.
+  """
+  myUserV2: UserV2
+  """
+  Added in 26.2.0. List users within a specific project. Requires project membership or higher privileges.
+  """
+  projectUsersV2(scope: ProjectUserV2Scope!, filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.9.0. Page through the users the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedUsersV2(scope: UserScope!, filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.10.0. Get my resource allocation summed across all of my keypairs.
+  """
+  myUserResourceAllocationV2: UserResourceAllocationV2
+  """
+  Added in 26.10.0. Get the number of sessions the current user is running.
+  """
+  myConcurrency: UserConcurrency!
+}

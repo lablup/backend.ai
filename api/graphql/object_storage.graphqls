@@ -1,0 +1,210 @@
+"""
+Added in 25.14.0. 
+"""
+input CreateObjectStorageInput {
+  name: String!
+  host: String!
+  accessKey: String!
+  secretKey: String!
+  endpoint: String!
+  region: String!
+}
+
+"""
+Added in 25.14.0. Payload for creating an object storage.
+"""
+type CreateObjectStoragePayload {
+  """
+  Created object storage
+  """
+  objectStorage: ObjectStorage!
+}
+
+"""
+Added in 25.14.0. 
+"""
+input DeleteObjectStorageInput {
+  id: ID!
+}
+
+"""
+Added in 25.14.0. Payload for deleting an object storage.
+"""
+type DeleteObjectStoragePayload {
+  """
+  ID of the deleted object storage.
+  """
+  id: UUID!
+}
+
+"""
+Added in 25.14.0. Object storage node.
+"""
+type ObjectStorage implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the object storage.
+  """
+  entityId: UUID!
+  name: String!
+  host: String!
+  accessKey: String!
+  """
+  Secret key for authentication. Masked unless the caller is a superadmin.
+  """
+  secretKey: String!
+  endpoint: String!
+  region: String!
+  """
+  The namespaces of this entity.
+  """
+  namespaces(before: String, after: String, first: Int, last: Int, limit: Int, offset: Int): StorageNamespaceConnection
+}
+
+"""
+Added in 25.14.0. Relay-style connection for paginated object storage queries.
+"""
+type ObjectStorageConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ObjectStorageEdge!]!
+  """
+  The count of this entity.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ObjectStorageEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ObjectStorage!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk object storage operation: the object storages processed and the ones that failed.
+"""
+type PartialBulkObjectStoragesPayload {
+  """
+  The object storages processed, as they now stand.
+  """
+  successes: [ObjectStorage!]!
+  """
+  The object storages not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for permanently purging several object storages, each answered for separately.
+"""
+input PartialBulkPurgeObjectStoragesInput {
+  """
+  IDs of the object storages to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several object storages, each answered for separately.
+"""
+input PartialBulkUpdateObjectStoragesInput {
+  """
+  The object storages to update, each with its ID and fields.
+  """
+  items: [UpdateObjectStorageInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for object storage permanent purge.
+"""
+type PurgeObjectStoragePayload {
+  """
+  Added in 26.10.0. Global ID of the purged object storage.
+  """
+  purgedId: ID!
+  """
+  ID of the purged object storage.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged object storage.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 25.14.0. 
+"""
+input UpdateObjectStorageInput {
+  id: ID!
+  name: String
+  host: String
+  accessKey: String
+  secretKey: String
+  endpoint: String
+  region: String
+}
+
+"""
+Added in 25.14.0. Payload for updating an object storage.
+"""
+type UpdateObjectStoragePayload {
+  """
+  Updated object storage
+  """
+  objectStorage: ObjectStorage!
+}
+
+extend type Mutation {
+  """
+  Added in 25.14.0. Create an object storage.
+  """
+  createObjectStorage(input: CreateObjectStorageInput!): CreateObjectStoragePayload
+  """
+  Added in 25.14.0. Update an object storage.
+  """
+  updateObjectStorage(input: UpdateObjectStorageInput!): UpdateObjectStoragePayload
+  """
+  Added in 25.14.0. Delete an object storage.
+  """
+  deleteObjectStorage(input: DeleteObjectStorageInput!): DeleteObjectStoragePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeObjectStorage`.")
+  """
+  Added in 26.10.0. Permanently remove an object storage.
+  """
+  purgeObjectStorage(id: UUID!): PurgeObjectStoragePayload!
+  """
+  Added in 26.10.0. Update several object storages, answering for each one.
+  """
+  partialBulkUpdateObjectStorages(input: PartialBulkUpdateObjectStoragesInput!): PartialBulkObjectStoragesPayload!
+  """
+  Added in 26.10.0. Permanently remove several object storages, answering for each one.
+  """
+  partialBulkPurgeObjectStorages(input: PartialBulkPurgeObjectStoragesInput!): PartialBulkObjectStoragesPayload!
+}
+
+extend type Query {
+  """
+  Added in 25.14.0. Get an object storage by ID
+  """
+  objectStorage(id: ID!): ObjectStorage
+  """
+  Added in 25.14.0. List all object storages
+  """
+  objectStorages(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ObjectStorageConnection
+}

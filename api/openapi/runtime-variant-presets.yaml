@@ -1,0 +1,622 @@
+components:
+  schemas:
+    ChoiceItem:
+      properties:
+        label:
+          description: Display label.
+          title: Label
+          type: string
+        value:
+          description: Option value.
+          title: Value
+          type: string
+      required:
+        - value
+        - label
+      title: ChoiceItem
+      type: object
+    ChoiceOption:
+      properties:
+        items:
+          description: List of choices.
+          items:
+            $ref: '#/components/schemas/ChoiceItem'
+          title: Items
+          type: array
+      required:
+        - items
+      title: ChoiceOption
+      type: object
+    CreateRuntimeVariantPresetInput:
+      properties:
+        added_version:
+          anyOf:
+            - pattern: ^[0-9]{1,9}([.][0-9]{1,9}){0,2}$
+              type: string
+            - type: "null"
+          default: null
+          description: Runtime version this preset became available in; None means always.
+          title: Added Version
+        category:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          description: UI category group.
+          title: Category
+        default_value:
+          anyOf:
+            - maxLength: 512
+              type: string
+            - type: "null"
+          default: null
+          description: Default value.
+          title: Default Value
+        deprecated_version:
+          anyOf:
+            - pattern: ^[0-9]{1,9}([.][0-9]{1,9}){0,2}$
+              type: string
+            - type: "null"
+          default: null
+          description: Runtime version this preset was removed in, exclusive; None means not removed.
+          title: Deprecated Version
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Description.
+          title: Description
+        display_name:
+          anyOf:
+            - maxLength: 256
+              type: string
+            - type: "null"
+          default: null
+          description: UI display name.
+          title: Display Name
+        key:
+          description: Env key or args flag.
+          maxLength: 256
+          minLength: 1
+          title: Key
+          type: string
+        name:
+          description: Preset name.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        preset_target:
+          $ref: '#/components/schemas/PresetTarget'
+          description: 'Target: env or args.'
+        required:
+          default: false
+          description: Whether this preset param must be supplied on a deployment revision.
+          title: Required
+          type: boolean
+        runtime_variant_id:
+          description: ID of the runtime variant this preset belongs to.
+          format: uuid
+          title: Runtime Variant Id
+          type: string
+        ui_option:
+          anyOf:
+            - $ref: '#/components/schemas/UIOption'
+            - type: "null"
+          default: null
+          description: UI rendering option. Contains ui_type and type-specific config.
+        value_type:
+          $ref: '#/components/schemas/PresetValueType'
+          description: 'Value type: str, int, float, bool, flag. ''flag'' is only valid with preset_target ''args''.'
+      required:
+        - runtime_variant_id
+        - name
+        - preset_target
+        - value_type
+        - key
+      title: CreateRuntimeVariantPresetInput
+      type: object
+    NonEmptyList_UpdateRuntimeVariantPresetInput_:
+      items:
+        $ref: '#/components/schemas/UpdateRuntimeVariantPresetInput'
+      minItems: 1
+      type: array
+    NumberOption:
+      properties:
+        max:
+          anyOf:
+            - type: number
+            - type: "null"
+          default: null
+          description: Maximum value.
+          title: Max
+        min:
+          anyOf:
+            - type: number
+            - type: "null"
+          default: null
+          description: Minimum value.
+          title: Min
+      title: NumberOption
+      type: object
+    PartialBulkPurgeRuntimeVariantPresetsInput:
+      description: Input for purging several runtime variant presets, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the presets to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeRuntimeVariantPresetsInput
+      type: object
+    PartialBulkUpdateRuntimeVariantPresetsInput:
+      description: Input for updating several runtime variant presets, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateRuntimeVariantPresetInput_'
+          description: The presets to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateRuntimeVariantPresetsInput
+      type: object
+    PresetTarget:
+      enum:
+        - env
+        - args
+      title: PresetTarget
+      type: string
+    PresetValueType:
+      enum:
+        - str
+        - int
+        - float
+        - bool
+        - flag
+      title: PresetValueType
+      type: string
+    RuntimeVariantPresetFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantPresetFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantPresetFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantPresetFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by preset ID.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        runtime_variant_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        runtime_version:
+          anyOf:
+            - pattern: ^[0-9]{1,9}([.][0-9]{1,9}){0,2}$
+              type: string
+            - type: "null"
+          default: null
+          description: Keep only presets valid at this runtime version (added_version <= version < deprecated_version).
+          title: Runtime Version
+      title: RuntimeVariantPresetFilter
+      type: object
+    RuntimeVariantPresetOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/RuntimeVariantPresetOrderField'
+      required:
+        - field
+      title: RuntimeVariantPresetOrder
+      type: object
+    RuntimeVariantPresetOrderField:
+      enum:
+        - name
+        - rank
+        - created_at
+        - added_version
+        - deprecated_version
+      title: RuntimeVariantPresetOrderField
+      type: string
+    SearchRuntimeVariantPresetsInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/RuntimeVariantPresetFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantPresetOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchRuntimeVariantPresetsInput
+      type: object
+    SliderOption:
+      properties:
+        max:
+          description: Maximum value.
+          title: Max
+          type: number
+        min:
+          description: Minimum value.
+          title: Min
+          type: number
+        step:
+          default: 1
+          description: Increment step.
+          title: Step
+          type: number
+      required:
+        - min
+        - max
+      title: SliderOption
+      type: object
+    TextOption:
+      properties:
+        placeholder:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Placeholder text.
+          title: Placeholder
+      title: TextOption
+      type: object
+    UIOption:
+      description: UI rendering options. ui_type determines which option field is valid.
+      properties:
+        choices:
+          anyOf:
+            - $ref: '#/components/schemas/ChoiceOption'
+            - type: "null"
+          default: null
+          description: Select/radio config.
+        number:
+          anyOf:
+            - $ref: '#/components/schemas/NumberOption'
+            - type: "null"
+          default: null
+          description: Number input config.
+        slider:
+          anyOf:
+            - $ref: '#/components/schemas/SliderOption'
+            - type: "null"
+          default: null
+          description: Slider config.
+        text:
+          anyOf:
+            - $ref: '#/components/schemas/TextOption'
+            - type: "null"
+          default: null
+          description: Text input config.
+        ui_type:
+          $ref: '#/components/schemas/UIType'
+          description: UI render type.
+      required:
+        - ui_type
+      title: UIOption
+      type: object
+    UIType:
+      enum:
+        - slider
+        - number_input
+        - select
+        - checkbox
+        - text_input
+      title: UIType
+      type: string
+    UpdateRuntimeVariantPresetInput:
+      properties:
+        added_version:
+          anyOf:
+            - pattern: ^[0-9]{1,9}([.][0-9]{1,9}){0,2}$
+              type: string
+            - type: "null"
+          title: Added Version
+        category:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: UI category group. Omit to leave unchanged; null clears.
+          title: Category
+        default_value:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Default value. Omit to leave unchanged; null clears.
+          title: Default Value
+        deprecated_version:
+          anyOf:
+            - pattern: ^[0-9]{1,9}([.][0-9]{1,9}){0,2}$
+              type: string
+            - type: "null"
+          title: Deprecated Version
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Description. Omit to leave unchanged; null clears.
+          title: Description
+        display_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: UI display name. Omit to leave unchanged; null clears.
+          title: Display Name
+        id:
+          description: Preset ID.
+          format: uuid
+          title: Id
+          type: string
+        key:
+          anyOf:
+            - maxLength: 256
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Key
+        name:
+          anyOf:
+            - maxLength: 256
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Name
+        preset_target:
+          anyOf:
+            - $ref: '#/components/schemas/PresetTarget'
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Preset Target
+        rank:
+          anyOf:
+            - ge: 0
+              type: integer
+            - type: "null"
+          description: Omit to leave unchanged.
+          title: Rank
+        required:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Toggle required flag. Omit to leave unchanged.
+          title: Required
+        ui_option:
+          anyOf:
+            - $ref: '#/components/schemas/UIOption'
+            - type: "null"
+          description: UI rendering option. Omit to leave unchanged; null clears.
+          title: Ui Option
+        value_type:
+          anyOf:
+            - $ref: '#/components/schemas/PresetValueType'
+            - type: "null"
+          description: New value type. 'flag' is only valid when the effective preset_target is 'args' (the stored target applies when preset_target is omitted). Omit to leave unchanged.
+          title: Value Type
+      required:
+        - id
+      title: UpdateRuntimeVariantPresetInput
+      type: object
+paths:
+  /v2/runtime-variant-presets:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/runtime-variant-presets.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRuntimeVariantPresetInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+  /v2/runtime-variant-presets/{preset_id}:
+    delete:
+      description: |
+        Purge a runtime variant preset.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.purge
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.get
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+    patch:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.update
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRuntimeVariantPresetInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+  /v2/runtime-variant-presets/partial-bulk-purge:
+    post:
+      description: |
+        Purge several runtime variant presets, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeRuntimeVariantPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+  /v2/runtime-variant-presets/partial-bulk-update:
+    post:
+      description: |
+        Update several runtime variant presets, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateRuntimeVariantPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets
+  /v2/runtime-variant-presets/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variant-presets.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRuntimeVariantPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variant-presets

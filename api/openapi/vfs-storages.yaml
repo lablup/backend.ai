@@ -1,0 +1,301 @@
+components:
+  schemas:
+    AdminSearchVFSStoragesInput:
+      description: Input for searching VFS storages (admin, no scope).
+      properties:
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+      title: AdminSearchVFSStoragesInput
+      type: object
+    CreateVFSStorageInput:
+      description: Input for creating a VFS storage.
+      properties:
+        base_path:
+          description: Base path on the storage host
+          title: Base Path
+          type: string
+        host:
+          description: Storage host address
+          title: Host
+          type: string
+        name:
+          description: Storage name
+          title: Name
+          type: string
+      required:
+        - name
+        - host
+        - base_path
+      title: CreateVFSStorageInput
+      type: object
+    DeleteVFSStorageInput:
+      description: Input for deleting a VFS storage.
+      properties:
+        id:
+          description: Storage ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteVFSStorageInput
+      type: object
+    NonEmptyList_UpdateVFSStorageInput_:
+      items:
+        $ref: '#/components/schemas/UpdateVFSStorageInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeVFSStoragesInput:
+      description: Input for permanently purging several VFS storages, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the VFS storages to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeVFSStoragesInput
+      type: object
+    PartialBulkUpdateVFSStoragesInput:
+      description: Input for updating several VFS storages, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateVFSStorageInput_'
+          description: The VFS storages to update, each with its ID and fields.
+      required:
+        - items
+      title: PartialBulkUpdateVFSStoragesInput
+      type: object
+    UpdateVFSStorageInput:
+      description: Input for updating a VFS storage.
+      properties:
+        base_path:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated base path
+          title: Base Path
+        host:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated host address
+          title: Host
+        id:
+          description: Storage ID to update
+          format: uuid
+          title: Id
+          type: string
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated storage name
+          title: Name
+      required:
+        - id
+      title: UpdateVFSStorageInput
+      type: object
+paths:
+  /v2/vfs-storages:
+    get:
+      description: |
+        List all VFS storages without pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfs-storages.list_all
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+    post:
+      description: |
+        Create a new VFS storage.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfs-storages.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVFSStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+  /v2/vfs-storages/{storage_id}:
+    delete:
+      description: |
+        Permanently remove a VFS storage.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfs-storages.purge
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+    get:
+      description: |
+        Get a single VFS storage by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfs-storages.get
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+    patch:
+      description: |
+        Update an existing VFS storage. The path ID wins over the ID in the body.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfs-storages.update
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVFSStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+  /v2/vfs-storages/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/vfs-storages/{storage_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfs-storages.delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteVFSStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+  /v2/vfs-storages/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several VFS storages, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfs-storages.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeVFSStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+  /v2/vfs-storages/partial-bulk-update:
+    post:
+      description: |
+        Update several VFS storages, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfs-storages.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateVFSStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages
+  /v2/vfs-storages/search:
+    post:
+      description: |
+        Search VFS storages with pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfs-storages.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchVFSStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfs-storages

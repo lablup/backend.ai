@@ -1,0 +1,396 @@
+components:
+  schemas:
+    AdminSearchReservoirRegistriesInput:
+      description: Input for searching Reservoir registries (admin, no scope).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: max results per page'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: pagination offset'
+          title: Offset
+      title: AdminSearchReservoirRegistriesInput
+      type: object
+    CreateReservoirRegistryInput:
+      description: Input for creating a Reservoir registry.
+      properties:
+        access_key:
+          description: Access key for authentication
+          title: Access Key
+          type: string
+        api_version:
+          description: API version string
+          title: Api Version
+          type: string
+        endpoint:
+          description: Reservoir endpoint URL
+          title: Endpoint
+          type: string
+        name:
+          description: Registry name
+          title: Name
+          type: string
+        secret_key:
+          description: Secret key for authentication
+          title: Secret Key
+          type: string
+      required:
+        - name
+        - endpoint
+        - access_key
+        - secret_key
+        - api_version
+      title: CreateReservoirRegistryInput
+      type: object
+    DeleteReservoirRegistryInput:
+      description: Input for deleting a Reservoir registry.
+      properties:
+        id:
+          description: Registry ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteReservoirRegistryInput
+      type: object
+    NonEmptyList_PartialBulkUpdateReservoirRegistryItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateReservoirRegistryItemInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeReservoirRegistriesInput:
+      description: Input for purging several Reservoir registries, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the registries to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeReservoirRegistriesInput
+      type: object
+    PartialBulkUpdateReservoirRegistriesInput:
+      description: Input for updating several Reservoir registries, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateReservoirRegistryItemInput_'
+          description: The registries to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateReservoirRegistriesInput
+      type: object
+    PartialBulkUpdateReservoirRegistryItemInput:
+      description: One Reservoir registry of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the registry to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateReservoirRegistryBody'
+          description: Fields to update on the registry.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateReservoirRegistryItemInput
+      type: object
+    UpdateReservoirRegistryBody:
+      description: Fields to update on a Reservoir registry.
+      properties:
+        access_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated access key
+          title: Access Key
+        api_version:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated API version
+          title: Api Version
+        endpoint:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated endpoint URL
+          title: Endpoint
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated registry name
+          title: Name
+        secret_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated secret key
+          title: Secret Key
+      title: UpdateReservoirRegistryBody
+      type: object
+    UpdateReservoirRegistryInput:
+      description: Input for updating a Reservoir registry.
+      properties:
+        access_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated access key
+          title: Access Key
+        api_version:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated API version
+          title: Api Version
+        endpoint:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated endpoint URL
+          title: Endpoint
+        id:
+          description: Registry ID to update
+          format: uuid
+          title: Id
+          type: string
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated registry name
+          title: Name
+        secret_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated secret key
+          title: Secret Key
+      required:
+        - id
+      title: UpdateReservoirRegistryInput
+      type: object
+paths:
+  /v2/reservoir-registries:
+    post:
+      description: |
+        Create a new Reservoir registry.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/reservoir-registries.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservoirRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+  /v2/reservoir-registries/{registry_id}:
+    delete:
+      description: |
+        Permanently delete a Reservoir registry.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/reservoir-registries.purge
+      parameters:
+        - in: path
+          name: registry_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+    get:
+      description: |
+        Get a single Reservoir registry by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/reservoir-registries.get
+      parameters:
+        - in: path
+          name: registry_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+    patch:
+      description: |
+        Update an existing Reservoir registry.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/reservoir-registries.update
+      parameters:
+        - in: path
+          name: registry_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReservoirRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+  /v2/reservoir-registries/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/reservoir-registries/{registry_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/reservoir-registries.delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteReservoirRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+  /v2/reservoir-registries/partial-bulk-purge:
+    post:
+      description: |
+        Permanently delete several Reservoir registries, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/reservoir-registries.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeReservoirRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+  /v2/reservoir-registries/partial-bulk-update:
+    post:
+      description: |
+        Update several Reservoir registries, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/reservoir-registries.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateReservoirRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries
+  /v2/reservoir-registries/search:
+    post:
+      description: |
+        Search Reservoir registries with pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/reservoir-registries.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchReservoirRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/reservoir-registries

@@ -1,0 +1,71 @@
+"""
+Added in 26.3.0. Per-slot resource allocation entry for a kernel.
+Represents one row from the resource_allocations table.
+"""
+type KernelResourceAllocation implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the resource allocation.
+  """
+  fieldId: UUID!
+  """
+  Resource slot identifier (e.g., 'cpu', 'mem', 'cuda.device').
+  """
+  slotName: String!
+  """
+  Amount of this resource slot originally requested for the kernel.
+  """
+  requested: Decimal!
+  """
+  Amount currently used. May be null if not yet measured.
+  """
+  used: Decimal
+}
+
+"""
+An edge in a connection.
+"""
+type KernelResourceAllocationEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KernelResourceAllocation!
+}
+
+"""
+Added in 26.3.0. Filter criteria for querying kernel resource allocations.
+"""
+input KernelResourceAllocationFilter {
+  slotName: StringFilter = null
+  """
+  Added in 26.10.0. Filter by resource allocation ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [KernelResourceAllocationFilter!] = null
+  OR: [KernelResourceAllocationFilter!] = null
+  NOT: [KernelResourceAllocationFilter!] = null
+}
+
+"""
+Added in 26.3.0. Ordering specification for kernel resource allocations.
+"""
+input KernelResourceAllocationOrderBy {
+  field: KernelResourceAllocationOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering kernel resource allocations.
+"""
+enum KernelResourceAllocationOrderField {
+  SLOT_NAME
+  REQUESTED
+  USED
+}

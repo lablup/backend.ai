@@ -1,0 +1,295 @@
+"""
+Added in 26.4.2. Input for creating a project resource policy.
+"""
+input CreateProjectResourcePolicyInputV2 {
+  """
+  Policy name. Must be unique.
+  """
+  name: String!
+  """
+  Maximum vfolders a project can have.
+  """
+  maxVfolderCount: Int!
+  """
+  Maximum quota scope size (e.g., '1g', '536870912').
+  """
+  maxQuotaScopeSize: BinarySizeInput!
+  """
+  Maximum networks a project can create. -1 means unlimited.
+  """
+  maxNetworkCount: Int!
+}
+
+"""
+Added in 26.4.2. Payload for project resource policy create/update mutations.
+"""
+type CreateProjectResourcePolicyPayload {
+  """
+  The project resource policy.
+  """
+  projectResourcePolicy: ProjectResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Payload for project resource policy deletion.
+"""
+type DeleteProjectResourcePolicyPayload {
+  """
+  Name of the deleted policy.
+  """
+  name: String!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk project resource policy operation: the policies processed and the ones that failed.
+"""
+type PartialBulkProjectResourcePoliciesPayload {
+  """
+  The policies processed, as they now stand.
+  """
+  successes: [ProjectResourcePolicyV2!]!
+  """
+  The policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several project resource policies, each answered for separately.
+"""
+input PartialBulkPurgeProjectResourcePoliciesInput {
+  """
+  IDs of the project resource policies to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several project resource policies, each answered for separately.
+"""
+input PartialBulkUpdateProjectResourcePoliciesInput {
+  """
+  The project resource policies to update, each with its fields.
+  """
+  items: [PartialBulkUpdateProjectResourcePolicyItemInput!]!
+}
+
+"""
+Added in 26.10.0. One project resource policy of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateProjectResourcePolicyItemInput {
+  """
+  ID of the project resource policy to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the policy.
+  """
+  input: UpdateProjectResourcePolicyInput!
+}
+
+"""
+Added in 26.4.2. Project resource policy defining vfolder, quota, and network limits per project.
+"""
+type ProjectResourcePolicyV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the policy.
+  """
+  entityId: UUID!
+  """
+  Policy name.
+  """
+  name: String!
+  """
+  Timestamp when the policy was created.
+  """
+  createdAt: DateTime
+  """
+  Maximum vfolders a project can have.
+  """
+  maxVfolderCount: Int!
+  """
+  Maximum quota scope size.
+  """
+  maxQuotaScopeSize: BinarySizeInfo!
+  """
+  Maximum networks a project can create. -1 means unlimited.
+  """
+  maxNetworkCount: Int!
+}
+
+"""
+Added in 26.4.2. Paginated connection for project resource policies.
+"""
+type ProjectResourcePolicyV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ProjectResourcePolicyV2Edge!]!
+  """
+  Total number of matching policies.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ProjectResourcePolicyV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ProjectResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Filter for project resource policies.
+"""
+input ProjectResourcePolicyV2Filter {
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxVfolderCount: IntFilter = null
+  maxQuotaScopeSize: IntFilter = null
+  maxNetworkCount: IntFilter = null
+  """
+  Added in 26.10.0. Filter by project resource policy ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [ProjectResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [ProjectResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [ProjectResourcePolicyV2Filter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for project resource policies.
+"""
+input ProjectResourcePolicyV2OrderBy {
+  """
+  Field to order by.
+  """
+  field: ProjectResourcePolicyV2OrderField! = CREATED_AT
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering project resource policies.
+"""
+enum ProjectResourcePolicyV2OrderField {
+  NAME
+  CREATED_AT
+  MAX_VFOLDER_COUNT
+  MAX_QUOTA_SCOPE_SIZE
+  MAX_NETWORK_COUNT
+}
+
+"""
+Added in 26.10.0. Payload for project resource policy purge.
+"""
+type PurgeProjectResourcePolicyPayload {
+  """
+  Global ID of the purged project resource policy.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged project resource policy.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Input for updating a project resource policy. All fields optional.
+"""
+input UpdateProjectResourcePolicyInput {
+  """
+  Updated max vfolder count.
+  """
+  maxVfolderCount: Int
+  """
+  Updated max quota scope size.
+  """
+  maxQuotaScopeSize: BinarySizeInput
+  """
+  Updated max network count.
+  """
+  maxNetworkCount: Int
+}
+
+"""
+Added in 26.4.2. Payload for project resource policy update mutation.
+"""
+type UpdateProjectResourcePolicyPayload {
+  """
+  The updated project resource policy.
+  """
+  projectResourcePolicy: ProjectResourcePolicyV2!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new project resource policy (admin only).
+  """
+  adminCreateProjectResourcePolicyV2(input: CreateProjectResourcePolicyInputV2!): CreateProjectResourcePolicyPayload
+  """
+  Added in 26.4.2. Update a project resource policy (admin only). Only provided fields will be updated.
+  """
+  adminUpdateProjectResourcePolicyV2(name: String!, input: UpdateProjectResourcePolicyInput!): UpdateProjectResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateProjectResourcePolicyV2`.")
+  """
+  Added in 26.4.2. Delete a project resource policy (admin only).
+  """
+  adminDeleteProjectResourcePolicyV2(name: String!): DeleteProjectResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeProjectResourcePolicyV2`.")
+  """
+  Added in 26.10.0. Update a project resource policy. Only provided fields will be updated.
+  """
+  updateProjectResourcePolicyV2(id: UUID!, input: UpdateProjectResourcePolicyInput!): UpdateProjectResourcePolicyPayload!
+  """
+  Added in 26.10.0. Permanently remove a project resource policy.
+  """
+  purgeProjectResourcePolicyV2(id: UUID!): PurgeProjectResourcePolicyPayload!
+  """
+  Added in 26.10.0. Update several project resource policies, answering for each one.
+  """
+  partialBulkUpdateProjectResourcePoliciesV2(input: PartialBulkUpdateProjectResourcePoliciesInput!): PartialBulkProjectResourcePoliciesPayload!
+  """
+  Added in 26.10.0. Permanently remove several project resource policies, answering for each one.
+  """
+  partialBulkPurgeProjectResourcePoliciesV2(input: PartialBulkPurgeProjectResourcePoliciesInput!): PartialBulkProjectResourcePoliciesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a single project resource policy by name (admin only).
+  """
+  adminProjectResourcePolicyV2(name: String!): ProjectResourcePolicyV2
+  """
+  Added in 26.4.2. List all project resource policies with pagination (admin only).
+  """
+  adminProjectResourcePoliciesV2(filter: ProjectResourcePolicyV2Filter = null, orderBy: [ProjectResourcePolicyV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectResourcePolicyV2Connection
+  """
+  Added in 26.9.0. Get the resource policy the named project is subject to.
+  """
+  scopedProjectResourcePolicyV2(projectId: ID!): ProjectResourcePolicyV2
+}

@@ -1,0 +1,150 @@
+"""
+Added in 26.10.0. One role of a session and the execution spec its kernels share.
+"""
+type KernelGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  ID of the kernel group.
+  """
+  fieldId: UUID!
+  """
+  ID of the session the group belongs to.
+  """
+  sessionId: UUID!
+  """
+  Role of the group, unique within its session.
+  """
+  role: String!
+  """
+  ID of the image the group's kernels run.
+  """
+  imageId: UUID
+  """
+  Shared memory requested for the group. Null means the runtime default.
+  """
+  shmem: BinarySizeInfo
+  """
+  Command the group's kernels run at startup.
+  """
+  startupCommand: String
+  """
+  Ports pre-opened on the group's kernels.
+  """
+  preopenPorts: [Int!]!
+  """
+  Reserved start time requested at creation. Honored only for batch sessions.
+  """
+  requestedStartsAt: DateTime
+  """
+  Batch execution timeout in seconds.
+  """
+  batchTimeout: Int
+  """
+  The session the group belongs to.
+  """
+  session: SessionV2
+  """
+  The image the group's kernels run.
+  """
+  image: ImageV2
+  """
+  Environment variables requested on the group.
+  """
+  environ(filter: KernelGroupEnvironFilter = null, orderBy: [KernelGroupEnvironOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelGroupEnvironConnection
+  """
+  Resource slots requested on each kernel of the group.
+  """
+  resourceSlots(filter: KernelGroupResourceSlotFilter = null, orderBy: [KernelGroupResourceSlotOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelGroupResourceSlotConnection
+}
+
+"""
+Added in 26.10.0. Paginated connection for kernel groups.
+"""
+type KernelGroupConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection.
+  """
+  edges: [KernelGroupEdge!]!
+  """
+  Total number of kernel groups matching the query.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.10.0. One kernel group within a connection.
+"""
+type KernelGroupEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KernelGroup!
+}
+
+"""
+Added in 26.10.0. Filter for kernel groups.
+"""
+input KernelGroupFilter {
+  """
+  Filter by kernel group ID.
+  """
+  fieldId: UUIDFilter = null
+  """
+  Filter by role.
+  """
+  role: StringFilter = null
+  """
+  Filter by image ID.
+  """
+  imageId: UUIDFilter = null
+  """
+  Filter by creation time.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Match all nested filters.
+  """
+  AND: [KernelGroupFilter!] = null
+  """
+  Match any nested filter.
+  """
+  OR: [KernelGroupFilter!] = null
+  """
+  Negate nested filters.
+  """
+  NOT: [KernelGroupFilter!] = null
+}
+
+"""
+Added in 26.10.0. One ordering rule for a kernel group search.
+"""
+input KernelGroupOrderBy {
+  """
+  Field to order by.
+  """
+  field: KernelGroupOrderField!
+  """
+  Order direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.10.0. Fields available for ordering kernel groups.
+"""
+enum KernelGroupOrderField {
+  ROLE
+  REQUESTED_STARTS_AT
+  CREATED_AT
+}

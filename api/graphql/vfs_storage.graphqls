@@ -1,0 +1,194 @@
+"""
+Added in 25.16.0. Input for creating VFS storage
+"""
+input CreateVFSStorageInput {
+  name: String!
+  host: String!
+  basePath: String!
+}
+
+"""
+Added in 25.16.0. Payload for creating VFS storage.
+"""
+type CreateVFSStoragePayload {
+  """
+  Created VFS storage
+  """
+  vfsStorage: VFSStorage!
+}
+
+"""
+Added in 25.16.0. Input for deleting VFS storage
+"""
+input DeleteVFSStorageInput {
+  id: ID!
+}
+
+"""
+Added in 25.16.0. Payload for deleting VFS storage.
+"""
+type DeleteVFSStoragePayload {
+  """
+  ID of the deleted VFS storage
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.10.0. Input for permanently purging several VFS storages, each answered for separately.
+"""
+input PartialBulkPurgeVFSStoragesInput {
+  """
+  IDs of the VFS storages to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several VFS storages, each answered for separately.
+"""
+input PartialBulkUpdateVFSStoragesInput {
+  """
+  The VFS storages to update, each with its ID and fields.
+  """
+  items: [UpdateVFSStorageInput!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk VFS storage operation: the VFS storages processed and the ones that failed.
+"""
+type PartialBulkVFSStoragesPayload {
+  """
+  The VFS storages processed, as they now stand.
+  """
+  successes: [VFSStorage!]!
+  """
+  The VFS storages not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Payload for VFS storage permanent purge.
+"""
+type PurgeVFSStoragePayload {
+  """
+  Added in 26.10.0. Global ID of the purged VFS storage.
+  """
+  purgedId: ID!
+  """
+  ID of the purged VFS storage.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged VFS storage.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 25.16.0. Input for updating VFS storage
+"""
+input UpdateVFSStorageInput {
+  id: ID!
+  name: String
+  host: String
+  basePath: String
+}
+
+"""
+Added in 25.16.0. Payload for updating VFS storage.
+"""
+type UpdateVFSStoragePayload {
+  """
+  Updated VFS storage
+  """
+  vfsStorage: VFSStorage!
+}
+
+"""
+Added in 25.16.0. VFS Storage configuration.
+"""
+type VFSStorage implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the VFS storage.
+  """
+  entityId: UUID!
+  name: String!
+  host: String!
+  basePath: String!
+}
+
+"""
+Added in 25.16.0. VFS Storage connection.
+"""
+type VFSStorageConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [VFSStorageEdge!]!
+  """
+  The count of this entity.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type VFSStorageEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: VFSStorage!
+}
+
+extend type Mutation {
+  """
+  Added in 25.16.0. Create a new VFS storage
+  """
+  createVFSStorage(input: CreateVFSStorageInput!): CreateVFSStoragePayload
+  """
+  Added in 25.16.0. Update an existing VFS storage
+  """
+  updateVFSStorage(input: UpdateVFSStorageInput!): UpdateVFSStoragePayload
+  """
+  Added in 25.16.0. Delete a VFS storage
+  """
+  deleteVFSStorage(input: DeleteVFSStorageInput!): DeleteVFSStoragePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeVFSStorage`.")
+  """
+  Added in 26.10.0. Permanently remove a VFS storage.
+  """
+  purgeVFSStorage(id: UUID!): PurgeVFSStoragePayload!
+  """
+  Added in 26.10.0. Update several VFS storages, answering for each one.
+  """
+  partialBulkUpdateVFSStorages(input: PartialBulkUpdateVFSStoragesInput!): PartialBulkVFSStoragesPayload!
+  """
+  Added in 26.10.0. Permanently remove several VFS storages, answering for each one.
+  """
+  partialBulkPurgeVFSStorages(input: PartialBulkPurgeVFSStoragesInput!): PartialBulkVFSStoragesPayload!
+}
+
+extend type Query {
+  """
+  Added in 25.16.0. Get a VFS storage by ID
+  """
+  vfsStorage(id: ID!): VFSStorage
+  """
+  Added in 25.16.0. List all VFS storages
+  """
+  vfsStorages(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFSStorageConnection
+}

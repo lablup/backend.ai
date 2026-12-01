@@ -1,0 +1,749 @@
+"""
+Added in 24.09.0. Input for approving an artifact revision.
+
+Admin-only operation to approve artifact revisions for general use.
+"""
+input ApproveArtifactInput {
+  artifactRevisionId: ID!
+}
+
+"""
+Added in 25.14.0. Response payload for artifact revision approval operations. Contains the approved artifact revision. Admin-only operation.
+"""
+type ApproveArtifactPayload {
+  """
+  Approved artifact revision.
+  """
+  artifactRevision: ArtifactRevision!
+}
+
+"""
+Added in 25.14.0. An artifact represents AI models, packages, images, or other resources that can be stored, managed, and used within Backend.AI. Artifacts are discovered through scanning external registries and can have multiple revisions. Each artifact contains metadata and references to its source registry. Key concepts: Type (MODEL, PACKAGE, or IMAGE), Availability (ALIVE or DELETED), Source (original external registry where it was discovered).
+"""
+type Artifact implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the artifact.
+  """
+  entityId: UUID!
+  name: String!
+  type: ArtifactType!
+  description: String
+  registry: SourceInfo!
+  source: SourceInfo!
+  readonly: Boolean!
+  extra: JSON
+  scannedAt: DateTime!
+  updatedAt: DateTime!
+  availability: ArtifactAvailability!
+  """
+  The revisions of this entity.
+  """
+  revisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ArtifactRevisionConnection
+}
+
+enum ArtifactAvailability {
+  ALIVE
+  DELETED
+}
+
+"""
+Added in 25.14.0. Paginated connection for artifacts with total count information. Used for relay-style pagination with cursor-based navigation.
+"""
+type ArtifactConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ArtifactEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ArtifactEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: Artifact!
+}
+
+"""
+Added in 25.14.0. Filter options for artifacts based on various criteria such as type, name, registry,
+source, and availability status.
+
+Supports logical operations (AND, OR, NOT) for complex filtering scenarios.
+"""
+input ArtifactFilter {
+  type: [ArtifactType!] = null
+  name: StringFilter = null
+  registry: StringFilter = null
+  source: StringFilter = null
+  availability: [ArtifactAvailability!] = null
+  """
+  Added in 26.10.0. Filter by artifact ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [ArtifactFilter!] = null
+  OR: [ArtifactFilter!] = null
+  NOT: [ArtifactFilter!] = null
+}
+
+"""
+Added in 25.14.0. Payload for artifact import progress subscription events. Provides real-time updates during the artifact import process, including progress percentage and current status.
+"""
+type ArtifactImportProgressUpdatedPayload {
+  """
+  Artifact revision ID.
+  """
+  artifactId: ID!
+  """
+  Import progress as a percentage.
+  """
+  progress: Float!
+  """
+  Current import status.
+  """
+  status: ArtifactStatus!
+}
+
+"""
+Added in 24.09.0. Specifies the field and direction for ordering artifacts in queries.
+"""
+input ArtifactOrderBy {
+  field: ArtifactOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 24.09.0. Fields available for ordering artifact query results.
+"""
+enum ArtifactOrderField {
+  NAME
+  TYPE
+  SIZE @deprecated(reason: "Deprecated since 26.9.0. A size belongs to a revision rather than the artifact, so this value is not used for ordering. It is removed in the next release.")
+  SCANNED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 25.14.0. Artifact registry node.
+"""
+type ArtifactRegistry {
+  """
+  Added in 25.17.0. Internal identifier for the artifact registry metadata record in the 'artifact_registries' table. This ID is unique across all registry types and represents the metadata record itself. Example: When you need to reference a registry entry in the metadata table, use this ID.
+  """
+  id: ID!
+  """
+  Added in 25.17.0. Identifier of the actual registry implementation (e.g., HuggingFace registry, Reservoir registry). This ID corresponds to the primary key in the registry-type-specific table. Example: For a HuggingFace registry, this value matches the 'id' field in the 'huggingface_registries' table. Use this ID when you need to access type-specific registry details.
+  """
+  registryId: ID!
+  """
+  Name of the default artifact registry.
+  """
+  name: String!
+  """
+  Type of the default artifact registry.
+  """
+  type: ArtifactRegistryType!
+}
+
+enum ArtifactRegistryType {
+  HUGGINGFACE
+  RESERVOIR
+}
+
+enum ArtifactRemoteStatus {
+  SCANNED
+  AVAILABLE
+  FAILED
+}
+
+enum ArtifactStatus {
+  SCANNED
+  PULLING
+  PULLED
+  VERIFYING
+  NEEDS_APPROVAL
+  AVAILABLE
+  FAILED
+  REJECTED
+}
+
+"""
+Added in 24.09.0. Input for subscribing to artifact status change notifications.
+
+Used with artifact_status_changed subscription to receive real-time updates
+when artifact revision statuses change.
+"""
+input ArtifactStatusChangedInput {
+  artifactRevisionIds: [ID!]!
+}
+
+"""
+Added in 25.14.0. Payload for artifact status change subscription events. Provides real-time notifications when artifact revision statuses change during import, cleanup, or other operations.
+"""
+type ArtifactStatusChangedPayload {
+  """
+  Updated artifact revision.
+  """
+  artifactRevision: ArtifactRevision!
+}
+
+enum ArtifactType {
+  MODEL
+  PACKAGE
+  IMAGE
+}
+
+"""
+Added in 25.17.0. Complete verification result containing results from all configured verifiers. Artifacts undergo malware scanning through multiple verifiers after being imported. This type aggregates results from all verifiers that were run on the artifact.
+"""
+type ArtifactVerificationResult {
+  """
+  Results from each verifier that scanned the artifact
+  """
+  verifiers: [ArtifactVerifierResultEntry!]!
+}
+
+"""
+Added in 26.1.0. A collection of metadata from an artifact verifier. Contains key-value pairs providing additional information about the verification.
+"""
+type ArtifactVerifierMetadata {
+  """
+  List of metadata entries. Each entry contains a key-value pair.
+  """
+  entries: [ArtifactVerifierMetadataEntry!]!
+}
+
+"""
+Added in 26.1.0. A single key-value entry representing metadata from an artifact verifier. Contains additional information about the verification process.
+"""
+type ArtifactVerifierMetadataEntry {
+  """
+  The key identifier for this metadata entry.
+  """
+  key: String!
+  """
+  The value for this metadata entry.
+  """
+  value: String!
+}
+
+"""
+Added in 25.17.0. Result from a single malware verifier containing scan results and metadata. Each verifier scans the artifact for potential security issues and reports findings including infected file count, scan time, and any errors encountered.
+"""
+type ArtifactVerifierResult {
+  """
+  Whether the verification completed successfully
+  """
+  success: Boolean!
+  """
+  Number of infected or suspicious files detected
+  """
+  infectedCount: Int!
+  """
+  Timestamp when verification started
+  """
+  scannedAt: DateTime!
+  """
+  Time taken to complete verification in seconds
+  """
+  scanTime: Float!
+  """
+  Total number of files scanned
+  """
+  scannedCount: Int!
+  """
+  Added in 26.1.0. Additional metadata from the verifier.
+  """
+  metadata: ArtifactVerifierMetadata!
+  """
+  Fatal error message if the verifier failed to complete
+  """
+  error: String
+}
+
+"""
+Added in 25.17.0. Entry for a single verifier's result in the verification results. Associates a verifier name with its scan results.
+"""
+type ArtifactVerifierResultEntry {
+  """
+  Name of the verifier (e.g., 'clamav', 'custom')
+  """
+  name: String!
+  """
+  Scan result from this verifier
+  """
+  result: ArtifactVerifierResult!
+}
+
+"""
+Added in 24.09.0. Input for canceling an in-progress artifact import operation.
+
+Stops the download process and reverts the artifact revision status back to SCANNED.
+"""
+input CancelArtifactInput {
+  artifactRevisionId: ID!
+}
+
+"""
+Added in 25.14.0. Response payload for canceling artifact import operations. Contains the artifact revision whose import was canceled, reverting its status back to SCANNED.
+"""
+type CancelImportArtifactPayload {
+  """
+  Artifact revision with cancelled import.
+  """
+  artifactRevision: ArtifactRevision!
+}
+
+"""
+Added in 24.09.0. Input type for delegated import of artifact revisions from a reservoir registry's remote registry.
+Used to specify which artifact revisions should be imported from the remote registry source
+into the local reservoir registry storage.
+"""
+input DelegateImportArtifactsInput {
+  """
+  List of artifact revision IDs of delegatee artifact registry
+  """
+  artifactRevisionIds: [ID!]!
+  """
+  ID of the reservoir registry to delegate the import request to
+  """
+  delegatorReservoirId: ID = null
+  """
+  The artifact type field.
+  """
+  artifactType: ArtifactType = null
+  """
+  The delegatee target field.
+  """
+  delegateeTarget: DelegateeTarget = null
+  """
+  Added in 26.1.0. Options controlling import behavior such as forcing re-download.
+  """
+  options: ImportArtifactsOptions = null
+}
+
+"""
+Added in 25.15.0. Response payload for delegated artifact import operation. Contains the imported artifact revisions and associated background tasks. The tasks can be monitored to track the progress of the import operation.
+"""
+type DelegateImportArtifactsPayload {
+  """
+  Connection of artifact revisions that were imported from the reservoir registry's remote registry
+  """
+  artifactRevisions: ArtifactRevisionConnection!
+  """
+  List of background tasks created for importing the artifact revisions
+  """
+  tasks: [ArtifactRevisionImportTask!]!
+}
+
+"""
+Added in 24.09.0. Input type for delegated scanning of artifacts from a delegatee reservoir registry's remote registry.
+"""
+input DelegateScanArtifactsInput {
+  """
+  ID of the reservoir registry to delegate the scan request to
+  """
+  delegatorReservoirId: ID = null
+  """
+  Target delegatee reservoir registry and its remote registry to scan
+  """
+  delegateeTarget: DelegateeTarget = null
+  """
+  The limit field.
+  """
+  limit: Int!
+  """
+  Filter artifacts by type (e.g., model, image, package)
+  """
+  artifactType: ArtifactType = null
+  """
+  Search term to filter artifacts by name or description
+  """
+  search: String = null
+}
+
+"""
+Added in 25.15.0. Response payload for delegated artifact scanning operation. Contains the list of artifacts discovered during the scan of a reservoir registry's remote registry. These artifacts are now available for import or direct use.
+"""
+type DelegateScanArtifactsPayload {
+  """
+  List of artifacts discovered during the delegated scan from the reservoir registry's remote registry
+  """
+  artifacts: [Artifact!]!
+}
+
+"""
+Added in 25.15.0. 
+"""
+input DelegateeTarget {
+  delegateeReservoirId: ID!
+  targetRegistryId: ID!
+}
+
+"""
+Added in 26.10.0. Payload for artifact soft-delete. Returns the soft-deleted artifact.
+"""
+type DeleteArtifactPayload {
+  """
+  The soft-deleted artifact.
+  """
+  artifact: Artifact!
+}
+
+"""
+Added in 24.09.0. Input for soft-deleting artifacts from the system.
+
+Marks artifacts as deleted without permanently removing them.
+Deleted artifacts can be restored using restore_artifacts.
+"""
+input DeleteArtifactsInput {
+  artifactIds: [ID!]!
+}
+
+"""
+Added in 25.15.0. Response payload for artifact deletion operations. Contains the artifacts that were soft-deleted. These can be restored later.
+"""
+type DeleteArtifactsPayload {
+  """
+  List of soft-deleted artifacts.
+  """
+  artifacts: [Artifact!]!
+}
+
+"""
+Added in 24.09.0. Input for importing scanned artifact revisions from external registries.
+
+Downloads artifact files from the external source and transitions them through:
+SCANNED → PULLING → PULLED → AVAILABLE status progression.
+"""
+input ImportArtifactsInput {
+  artifactRevisionIds: [ID!]!
+  """
+  Added in 26.1.0. Target vfolder ID to store the imported artifacts.
+  """
+  vfolderId: ID = null
+  """
+  Added in 26.1.0. Options controlling import behavior such as forcing re-download.
+  """
+  options: ImportArtifactsOptions = null
+}
+
+"""
+Added in 24.09.0. Options for importing artifact revisions.
+
+Controls import behavior such as forcing re-download regardless of digest freshness.
+"""
+input ImportArtifactsOptions {
+  """
+  Force re-download regardless of digest freshness check.
+  """
+  force: Boolean! = false
+}
+
+"""
+Added in 25.14.0. Response payload for artifact import operations. Contains the imported artifact revisions and their associated background tasks. Tasks can be monitored to track the import progress from SCANNED to AVAILABLE status.
+"""
+type ImportArtifactsPayload {
+  """
+  List of imported artifact revisions.
+  """
+  artifactRevisions: ArtifactRevisionConnection!
+  """
+  List of import tasks created.
+  """
+  tasks: [ArtifactRevisionImportTask!]!
+}
+
+"""
+Added in 24.09.0. Specifies a target model for scanning operations.
+
+Used to identify specific models in external registries for detailed scanning.
+If revision is not specified, defaults to 'main' revision.
+"""
+input ModelTarget {
+  modelId: String!
+  revision: String = null
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk artifact operation: the artifacts processed and the ones that failed.
+"""
+type PartialBulkArtifactsPayload {
+  """
+  The artifacts processed, as they now stand.
+  """
+  successes: [Artifact!]!
+  """
+  The artifacts not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several artifacts, each answered for separately.
+"""
+input PartialBulkDeleteArtifactsInput {
+  """
+  IDs of the artifacts to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted artifacts, each answered for separately.
+"""
+input PartialBulkRestoreArtifactsInput {
+  """
+  IDs of the artifacts to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several artifacts, each answered for separately.
+"""
+input PartialBulkUpdateArtifactsInput {
+  """
+  The artifacts to update, each with its ID and fields.
+  """
+  items: [UpdateArtifactInput!]!
+}
+
+"""
+Added in 24.09.0. Input for rejecting an artifact revision.
+
+Admin-only operation to reject artifact revisions, preventing their use.
+"""
+input RejectArtifactInput {
+  artifactRevisionId: ID!
+}
+
+"""
+Added in 25.14.0. Response payload for artifact revision rejection operations. Contains the rejected artifact revision. Admin-only operation.
+"""
+type RejectArtifactPayload {
+  """
+  Rejected artifact revision.
+  """
+  artifactRevision: ArtifactRevision!
+}
+
+"""
+Added in 26.10.0. Payload for artifact restore. Returns the restored artifact.
+"""
+type RestoreArtifactPayload {
+  """
+  The restored artifact.
+  """
+  artifact: Artifact!
+}
+
+"""
+Added in 24.09.0. Input for restoring previously deleted artifacts.
+
+Reverses the soft-delete operation, making the artifacts available again.
+"""
+input RestoreArtifactsInput {
+  artifactIds: [ID!]!
+}
+
+"""
+Added in 25.15.0. Response payload for artifact restoration operations. Contains the artifacts that were restored from soft-deleted state.
+"""
+type RestoreArtifactsPayload {
+  """
+  List of restored artifacts.
+  """
+  artifacts: [Artifact!]!
+}
+
+"""
+Added in 24.09.0. Input for batch scanning of specific models from external registries.
+
+Scans multiple specified models and retrieves detailed information including
+README content and file sizes. This operation performs immediate detailed scanning
+unlike the general scan_artifacts which only retrieves basic metadata.
+"""
+input ScanArtifactModelsInput {
+  models: [ModelTarget!]!
+  registryId: UUID = null
+}
+
+"""
+Added in 25.14.0. Response payload for batch model scanning operations. Contains the artifact revisions discovered during detailed scanning of specific models, including README content and file size information.
+"""
+type ScanArtifactModelsPayload {
+  """
+  Artifact revisions discovered during model scanning.
+  """
+  artifactRevision: ArtifactRevisionConnection!
+}
+
+"""
+Added in 24.09.0. Input for scanning artifacts from external registries (HuggingFace, Reservoir).
+
+Discovers available artifacts and registers their metadata in the system.
+Artifacts remain in SCANNED status until explicitly imported via import_artifacts.
+"""
+input ScanArtifactsInput {
+  registryId: ID = null
+  """
+  The limit field.
+  """
+  limit: Int!
+  artifactType: ArtifactType = null
+  search: String = null
+}
+
+"""
+Added in 25.14.0. Response payload for artifact scanning operations. Contains the list of artifacts discovered during scanning of external registries. These artifacts are registered with SCANNED status and can be imported for actual use.
+"""
+type ScanArtifactsPayload {
+  """
+  List of scanned artifacts.
+  """
+  artifacts: [Artifact!]!
+}
+
+"""
+Added in 25.14.0. Information about the source or registry of an artifact. Contains the name and URL of the registry where the artifact is stored or originates from.
+"""
+type SourceInfo {
+  """
+  Name of the registry or source.
+  """
+  name: String
+  """
+  URL of the registry or source.
+  """
+  url: String
+}
+
+"""
+Added in 24.09.0. Input for updating artifact metadata properties.
+
+Modifies artifact metadata such as readonly status and description.
+This operation does not affect the actual artifact files or revisions.
+"""
+input UpdateArtifactInput {
+  artifactId: ID!
+  readonly: Boolean
+  description: String
+}
+
+"""
+Added in 25.14.0. Response payload for artifact update operations. Returns the updated artifact with modified metadata properties.
+"""
+type UpdateArtifactPayload {
+  """
+  Updated artifact.
+  """
+  artifact: Artifact!
+}
+
+extend type Mutation {
+  """
+  Added in 25.14.0. Scan external registries to discover available artifacts. Searches HuggingFace or Reservoir registries for artifacts matching the specified criteria and registers them in the system with SCANNED status. The artifacts become available for import but are not downloaded until explicitly imported. This is the first step in the artifact workflow: Scan → Import → Use
+  """
+  scanArtifacts(input: ScanArtifactsInput!): ScanArtifactsPayload
+  """
+  Added in 25.14.0. Perform detailed scanning of specific models. Unlike the general scan_artifacts operation, this performs immediate detailed scanning of specified models including README content and file sizes. Returns artifact revisions with complete metadata ready for use
+  """
+  scanArtifactModels(input: ScanArtifactModelsInput!): ScanArtifactModelsPayload
+  """
+  Added in 25.14.0. Import scanned artifact revisions from external registries. Downloads the actual files for the specified artifact revisions, transitioning them from SCANNED → PULLING → VERIFYING → AVAILABLE status. Returns background tasks that can be monitored for import progress. Once AVAILABLE, artifacts can be used by users in their sessions
+  """
+  importArtifacts(input: ImportArtifactsInput!): ImportArtifactsPayload
+  """
+  Added in 25.15.0. Triggers artifact scanning on a remote reservoir registry. This mutation instructs a reservoir-type registry to initiate a scan of artifacts from its associated remote reservoir registry source. The scan process will discover and catalog artifacts available in the remote reservoir, making them accessible through the local reservoir registry. Requirements: - The delegator registry must be of type 'reservoir' - The delegator reservoir registry must have a valid remote registry configuration
+  """
+  delegateScanArtifacts(input: DelegateScanArtifactsInput!): DelegateScanArtifactsPayload
+  """
+  Added in 25.15.0. Trigger import of artifact revisions from a remote reservoir registry. This mutation instructs a reservoir-type registry to import specific artifact revisions that were previously discovered during a scan from its remote registry. Note that this operation does not import the artifacts directly into the local registry, but only into the delegator reservoir's storage. Requirements: - The delegator registry must be of type 'reservoir' - The delegator registry must have a valid remote registry configuration
+  """
+  delegateImportArtifacts(input: DelegateImportArtifactsInput!): DelegateImportArtifactsPayload
+  """
+  Added in 25.14.0. Update artifact metadata properties. Modifies artifact metadata such as readonly status and description. This operation does not affect the actual artifact files or revisions
+  """
+  updateArtifact(input: UpdateArtifactInput!): UpdateArtifactPayload
+  """
+  Added in 25.15.0. Soft-delete artifacts from the system. Marks artifacts as deleted without permanently removing them. Deleted artifacts can be restored using the restore_artifacts mutation
+  """
+  deleteArtifacts(input: DeleteArtifactsInput!): DeleteArtifactsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkDeleteArtifacts`.")
+  """
+  Added in 25.15.0. Restore previously deleted artifacts. Reverses the soft-delete operation, making the artifacts available again for use in the system
+  """
+  restoreArtifacts(input: RestoreArtifactsInput!): RestoreArtifactsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkRestoreArtifacts`.")
+  """
+  Added in 26.10.0. Soft-delete an artifact.
+  """
+  deleteArtifact(id: UUID!): DeleteArtifactPayload!
+  """
+  Added in 26.10.0. Restore a soft-deleted artifact.
+  """
+  restoreArtifact(id: UUID!): RestoreArtifactPayload!
+  """
+  Added in 26.10.0. Update several artifacts, answering for each one.
+  """
+  partialBulkUpdateArtifacts(input: PartialBulkUpdateArtifactsInput!): PartialBulkArtifactsPayload!
+  """
+  Added in 26.10.0. Soft-delete several artifacts, answering for each one.
+  """
+  partialBulkDeleteArtifacts(input: PartialBulkDeleteArtifactsInput!): PartialBulkArtifactsPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted artifacts, answering for each one.
+  """
+  partialBulkRestoreArtifacts(input: PartialBulkRestoreArtifactsInput!): PartialBulkArtifactsPayload!
+  """
+  Added in 25.14.0. Cancel an in-progress artifact import operation. Stops the download process for the specified artifact revision and reverts its status back to SCANNED. The partially downloaded data is cleaned up
+  """
+  cancelImportArtifact(input: CancelArtifactInput!): CancelImportArtifactPayload
+  """
+  Added in 25.14.0. Approve an artifact revision for general use. Admin-only operation to approve artifact revisions, typically used in environments with approval workflows for artifact deployment
+  """
+  approveArtifactRevision(input: ApproveArtifactInput!): ApproveArtifactPayload
+  """
+  Added in 25.14.0. Reject an artifact revision, preventing its use. Admin-only operation to reject artifact revisions, typically used in environments with approval workflows for artifact deployment
+  """
+  rejectArtifactRevision(input: RejectArtifactInput!): RejectArtifactPayload
+}
+
+extend type Query {
+  """
+  Added in 25.14.0. Retrieve a specific artifact by its ID. Returns detailed information about the artifact including its metadata, registry information, and availability status.
+  """
+  artifact(id: ID!): Artifact
+  """
+  Added in 25.14.0. Query artifacts with optional filtering, ordering, and pagination. Returns artifacts that are available in the system, discovered through scanning external registries like HuggingFace or Reservoir. By default, only shows ALIVE (non-deleted) artifacts. Use filters to narrow down results by type, name, registry, or availability. Supports cursor-based pagination for efficient browsing of large datasets.
+  """
+  artifacts(filter: ArtifactFilter = null, orderBy: [ArtifactOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ArtifactConnection
+  """
+  Added in 25.14.0. Get the default artifact registry for a given artifact type
+  """
+  defaultArtifactRegistry(artifactType: ArtifactType!): ArtifactRegistry
+}
+
+extend type Subscription {
+  """
+  Added in 25.14.0. Subscribe to real-time artifact status change notifications. Receives updates when artifact revision statuses change during import, cleanup, or other operations.
+  """
+  artifactStatusChanged(input: ArtifactStatusChangedInput!): ArtifactStatusChangedPayload!
+  """
+  Added in 25.14.0. Subscribe to real-time artifact import progress updates. Receives progress notifications during artifact import operations, including percentage completed and current status.
+  """
+  artifactImportProgressUpdated(artifactRevisionId: ID!): ArtifactImportProgressUpdatedPayload!
+}

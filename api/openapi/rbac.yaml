@@ -1,0 +1,1530 @@
+components:
+  schemas:
+    AdminSearchPermissionsGQLInput:
+      description: GQL pagination search input for scoped permissions.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/PermissionFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionOrderBy'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: AdminSearchPermissionsGQLInput
+      type: object
+    AssignRoleInput:
+      description: Input for assigning a role to a user.
+      properties:
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: When provided, also add the user to this project
+          title: Project Id
+        role_id:
+          description: Role ID to assign
+          format: uuid
+          title: Role Id
+          type: string
+        user_id:
+          description: User ID to assign the role to
+          format: uuid
+          title: User Id
+          type: string
+      required:
+        - user_id
+        - role_id
+      title: AssignRoleInput
+      type: object
+    BulkAddRolePermissionsInput:
+      description: Input for bulk-adding scoped permissions across one or more roles.
+      properties:
+        permissions:
+          description: Permission entries to insert. Duplicates are surfaced as failures.
+          items:
+            $ref: '#/components/schemas/CreatePermissionInput'
+          title: Permissions
+          type: array
+      required:
+        - permissions
+      title: BulkAddRolePermissionsInput
+      type: object
+    BulkAssignRoleInput:
+      description: Input for bulk assigning a role to multiple users.
+      properties:
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: When provided, also add the users to this project
+          title: Project Id
+        role_id:
+          description: Role ID to assign
+          format: uuid
+          title: Role Id
+          type: string
+        user_ids:
+          description: List of user IDs to assign the role to
+          items:
+            format: uuid
+            type: string
+          title: User Ids
+          type: array
+      required:
+        - role_id
+        - user_ids
+      title: BulkAssignRoleInput
+      type: object
+    BulkRemoveRolePermissionsInput:
+      description: |-
+        Input for bulk-deleting permission rows by primary key.
+
+        The permission row ID is globally unique, so a single call can remove rows
+        belonging to multiple roles.
+      properties:
+        permission_ids:
+          description: Permission row IDs to delete. Unknown IDs are silently ignored.
+          items:
+            format: uuid
+            type: string
+          title: Permission Ids
+          type: array
+      required:
+        - permission_ids
+      title: BulkRemoveRolePermissionsInput
+      type: object
+    BulkRevokeRoleInput:
+      description: Input for bulk revoking a role from multiple users.
+      properties:
+        role_id:
+          description: Role ID to revoke
+          format: uuid
+          title: Role Id
+          type: string
+        user_ids:
+          description: List of user IDs to revoke the role from
+          items:
+            format: uuid
+            type: string
+          title: User Ids
+          type: array
+      required:
+        - role_id
+        - user_ids
+      title: BulkRevokeRoleInput
+      type: object
+    CreatePermissionInput:
+      description: Input for creating a scoped permission.
+      properties:
+        entity_type:
+          description: Entity type (e.g. 'session', 'vfolder')
+          title: Entity Type
+          type: string
+        permission:
+          $ref: '#/components/schemas/PermissionBitDTO'
+          description: The operation bit the row holds
+        role_id:
+          description: Role ID to assign this permission to
+          format: uuid
+          title: Role Id
+          type: string
+      required:
+        - role_id
+        - entity_type
+        - permission
+      title: CreatePermissionInput
+      type: object
+    CreateRoleInput:
+      description: Input for creating a role.
+      properties:
+        auto_assign:
+          default: false
+          description: When true, the role is automatically granted to a user when the user is added to a scope this role is registered in.
+          title: Auto Assign
+          type: boolean
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Role description
+          title: Description
+        name:
+          description: Role name
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        scope:
+          anyOf:
+            - $ref: '#/components/schemas/ScopeInputDTO'
+            - type: "null"
+          default: null
+          description: The scope the role belongs to
+        scopes:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ScopeInputDTO'
+              type: array
+            - type: "null"
+          default: null
+          description: 'Deprecated: use `scope`. Accepts exactly one entry.'
+          title: Scopes
+      required:
+        - name
+      title: CreateRoleInput
+      type: object
+    DeletePermissionInput:
+      description: Input for deleting a scoped permission.
+      properties:
+        id:
+          description: Permission ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeletePermissionInput
+      type: object
+    DeleteRoleInput:
+      description: Input for soft-deleting a role.
+      properties:
+        id:
+          description: Role ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteRoleInput
+      type: object
+    NonEmptyList_PartialBulkUpdateRoleItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateRoleItemInput'
+      minItems: 1
+      type: array
+    PartialBulkDeleteRolesInput:
+      description: Input for soft-deleting several roles, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the roles to soft-delete.
+      required:
+        - ids
+      title: PartialBulkDeleteRolesInput
+      type: object
+    PartialBulkPurgeRolesInput:
+      description: Input for permanently removing several roles, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the roles to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeRolesInput
+      type: object
+    PartialBulkRestoreRolesInput:
+      description: Input for restoring several soft-deleted roles, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the roles to restore.
+      required:
+        - ids
+      title: PartialBulkRestoreRolesInput
+      type: object
+    PartialBulkUpdateRoleItemInput:
+      description: One role of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the role to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateRoleInput'
+          description: Fields to update on the role.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateRoleItemInput
+      type: object
+    PartialBulkUpdateRolesInput:
+      description: Input for updating several roles, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateRoleItemInput_'
+          description: The roles to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateRolesInput
+      type: object
+    PermissionFilter:
+      description: Filter for scoped permissions.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+        entity_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by permission ID.
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/PermissionBitFilter'
+            - type: "null"
+          default: null
+          description: Filter by the permission bit the entry grants.
+        role_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+      title: PermissionFilter
+      type: object
+    PermissionNestedFilter:
+      description: Nested filter for permissions within a role assignment.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/PermissionNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        entity_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/PermissionBitFilter'
+            - type: "null"
+          default: null
+      title: PermissionNestedFilter
+      type: object
+    PermissionOrderBy:
+      description: Order by specification for permissions.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          title: Field
+          type: string
+      required:
+        - field
+      title: PermissionOrderBy
+      type: object
+    PurgeRoleInput:
+      description: Input for purging a role.
+      properties:
+        id:
+          description: Role ID to purge
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: PurgeRoleInput
+      type: object
+    ReplaceRolePermissionsInput:
+      description: |-
+        Input for replacing one role's entire scoped-permission set in one call.
+
+        Every entry in ``permissions`` must carry the same ``role_id`` as the
+        top-level field; the server rejects the call otherwise so the operation
+        cannot accidentally span multiple roles.
+      properties:
+        permissions:
+          description: New permission set for the role. An empty list clears all permissions.
+          items:
+            $ref: '#/components/schemas/CreatePermissionInput'
+          title: Permissions
+          type: array
+        role_id:
+          description: Role whose permission set is being replaced
+          format: uuid
+          title: Role Id
+          type: string
+      required:
+        - role_id
+        - permissions
+      title: ReplaceRolePermissionsInput
+      type: object
+    RevokeRoleInput:
+      description: Input for revoking a role from a user.
+      properties:
+        role_id:
+          description: Role ID to revoke
+          format: uuid
+          title: Role Id
+          type: string
+        user_id:
+          description: User ID to revoke the role from
+          format: uuid
+          title: User Id
+          type: string
+      required:
+        - user_id
+        - role_id
+      title: RevokeRoleInput
+      type: object
+    RoleAssignmentFilter:
+      description: Filter for role assignments.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        email:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/PermissionNestedFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: 'Filter by the permissions the assignment''s role carries. Deprecated: search roles by permission first, then narrow by `role_id`.'
+        role:
+          anyOf:
+            - $ref: '#/components/schemas/RoleNestedFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: 'Filter by the role the assignment names. Deprecated: search roles first, then narrow by `role_id`.'
+        role_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        username:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+      title: RoleAssignmentFilter
+      type: object
+    RoleAssignmentOrderBy:
+      description: Order by specification for role assignments.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          title: Field
+          type: string
+      required:
+        - field
+      title: RoleAssignmentOrderBy
+      type: object
+    RoleFilter:
+      description: Filter for roles.
+      properties:
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name
+        sources:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleSource'
+              type: array
+            - type: "null"
+          default: null
+          description: Filter by role sources
+          title: Sources
+        statuses:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleStatus'
+              type: array
+            - type: "null"
+          default: null
+          description: Filter by role statuses
+          title: Statuses
+      title: RoleFilter
+      type: object
+    RoleNestedFilter:
+      description: Nested filter for roles within a role assignment.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleNestedFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        source:
+          anyOf:
+            - $ref: '#/components/schemas/RoleSourceFilter'
+            - type: "null"
+          default: null
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/RoleStatusFilter'
+            - type: "null"
+          default: null
+      title: RoleNestedFilter
+      type: object
+    RoleOrderBy:
+      description: Order by specification for roles.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          title: Field
+          type: string
+      required:
+        - field
+      title: RoleOrderBy
+      type: object
+    RoleSource:
+      description: Definition source of the role.
+      enum:
+        - system
+        - custom
+      title: RoleSource
+      type: string
+    RoleSourceFilter:
+      description: Filter for role source with equality and membership operators.
+      properties:
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Equals
+        in_:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          title: In
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          title: Not In
+      title: RoleSourceFilter
+      type: object
+    RoleStatus:
+      description: Status of a role.
+      enum:
+        - active
+        - inactive
+        - deleted
+      title: RoleStatus
+      type: string
+    RoleStatusFilter:
+      description: Filter for role status with equality and membership operators.
+      properties:
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Equals
+        in_:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          title: In
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          title: Not In
+      title: RoleStatusFilter
+      type: object
+    RoleUsage:
+      description: |-
+        Uses narrowing the roles read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Roles the caller cannot read
+        are left out even when a listed entity is tied to them.
+      properties:
+        uses:
+          anyOf:
+            - $ref: '#/components/schemas/RoleUses'
+            - type: "null"
+          default: null
+          description: Entities the role uses, whose ids narrow the result
+      title: RoleUsage
+      type: object
+    RoleUses:
+      description: Entities the role uses, whose ids narrow the result.
+      properties:
+        role_preset:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Role presets the roles were instantiated from
+          title: Role Preset
+      title: RoleUses
+      type: object
+    ScopeInputDTO:
+      description: Scope reference for associating an entity with a scope.
+      properties:
+        scope_id:
+          title: Scope Id
+          type: string
+        scope_type:
+          title: Scope Type
+          type: string
+      required:
+        - scope_type
+        - scope_id
+      title: ScopeInputDTO
+      type: object
+    SearchRoleAssignmentsInput:
+      description: Pagination search input for role assignments.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/RoleAssignmentFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleAssignmentOrderBy'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchRoleAssignmentsInput
+      type: object
+    SearchRolesInput:
+      description: Pagination search input for roles.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/RoleFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RoleOrderBy'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/RoleUsage'
+            - type: "null"
+          default: null
+      title: SearchRolesInput
+      type: object
+    UpdatePermissionInput:
+      description: Input for updating a scoped permission.
+      properties:
+        entity_type:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated entity type. Omit to leave unchanged.
+          title: Entity Type
+        id:
+          description: Permission ID to update
+          format: uuid
+          title: Id
+          type: string
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/PermissionBitDTO'
+            - type: "null"
+          description: Updated operation bit. Omit to leave unchanged.
+          title: Permission
+      required:
+        - id
+      title: UpdatePermissionInput
+      type: object
+    UpdateRoleInput:
+      description: Input for updating a role.
+      properties:
+        auto_assign:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated value for the `auto_assign` flag. When true, the role is automatically granted to a user when the user is added to a scope this role is registered in. Omit to leave unchanged.
+          title: Auto Assign
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated role description. Omit to leave unchanged; null clears.
+          title: Description
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated role name. Omit to leave unchanged.
+          title: Name
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/RoleStatus'
+            - type: "null"
+          deprecated: true
+          description: Deprecated since 26.10.0. Use the role delete and restore operations. DELETED is handled as delete, ACTIVE on a deleted role as restore; other values are ignored.
+          title: Status
+      title: UpdateRoleInput
+      type: object
+paths:
+  /v2/rbac/assignments:
+    post:
+      description: |
+        Assign a role to a user.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.assign_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/assignments/bulk-assign:
+    post:
+      description: |
+        Bulk-assign a role to multiple users.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.bulk_assign_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAssignRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/assignments/bulk-revoke:
+    post:
+      description: |
+        Bulk-revoke a role from multiple users.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.bulk_revoke_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkRevokeRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/assignments/my/search:
+    post:
+      description: |
+        Search role assignments for the current authenticated user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.my_search_assignments
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRoleAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/assignments/revoke:
+    post:
+      description: |
+        Revoke a role from a user.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.revoke_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/assignments/search:
+    post:
+      description: |
+        Search role assignments with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.search_assignments
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRoleAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permission-matrix:
+    get:
+      description: |
+        Return the complete RBAC permission matrix.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.get_permission_matrix
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions:
+    patch:
+      description: |
+        Update an existing scoped permission.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.update_permission
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePermissionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+    post:
+      description: |
+        Create a new scoped permission.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.create_permission
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePermissionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions/bulk-add:
+    post:
+      description: |
+        Bulk-insert scoped permission rows across one or more roles.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.bulk_add_role_permissions
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAddRolePermissionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions/bulk-remove:
+    post:
+      description: |
+        Bulk-delete permission rows by primary key.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.bulk_remove_role_permissions
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkRemoveRolePermissionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions/delete:
+    post:
+      description: |
+        Hard-delete a scoped permission.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.delete_permission
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletePermissionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions/replace:
+    post:
+      description: |
+        Replace one role's entire scoped-permission set in one call.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.replace_role_permissions
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceRolePermissionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/permissions/search:
+    post:
+      description: |
+        Search scoped permissions with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.search_permissions
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchPermissionsGQLInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles:
+    post:
+      description: |
+        Create a new role.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.create_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/{role_id}:
+    delete:
+      description: |
+        Hard-delete a role from the database.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.purge_role
+      parameters:
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+    get:
+      description: |
+        Retrieve a single role by UUID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.get_role
+      parameters:
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+    patch:
+      description: |
+        Update an existing role.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.update_role
+      parameters:
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/{role_id}/delete:
+    post:
+      description: |
+        Soft-delete a role (marks status as DELETED).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.delete_role
+      parameters:
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/{role_id}/restore:
+    post:
+      description: |
+        Restore a soft-deleted role (marks status as ACTIVE).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.restore_role
+      parameters:
+        - in: path
+          name: role_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/rbac/roles/{role_id}/delete`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.admin_delete_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/my/search:
+    post:
+      description: |
+        Search the roles the current authenticated user holds.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.my_search_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/partial-bulk-delete:
+    post:
+      description: |
+        Soft-delete several roles, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.partial_bulk_delete_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several roles, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.partial_bulk_purge_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/partial-bulk-restore:
+    post:
+      description: |
+        Restore several soft-deleted roles, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.partial_bulk_restore_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/partial-bulk-update:
+    post:
+      description: |
+        Update several roles, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.partial_bulk_update_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/projects/{project_id}/search:
+    post:
+      description: |
+        Search roles registered in a project scope.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/rbac.project_search_roles
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/purge:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/rbac/roles/{role_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.admin_purge_role
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeRoleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac
+  /v2/rbac/roles/search:
+    post:
+      description: |
+        Search roles with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/rbac.search_roles
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRolesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/rbac

@@ -1,0 +1,11 @@
+AppConfigScopeType:
+  description: |-
+    Scope at which an app config fragment is written (BEP-1052).
+
+    The single definition shared across the data, DTO, GraphQL, and API layers.
+  enum:
+    - public
+    - domain
+    - user
+  title: AppConfigScopeType
+  type: string

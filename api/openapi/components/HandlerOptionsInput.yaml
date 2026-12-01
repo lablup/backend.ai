@@ -1,0 +1,27 @@
+HandlerOptionsInput:
+  description: |-
+    Per-handler scheduler policy fields (no handler name).
+
+    Used as the ``default`` slot inside ``SessionHandlerOptionsInput``.
+    Field-level ``null`` means "no limit" — the corresponding
+    classification simply does not fire (timeout-elapsed or retry-
+    exhausted) on that dimension.
+  properties:
+    max_retry_count:
+      anyOf:
+        - minimum: 0
+          type: integer
+        - type: "null"
+      default: null
+      description: Per-phase retry budget. `null` on the wire means 'no override' and inherits the data-layer default (currently `5`); set explicitly to disable the retry limit (`give_up` never fires).
+      title: Max Retry Count
+    timeout_sec:
+      anyOf:
+        - minimum: 1
+          type: integer
+        - type: "null"
+      default: null
+      description: Phase timeout in seconds. `null` disables the timeout — the phase may run indefinitely.
+      title: Timeout Sec
+  title: HandlerOptionsInput
+  type: object

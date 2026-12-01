@@ -1,0 +1,35 @@
+VFolderAutoMountPermissionFilter:
+  description: Filter for the permission a vfolder is auto-mounted with.
+  properties:
+    equals:
+      anyOf:
+        - $ref: '#/components/schemas/MountPermission'
+        - type: "null"
+      default: null
+      description: Exact match.
+    in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/MountPermission'
+          type: array
+        - type: "null"
+      default: null
+      description: Match any of the provided values.
+      title: In
+    not_equals:
+      anyOf:
+        - $ref: '#/components/schemas/MountPermission'
+        - type: "null"
+      default: null
+      description: Exclude an exact match.
+    not_in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/MountPermission'
+          type: array
+        - type: "null"
+      default: null
+      description: Exclude any of the provided values.
+      title: Not In
+  title: VFolderAutoMountPermissionFilter
+  type: object

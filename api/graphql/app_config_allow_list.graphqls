@@ -1,0 +1,306 @@
+"""
+Added in 26.7.0. Permission to write config fragments for one config name at one scope type.
+"""
+type AppConfigAllowList implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the app config allow list.
+  """
+  entityId: UUID!
+  """
+  The config name this entry permits writes for.
+  """
+  configName: String!
+  """
+  Scope type the entry permits writes at (public | domain | user).
+  """
+  scopeType: AppConfigScopeType!
+  """
+  Added in 26.8.0. Merge rank applied to fragments under this entry (low to high; higher wins).
+  """
+  rank: Int!
+  """
+  Creation timestamp (UTC).
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp (UTC).
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 26.7.0. Paginated connection for app config allow-list records.
+"""
+type AppConfigAllowListConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [AppConfigAllowListEdge!]!
+  """
+  Total number of app config allow-list records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type AppConfigAllowListEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AppConfigAllowList!
+}
+
+"""
+Added in 26.7.0. Filter input for querying app config allow-list entries.
+"""
+input AppConfigAllowListFilter {
+  """
+  Filter by config name.
+  """
+  configName: StringFilter = null
+  """
+  Filter by scope type.
+  """
+  scopeType: AppConfigScopeTypeFilter = null
+  """
+  Filter by creation datetime.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Filter by last update datetime.
+  """
+  updatedAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by allow-list entry ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [AppConfigAllowListFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [AppConfigAllowListFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [AppConfigAllowListFilter!] = null
+}
+
+"""
+Added in 26.7.0. Specifies ordering for app config allow-list results.
+"""
+input AppConfigAllowListOrderBy {
+  """
+  The field to order by.
+  """
+  field: AppConfigAllowListOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.7.0. Fields available for ordering app config allow-list results.
+"""
+enum AppConfigAllowListOrderField {
+  CONFIG_NAME
+  SCOPE_TYPE
+  RANK
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.7.0. Filter input for the scope_type enum field.
+"""
+input AppConfigScopeTypeFilter {
+  """
+  Exact scope type match.
+  """
+  equals: AppConfigScopeType = null
+  """
+  Match any of the provided scope types.
+  """
+  in: [AppConfigScopeType!] = null
+  """
+  Exclude exact scope type match.
+  """
+  notEquals: AppConfigScopeType = null
+  """
+  Exclude any of the provided scope types.
+  """
+  notIn: [AppConfigScopeType!] = null
+}
+
+"""
+Added in 26.7.0. Input for registering a new app config allow-list entry.
+"""
+input CreateAppConfigAllowListInput {
+  """
+  Registered config name to gate.
+  """
+  configName: String!
+  """
+  Scope at which fragments may be written (public | domain | user).
+  """
+  scopeType: AppConfigScopeType!
+  """
+  Added in 26.8.0. Merge rank applied to fragments under this entry (low to high; higher wins). Defaults to the scope type's default rank (public=100, domain=200, user=300).
+  """
+  rank: Int = null
+}
+
+"""
+Added in 26.7.0. Payload for app config allow-list entry creation.
+"""
+type CreateAppConfigAllowListPayload {
+  """
+  The created app config allow-list entry.
+  """
+  appConfigAllowList: AppConfigAllowList!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk allow-list operation: the entries processed and the ones that failed.
+"""
+type PartialBulkAppConfigAllowListsPayload {
+  """
+  The allow-list entries processed, as they stood when processed.
+  """
+  successes: [AppConfigAllowList!]!
+  """
+  The allow-list entries not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several allow-list entries, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigAllowListsInput {
+  """
+  IDs of the allow-list entries to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several allow-list entries, each answered for separately.
+"""
+input PartialBulkUpdateAppConfigAllowListsInput {
+  """
+  The allow-list entries to update, each with its id and fields.
+  """
+  items: [UpdateAppConfigAllowListInput!]!
+}
+
+"""
+Added in 26.7.0. Input for purging an app config allow-list entry.
+"""
+input PurgeAppConfigAllowListInput {
+  """
+  App config allow-list entry id to purge.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.7.0. Payload for app config allow-list entry purge.
+"""
+type PurgeAppConfigAllowListPayload {
+  """
+  Added in 26.10.0. Global ID of the purged app config allow-list entry.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged app config allow-list entry.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged app config allow-list entry.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.8.0. Input for updating an app config allow-list entry (rank only).
+"""
+input UpdateAppConfigAllowListInput {
+  """
+  App config allow-list entry id to update.
+  """
+  id: UUID!
+  """
+  New merge rank applied to fragments under this entry (low to high; higher wins). Omit to leave unchanged.
+  """
+  rank: Int = null
+}
+
+"""
+Added in 26.8.0. Payload for app config allow-list entry update.
+"""
+type UpdateAppConfigAllowListPayload {
+  """
+  The updated app config allow-list entry.
+  """
+  appConfigAllowList: AppConfigAllowList!
+}
+
+extend type Mutation {
+  """
+  Added in 26.7.0. Register a new app config allow-list entry (super admin only).
+  """
+  adminCreateAppConfigAllowList(input: CreateAppConfigAllowListInput!): CreateAppConfigAllowListPayload
+  """
+  Added in 26.7.0. Purge an app config allow-list entry by id (super admin only).
+  """
+  adminPurgeAppConfigAllowList(input: PurgeAppConfigAllowListInput!): PurgeAppConfigAllowListPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeAppConfigAllowList`.")
+  """
+  Added in 26.8.0. Update an app config allow-list entry's rank by id (super admin only).
+  """
+  adminUpdateAppConfigAllowList(input: UpdateAppConfigAllowListInput!): UpdateAppConfigAllowListPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateAppConfigAllowList`.")
+  """
+  Added in 26.10.0. Update an app config allow-list entry's rank by id.
+  """
+  updateAppConfigAllowList(input: UpdateAppConfigAllowListInput!): UpdateAppConfigAllowListPayload!
+  """
+  Added in 26.10.0. Purge an app config allow-list entry by id, with the fragments it admits.
+  """
+  purgeAppConfigAllowList(input: PurgeAppConfigAllowListInput!): PurgeAppConfigAllowListPayload!
+  """
+  Added in 26.10.0. Update several app config allow-list entries, answering for each one.
+  """
+  partialBulkUpdateAppConfigAllowLists(input: PartialBulkUpdateAppConfigAllowListsInput!): PartialBulkAppConfigAllowListsPayload!
+  """
+  Added in 26.10.0. Purge several app config allow-list entries, answering for each one.
+  """
+  partialBulkPurgeAppConfigAllowLists(input: PartialBulkPurgeAppConfigAllowListsInput!): PartialBulkAppConfigAllowListsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.7.0. Get a single app config allow-list entry by id (super admin only).
+  """
+  adminAppConfigAllowList(id: UUID!): AppConfigAllowList
+  """
+  Added in 26.7.0. Search app config allow-list entries with filtering, ordering, and pagination (super admin only).
+  """
+  adminAppConfigAllowLists(filter: AppConfigAllowListFilter = null, orderBy: [AppConfigAllowListOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): AppConfigAllowListConnection
+}

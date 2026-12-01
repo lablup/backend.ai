@@ -1,0 +1,17 @@
+paths:
+  /v2/storage-hosts/my/permissions:
+    get:
+      description: |
+        Return the storage hosts and permissions accessible to the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/storage-hosts.my_storage_host_permissions
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/storage-hosts

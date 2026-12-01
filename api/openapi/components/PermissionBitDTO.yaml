@@ -1,0 +1,14 @@
+PermissionBitDTO:
+  description: |-
+    One bit of the permission mask.
+
+    Distinct from :class:`OperationTypeDTO`, which names an action: this names what is
+    held. A cap is a set of these, and an empty set is no cap at all.
+  enum:
+    - read
+    - update
+    - create
+    - soft_delete
+    - hard_delete
+  title: PermissionBitDTO
+  type: string

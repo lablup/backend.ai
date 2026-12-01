@@ -1,0 +1,142 @@
+components:
+  schemas:
+    AdminSearchStorageNamespacesInput:
+      description: Input for searching storage namespaces (admin, no scope).
+      properties:
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+      title: AdminSearchStorageNamespacesInput
+      type: object
+    RegisterStorageNamespaceInput:
+      description: Input for registering a storage namespace.
+      properties:
+        namespace:
+          description: Namespace bucket or path prefix
+          title: Namespace
+          type: string
+        storage_id:
+          description: Storage ID to register namespace for
+          format: uuid
+          title: Storage Id
+          type: string
+      required:
+        - storage_id
+        - namespace
+      title: RegisterStorageNamespaceInput
+      type: object
+    UnregisterStorageNamespaceInput:
+      description: Input for unregistering a storage namespace.
+      properties:
+        namespace:
+          description: Namespace bucket or path prefix to unregister
+          title: Namespace
+          type: string
+        storage_id:
+          description: Storage ID of the namespace to unregister
+          format: uuid
+          title: Storage Id
+          type: string
+      required:
+        - storage_id
+        - namespace
+      title: UnregisterStorageNamespaceInput
+      type: object
+paths:
+  /v2/storage-namespaces:
+    post:
+      description: |
+        Register a new namespace within a storage.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/storage-namespaces.register
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterStorageNamespaceInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/storage-namespaces
+  /v2/storage-namespaces/by-storage/{storage_id}:
+    get:
+      description: |
+        Get all namespaces for a given storage.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/storage-namespaces.get_by_storage
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/storage-namespaces
+  /v2/storage-namespaces/search:
+    post:
+      description: |
+        Search storage namespaces with pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/storage-namespaces.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchStorageNamespacesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/storage-namespaces
+  /v2/storage-namespaces/unregister:
+    post:
+      description: |
+        Unregister a namespace from a storage.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/storage-namespaces.unregister
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnregisterStorageNamespaceInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/storage-namespaces

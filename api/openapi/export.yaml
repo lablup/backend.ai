@@ -1,0 +1,744 @@
+components:
+  schemas:
+    AuditLogExportCSVInput:
+      description: Input body for audit log CSV export operations (POST /export/audit-logs/csv).
+      properties:
+        encoding:
+          default: utf-8
+          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
+          title: Encoding
+          type: string
+        fields:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: 'List of field keys to include in the export. Available fields: id, action_id, entity_type, entity_id, operation, status, created_at, description, request_id, triggered_by, duration. If not specified or empty, all available fields will be exported.'
+          title: Fields
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogExportFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions to apply before export. Only audit logs matching all specified conditions will be included. If not specified, all audit logs (up to max_rows limit) will be exported.
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogExportOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: List of ordering specifications for sorting the exported data. Multiple orders can be specified for multi-level sorting. The first item in the list is the primary sort key.
+          title: Order
+      title: AuditLogExportCSVInput
+      type: object
+    AuditLogExportFilter:
+      description: Filter conditions specific to audit log export. All conditions are combined with AND logic.
+      properties:
+        acted_as:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by the effective/acting user UUID the action ran as (differs from triggered_by only during super-admin impersonation).
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeRangeFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by creation timestamp. Specify 'after' and/or 'before' to define the datetime range. Useful for exporting audit logs within a specific period.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by entity ID. Use this to export audit logs for a specific entity.
+        entity_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by entity type (e.g., 'session', 'user', 'keypair'). Use exact match (equals) to filter by specific entity type.
+        operation:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by operation type (e.g., 'create', 'update', 'delete'). Use exact match (equals) to filter by specific operation.
+        request_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by request ID. Use this to export audit logs for a specific API request.
+        status:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Filter audit logs by status(es). Accepts a list of status values (e.g., ['success', 'failure']). Uses IN query.
+          title: Status
+        triggered_by:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter audit logs by the user or system that triggered the action. Use this to export audit logs initiated by a specific actor.
+      title: AuditLogExportFilter
+      type: object
+    AuditLogExportOrder:
+      description: Specifies how to sort the exported audit log data.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction. 'asc' for ascending (A-Z, oldest-first), 'desc' for descending (Z-A, newest-first). Default is 'asc'.
+        field:
+          $ref: '#/components/schemas/AuditLogExportOrderField'
+          description: 'The field to sort by. Must be one of the valid audit log orderable fields: entity_type, entity_id, operation, status, created_at, triggered_by.'
+      required:
+        - field
+      title: AuditLogExportOrder
+      type: object
+    AuditLogExportOrderField:
+      description: Orderable fields for audit log export.
+      enum:
+        - entity_type
+        - entity_id
+        - operation
+        - status
+        - created_at
+        - triggered_by
+      title: AuditLogExportOrderField
+      type: string
+    DateTimeRangeFilter:
+      description: |-
+        Filters records by a datetime range.
+
+        Both boundaries are inclusive. You can specify just 'after', just 'before',
+        or both to define the range. Records matching the boundary values are included.
+        This filter is shared across all report types for datetime fields like
+        created_at, modified_at, terminated_at, etc.
+      properties:
+        after:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Include only records created on or after this datetime. Should be in ISO 8601 format (e.g., '2024-01-01T00:00:00Z'). If not specified, there is no lower bound on the datetime range.
+          title: After
+        before:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Include only records created on or before this datetime. Should be in ISO 8601 format (e.g., '2024-12-31T23:59:59Z'). If not specified, there is no upper bound on the datetime range.
+          title: Before
+      title: DateTimeRangeFilter
+      type: object
+    KeypairExportCSVInput:
+      description: Input body for keypair CSV export operations (POST /export/keypairs/csv).
+      properties:
+        encoding:
+          default: utf-8
+          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
+          title: Encoding
+          type: string
+        fields:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: 'List of field keys to include in the export. Available basic fields: access_key, user_id, user_uuid, is_active, is_admin, created_at, modified_at, last_used, resource_policy_name. Available JOIN fields: user_*, resource_policy_*, resource_group_*, session_*. If not specified or empty, all available fields will be exported.'
+          title: Fields
+      title: KeypairExportCSVInput
+      type: object
+    ProjectExportCSVInput:
+      description: Input body for project CSV export operations (POST /export/projects/csv).
+      properties:
+        encoding:
+          default: utf-8
+          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
+          title: Encoding
+          type: string
+        fields:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: 'List of field keys to include in the export. Available fields: id, name, description, domain_name, is_active, total_resource_slots, created_at, modified_at, container_registry. If not specified or empty, all available fields will be exported.'
+          title: Fields
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectExportFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions to apply before export. Only projects matching all specified conditions will be included. If not specified, all projects (up to max_rows limit) will be exported.
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectExportOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: List of ordering specifications for sorting the exported data. Multiple orders can be specified for multi-level sorting. The first item in the list is the primary sort key.
+          title: Order
+      title: ProjectExportCSVInput
+      type: object
+    ProjectExportFilter:
+      description: Filter conditions specific to project export. All conditions are combined with AND logic.
+      properties:
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeRangeFilter'
+            - type: "null"
+          default: null
+          description: Filter projects by creation timestamp. Specify 'after' and/or 'before' to define the datetime range. Useful for exporting projects created within a specific period.
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter projects by domain name. Use this to export projects belonging to a specific domain.
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter projects by active status. Set to true for active projects only, or false for inactive/archived projects only.
+          title: Is Active
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter projects by name. Supports various match modes: contains, equals, starts_with, ends_with. Can be case-insensitive and/or negated.'
+      title: ProjectExportFilter
+      type: object
+    ProjectExportOrder:
+      description: Specifies how to sort the exported project data.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction. 'asc' for ascending (A-Z, oldest-first, false-first), 'desc' for descending (Z-A, newest-first, true-first). Default is 'asc'.
+        field:
+          $ref: '#/components/schemas/ProjectExportOrderField'
+          description: 'The field to sort by. Only base project fields are supported: name, domain_name, is_active, created_at, modified_at. JOIN fields (resource_policy, scaling_group, container_registry) are not orderable.'
+      required:
+        - field
+      title: ProjectExportOrder
+      type: object
+    ProjectExportOrderField:
+      description: Orderable fields for project export.
+      enum:
+        - name
+        - domain_name
+        - is_active
+        - created_at
+        - modified_at
+      title: ProjectExportOrderField
+      type: string
+    SessionExportCSVInput:
+      description: Input body for session CSV export operations (POST /export/sessions/csv).
+      properties:
+        encoding:
+          default: utf-8
+          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
+          title: Encoding
+          type: string
+        fields:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: 'List of field keys to include in the export. Available fields: id, name, session_type, domain_name, access_key, status, status_info, scaling_group_name, cluster_size, occupying_slots, created_at, terminated_at. If not specified or empty, all available fields will be exported.'
+          title: Fields
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/SessionExportFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions to apply before export. Only sessions matching all specified conditions will be included. If not specified, all sessions (up to max_rows limit) will be exported.
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionExportOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: List of ordering specifications for sorting the exported data. Multiple orders can be specified for multi-level sorting. The first item in the list is the primary sort key.
+          title: Order
+      title: SessionExportCSVInput
+      type: object
+    SessionExportFilter:
+      description: Filter conditions specific to session export. All conditions are combined with AND logic.
+      properties:
+        access_key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by the owning access key. Use this to export sessions created by a specific user/keypair.
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeRangeFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by creation timestamp. Specify 'after' and/or 'before' to define the datetime range. Useful for exporting sessions created within a specific period.
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by domain name. Use this to export sessions belonging to a specific domain.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter sessions by name. Supports various match modes: contains, equals, starts_with, ends_with. Can be case-insensitive and/or negated.'
+        scaling_group_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter sessions by scaling group name. Use this to export sessions running on specific resource pools.
+        session_type:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Filter sessions by type(s). Accepts a list of type values (e.g., ['interactive', 'batch', 'inference']). Uses IN query.
+          title: Session Type
+        status:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Filter sessions by status(es). Accepts a list of status values (e.g., ['PENDING', 'RUNNING', 'TERMINATED']). Uses IN query.
+          title: Status
+        terminated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeRangeFilter'
+            - type: "null"
+          default: null
+          description: 'Filter sessions by termination timestamp. Specify ''after'' and/or ''before'' to define the datetime range. Useful for exporting sessions that ended within a specific period. Note: Only terminated sessions have this field populated.'
+        user:
+          anyOf:
+            - $ref: '#/components/schemas/SessionExportUserNestedFilter'
+            - type: "null"
+          default: null
+          description: Nested filter for the owning user's attributes (email, username). Use this to export sessions belonging to a specific user (e.g., the currently logged-in user in the WebUI).
+      title: SessionExportFilter
+      type: object
+    SessionExportOrder:
+      description: Specifies how to sort the exported session data.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction. 'asc' for ascending (A-Z, oldest-first), 'desc' for descending (Z-A, newest-first). Default is 'asc'.
+        field:
+          $ref: '#/components/schemas/SessionExportOrderField'
+          description: 'The field to sort by. Must be one of the valid session orderable fields: name, session_type, domain_name, access_key, status, scaling_group_name, cluster_size, created_at, terminated_at.'
+      required:
+        - field
+      title: SessionExportOrder
+      type: object
+    SessionExportOrderField:
+      description: Orderable fields for session export.
+      enum:
+        - name
+        - session_type
+        - domain_name
+        - access_key
+        - status
+        - scaling_group_name
+        - cluster_size
+        - created_at
+        - terminated_at
+      title: SessionExportOrderField
+      type: string
+    SessionExportUserNestedFilter:
+      description: |-
+        Nested filter for the owning user of a session.
+
+        Filters sessions by attributes of the joined users table. Used, for example, by
+        the WebUI to export sessions belonging to the currently logged-in user's email.
+      properties:
+        email:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter sessions by the owning user''s email address. Supports various match modes: contains, equals, starts_with, ends_with.'
+        username:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter sessions by the owning user''s username. Supports various match modes: contains, equals, starts_with, ends_with.'
+      title: SessionExportUserNestedFilter
+      type: object
+    UserExportCSVInput:
+      description: Input body for user CSV export operations (POST /export/users/csv).
+      properties:
+        encoding:
+          default: utf-8
+          description: 'Character encoding for the CSV output. Supported values: ''utf-8'' (default, recommended for most uses), ''euc-kr'' (for Korean systems requiring legacy encoding).'
+          title: Encoding
+          type: string
+        fields:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: 'List of field keys to include in the export. Available fields: uuid, username, email, full_name, domain_name, role, status, created_at, modified_at. If not specified or empty, all available fields will be exported.'
+          title: Fields
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/UserExportFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions to apply before export. Only users matching all specified conditions will be included. If not specified, all users (up to max_rows limit) will be exported.
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserExportOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: List of ordering specifications for sorting the exported data. Multiple orders can be specified for multi-level sorting. The first item in the list is the primary sort key.
+          title: Order
+      title: UserExportCSVInput
+      type: object
+    UserExportFilter:
+      description: Filter conditions specific to user export. All conditions are combined with AND logic.
+      properties:
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeRangeFilter'
+            - type: "null"
+          default: null
+          description: Filter users by their registration timestamp. Specify 'after' and/or 'before' to define the datetime range. Useful for exporting users registered within a specific period.
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter users by their assigned domain name. Use this to export users belonging to a specific domain.
+        email:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter users by email address. Supports various match modes: contains, equals, starts_with, ends_with. Useful for finding users from specific email domains.'
+        role:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Filter users by role(s). Accepts a list of role values (e.g., ['admin', 'user', 'monitor']). Uses IN query.
+          title: Role
+        status:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Filter users by account status(es). Accepts a list of status values (e.g., ['active', 'inactive']). Uses IN query.
+          title: Status
+        username:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: 'Filter users by username. Supports various match modes: contains, equals, starts_with, ends_with. Can be case-insensitive and/or negated.'
+      title: UserExportFilter
+      type: object
+    UserExportOrder:
+      description: Specifies how to sort the exported user data.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction. 'asc' for ascending (A-Z, oldest-first), 'desc' for descending (Z-A, newest-first). Default is 'asc'.
+        field:
+          $ref: '#/components/schemas/UserExportOrderField'
+          description: 'The field to sort by. Must be one of the valid user orderable fields: username, email, full_name, domain_name, role, status, created_at, modified_at.'
+      required:
+        - field
+      title: UserExportOrder
+      type: object
+    UserExportOrderField:
+      description: Orderable fields for user export.
+      enum:
+        - username
+        - email
+        - full_name
+        - domain_name
+        - role
+        - status
+        - created_at
+        - modified_at
+      title: UserExportOrderField
+      type: string
+paths:
+  /v2/export/audit-logs/csv:
+    post:
+      description: |
+        Export audit log data as CSV.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.export_audit_logs_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditLogExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/keypairs/csv:
+    post:
+      description: |
+        Export keypair data as CSV.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.export_keypairs_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeypairExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/keypairs/my/csv:
+    post:
+      description: |
+        Export keypair data as CSV scoped to the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/export.export_my_keypairs_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeypairExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/projects/csv:
+    post:
+      description: |
+        Export project data as CSV.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.export_projects_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/reports:
+    get:
+      description: |
+        List available export reports.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.list_reports
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/reports/{report_key}:
+    get:
+      description: |
+        Get a specific export report by key.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.get_report
+      parameters:
+        - in: path
+          name: report_key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/sessions/csv:
+    post:
+      description: |
+        Export session data as CSV.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.export_sessions_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/sessions/my/csv:
+    post:
+      description: |
+        Export session data as CSV scoped to the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/export.export_my_sessions_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/sessions/projects/{project_id}/csv:
+    post:
+      description: |
+        Export session data as CSV scoped to a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/export.export_sessions_by_project_csv
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/users/csv:
+    post:
+      description: |
+        Export user data as CSV.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/export.export_users_csv
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export
+  /v2/export/users/domains/{domain_name}/csv:
+    post:
+      description: |
+        Export user data as CSV scoped to a domain.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/export.export_users_by_domain_csv
+      parameters:
+        - in: path
+          name: domain_name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserExportCSVInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/export

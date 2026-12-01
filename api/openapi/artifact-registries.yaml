@@ -1,0 +1,22 @@
+paths:
+  /v2/artifact-registries/{registry_id}:
+    get:
+      description: |
+        Get metadata for a single artifact registry by ID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifact-registries.get_registry_meta
+      parameters:
+        - in: path
+          name: registry_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifact-registries

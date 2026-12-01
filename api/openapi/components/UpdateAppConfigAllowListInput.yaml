@@ -1,0 +1,23 @@
+UpdateAppConfigAllowListInput:
+  description: |-
+    Input for updating an app config allow-list entry.
+
+    Only ``rank`` is updatable — the identity pair (``config_name``, ``scope_type``)
+    is immutable (purge and recreate to change it).
+  properties:
+    id:
+      description: App config allow-list entry id to update.
+      format: uuid
+      title: Id
+      type: string
+    rank:
+      anyOf:
+        - type: integer
+        - type: "null"
+      default: null
+      description: New merge rank applied to fragments under this entry (low to high; higher wins). Omit to leave unchanged.
+      title: Rank
+  required:
+    - id
+  title: UpdateAppConfigAllowListInput
+  type: object

@@ -1,0 +1,34 @@
+HandlerOptionsEntryInput:
+  description: |-
+    A single ``(handler_name, options)`` entry.
+
+    Structured as a list entry rather than a dict value so GraphQL and
+    typed SDK clients can validate each pair individually. The server
+    rejects duplicate ``handler_name`` within the same ``by_handler``
+    list.
+  properties:
+    handler_name:
+      description: Handler identifier obtained from `SessionLifecycleHandler.name()` (e.g. 'schedule-sessions', 'start-sessions'). See the scheduler handler catalog API for the authoritative list.
+      minLength: 1
+      title: Handler Name
+      type: string
+    max_retry_count:
+      anyOf:
+        - minimum: 0
+          type: integer
+        - type: "null"
+      default: null
+      description: Per-phase retry budget. `null` on the wire means 'no override' and inherits the data-layer default (currently `5`); set explicitly to disable the retry limit (`give_up` never fires).
+      title: Max Retry Count
+    timeout_sec:
+      anyOf:
+        - minimum: 1
+          type: integer
+        - type: "null"
+      default: null
+      description: Phase timeout in seconds. `null` disables the timeout — the phase may run indefinitely.
+      title: Timeout Sec
+  required:
+    - handler_name
+  title: HandlerOptionsEntryInput
+  type: object

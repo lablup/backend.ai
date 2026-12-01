@@ -1,0 +1,99 @@
+"""
+Added in 25.15.0. Input type for registering a storage namespace.
+"""
+input RegisterStorageNamespaceInput {
+  storageId: UUID!
+  namespace: String!
+}
+
+"""
+Added in 25.15.0. Payload returned after storage namespace registration.
+"""
+type RegisterStorageNamespacePayload {
+  """
+  ID of the registered storage namespace
+  """
+  id: UUID!
+}
+
+"""
+Added in 25.15.0. Storage namespace provides logical separation of data within a single storage system
+to organize and isolate domain-specific concerns.
+
+Implementation varies by storage type:
+- Object Storage (S3, MinIO): Uses bucket-based namespace separation
+- File System (VFS): Uses directory path prefix for namespace distinction
+"""
+type StorageNamespace implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the storage namespace.
+  """
+  entityId: UUID!
+  storageId: ID!
+  namespace: String!
+}
+
+"""
+Added in 25.15.0. Storage namespace connection for pagination.
+"""
+type StorageNamespaceConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [StorageNamespaceEdge!]!
+  """
+  The count of this entity.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type StorageNamespaceEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: StorageNamespace!
+}
+
+"""
+Added in 25.15.0. Input type for unregistering a storage namespace.
+"""
+input UnregisterStorageNamespaceInput {
+  storageId: UUID!
+  namespace: String!
+}
+
+"""
+Added in 25.15.0. Payload returned after storage namespace unregistration.
+"""
+type UnregisterStorageNamespacePayload {
+  """
+  ID of the unregistered storage namespace
+  """
+  id: UUID!
+}
+
+extend type Mutation {
+  """
+  Added in 25.15.0. Registers a new namespace within a storage
+  """
+  registerStorageNamespace(input: RegisterStorageNamespaceInput!): RegisterStorageNamespacePayload
+  """
+  Added in 25.15.0. Unregisters an existing namespace from a storage
+  """
+  unregisterStorageNamespace(input: UnregisterStorageNamespaceInput!): UnregisterStorageNamespacePayload
+}

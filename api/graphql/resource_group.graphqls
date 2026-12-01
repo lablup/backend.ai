@@ -1,0 +1,1137 @@
+"""
+Added in 26.4.2. Payload containing allowed resource group names.
+"""
+type AllowedResourceGroupsPayload {
+  """
+  Allowed resource group names.
+  """
+  items: [String!]!
+}
+
+"""
+Added in 26.4.2. Input for creating a new resource group.
+"""
+input CreateResourceGroupInput {
+  """
+  Resource group name.
+  """
+  name: String!
+  """
+  Domain to create the resource group in.
+  """
+  domainName: String!
+  """
+  Optional description.
+  """
+  description: String = null
+  """
+  Added in 26.9.0. Make this the default resource group. At most one resource group may hold the flag, so this is rejected while another one holds it; clear that one first.
+  """
+  isDefault: Boolean! = false
+  """
+  Added in 26.10.0. Whether the resource group is active.
+  """
+  isActive: Boolean! = true
+  """
+  Added in 26.10.0. Whether the resource group is public.
+  """
+  isPublic: Boolean! = true
+  """
+  Added in 26.10.0. Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE).
+  """
+  schedulerType: SchedulerType! = FIFO
+  """
+  Added in 26.10.0. Scheduler options. Omit to use the defaults.
+  """
+  schedulerOptions: CreateResourceGroupSchedulerOptionsInput = null
+}
+
+"""
+Added in 26.4.2. Payload for resource group creation.
+"""
+type CreateResourceGroupPayload {
+  """
+  The created resource group.
+  """
+  resourceGroup: ResourceGroup!
+}
+
+"""
+Added in 26.10.0. Input for the config section of a new resource group's scheduler options.
+"""
+input CreateResourceGroupSchedulerOptionsConfigInput {
+  """
+  Number of scheduling retries before a pending session is skipped.
+  """
+  numRetriesToSkip: Int = null
+}
+
+"""
+Added in 26.10.0. Input for a new resource group's scheduler options.
+"""
+input CreateResourceGroupSchedulerOptionsInput {
+  """
+  Added in 26.10.0. Session types that may be created in the resource group.
+  """
+  allowedSessionTypes: [SessionTypes!]! = [INTERACTIVE,BATCH,INFERENCE]
+  """
+  Seconds a session may stay pending before it is cancelled (0 = no timeout).
+  """
+  pendingTimeout: Float! = 0
+  """
+  The config section of the scheduler options.
+  """
+  config: CreateResourceGroupSchedulerOptionsConfigInput = null
+  """
+  How agents are chosen for a session's kernels.
+  """
+  agentSelectionStrategy: AgentSelectionStrategy! = DISPERSED
+  """
+  Whether an agent may start a kernel that fragments a fractional resource request.
+  """
+  allowFractionalResourceFragmentation: Boolean! = true
+  """
+  Added in 26.10.0. Route health statuses whose routes are cleaned up automatically.
+  """
+  routeCleanupTargetStatuses: [RouteHealthStatus!]! = [UNHEALTHY]
+}
+
+"""
+Added in 26.4.2. Payload for resource group deletion.
+"""
+type DeleteResourceGroupPayload {
+  """
+  UUID of the deleted resource group. Since 26.8.0, the value is the UUID instead of the name.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.1.0. Fair share calculation configuration for a resource group. Defines parameters for computing fair share factors across domains, projects, and users.
+"""
+type FairShareScalingGroupSpec {
+  """
+  Half-life for exponential decay in days. Determines how quickly historical usage loses significance. Default is 7 days.
+  """
+  halfLifeDays: Int!
+  """
+  Total lookback period in days for usage aggregation. Only usage within this window is considered. Default is 28 days.
+  """
+  lookbackDays: Int!
+  """
+  Granularity of decay buckets in days. Usage is aggregated into buckets of this size. Default is 1 day.
+  """
+  decayUnitDays: Int!
+  """
+  Default weight for entities without explicit weight in this resource group. Default is 1.0.
+  """
+  defaultWeight: Decimal!
+  """
+  Added in 26.2.0. Weights for each resource type with default indicators. All resource types from capacity are included. Shows which resources use explicit vs default weights.
+  """
+  resourceWeights: [ResourceWeightEntry!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several resource groups, each answered for separately.
+"""
+input PartialBulkPurgeResourceGroupsInput {
+  """
+  IDs of the resource groups to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk resource group operation: the resource groups processed and the ones that failed.
+"""
+type PartialBulkResourceGroupsPayload {
+  """
+  The resource groups processed, as they now stand.
+  """
+  successes: [ResourceGroup!]!
+  """
+  The resource groups not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One resource group of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateResourceGroupItemInput {
+  """
+  ID of the resource group to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the resource group.
+  """
+  input: UpdateResourceGroupV2Input!
+}
+
+"""
+Added in 26.10.0. Input for updating several resource groups, each answered for separately.
+"""
+input PartialBulkUpdateResourceGroupsInput {
+  """
+  The resource groups to update, each with its fields.
+  """
+  items: [PartialBulkUpdateResourceGroupItemInput!]!
+}
+
+"""
+Added in 26.3.0. Preemption configuration for a resource group.
+"""
+type PreemptionConfig {
+  """
+  Added in 26.8.0. Whether preemption is enabled for this resource group (opt-in).
+  """
+  enabled: Boolean!
+  """
+  Sessions with priority <= this value are eligible for preemption.
+  """
+  preemptiblePriority: Int!
+  """
+  Victim selection order for preemption.
+  """
+  order: PreemptionOrder!
+  """
+  How to preempt a session when preemption is triggered.
+  """
+  mode: PreemptionMode!
+  """
+  Added in 26.8.0. Minimum session runtime in seconds before it becomes preemptible (0 = disabled).
+  """
+  preemptionMinRuntime: Float!
+  """
+  Added in 26.8.1. Scope preemption victims are drawn from (USER, PROJECT, DOMAIN, RESOURCE_GROUP).
+  """
+  victimScope: PreemptionVictimScope!
+}
+
+"""
+Added in 26.3.0. Input for preemption configuration.
+"""
+input PreemptionConfigInput {
+  """
+  Added in 26.8.0. Whether preemption is enabled for this resource group (opt-in). Default is false.
+  """
+  enabled: Boolean! = false
+  """
+  Sessions with priority <= this value are preemptible. Default is 5.
+  """
+  preemptiblePriority: Int! = 5
+  """
+  Victim selection order for preemption. Default is OLDEST.
+  """
+  order: PreemptionOrder! = OLDEST
+  """
+  How to preempt sessions (TERMINATE, RESCHEDULE). Default is TERMINATE.
+  """
+  mode: PreemptionMode! = TERMINATE
+  """
+  Added in 26.8.0. Minimum session runtime in seconds before it becomes preemptible (0 = disabled). Default is 0.
+  """
+  preemptionMinRuntime: Float! = 0
+  """
+  Added in 26.8.1. Scope preemption victims are drawn from (USER, PROJECT, DOMAIN, RESOURCE_GROUP). Default is USER.
+  """
+  victimScope: PreemptionVictimScope! = USER
+}
+
+"""
+Added in 26.3.0. How to preempt a session when preemption is triggered.
+"""
+enum PreemptionMode {
+  TERMINATE
+  RESCHEDULE
+}
+
+"""
+Added in 26.3.0. Victim selection order for preemption. OLDEST/NEWEST break same-priority ties by start time; FEWEST_SESSIONS evicts the fewest sessions; SMALLEST_RESOURCES reclaims the least resources.
+"""
+enum PreemptionOrder {
+  OLDEST
+  NEWEST
+  FEWEST_SESSIONS
+  SMALLEST_RESOURCES
+}
+
+"""
+Added in 26.8.1. Scope preemption victims are drawn from. USER limits victims to the pending session's owner; PROJECT/DOMAIN widen to sessions of the same project/domain; RESOURCE_GROUP allows any session in the resource group.
+"""
+enum PreemptionVictimScope {
+  USER
+  PROJECT
+  DOMAIN
+  RESOURCE_GROUP
+}
+
+"""
+Added in 26.10.0. Payload for resource group purge.
+"""
+type PurgeResourceGroupPayload {
+  """
+  Global ID of the purged resource group.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged resource group.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.4. Input for the replaceResourceGroupDefaultDeploymentOptions mutation. Full-replace semantics — the supplied payload is the complete new value.
+"""
+input ReplaceResourceGroupDefaultDeploymentOptionsInput {
+  """
+  Target resource group name.
+  """
+  resourceGroupName: String!
+  """
+  New default deployment options payload.
+  """
+  options: DeploymentOptionsInput!
+}
+
+"""
+Added in 26.4.4. Payload returned after replacing a resource group's default_deployment_options surface.
+"""
+type ReplaceResourceGroupDefaultDeploymentOptionsPayload {
+  """
+  Name of the resource group whose default options were replaced.
+  """
+  resourceGroupName: String!
+  """
+  The newly persisted ``default_deployment_options`` surface.
+  """
+  defaultDeploymentOptions: DeploymentOptionsInfo!
+}
+
+"""
+Added in 26.4.4. Input for the replaceResourceGroupDefaultSessionOptions mutation. Full-replace semantics — the supplied payload is the complete new value.
+"""
+input ReplaceResourceGroupDefaultSessionOptionsInput {
+  """
+  Target resource group name.
+  """
+  resourceGroupName: String!
+  """
+  New default session options payload.
+  """
+  options: DefaultSessionOptionsInput!
+}
+
+"""
+Added in 26.4.4. Payload returned after replacing a resource group's default_session_options surface.
+"""
+type ReplaceResourceGroupDefaultSessionOptionsPayload {
+  """
+  Name of the resource group whose default options were replaced.
+  """
+  resourceGroupName: String!
+  """
+  The newly persisted ``default_session_options`` surface.
+  """
+  defaultSessionOptions: DefaultSessionOptionsInfo!
+}
+
+"""
+Added in 26.1.0. Resource group with structured configuration. Since 26.8.0, the node id value is the resource group UUID instead of the name.
+"""
+type ResourceGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the resource group.
+  """
+  entityId: UUID!
+  """
+  Unique name identifying the resource group. Used as primary key and referenced by agents, sessions, and resource presets.
+  """
+  name: String!
+  """
+  Added in 26.2.0. Status information including active and public flags.
+  """
+  status: ResourceGroupStatus!
+  """
+  Added in 26.2.0. Metadata including description and creation timestamp.
+  """
+  metadata: ResourceGroupMetadata!
+  """
+  Added in 26.2.0. Network configuration for the resource group.
+  """
+  network: ResourceGroupNetworkConfig!
+  """
+  Added in 26.2.0. Scheduler configuration for the resource group. Use scheduler.type to check if fair-share scheduling is enabled.
+  """
+  scheduler: ResourceGroupSchedulerConfig!
+  """
+  Added in 26.4.4. Default deployment options (timeouts, etc.) snapshot-copied onto each new deployment created in this resource group.
+  """
+  defaultDeploymentOptions: DeploymentOptionsInfo!
+  """
+  Added in 26.4.4. Default session options used as the fallback layer for the scheduling controller's options resolver at session enqueue time.
+  """
+  defaultSessionOptions: DefaultSessionOptionsInfo!
+  """
+  Added in 26.1.0. Fair share calculation configuration for this resource group. Defines decay parameters and resource weights for fair share factor computation. Resource weights are merged with capacity and include default indicators.
+  """
+  fairShareSpec: FairShareScalingGroupSpec
+  """
+  Added in 26.1.0. Resource usage information for this resource group. Provides aggregated metrics for capacity, used, and free resources. This is a lazy-loaded field that queries agent and kernel data on demand.
+  """
+  resourceInfo: ResourceInfo
+  """
+  Added in 26.9.0. Domains this resource group serves.
+  """
+  domains(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  """
+  Added in 26.9.0. Projects this resource group serves.
+  """
+  projects(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.9.0. The labels on this resource group.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): EntityLabelConnection
+}
+
+"""
+Added in 26.2.0. Resource group connection
+"""
+type ResourceGroupConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ResourceGroupEdge!]!
+  count: Int!
+}
+
+"""
+Added in 24.09.0. Resource group scope for domain-level operations
+"""
+input ResourceGroupDomainScope {
+  """
+  Resource group name to scope the operation
+  """
+  resourceGroupName: String!
+}
+
+"""
+An edge in a connection.
+"""
+type ResourceGroupEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ResourceGroup!
+}
+
+"""
+Added in 26.1.0. Filter for resource groups
+"""
+input ResourceGroupFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  isActive: Boolean = null
+  isPublic: Boolean = null
+  isDefault: Boolean = null
+  """
+  Added in 26.9.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  """
+  Added in 26.10.0. Filter by resource group ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [ResourceGroupFilter!] = null
+  OR: [ResourceGroupFilter!] = null
+  NOT: [ResourceGroupFilter!] = null
+}
+
+"""
+Added in 26.2.0. Metadata for a resource group.
+"""
+type ResourceGroupMetadata {
+  """
+  Human-readable description of the resource group.
+  """
+  description: String
+  """
+  Timestamp when the resource group was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 26.2.0. Network configuration for a resource group.
+"""
+type ResourceGroupNetworkConfig {
+  """
+  WebSocket proxy address for this resource group.
+  """
+  wsproxyAddr: String
+  """
+  Whether to use host network mode for containers in this resource group.
+  """
+  useHostNetwork: Boolean!
+}
+
+"""
+Added in 26.1.0. Order by specification for resource groups
+"""
+input ResourceGroupOrderBy {
+  field: ResourceGroupOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.1.0. Fields available for ordering resource groups
+"""
+enum ResourceGroupOrderField {
+  NAME
+  CREATED_AT
+  IS_ACTIVE
+}
+
+"""
+Added in 24.09.0. Resource group + domain scope for project-level operations
+"""
+input ResourceGroupProjectScope {
+  """
+  Resource group name to scope the operation
+  """
+  resourceGroupName: String!
+  """
+  Domain name to scope the operation
+  """
+  domainName: String!
+}
+
+"""
+Added in 26.4.2. Payload for resource group resource allocation query.
+"""
+type ResourceGroupResourceAllocationV2 {
+  """
+  Resource group resource usage.
+  """
+  resourceGroup: ResourceGroupUsageV2!
+}
+
+"""
+Added in 26.2.0. Scheduler configuration for a resource group.
+"""
+type ResourceGroupSchedulerConfig {
+  """
+  Type of scheduler used for session scheduling (fifo, lifo, drf, fair-share).
+  """
+  type: SchedulerType!
+  """
+  Added in 26.3.0. Preemption configuration for this resource group.
+  """
+  preemption: PreemptionConfig!
+  """
+  Added in 26.10.0. Scheduler options other than the preemption configuration.
+  """
+  options: ResourceGroupSchedulerOptions!
+}
+
+"""
+Added in 26.10.0. Scheduler options of a resource group, other than the preemption configuration.
+"""
+type ResourceGroupSchedulerOptions {
+  """
+  Session types that may be created in the resource group.
+  """
+  allowedSessionTypes: [SessionTypes!]!
+  """
+  Seconds a session may stay pending before it is cancelled (0 = no timeout).
+  """
+  pendingTimeout: Float!
+  """
+  The config section of the scheduler options.
+  """
+  config: ResourceGroupSchedulerOptionsConfig!
+  """
+  How agents are chosen for a session's kernels.
+  """
+  agentSelectionStrategy: AgentSelectionStrategy!
+  """
+  Whether an agent may start a kernel that fragments a fractional resource request.
+  """
+  allowFractionalResourceFragmentation: Boolean!
+  """
+  Route health statuses whose routes are cleaned up automatically.
+  """
+  routeCleanupTargetStatuses: [RouteHealthStatus!]!
+}
+
+"""
+Added in 26.10.0. The config section of a resource group's scheduler options.
+"""
+type ResourceGroupSchedulerOptionsConfig {
+  """
+  Number of scheduling retries before a pending session is skipped.
+  """
+  numRetriesToSkip: Int
+}
+
+"""
+Added in 26.9.0. Scope for the scoped resource group query. Each list is OR'd internally and across lists, and every scope named is authorized before the read runs.
+"""
+input ResourceGroupScope {
+  """
+  Domains whose resource groups are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Projects whose resource groups are being read.
+  """
+  project: [UUIDScope!] = null
+  """
+  Users whose resource groups are being read.
+  """
+  user: [UUIDScope!] = null
+}
+
+"""
+Added in 26.2.0. Status information for a resource group.
+"""
+type ResourceGroupStatus {
+  """
+  Whether the resource group is active and can accept new sessions.
+  """
+  isActive: Boolean!
+  """
+  Whether the resource group is publicly accessible to all users.
+  """
+  isPublic: Boolean!
+  """
+  Added in 26.8.0. Whether this is the default resource group. At most one resource group is the default at a time; an agent registering for the first time without a resolvable resource group name falls back to it.
+  """
+  isDefault: Boolean!
+}
+
+"""
+Added in 26.9.0. Uses narrowing a resource group query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only resource groups the caller can read are returned, even when a listed entity is tied to others.
+"""
+input ResourceGroupUsage {
+  """
+  Entities whose use of the resource group narrows the read.
+  """
+  usedBy: ResourceGroupUsedBy = null
+}
+
+"""
+Added in 26.4.2. Resource usage for a resource group (agent-level physical resources).
+"""
+type ResourceGroupUsageV2 {
+  """
+  Total agent capacity.
+  """
+  capacity: [ResourceSlotEntry!]!
+  """
+  Currently occupied by sessions.
+  """
+  used: [ResourceSlotEntry!]!
+  """
+  Free resources (capacity - used).
+  """
+  free: [ResourceSlotEntry!]!
+  """
+  Largest single-agent free resources.
+  """
+  maxPerNode: [ResourceSlotEntry!]!
+}
+
+"""
+Added in 26.9.0. Entities whose use of a resource group narrows the read.
+"""
+input ResourceGroupUsedBy {
+  """
+  Sessions the resource group runs.
+  """
+  session: [UUID!] = null
+  """
+  Deployments the resource group runs.
+  """
+  deployment: [UUID!] = null
+}
+
+"""
+Added in 24.09.0. Resource group + domain + project scope for user-level operations
+"""
+input ResourceGroupUserScope {
+  """
+  Resource group name to scope the operation
+  """
+  resourceGroupName: String!
+  """
+  Domain name to scope the operation
+  """
+  domainName: String!
+  """
+  Project ID to scope the operation
+  """
+  projectId: String!
+}
+
+"""
+Added in 26.1.0. Resource information for a resource group. Provides aggregated resource metrics including capacity, used, and free resources.
+"""
+type ResourceInfo {
+  """
+  Total available resources from ALIVE, schedulable agents in this resource group.
+  """
+  capacity: ResourceSlot!
+  """
+  Currently occupied resources from active kernels (RUNNING/TERMINATING status).
+  """
+  used: ResourceSlot!
+  """
+  Available resources (capacity - used).
+  """
+  free: ResourceSlot!
+}
+
+"""
+Added in 26.1.0. Input for a single resource weight entry. Specifies how much a resource type contributes to fair share calculations.
+"""
+input ResourceWeightEntryInput {
+  """
+  Resource type identifier (e.g., 'cpu', 'mem', 'cuda.shares'). Must match the resource types used in the cluster.
+  """
+  resourceType: String!
+  """
+  Weight multiplier for this resource type in fair share calculations. Higher weight means this resource contributes more to the normalized usage. Set to null to remove this resource type (revert to default weight 1.0). Example: 0.001 for memory (bytes) to normalize against CPU cores.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 26.2.0. Type of scheduler used for session scheduling in a resource group.
+"""
+enum SchedulerType {
+  FIFO
+  LIFO
+  DRF
+  FAIR_SHARE
+}
+
+"""
+Added in 26.8.0. Input for changing the resource group of an agent.
+"""
+input UpdateAgentResourceGroupInput {
+  """
+  ID of the agent to move.
+  """
+  agentId: String!
+  """
+  UUID of the target resource group to move the agent into.
+  """
+  resourceGroupId: UUID!
+  """
+  How to handle sessions still running on the agent under the old resource group. Defaults to TERMINATE, which is currently the only supported policy.
+  """
+  policy: ConflictingSessionCleanupPolicy = null
+  """
+  When false, the change is rejected with a conflict error if the agent still has active sessions or unterminated sessions or deployments of other resource groups designate it. When true, the group is changed anyway, the active sessions are cleaned up per the policy, and those designations are removed.
+  """
+  force: Boolean! = false
+}
+
+"""
+Added in 26.8.0. Result of changing the resource group of an agent.
+"""
+type UpdateAgentResourceGroupPayload {
+  """
+  ID of the agent whose resource group was changed.
+  """
+  agentId: String!
+  """
+  UUID of the new resource group.
+  """
+  resourceGroupId: UUID!
+  """
+  Cleanup policy applied to the conflicting sessions.
+  """
+  policy: ConflictingSessionCleanupPolicy!
+  """
+  IDs of the sessions that were still running on the agent under the old resource group at the time of the change.
+  """
+  conflictingSessionIds: [UUID!]!
+  """
+  IDs of the conflicting sessions that were actually transitioned to TERMINATING by the applied policy. Their container cleanup proceeds asynchronously.
+  """
+  terminatingSessionIds: [UUID!]!
+}
+
+"""
+Added in 26.4.2. Input for updating allowed domains for a resource group.
+"""
+input UpdateAllowedDomainsForResourceGroupInput {
+  """
+  Resource group name.
+  """
+  resourceGroupName: String!
+  """
+  Domain names to allow.
+  """
+  add: [String!] = null
+  """
+  Domain names to disallow.
+  """
+  remove: [String!] = null
+}
+
+"""
+Added in 26.4.2. Input for updating allowed projects for a resource group.
+"""
+input UpdateAllowedProjectsForResourceGroupInput {
+  """
+  Resource group name.
+  """
+  resourceGroupName: String!
+  """
+  Project IDs to allow.
+  """
+  add: [UUID!] = null
+  """
+  Project IDs to disallow.
+  """
+  remove: [UUID!] = null
+}
+
+"""
+Added in 26.4.2. Input for updating allowed resource groups for a domain.
+"""
+input UpdateAllowedResourceGroupsForDomainInput {
+  """
+  Domain name.
+  """
+  domainName: String!
+  """
+  Resource group names to allow.
+  """
+  add: [String!] = null
+  """
+  Resource group names to disallow.
+  """
+  remove: [String!] = null
+}
+
+"""
+Added in 26.4.2. Input for updating allowed resource groups for a project.
+"""
+input UpdateAllowedResourceGroupsForProjectInput {
+  """
+  Project ID.
+  """
+  projectId: UUID!
+  """
+  Resource group names to allow.
+  """
+  add: [String!] = null
+  """
+  Resource group names to disallow.
+  """
+  remove: [String!] = null
+}
+
+"""
+Added in 26.1.0. Input for updating resource group fair share configuration. All fields are optional - only provided fields will be updated, others retain existing values.
+"""
+input UpdateResourceGroupFairShareSpecInput {
+  """
+  Name of the resource group to update.
+  """
+  resourceGroupName: String!
+  """
+  Half-life for exponential decay in days. Omit to leave unchanged.
+  """
+  halfLifeDays: Int
+  """
+  Total lookback period in days. Omit to leave unchanged.
+  """
+  lookbackDays: Int
+  """
+  Granularity of decay buckets in days. Omit to leave unchanged.
+  """
+  decayUnitDays: Int
+  """
+  Default weight for entities. Omit to leave unchanged.
+  """
+  defaultWeight: Decimal
+  """
+  Resource weights for fair share calculation. Each entry specifies a resource type and its weight multiplier. Only provided resource types are updated (partial update). Set weight to null to remove that resource type (revert to default). Omit the entire list to keep all existing values.
+  """
+  resourceWeights: [ResourceWeightEntryInput!]
+}
+
+"""
+Added in 26.1.0. Payload for resource group fair share spec update mutation.
+"""
+type UpdateResourceGroupFairShareSpecPayload {
+  """
+  The updated resource group with new fair share configuration.
+  """
+  resourceGroup: ResourceGroup!
+}
+
+"""
+Added in 26.2.0. Resource group configuration update input. All fields are optional - only provided fields will be updated. Supports all ResourceGroupUpdaterSpec fields (except fair_share, use separate mutation).
+"""
+input UpdateResourceGroupInput {
+  """
+  Name of the resource group to update.
+  """
+  resourceGroupName: String!
+  """
+  Whether the resource group is active. Omit to leave unchanged.
+  """
+  isActive: Boolean
+  """
+  Whether the resource group is public. Omit to leave unchanged.
+  """
+  isPublic: Boolean
+  """
+  Added in 26.9.0. Whether this is the default resource group. At most one resource group may hold the flag, so setting it to true is rejected while another one holds it; clear that one first. Omit to leave unchanged.
+  """
+  isDefault: Boolean
+  """
+  Human-readable description. Omit to leave unchanged; null clears.
+  """
+  description: String
+  """
+  App proxy address. Omit to leave unchanged; null clears.
+  """
+  appProxyAddr: String
+  """
+  App proxy API token. Omit to leave unchanged; null clears.
+  """
+  appproxyApiToken: String
+  """
+  Whether to use host network mode. Omit to leave unchanged.
+  """
+  useHostNetwork: Boolean
+  """
+  Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE). Omit to leave unchanged.
+  """
+  schedulerType: SchedulerType
+  """
+  Added in 26.3.0. Preemption configuration. When provided, replaces the entire preemption config. Omit to leave unchanged.
+  """
+  preemption: PreemptionConfigInput
+  """
+  Added in 26.10.0. Scheduler options. Omit to leave unchanged; omitted keys are kept.
+  """
+  schedulerOptions: UpdateResourceGroupSchedulerOptionsInput
+}
+
+"""
+Added in 26.2.0. Payload for resource group update mutation.
+"""
+type UpdateResourceGroupPayload {
+  """
+  The updated resource group with new configuration.
+  """
+  resourceGroup: ResourceGroup!
+}
+
+"""
+Added in 26.10.0. Input for updating the config section of a resource group's scheduler options.
+"""
+input UpdateResourceGroupSchedulerOptionsConfigInput {
+  """
+  Number of scheduling retries before a pending session is skipped. Omit to leave unchanged; null clears.
+  """
+  numRetriesToSkip: Int
+}
+
+"""
+Added in 26.10.0. Input for updating a resource group's scheduler options. Omitted keys are kept.
+"""
+input UpdateResourceGroupSchedulerOptionsInput {
+  """
+  Session types that may be created in the resource group. Omit to leave unchanged.
+  """
+  allowedSessionTypes: [SessionTypes!]
+  """
+  Seconds a session may stay pending before it is cancelled (0 = no timeout). Omit to leave unchanged.
+  """
+  pendingTimeout: Float
+  """
+  The config section of the scheduler options. Omit to leave unchanged.
+  """
+  config: UpdateResourceGroupSchedulerOptionsConfigInput
+  """
+  How agents are chosen for a session's kernels. Omit to leave unchanged.
+  """
+  agentSelectionStrategy: AgentSelectionStrategy
+  """
+  Whether an agent may start a kernel that fragments a fractional resource request. Omit to leave unchanged.
+  """
+  allowFractionalResourceFragmentation: Boolean
+  """
+  Route health statuses whose routes are cleaned up automatically. Omit to leave unchanged.
+  """
+  routeCleanupTargetStatuses: [RouteHealthStatus!]
+}
+
+"""
+Added in 26.10.0. Fields to update on a resource group. Only provided fields are updated.
+"""
+input UpdateResourceGroupV2Input {
+  """
+  Whether the resource group is active. Omit to leave unchanged.
+  """
+  isActive: Boolean
+  """
+  Whether the resource group is public. Omit to leave unchanged.
+  """
+  isPublic: Boolean
+  """
+  Whether this is the default resource group. At most one resource group may hold the flag, so setting it to true is rejected while another one holds it; clear that one first. Omit to leave unchanged.
+  """
+  isDefault: Boolean
+  """
+  Human-readable description. Omit to leave unchanged; null clears.
+  """
+  description: String
+  """
+  App proxy address. Omit to leave unchanged; null clears.
+  """
+  appProxyAddr: String
+  """
+  App proxy API token. Omit to leave unchanged; null clears.
+  """
+  appproxyApiToken: String
+  """
+  Whether to use host network mode. Omit to leave unchanged.
+  """
+  useHostNetwork: Boolean
+  """
+  Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE). Omit to leave unchanged.
+  """
+  schedulerType: SchedulerType
+  """
+  Preemption configuration. When provided, replaces the entire preemption config. Omit to leave unchanged.
+  """
+  preemption: PreemptionConfigInput
+  """
+  Added in 26.10.0. Scheduler options. Omit to leave unchanged; omitted keys are kept.
+  """
+  schedulerOptions: UpdateResourceGroupSchedulerOptionsInput
+}
+
+extend type Mutation {
+  """
+  Added in 26.8.0. Change the resource group of an agent (superadmin only). Sessions still running on the agent under the old resource group are cleaned up per the given policy; without force, the change is rejected with a conflict error when such sessions exist.
+  """
+  adminUpdateAgentResourceGroup(input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload
+  """
+  Added in 26.2.0. Update fair share configuration for a resource group (admin only). Only provided fields are updated; others retain their existing values. Resource weights are validated against capacity - only resource types available in the scaling group's capacity can be specified.
+  """
+  adminUpdateResourceGroupFairShareSpec(input: UpdateResourceGroupFairShareSpecInput!): UpdateResourceGroupFairShareSpecPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateResourceGroupFairShareSpec`.")
+  """
+  Added in 26.2.0. Update resource group configuration (admin only). Only provided fields are updated; others retain their existing values. Supports all configuration fields except fair_share (use separate mutation).
+  """
+  adminUpdateResourceGroup(input: UpdateResourceGroupInput!): UpdateResourceGroupPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateResourceGroup`.")
+  """
+  Added in 26.4.2. Create a new resource group (admin only).
+  """
+  adminCreateResourceGroupV2(input: CreateResourceGroupInput!): CreateResourceGroupPayload
+  """
+  Added in 26.4.2. Delete a resource group (admin only).
+  """
+  adminDeleteResourceGroupV2(name: String!): DeleteResourceGroupPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeResourceGroupV2`.")
+  """
+  Added in 26.10.0. Update a resource group. Only provided fields are updated.
+  """
+  updateResourceGroup(id: UUID!, input: UpdateResourceGroupV2Input!): UpdateResourceGroupPayload!
+  """
+  Added in 26.10.0. Purge a resource group.
+  """
+  purgeResourceGroupV2(id: UUID!): PurgeResourceGroupPayload!
+  """
+  Added in 26.10.0. Update several resource groups, answering for each one.
+  """
+  partialBulkUpdateResourceGroups(input: PartialBulkUpdateResourceGroupsInput!): PartialBulkResourceGroupsPayload!
+  """
+  Added in 26.10.0. Purge several resource groups, answering for each one.
+  """
+  partialBulkPurgeResourceGroups(input: PartialBulkPurgeResourceGroupsInput!): PartialBulkResourceGroupsPayload!
+  """
+  Added in 26.4.2. Update allowed resource groups for a domain (admin only).
+  """
+  adminUpdateAllowedResourceGroupsForDomainV2(input: UpdateAllowedResourceGroupsForDomainInput!): AllowedResourceGroupsPayload
+  """
+  Added in 26.4.2. Update allowed resource groups for a project (admin only).
+  """
+  adminUpdateAllowedResourceGroupsForProjectV2(input: UpdateAllowedResourceGroupsForProjectInput!): AllowedResourceGroupsPayload
+  """
+  Added in 26.4.4. Fully replace a resource group's ``default_deployment_options`` (admin only). Replace semantics — the supplied payload is the complete new value. New deployments created in this resource group snapshot the new default; existing deployments are not affected.
+  """
+  replaceResourceGroupDefaultDeploymentOptions(input: ReplaceResourceGroupDefaultDeploymentOptionsInput!): ReplaceResourceGroupDefaultDeploymentOptionsPayload
+  """
+  Added in 26.4.4. Fully replace a resource group's ``default_session_options`` (admin only). Replace semantics — the supplied payload is the complete new value. New sessions created in this resource group consult the new default via the scheduling controller's options resolver at enqueue time; already-enqueued sessions keep the frozen options they were enqueued with.
+  """
+  replaceResourceGroupDefaultSessionOptions(input: ReplaceResourceGroupDefaultSessionOptionsInput!): ReplaceResourceGroupDefaultSessionOptionsPayload
+  """
+  Added in 26.2.0. Update fair share configuration for a resource group. Only provided fields are updated; others retain their existing values. Resource weights are validated against capacity - only resource types available in the scaling group's capacity can be specified.
+  """
+  updateResourceGroupFairShareSpec(input: UpdateResourceGroupFairShareSpecInput!): UpdateResourceGroupFairShareSpecPayload
+}
+
+extend type Query {
+  """
+  Added in 26.2.0. List resource groups (admin only)
+  """
+  adminResourceGroups(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; resource groups the caller cannot read are left out.
+    """
+    usage: ResourceGroupUsage = null
+  filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection
+  """
+  Added in 26.9.0. Page through the resource groups the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedResourceGroups(scope: ResourceGroupScope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; resource groups the caller cannot read are left out.
+    """
+    usage: ResourceGroupUsage = null
+  filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection
+  """
+  Added in 26.4.2. Get a single resource group by name (admin only).
+  """
+  adminResourceGroupV2(name: String!): ResourceGroup
+  """
+  Added in 26.4.2. Get allowed resource groups for a domain (admin only).
+  """
+  adminAllowedResourceGroupsForDomainV2(domainName: String!): AllowedResourceGroupsPayload
+  """
+  Added in 26.4.2. Get allowed resource groups for a project (admin only).
+  """
+  adminAllowedResourceGroupsForProjectV2(projectId: UUID!): AllowedResourceGroupsPayload
+  """
+  Added in 26.2.0. List resource groups
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection @deprecated(reason: "Use admin_resource_groups instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.4.2. Get resource group resource allocation.
+  """
+  resourceGroupResourceAllocationV2(resourceGroupName: String!): ResourceGroupResourceAllocationV2
+}

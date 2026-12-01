@@ -1,0 +1,468 @@
+"""
+Added in 26.4.2. Admin input for creating a keypair for a user.
+"""
+input AdminCreateKeypairInput {
+  """
+  UUID of the target user.
+  """
+  userId: UUID!
+  """
+  Name of the resource policy to assign.
+  """
+  resourcePolicy: String!
+  """
+  Whether the keypair should be active.
+  """
+  isActive: Boolean! = true
+  """
+  Whether the keypair has admin privileges.
+  """
+  isAdmin: Boolean! = false
+  """
+  API rate limit (requests per minute).
+  """
+  rateLimit: Int! = 30000
+}
+
+"""
+Added in 26.4.2. Payload returned after admin creates a keypair. The secret_key is only shown once.
+"""
+type AdminCreateKeypairPayload {
+  """
+  The newly created keypair.
+  """
+  keypair: KeyPairV2!
+  """
+  The secret key. Only returned at creation time.
+  """
+  secretKey: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after admin deletes a keypair.
+"""
+type AdminDeleteKeypairPayload {
+  """
+  The access key of the deleted keypair.
+  """
+  accessKey: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after admin clears a user's SSH keypair.
+"""
+type AdminDeleteSSHKeypairPayload {
+  """
+  Access key whose SSH keypair was cleared.
+  """
+  accessKey: String!
+}
+
+"""
+Added in 26.4.2. Payload returned by admin SSH keypair lookup.
+"""
+type AdminGetSSHKeypairPayload {
+  """
+  SSH keypair public information.
+  """
+  keypair: SSHKeypairNode!
+}
+
+"""
+Added in 26.4.2. Admin input for registering (overwriting) a user's SSH public key. `sshPrivateKey` was removed in 26.10.0.
+"""
+input AdminRegisterSSHKeypairInput {
+  """
+  Access key whose SSH public key will be replaced.
+  """
+  accessKey: String!
+  """
+  PEM-encoded SSH public key.
+  """
+  sshPublicKey: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after admin registers a user's SSH keypair.
+"""
+type AdminRegisterSSHKeypairPayload {
+  """
+  Access key whose SSH keypair was updated.
+  """
+  accessKey: String!
+}
+
+"""
+Added in 26.4.2. Admin input for updating a keypair.
+"""
+input AdminUpdateKeypairInput {
+  """
+  Access key of the keypair to update.
+  """
+  accessKey: String!
+  """
+  New active state.
+  """
+  isActive: Boolean = null
+  """
+  New admin privilege state.
+  """
+  isAdmin: Boolean = null
+  """
+  New resource policy name.
+  """
+  resourcePolicy: String = null
+  """
+  New API rate limit.
+  """
+  rateLimit: Int = null
+}
+
+"""
+Added in 26.4.2. Payload returned after admin updates a keypair.
+"""
+type AdminUpdateKeypairPayload {
+  """
+  The updated keypair.
+  """
+  keypair: KeyPairV2!
+}
+
+"""
+Added in 26.4.4. Payload for bulk user creation, including each user's generated keypair.
+"""
+type BulkCreateUsersWithKeypairV2Payload {
+  """
+  List of successfully created users with their generated keypairs.
+  """
+  created: [CreateUserV2Payload!]!
+  """
+  List of errors for users that failed to create.
+  """
+  failed: [BulkCreateUserV2Error!]!
+}
+
+"""
+Added in 26.4.4. A keypair returned at creation time, including its one-time secret key.
+"""
+type CreateKeypairPayload {
+  """
+  The newly created keypair.
+  """
+  keypair: KeyPairV2!
+  """
+  The secret key of the generated keypair. Only returned at creation time.
+  """
+  secretKey: String!
+}
+
+"""
+Added in 26.2.0. Payload returned after issuing a new keypair. The secret_key is only shown once.
+"""
+type IssueMyKeypairPayload {
+  """
+  The newly created keypair.
+  """
+  keypair: KeyPairV2!
+  """
+  The newly generated secret key. This value is only returned at creation time.
+  """
+  secretKey: String!
+}
+
+"""
+Added in 26.4.2. Paginated connection for keypair records. Provides relay-style cursor-based pagination. Use 'edges' to access individual records with cursor information.
+"""
+type KeyPairConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [KeyPairV2Edge!]!
+  """
+  Total number of keypair records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.4.2. Keypair entity representing an API access key. The access_key field serves as the unique identifier. Secret key and private SSH key are excluded for security reasons.
+"""
+type KeyPairV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the keypair.
+  """
+  fieldId: UUID!
+  """
+  The access key string.
+  """
+  accessKey: String!
+  """
+  Whether the keypair is currently active.
+  """
+  isActive: Boolean
+  """
+  Whether the keypair has admin privileges.
+  """
+  isAdmin: Boolean
+  """
+  Added in 26.9.0. Whether this is the owner's default keypair.
+  """
+  isDefault: Boolean!
+  """
+  Timestamp when the keypair was created.
+  """
+  createdAt: DateTime
+  """
+  Timestamp when the keypair was last modified.
+  """
+  modifiedAt: DateTime
+  """
+  Timestamp when the keypair was last used for an API call.
+  """
+  lastUsed: DateTime
+  """
+  API rate limit (requests per minute).
+  """
+  rateLimit: Int!
+  """
+  Total number of API queries made with this keypair.
+  """
+  numQueries: Int!
+  """
+  Name of the resource policy assigned to this keypair.
+  """
+  resourcePolicy: String!
+  """
+  The public key of the owner's default SSH keypair, the same for every keypair of one user.
+  """
+  sshPublicKey: String @deprecated(reason: "Deprecated since 26.10.0. An SSH keypair belongs to the user, not to a keypair.")
+  """
+  UUID of the user who owns this keypair.
+  """
+  userId: UUID!
+  """
+  Added in 26.4.3. The user who owns this keypair.
+  """
+  user: UserV2
+}
+
+"""
+An edge in a connection.
+"""
+type KeyPairV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KeyPairV2!
+}
+
+"""
+Added in 26.4.2. Filter input for keypair queries. Supports filtering by active state, admin flag, and access key. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input KeypairFilter {
+  isActive: Boolean = null
+  isAdmin: Boolean = null
+  """
+  Added in 26.9.0. Filter keypairs by whether they are their owner's default one.
+  """
+  isDefault: Boolean = null
+  accessKey: StringFilter = null
+  resourcePolicy: StringFilter = null
+  """
+  Added in 26.4.4. Filter keypairs by the UUID of their owner.
+  """
+  userId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  lastUsed: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by keypair ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [KeypairFilter!] = null
+  OR: [KeypairFilter!] = null
+  NOT: [KeypairFilter!] = null
+}
+
+"""
+Added in 26.4.2. Specifies ordering for keypair query results. Default direction is DESC.
+"""
+input KeypairOrderBy {
+  field: KeypairOrderField! = CREATED_AT
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering keypair query results. CREATED_AT: Order by creation timestamp. LAST_USED: Order by last used timestamp. ACCESS_KEY: Order by access key alphabetically. IS_ACTIVE: Order by active status. IS_DEFAULT: Order by whether the keypair is its owner's default one.
+"""
+enum KeypairOrderField {
+  CREATED_AT
+  LAST_USED
+  ACCESS_KEY
+  IS_ACTIVE
+  IS_DEFAULT
+  RESOURCE_POLICY
+}
+
+"""
+Added in 26.4.2. Payload for keypair resource allocation query.
+"""
+type KeypairResourceAllocationV2 {
+  """
+  Keypair resource usage.
+  """
+  keypair: ScopeResourceUsageV2!
+}
+
+"""
+Added in 24.09.0. Input for revoking a keypair owned by the current user.
+"""
+input RevokeMyKeypairInput {
+  """
+  Access key of the keypair to revoke. Must not be the main access key.
+  """
+  accessKey: String!
+}
+
+"""
+Added in 26.2.0. Payload returned after revoking a keypair.
+"""
+type RevokeMyKeypairPayload {
+  """
+  Whether the revocation was successful.
+  """
+  success: Boolean!
+}
+
+"""
+Added in 26.4.2. SSH keypair read model. Never includes the private key.
+"""
+type SSHKeypairNode {
+  """
+  Access key owning this SSH keypair.
+  """
+  accessKey: String!
+  """
+  PEM-encoded SSH public key, or null if none is registered.
+  """
+  sshPublicKey: String
+}
+
+"""
+Added in 24.09.0. Input for updating a keypair owned by the current user.
+"""
+input UpdateMyKeypairInput {
+  """
+  Access key of the keypair to update. Must be owned by the current user.
+  """
+  accessKey: String!
+  """
+  Target active state for the keypair.
+  """
+  isActive: Boolean!
+}
+
+"""
+Added in 26.2.0. Payload returned after updating a keypair.
+"""
+type UpdateMyKeypairPayload {
+  """
+  The updated keypair.
+  """
+  keypair: KeyPairV2!
+}
+
+"""
+Added in 26.9.0. Filter users by conditions on the keypairs they own.
+"""
+input UserKeypairNestedFilter {
+  """
+  Matches users that own at least one keypair when true, and users owning none when false. Says nothing about what the keypairs hold.
+  """
+  exists: Boolean = null
+  """
+  Matches users with at least one keypair satisfying all conditions.
+  """
+  some: KeypairFilter = null
+  """
+  Matches users whose every keypair satisfies all conditions (also true when the user has no keypair).
+  """
+  every: KeypairFilter = null
+  """
+  Matches users with no keypair satisfying all conditions.
+  """
+  none: KeypairFilter = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.4. Create multiple users in bulk (admin only). Requires superadmin privileges. Returns each created user together with its automatically generated keypair and secret key (the secret key is only returned at creation time).
+  """
+  adminBulkCreateUsersWithKeypairV2(input: BulkCreateUserV2Input!): BulkCreateUsersWithKeypairV2Payload
+  """
+  Added in 26.4.2. Issue a new keypair for the current user. Settings (resource_policy, rate_limit, is_admin) are inherited from the main keypair. The secret_key is only returned at creation time.
+  """
+  issueMyKeypair: IssueMyKeypairPayload
+  """
+  Added in 26.4.2. Revoke a keypair owned by the current user. The main access key cannot be revoked — switch it first.
+  """
+  revokeMyKeypair(input: RevokeMyKeypairInput!): RevokeMyKeypairPayload
+  """
+  Added in 26.4.2. Update a keypair owned by the current user (e.g. toggle active state). The keypair must be owned by the current user.
+  """
+  updateMyKeypair(input: UpdateMyKeypairInput!): UpdateMyKeypairPayload
+  """
+  Added in 26.4.2. Admin creates a keypair for a specified user. The secret_key is only returned at creation time.
+  """
+  adminCreateKeypairV2(input: AdminCreateKeypairInput!): AdminCreateKeypairPayload
+  """
+  Added in 26.4.2. Admin updates a keypair (e.g. toggle active state, change resource policy).
+  """
+  adminUpdateKeypairV2(input: AdminUpdateKeypairInput!): AdminUpdateKeypairPayload
+  """
+  Added in 26.4.2. Admin deletes a keypair by access key. Cannot delete a main access key.
+  """
+  adminDeleteKeypairV2(accessKey: String!): AdminDeleteKeypairPayload
+  """
+  Added in 26.4.2. Admin registers (overwrites) a user's SSH public key.
+  """
+  adminRegisterSshKeypairV2(input: AdminRegisterSSHKeypairInput!): AdminRegisterSSHKeypairPayload
+  """
+  Added in 26.4.2. Admin clears a user's SSH keypair.
+  """
+  adminDeleteSshKeypairV2(accessKey: String!): AdminDeleteSSHKeypairPayload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. List keypairs owned by the current authenticated user. Supports filtering, ordering, and both cursor-based and offset-based pagination.
+  """
+  myKeypairs(filter: KeypairFilter = null, orderBy: [KeypairOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KeyPairConnection
+  """
+  Added in 26.4.2. Get a single keypair by access key (admin only). Requires superadmin privileges.
+  """
+  adminKeypairV2(accessKey: String!): KeyPairV2
+  """
+  Added in 26.4.2. List all keypairs with filtering and pagination (admin only). Requires superadmin privileges.
+  """
+  adminKeypairsV2(filter: KeypairFilter = null, orderBy: [KeypairOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KeyPairConnection
+  """
+  Added in 26.4.2. Get a user's SSH public key (admin only). The private key is never returned.
+  """
+  adminSshKeypairV2(accessKey: String!): AdminGetSSHKeypairPayload
+  """
+  Added in 26.4.2. Get my keypair resource allocation (current user). Deprecated since 26.10.0. Use `myUserResourceAllocationV2`.
+  """
+  myKeypairResourceAllocationV2: KeypairResourceAllocationV2 @deprecated(reason: "Deprecated since 26.10.0. Use `myUserResourceAllocationV2`, which counts sessions from all of the user's keypairs.")
+}

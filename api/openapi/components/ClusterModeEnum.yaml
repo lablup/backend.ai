@@ -1,0 +1,7 @@
+ClusterModeEnum:
+  description: Cluster networking modes.
+  enum:
+    - single-node
+    - multi-node
+  title: ClusterModeEnum
+  type: string

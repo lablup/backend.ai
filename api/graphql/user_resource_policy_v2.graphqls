@@ -1,0 +1,323 @@
+"""
+Added in 26.4.2. Input for creating a user resource policy.
+"""
+input CreateUserResourcePolicyInputV2 {
+  """
+  Policy name. Must be unique.
+  """
+  name: String!
+  """
+  Maximum vfolders a user can create.
+  """
+  maxVfolderCount: Int!
+  """
+  Added in 26.4.2. Maximum number of concurrent authenticated login sessions per user. Null means unlimited. Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions.
+  """
+  maxConcurrentLogins: Int = null
+  """
+  Maximum quota scope size (e.g., '1g', '536870912').
+  """
+  maxQuotaScopeSize: BinarySizeInput!
+  """
+  Maximum sessions per model session.
+  """
+  maxSessionCountPerModelSession: Int!
+  """
+  Maximum customized images a user can create.
+  """
+  maxCustomizedImageCount: Int!
+}
+
+"""
+Added in 26.4.2. Payload for user resource policy create/update mutations.
+"""
+type CreateUserResourcePolicyPayload {
+  """
+  The user resource policy.
+  """
+  userResourcePolicy: UserResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Payload for user resource policy deletion.
+"""
+type DeleteUserResourcePolicyPayload {
+  """
+  Name of the deleted policy.
+  """
+  name: String!
+}
+
+"""
+Added in 26.10.0. Input for purging several user resource policies, each answered for separately.
+"""
+input PartialBulkPurgeUserResourcePoliciesInput {
+  """
+  IDs of the user resource policies to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several user resource policies, each answered for separately.
+"""
+input PartialBulkUpdateUserResourcePoliciesInput {
+  """
+  The user resource policies to update, each with its fields.
+  """
+  items: [PartialBulkUpdateUserResourcePolicyItemInput!]!
+}
+
+"""
+Added in 26.10.0. One user resource policy of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateUserResourcePolicyItemInput {
+  """
+  ID of the user resource policy to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the policy.
+  """
+  input: UpdateUserResourcePolicyInput!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk user resource policy operation: the policies processed and the ones that failed.
+"""
+type PartialBulkUserResourcePoliciesPayload {
+  """
+  The policies processed, as they now stand.
+  """
+  successes: [UserResourcePolicyV2!]!
+  """
+  The policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Payload for user resource policy purge.
+"""
+type PurgeUserResourcePolicyPayload {
+  """
+  Global ID of the purged user resource policy.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged user resource policy.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Input for updating a user resource policy. All fields optional.
+"""
+input UpdateUserResourcePolicyInput {
+  """
+  Updated max vfolder count.
+  """
+  maxVfolderCount: Int
+  """
+  Added in 26.4.2. Updated maximum number of concurrent authenticated login sessions per user. Set to null to clear (unlimited). Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions.
+  """
+  maxConcurrentLogins: Int
+  """
+  Updated max quota scope size.
+  """
+  maxQuotaScopeSize: BinarySizeInput
+  """
+  Updated max sessions per model session.
+  """
+  maxSessionCountPerModelSession: Int
+  """
+  Updated max customized image count.
+  """
+  maxCustomizedImageCount: Int
+}
+
+"""
+Added in 26.4.2. Payload for user resource policy update mutation.
+"""
+type UpdateUserResourcePolicyPayload {
+  """
+  The updated user resource policy.
+  """
+  userResourcePolicy: UserResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. User resource policy defining vfolder and quota limits per user.
+"""
+type UserResourcePolicyV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the policy.
+  """
+  entityId: UUID!
+  """
+  Policy name.
+  """
+  name: String!
+  """
+  Timestamp when the policy was created.
+  """
+  createdAt: DateTime
+  """
+  Maximum vfolders a user can create.
+  """
+  maxVfolderCount: Int!
+  """
+  Added in 26.4.2. Maximum number of concurrent authenticated login sessions per user. Null means unlimited. Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions.
+  """
+  maxConcurrentLogins: Int
+  """
+  Maximum quota scope size.
+  """
+  maxQuotaScopeSize: BinarySizeInfo!
+  """
+  Maximum sessions per model session.
+  """
+  maxSessionCountPerModelSession: Int!
+  """
+  Maximum customized images a user can create.
+  """
+  maxCustomizedImageCount: Int!
+}
+
+"""
+Added in 26.4.2. Paginated connection for user resource policies.
+"""
+type UserResourcePolicyV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [UserResourcePolicyV2Edge!]!
+  """
+  Total number of matching policies.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type UserResourcePolicyV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: UserResourcePolicyV2!
+}
+
+"""
+Added in 26.4.2. Filter for user resource policies.
+"""
+input UserResourcePolicyV2Filter {
+  name: StringFilter = null
+  createdAt: DateTimeFilter = null
+  maxVfolderCount: IntFilter = null
+  maxConcurrentLogins: IntFilter = null
+  maxQuotaScopeSize: IntFilter = null
+  maxSessionCountPerModelSession: IntFilter = null
+  maxCustomizedImageCount: IntFilter = null
+  """
+  Added in 26.10.0. Filter by user resource policy ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [UserResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [UserResourcePolicyV2Filter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [UserResourcePolicyV2Filter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for user resource policies.
+"""
+input UserResourcePolicyV2OrderBy {
+  """
+  Field to order by.
+  """
+  field: UserResourcePolicyV2OrderField! = CREATED_AT
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering user resource policies.
+"""
+enum UserResourcePolicyV2OrderField {
+  NAME
+  CREATED_AT
+  MAX_VFOLDER_COUNT
+  MAX_CONCURRENT_LOGINS
+  MAX_QUOTA_SCOPE_SIZE
+  MAX_SESSION_COUNT_PER_MODEL_SESSION
+  MAX_CUSTOMIZED_IMAGE_COUNT
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new user resource policy (admin only).
+  """
+  adminCreateUserResourcePolicyV2(input: CreateUserResourcePolicyInputV2!): CreateUserResourcePolicyPayload
+  """
+  Added in 26.4.2. Update a user resource policy (admin only). Only provided fields will be updated.
+  """
+  adminUpdateUserResourcePolicyV2(name: String!, input: UpdateUserResourcePolicyInput!): UpdateUserResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateUserResourcePolicyV2`.")
+  """
+  Added in 26.4.2. Delete a user resource policy (admin only).
+  """
+  adminDeleteUserResourcePolicyV2(name: String!): DeleteUserResourcePolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeUserResourcePolicyV2`.")
+  """
+  Added in 26.10.0. Update a user resource policy. Only provided fields will be updated.
+  """
+  updateUserResourcePolicyV2(id: UUID!, input: UpdateUserResourcePolicyInput!): UpdateUserResourcePolicyPayload!
+  """
+  Added in 26.10.0. Permanently remove a user resource policy.
+  """
+  purgeUserResourcePolicyV2(id: UUID!): PurgeUserResourcePolicyPayload!
+  """
+  Added in 26.10.0. Update several user resource policies, answering for each one.
+  """
+  partialBulkUpdateUserResourcePoliciesV2(input: PartialBulkUpdateUserResourcePoliciesInput!): PartialBulkUserResourcePoliciesPayload!
+  """
+  Added in 26.10.0. Permanently remove several user resource policies, answering for each one.
+  """
+  partialBulkPurgeUserResourcePoliciesV2(input: PartialBulkPurgeUserResourcePoliciesInput!): PartialBulkUserResourcePoliciesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a single user resource policy by name (admin only).
+  """
+  adminUserResourcePolicyV2(name: String!): UserResourcePolicyV2
+  """
+  Added in 26.4.2. List all user resource policies with pagination (admin only).
+  """
+  adminUserResourcePoliciesV2(filter: UserResourcePolicyV2Filter = null, orderBy: [UserResourcePolicyV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserResourcePolicyV2Connection
+  """
+  Added in 26.4.2. Get the current user's user resource policy.
+  """
+  myUserResourcePolicyV2: UserResourcePolicyV2
+}

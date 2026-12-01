@@ -1,0 +1,393 @@
+"""
+Added in 24.09.0. Input for creating a notification channel
+"""
+input CreateNotificationChannelInput {
+  name: String!
+  description: String = null
+  channelType: NotificationChannelType!
+  spec: NotificationChannelSpecInput!
+  enabled: Boolean! = true
+}
+
+"""
+Added in 26.3.0. Payload for create notification channel mutation.
+"""
+type CreateNotificationChannelPayload {
+  """
+  Created notification channel
+  """
+  channel: NotificationChannel!
+}
+
+"""
+Added in 24.09.0. Input for deleting a notification channel
+"""
+input DeleteNotificationChannelInput {
+  id: ID!
+}
+
+"""
+Added in 26.3.0. Payload for delete notification channel mutation.
+"""
+type DeleteNotificationChannelPayload {
+  """
+  ID of the deleted notification channel.
+  """
+  id: UUID!
+}
+
+"""
+Added in 24.09.0. Input for email message settings
+"""
+input EmailMessageInput {
+  fromEmail: String!
+  toEmails: [String!]!
+  subjectTemplate: String = null
+}
+
+"""
+Added in 24.09.0. Input for email notification channel configuration
+"""
+input EmailSpecInput {
+  smtp: SMTPConnectionInput!
+  message: EmailMessageInput!
+  auth: SMTPAuthInput = null
+}
+
+"""
+Added in 26.3.0. Notification channel.
+"""
+type NotificationChannel implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the notification channel.
+  """
+  entityId: UUID!
+  name: String!
+  description: String
+  channelType: NotificationChannelType!
+  spec: NotificationChannelSpec!
+  enabled: Boolean!
+  createdAt: DateTime!
+}
+
+"""
+Added in 26.3.0. Notification channel connection.
+"""
+type NotificationChannelConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [NotificationChannelEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type NotificationChannelEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: NotificationChannel!
+}
+
+"""
+Added in 24.09.0. Filter for notification channels
+"""
+input NotificationChannelFilter {
+  name: StringFilter = null
+  channelType: NotificationChannelTypeFilter = null
+  enabled: Boolean = null
+  """
+  Added in 26.10.0. Filter by channel ID.
+  """
+  entityId: UUIDFilter = null
+  AND: [NotificationChannelFilter!] = null
+  OR: [NotificationChannelFilter!] = null
+  NOT: [NotificationChannelFilter!] = null
+}
+
+"""
+Added in 24.09.0. Order by specification for notification channels
+"""
+input NotificationChannelOrderBy {
+  field: NotificationChannelOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering notification channels
+"""
+enum NotificationChannelOrderField {
+  NAME
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.3.0. Interface for notification channel specifications.
+"""
+interface NotificationChannelSpec {
+  """
+  Channel type discriminator
+  """
+  channelType: NotificationChannelType!
+}
+
+"""
+Added in 24.09.0. Input for notification channel configuration. Exactly one of webhook or email must be set.
+"""
+input NotificationChannelSpecInput @oneOf {
+  webhook: WebhookSpecInput
+  email: EmailSpecInput
+}
+
+"""
+Added in 26.3.0. Notification channel types
+"""
+enum NotificationChannelType {
+  WEBHOOK
+  EMAIL
+}
+
+"""
+Added in 26.3.0. Filter for notification channel type with equality and membership operators.
+"""
+input NotificationChannelTypeFilter {
+  """
+  Matches channels with this exact type.
+  """
+  equals: NotificationChannelType = null
+  """
+  Matches channels whose type is in this list.
+  """
+  in: [NotificationChannelType!] = null
+  """
+  Excludes channels with this exact type.
+  """
+  notEquals: NotificationChannelType = null
+  """
+  Excludes channels whose type is in this list.
+  """
+  notIn: [NotificationChannelType!] = null
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk notification channel operation: the channels processed and the ones that failed.
+"""
+type PartialBulkNotificationChannelsPayload {
+  """
+  The channels processed.
+  """
+  successes: [NotificationChannel!]!
+  """
+  The channels not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several notification channels, each answered for separately.
+"""
+input PartialBulkPurgeNotificationChannelsInput {
+  """
+  IDs of the channels to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One notification channel of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateNotificationChannelItemInput {
+  """
+  ID of the channel to update.
+  """
+  id: UUID!
+  """
+  Updated channel name.
+  """
+  name: String
+  """
+  Updated channel description. Omit to leave unchanged; null clears.
+  """
+  description: String
+  """
+  Updated channel specification.
+  """
+  spec: NotificationChannelSpecInput
+  """
+  Updated enabled status.
+  """
+  enabled: Boolean
+}
+
+"""
+Added in 26.10.0. Input for updating several notification channels, each answered for separately.
+"""
+input PartialBulkUpdateNotificationChannelsInput {
+  """
+  The channels to update, each with its fields.
+  """
+  items: [PartialBulkUpdateNotificationChannelItemInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for notification channel purge.
+"""
+type PurgeNotificationChannelPayload {
+  """
+  Added in 26.10.0. Global ID of the purged notification channel.
+  """
+  purgedId: ID!
+  """
+  ID of the purged notification channel.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged notification channel.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 24.09.0. Input for SMTP authentication credentials
+"""
+input SMTPAuthInput {
+  username: String = null
+  password: String = null
+}
+
+"""
+Added in 24.09.0. Input for SMTP server connection settings
+"""
+input SMTPConnectionInput {
+  host: String!
+  port: Int!
+  useTls: Boolean! = true
+  timeout: Int! = 30
+}
+
+"""
+Added in 24.09.0. Input for updating a notification channel
+"""
+input UpdateNotificationChannelInput {
+  id: ID!
+  name: String
+  description: String
+  spec: NotificationChannelSpecInput
+  enabled: Boolean
+}
+
+"""
+Added in 26.3.0. Payload for update notification channel mutation.
+"""
+type UpdateNotificationChannelPayload {
+  """
+  Updated notification channel
+  """
+  channel: NotificationChannel!
+}
+
+"""
+Added in 24.09.0. Input for validate notification channel mutation
+"""
+input ValidateNotificationChannelInput {
+  id: ID!
+  testMessage: String!
+}
+
+"""
+Added in 26.3.0. Payload for validate notification channel mutation.
+"""
+type ValidateNotificationChannelPayload {
+  """
+  ID of the validated notification channel.
+  """
+  id: UUID!
+}
+
+"""
+Added in 24.09.0. Input for webhook configuration
+"""
+input WebhookSpecInput {
+  url: String!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new notification channel (admin only)
+  """
+  adminCreateNotificationChannel(input: CreateNotificationChannelInput!): CreateNotificationChannelPayload
+  """
+  Added in 26.4.2. Update a notification channel (admin only)
+  """
+  adminUpdateNotificationChannel(input: UpdateNotificationChannelInput!): UpdateNotificationChannelPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateNotificationChannel`.")
+  """
+  Added in 26.4.2. Delete a notification channel (admin only)
+  """
+  adminDeleteNotificationChannel(input: DeleteNotificationChannelInput!): DeleteNotificationChannelPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeNotificationChannel`.")
+  """
+  Added in 26.4.2. Validate a notification channel (admin only)
+  """
+  adminValidateNotificationChannel(input: ValidateNotificationChannelInput!): ValidateNotificationChannelPayload
+  """
+  Added in 26.4.2. Update a notification channel
+  """
+  updateNotificationChannel(input: UpdateNotificationChannelInput!): UpdateNotificationChannelPayload
+  """
+  Added in 26.10.0. Permanently remove a notification channel.
+  """
+  purgeNotificationChannel(id: UUID!): PurgeNotificationChannelPayload!
+  """
+  Added in 26.10.0. Update several notification channels, answering for each one.
+  """
+  partialBulkUpdateNotificationChannels(input: PartialBulkUpdateNotificationChannelsInput!): PartialBulkNotificationChannelsPayload!
+  """
+  Added in 26.10.0. Permanently remove several notification channels, answering for each one.
+  """
+  partialBulkPurgeNotificationChannels(input: PartialBulkPurgeNotificationChannelsInput!): PartialBulkNotificationChannelsPayload!
+  """
+  Added in 26.4.2. Create a new notification channel
+  """
+  createNotificationChannel(input: CreateNotificationChannelInput!): CreateNotificationChannelPayload @deprecated(reason: "Use admin_create_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.4.2. Delete a notification channel
+  """
+  deleteNotificationChannel(input: DeleteNotificationChannelInput!): DeleteNotificationChannelPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeNotificationChannel`.")
+  """
+  Added in 26.4.2. Validate a notification channel
+  """
+  validateNotificationChannel(input: ValidateNotificationChannelInput!): ValidateNotificationChannelPayload @deprecated(reason: "Use admin_validate_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a notification channel by ID (admin only)
+  """
+  adminNotificationChannel(id: ID!): NotificationChannel
+  """
+  Added in 26.4.2. List notification channels (admin only)
+  """
+  adminNotificationChannels(filter: NotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): NotificationChannelConnection
+  """
+  Added in 26.4.2. Get a notification channel by ID
+  """
+  notificationChannel(id: ID!): NotificationChannel @deprecated(reason: "Use admin_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.4.2. List notification channels
+  """
+  notificationChannels(filter: NotificationChannelFilter = null, orderBy: [NotificationChannelOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): NotificationChannelConnection @deprecated(reason: "Use admin_notification_channels instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

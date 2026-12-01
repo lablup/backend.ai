@@ -1,0 +1,370 @@
+components:
+  schemas:
+    CreateRetentionPolicyInput:
+      properties:
+        category:
+          $ref: '#/components/schemas/RetentionCategory'
+          description: Retention category, validated against the fixed catalog.
+        enabled:
+          default: true
+          description: Whether this policy is active.
+          title: Enabled
+          type: boolean
+        retention_period_days:
+          description: Retention period in days; records older than now - period are purged.
+          minimum: 1
+          title: Retention Period Days
+          type: integer
+      required:
+        - category
+        - retention_period_days
+      title: CreateRetentionPolicyInput
+      type: object
+    NonEmptyList_RetentionPolicyID_:
+      items:
+        format: uuid
+        type: string
+      minItems: 1
+      type: array
+    NonEmptyList_UpdateRetentionPolicyInput_:
+      items:
+        $ref: '#/components/schemas/UpdateRetentionPolicyInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeRetentionPoliciesInput:
+      description: Input for purging several retention policies, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_RetentionPolicyID_'
+          description: IDs of the retention policies to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeRetentionPoliciesInput
+      type: object
+    PartialBulkUpdateRetentionPoliciesInput:
+      description: Input for updating several retention policies, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateRetentionPolicyInput_'
+          description: The retention policies to update, each with its ID and fields.
+      required:
+        - items
+      title: PartialBulkUpdateRetentionPoliciesInput
+      type: object
+    RetentionCategory:
+      description: |-
+        Identifier linking a ``retention_policies`` row to its code-side cleanup
+        procedure. A pure identifier carrying no table references.
+
+        The single definition shared across the data, DTO, GraphQL, and API layers.
+      enum:
+        - logs
+        - login
+        - reconcile_history
+        - roles_invitations
+        - deployments
+        - sessions
+        - usage_records
+        - usage_buckets
+        - projects
+      title: RetentionCategory
+      type: string
+    RetentionPolicyFilter:
+      properties:
+        category:
+          anyOf:
+            - $ref: '#/components/schemas/RetentionCategory'
+            - type: "null"
+          default: null
+          description: Filter by category.
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by enabled flag.
+          title: Enabled
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by retention policy ID.
+      title: RetentionPolicyFilter
+      type: object
+    RetentionPolicyOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/RetentionPolicyOrderField'
+      required:
+        - field
+      title: RetentionPolicyOrder
+      type: object
+    RetentionPolicyOrderField:
+      enum:
+        - category
+        - created_at
+        - last_swept_at
+      title: RetentionPolicyOrderField
+      type: string
+    SearchRetentionPoliciesInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/RetentionPolicyFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RetentionPolicyOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchRetentionPoliciesInput
+      type: object
+    UpdateRetentionPolicyInput:
+      properties:
+        category:
+          anyOf:
+            - $ref: '#/components/schemas/RetentionCategory'
+            - type: "null"
+          default: null
+          description: New category, validated against the catalog; None = no change.
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Toggle enabled; None = no change.
+          title: Enabled
+        id:
+          description: Retention policy ID.
+          format: uuid
+          title: Id
+          type: string
+        retention_period_days:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: New retention period in days; None = no change.
+          title: Retention Period Days
+      required:
+        - id
+      title: UpdateRetentionPolicyInput
+      type: object
+paths:
+  /v2/retention-policies:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/retention-policies.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRetentionPolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+  /v2/retention-policies/{policy_id}:
+    delete:
+      description: |
+        Purge (permanently remove) a retention policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/retention-policies.purge
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+    get:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/retention-policies.admin_get
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+    patch:
+      description: |
+        Update a retention policy.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/retention-policies.update
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRetentionPolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+  /v2/retention-policies/{policy_id}/purge:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/retention-policies/{policy_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/retention-policies.admin_purge
+      parameters:
+        - in: path
+          name: policy_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+  /v2/retention-policies/partial-bulk-purge:
+    post:
+      description: |
+        Purge several retention policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/retention-policies.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeRetentionPoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+  /v2/retention-policies/partial-bulk-update:
+    post:
+      description: |
+        Update several retention policies, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/retention-policies.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateRetentionPoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies
+  /v2/retention-policies/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/retention-policies.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRetentionPoliciesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/retention-policies

@@ -1,0 +1,338 @@
+"""
+Added in 26.1.0. Input for bulk upserting project fair share weights. Allows updating multiple projects in a single transaction.
+"""
+input BulkUpsertProjectFairShareWeightInput {
+  """
+  Name of the scaling group (resource group) for all fair shares.
+  """
+  resourceGroupName: String!
+  """
+  List of project weight updates to apply.
+  """
+  inputs: [ProjectWeightInputItem!]!
+}
+
+"""
+Added in 26.1.0. Payload for bulk project fair share weight upsert mutation.
+"""
+type BulkUpsertProjectFairShareWeightPayload {
+  """
+  Number of records upserted
+  """
+  upsertedCount: Int!
+}
+
+"""
+Added in 26.1.0. Project-level fair share data representing scheduling priority for a specific project. The fair share factor determines resource allocation relative to other projects in the same domain.
+"""
+type ProjectFairShare implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Name of the scaling group this fair share belongs to.
+  """
+  resourceGroupName: String!
+  """
+  UUID of the project this fair share is calculated for.
+  """
+  projectId: UUID!
+  """
+  Name of the domain the project belongs to.
+  """
+  domainName: String!
+  """
+  Fair share specification parameters used for calculation.
+  """
+  spec: FairShareSpec!
+  """
+  Snapshot of the most recent fair share calculation results.
+  """
+  calculationSnapshot: FairShareCalculationSnapshot!
+  """
+  Timestamp when this record was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp when this record was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 26.2.0. The project entity associated with this fair share record.
+  """
+  project: ProjectV2
+  """
+  Added in 26.2.0. The domain entity associated with this fair share record.
+  """
+  domain: DomainV2
+  """
+  Added in 26.2.0. The resource group associated with this fair share record.
+  """
+  resourceGroup: ResourceGroup
+}
+
+"""
+Added in 26.1.0. Paginated connection for project fair share records. Provides relay-style cursor-based pagination for efficient traversal of project fair share data. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type ProjectFairShareConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ProjectFairShareEdge!]!
+  """
+  Total number of project fair share records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ProjectFairShareEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ProjectFairShare!
+}
+
+"""
+Added in 26.1.0. Filter input for querying project fair shares. Supports filtering by scaling group, project ID, and domain name. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input ProjectFairShareFilter {
+  """
+  Filter by scaling group name. Scaling groups define resource pool boundaries where projects compete for resources within their domain. Supports equals, contains, startsWith, and endsWith operations.
+  """
+  resourceGroup: StringFilter = null
+  """
+  Filter by project UUID. Projects are containers for sessions and user activities. Supports equals operation for exact match or 'in' operation for multiple UUIDs.
+  """
+  projectId: UUIDFilter = null
+  """
+  Filter by domain name. This filters projects belonging to a specific domain. Supports equals, contains, startsWith, and endsWith operations.
+  """
+  domainName: StringFilter = null
+  """
+  Added in 26.2.0. Filter by the project this fair share is calculated for.
+  """
+  project: ProjectFairShareProjectNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search projects first, then narrow by projectId.")
+  """
+  Combine multiple filters with AND logic. All conditions must match.
+  """
+  AND: [ProjectFairShareFilter!] = null
+  """
+  Combine multiple filters with OR logic. At least one condition must match.
+  """
+  OR: [ProjectFairShareFilter!] = null
+  """
+  Negate the specified filters. Records matching these conditions will be excluded.
+  """
+  NOT: [ProjectFairShareFilter!] = null
+}
+
+"""
+Added in 26.1.0. Specifies ordering for project fair share query results. Combine field selection with direction to sort results. Default direction is DESC (descending).
+"""
+input ProjectFairShareOrderBy {
+  """
+  The field to order by. See ProjectFairShareOrderField for available options.
+  """
+  field: ProjectFairShareOrderField!
+  """
+  Sort direction. ASC for ascending (lowest first), DESC for descending (highest first). For fair_share_factor, ASC shows highest priority projects first.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.1.0. Fields available for ordering project fair share query results. FAIR_SHARE_FACTOR: Order by the calculated fair share factor (0-1 range, lower = higher priority). CREATED_AT: Order by record creation timestamp. PROJECT_NAME: Order alphabetically by project name. PROJECT_IS_ACTIVE: Order by project active status.
+"""
+enum ProjectFairShareOrderField {
+  FAIR_SHARE_FACTOR
+  CREATED_AT
+  PROJECT_NAME @deprecated(reason: "Deprecated since 26.9.0. An order on another entity's columns cannot check whether the caller may read that row. Search projects first, then order there.")
+  PROJECT_IS_ACTIVE @deprecated(reason: "Deprecated since 26.9.0. An order on another entity's columns cannot check whether the caller may read that row. Search projects first, then order there.")
+}
+
+"""
+Added in 26.2.0. Nested filter for project entity fields in project fair share queries. Allows filtering by project properties such as name, active status, and type.
+"""
+input ProjectFairShareProjectNestedFilter {
+  """
+  Filter by project name. Supports equals, contains, startsWith, and endsWith.
+  """
+  name: StringFilter = null
+  """
+  Filter by project active status.
+  """
+  isActive: Boolean = null
+  """
+  Filter by project type (GENERAL, MODEL_STORE, PERSONAL).
+  """
+  type: ProjectFairShareTypeEnumFilter = null
+}
+
+"""
+Added in 24.09.0. Scope parameters for filtering project fair shares.
+"""
+input ProjectFairShareScope {
+  """
+  Resource group to filter fair shares by.
+  """
+  resourceGroupName: String!
+}
+
+"""
+Added in 26.2.0. Project type enum for fair share filtering.
+"""
+enum ProjectFairShareTypeEnum {
+  GENERAL
+  MODEL_STORE
+  PERSONAL
+}
+
+"""
+Added in 26.2.0. Filter for project type enum in fair share queries. Supports equals, in, not_equals, and not_in operations.
+"""
+input ProjectFairShareTypeEnumFilter {
+  """
+  Exact match for project type.
+  """
+  equals: ProjectFairShareTypeEnum = null
+  """
+  Match any of the provided types.
+  """
+  in: [ProjectFairShareTypeEnum!] = null
+  """
+  Exclude exact type match.
+  """
+  notEquals: ProjectFairShareTypeEnum = null
+  """
+  Exclude any of the provided types.
+  """
+  notIn: [ProjectFairShareTypeEnum!] = null
+}
+
+"""
+Added in 26.2.0. Filter for project fair shares within a resource group scope. References resource group membership columns to avoid excluding projects without fair share records.
+"""
+input RGProjectFairShareFilter {
+  """
+  Filter by scaling group name.
+  """
+  resourceGroup: StringFilter = null
+  """
+  Filter by project UUID.
+  """
+  projectId: UUIDFilter = null
+  """
+  Filter by domain name.
+  """
+  domainName: StringFilter = null
+  """
+  Filter by the project this fair share is calculated for.
+  """
+  project: ProjectFairShareProjectNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search projects first, then narrow by projectId.")
+  """
+  Combine with AND logic.
+  """
+  AND: [RGProjectFairShareFilter!] = null
+  """
+  Combine with OR logic.
+  """
+  OR: [RGProjectFairShareFilter!] = null
+  """
+  Negate filters.
+  """
+  NOT: [RGProjectFairShareFilter!] = null
+}
+
+"""
+Added in 26.1.0. Input for upserting project fair share weight. The weight parameter affects scheduling priority - higher weight = higher priority. Set weight to null to use resource group's default_weight.
+"""
+input UpsertProjectFairShareWeightInput {
+  """
+  Name of the scaling group (resource group) for this fair share.
+  """
+  resourceGroupName: String!
+  """
+  UUID of the project to update weight for.
+  """
+  projectId: UUID!
+  """
+  Name of the domain the project belongs to.
+  """
+  domainName: String!
+  """
+  Priority weight multiplier. Higher weight = higher priority allocation ratio. Set to null to use resource group's default_weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 26.1.0. Payload for project fair share weight upsert mutation.
+"""
+type UpsertProjectFairShareWeightPayload {
+  """
+  The updated or created project fair share record.
+  """
+  projectFairShare: ProjectFairShare!
+}
+
+extend type Mutation {
+  """
+  Added in 26.1.0. Upsert project fair share weight. Creates a new record if it doesn't exist, or updates the weight if it does
+  """
+  upsertProjectFairShareWeight(input: UpsertProjectFairShareWeightInput!): UpsertProjectFairShareWeightPayload
+  """
+  Added in 26.10.0. Upsert several project fair share weights in one transaction. Creates new records if they don't exist, or updates weights if they do
+  """
+  atomicBulkUpsertProjectFairShareWeights(input: BulkUpsertProjectFairShareWeightInput!): BulkUpsertProjectFairShareWeightPayload
+  """
+  Added in 26.2.0. Upsert project fair share weight (admin only). Creates a new record if it doesn't exist, or updates the weight if it does
+  """
+  adminUpsertProjectFairShareWeight(input: UpsertProjectFairShareWeightInput!): UpsertProjectFairShareWeightPayload @deprecated(reason: "Deprecated since 26.10.0. Use `upsertProjectFairShareWeight`.")
+  """
+  Added in 26.2.0. Bulk upsert project fair share weights (admin only). Creates new records if they don't exist, or updates weights if they do
+  """
+  adminBulkUpsertProjectFairShareWeight(input: BulkUpsertProjectFairShareWeightInput!): BulkUpsertProjectFairShareWeightPayload @deprecated(reason: "Deprecated since 26.10.0. Use `atomicBulkUpsertProjectFairShareWeights`.")
+  """
+  Added in 26.1.0. Bulk upsert project fair share weights (superadmin only). Creates new records if they don't exist, or updates weights if they do
+  """
+  bulkUpsertProjectFairShareWeight(input: BulkUpsertProjectFairShareWeightInput!): BulkUpsertProjectFairShareWeightPayload @deprecated(reason: "Deprecated since 26.10.0. Use `atomicBulkUpsertProjectFairShareWeights`.")
+}
+
+extend type Query {
+  """
+  Added in 26.2.0. Get project fair share data (admin only).
+  """
+  adminProjectFairShare(resourceGroupName: String!, projectId: UUID!): ProjectFairShare
+  """
+  Added in 26.2.0. List project fair shares (admin only).
+  """
+  adminProjectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectFairShareConnection
+  """
+  Added in 26.2.0. Get project fair share data within resource group scope.
+  """
+  rgProjectFairShare(scope: ResourceGroupProjectScope!, projectId: UUID!): ProjectFairShare
+  """
+  Added in 26.2.0. List project fair shares within resource group scope.
+  """
+  rgProjectFairShares(scope: ResourceGroupProjectScope!, filter: RGProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectFairShareConnection
+  """
+  Added in 26.1.0. Get project fair share data (superadmin only).
+  """
+  projectFairShare(resourceGroupName: String!, projectId: UUID!): ProjectFairShare @deprecated(reason: "Use admin_project_fair_share instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+  """
+  Added in 26.1.0. List project fair shares (superadmin only).
+  """
+  projectFairShares(filter: ProjectFairShareFilter = null, orderBy: [ProjectFairShareOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectFairShareConnection @deprecated(reason: "Use admin_project_fair_shares instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

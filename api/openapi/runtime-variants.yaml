@@ -1,0 +1,401 @@
+components:
+  schemas:
+    CreateRuntimeVariantInput:
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Description of the runtime variant.
+          title: Description
+        name:
+          description: Unique name of the runtime variant.
+          maxLength: 128
+          minLength: 1
+          title: Name
+          type: string
+      required:
+        - name
+      title: CreateRuntimeVariantInput
+      type: object
+    DeleteRuntimeVariantsInput:
+      description: Input for deleting multiple runtime variants.
+      properties:
+        ids:
+          description: List of runtime variant UUIDs to delete.
+          items:
+            format: uuid
+            type: string
+          title: Ids
+          type: array
+      required:
+        - ids
+      title: DeleteRuntimeVariantsInput
+      type: object
+    NonEmptyList_UpdateRuntimeVariantInput_:
+      items:
+        $ref: '#/components/schemas/UpdateRuntimeVariantInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeRuntimeVariantsInput:
+      description: Input for purging several runtime variants, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the runtime variants to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeRuntimeVariantsInput
+      type: object
+    PartialBulkUpdateRuntimeVariantsInput:
+      description: Input for updating several runtime variants, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateRuntimeVariantInput_'
+          description: The runtime variants to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateRuntimeVariantsInput
+      type: object
+    RuntimeVariantFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by runtime variant ID.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+      title: RuntimeVariantFilter
+      type: object
+    RuntimeVariantOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/RuntimeVariantOrderField'
+      required:
+        - field
+      title: RuntimeVariantOrder
+      type: object
+    RuntimeVariantOrderField:
+      enum:
+        - name
+        - created_at
+      title: RuntimeVariantOrderField
+      type: string
+    RuntimeVariantUsage:
+      description: |-
+        Uses narrowing the runtime variants read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request.
+      properties:
+        used_by:
+          anyOf:
+            - $ref: '#/components/schemas/RuntimeVariantUsedBy'
+            - type: "null"
+          default: null
+          description: Entities whose use of the runtime variant narrows the result
+      title: RuntimeVariantUsage
+      type: object
+    RuntimeVariantUsedBy:
+      description: Entities whose use of the runtime variant narrows the result.
+      properties:
+        deployment:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Deployments whose revisions name the runtime variant
+          title: Deployment
+      title: RuntimeVariantUsedBy
+      type: object
+    SearchRuntimeVariantsInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/RuntimeVariantFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RuntimeVariantOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/RuntimeVariantUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller.
+      title: SearchRuntimeVariantsInput
+      type: object
+    UpdateRuntimeVariantInput:
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        id:
+          description: ID of the runtime variant to update.
+          format: uuid
+          title: Id
+          type: string
+        name:
+          anyOf:
+            - maxLength: 128
+              minLength: 1
+              type: string
+            - type: "null"
+          description: New name. Omit to leave unchanged.
+          title: Name
+      required:
+        - id
+      title: UpdateRuntimeVariantInput
+      type: object
+paths:
+  /v2/runtime-variants:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/runtime-variants.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRuntimeVariantInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+  /v2/runtime-variants/{variant_id}:
+    delete:
+      description: |
+        Purge a runtime variant with the presets in its catalog.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.purge
+      parameters:
+        - in: path
+          name: variant_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.get
+      parameters:
+        - in: path
+          name: variant_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+    patch:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.update
+      parameters:
+        - in: path
+          name: variant_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRuntimeVariantInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+  /v2/runtime-variants/delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/runtime-variants/partial-bulk-purge`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/runtime-variants.bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteRuntimeVariantsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+  /v2/runtime-variants/partial-bulk-purge:
+    post:
+      description: |
+        Purge several runtime variants with their presets, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeRuntimeVariantsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+  /v2/runtime-variants/partial-bulk-update:
+    post:
+      description: |
+        Update several runtime variants, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateRuntimeVariantsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants
+  /v2/runtime-variants/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/runtime-variants.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRuntimeVariantsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/runtime-variants

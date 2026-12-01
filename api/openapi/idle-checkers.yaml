@@ -1,0 +1,449 @@
+components:
+  schemas:
+    CheckerTypeFilter:
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerTypeDTO'
+            - type: "null"
+          default: null
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerTypeDTO'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+      title: CheckerTypeFilter
+      type: object
+    CreateIdleCheckerInput:
+      properties:
+        checker_spec:
+          $ref: '#/components/schemas/IdleCheckerSpecInputDTO'
+        checker_type:
+          $ref: '#/components/schemas/IdleCheckerInputTypeDTO'
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Idle checker description.
+          title: Description
+        initial_grace_period_seconds:
+          default: 0
+          minimum: 0
+          title: Initial Grace Period Seconds
+          type: integer
+        name:
+          maxLength: 128
+          minLength: 1
+          title: Name
+          type: string
+        target_session_types:
+          items:
+            $ref: '#/components/schemas/SessionTypes'
+          minItems: 1
+          title: Target Session Types
+          type: array
+      required:
+        - name
+        - checker_type
+        - target_session_types
+        - checker_spec
+      title: CreateIdleCheckerInput
+      type: object
+    IdleCheckerFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        checker_type:
+          anyOf:
+            - $ref: '#/components/schemas/CheckerTypeFilter'
+            - type: "null"
+          default: null
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by idle checker ID.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+      title: IdleCheckerFilter
+      type: object
+    IdleCheckerInputTypeDTO:
+      enum:
+        - session_lifetime
+        - network_timeout
+        - utilization
+      title: IdleCheckerInputTypeDTO
+      type: string
+    IdleCheckerOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/IdleCheckerOrderField'
+      required:
+        - field
+      title: IdleCheckerOrder
+      type: object
+    IdleCheckerOrderField:
+      enum:
+        - name
+        - checker_type
+        - created_at
+        - updated_at
+      title: IdleCheckerOrderField
+      type: string
+    IdleCheckerSpecInputDTO:
+      additionalProperties: false
+      properties:
+        network:
+          anyOf:
+            - $ref: '#/components/schemas/NetworkTimeoutSpecInputDTO'
+            - type: "null"
+          default: null
+        session_lifetime:
+          anyOf:
+            - $ref: '#/components/schemas/SessionLifetimeSpecInputDTO'
+            - type: "null"
+          default: null
+        utilization:
+          anyOf:
+            - $ref: '#/components/schemas/UtilizationSpecInputDTO'
+            - type: "null"
+          default: null
+      title: IdleCheckerSpecInputDTO
+      type: object
+    IdleCheckerTypeDTO:
+      enum:
+        - session_lifetime
+        - network_timeout
+        - utilization
+      title: IdleCheckerTypeDTO
+      type: string
+    NetworkTimeoutSpecInputDTO:
+      properties:
+        max_network_inactivity_seconds:
+          minimum: 1
+          title: Max Network Inactivity Seconds
+          type: integer
+      required:
+        - max_network_inactivity_seconds
+      title: NetworkTimeoutSpecInputDTO
+      type: object
+    NonEmptyList_IdleCheckerID_:
+      items:
+        format: uuid
+        type: string
+      minItems: 1
+      type: array
+    NonEmptyList_SessionTypes_:
+      items:
+        $ref: '#/components/schemas/SessionTypes'
+      minItems: 1
+      type: array
+    PartialBulkPurgeIdleCheckersInput:
+      description: Input for purging several idle checkers, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_IdleCheckerID_'
+          description: IDs of the idle checkers to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeIdleCheckersInput
+      type: object
+    SearchIdleCheckersInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchIdleCheckersInput
+      type: object
+    SessionLifetimeSpecInputDTO:
+      properties:
+        max_lifetime_seconds:
+          minimum: 1
+          title: Max Lifetime Seconds
+          type: integer
+      required:
+        - max_lifetime_seconds
+      title: SessionLifetimeSpecInputDTO
+      type: object
+    UpdateIdleCheckerInput:
+      properties:
+        checker_spec:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerSpecInputDTO'
+            - type: "null"
+          description: Updated checker specification. Omit to leave unchanged.
+          title: Checker Spec
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        id:
+          description: Idle checker ID to update.
+          format: uuid
+          title: Id
+          type: string
+        initial_grace_period_seconds:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          description: Updated initial grace period in seconds. Omit to leave unchanged.
+          title: Initial Grace Period Seconds
+        name:
+          anyOf:
+            - maxLength: 128
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Updated name. Omit to leave unchanged.
+          title: Name
+        target_session_types:
+          anyOf:
+            - $ref: '#/components/schemas/NonEmptyList_SessionTypes_'
+            - type: "null"
+          description: Updated target session types. Omit to leave unchanged.
+          title: Target Session Types
+      required:
+        - id
+      title: UpdateIdleCheckerInput
+      type: object
+    UtilizationSpecInputDTO:
+      properties:
+        max_underutilized_duration_seconds:
+          minimum: 1
+          title: Max Underutilized Duration Seconds
+          type: integer
+        threshold:
+          $ref: '#/components/schemas/UtilizationThresholdInputDTO'
+      required:
+        - max_underutilized_duration_seconds
+        - threshold
+      title: UtilizationSpecInputDTO
+      type: object
+    UtilizationThresholdInputDTO:
+      properties:
+        filter_labels:
+          items:
+            $ref: '#/components/schemas/MetricLabelEntry'
+          title: Filter Labels
+          type: array
+        group_labels:
+          items:
+            type: string
+          title: Group Labels
+          type: array
+        preset_id:
+          format: uuid
+          title: Preset Id
+          type: string
+        threshold:
+          anyOf:
+            - type: number
+            - type: string
+          title: Threshold
+      required:
+        - preset_id
+        - threshold
+      title: UtilizationThresholdInputDTO
+      type: object
+paths:
+  /v2/idle-checkers/:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checkers.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdleCheckerInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checkers
+  /v2/idle-checkers/{idle_checker_id}:
+    delete:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checkers.admin_purge
+      parameters:
+        - in: path
+          name: idle_checker_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checkers
+    patch:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checkers.admin_update
+      parameters:
+        - in: path
+          name: idle_checker_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIdleCheckerInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checkers
+  /v2/idle-checkers/partial-bulk-purge:
+    post:
+      description: |
+        Purge several idle checkers, answering for each one.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checkers.admin_partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeIdleCheckersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checkers
+  /v2/idle-checkers/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checkers.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIdleCheckersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checkers

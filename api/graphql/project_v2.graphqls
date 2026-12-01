@@ -1,0 +1,650 @@
+"""
+Added in 26.4.2. Payload containing allowed project IDs.
+"""
+type AllowedProjectsPayload {
+  """
+  Allowed project IDs.
+  """
+  items: [UUID!]!
+}
+
+"""
+Added in 26.4.2. Input for creating a new project.
+"""
+input CreateProjectInput {
+  """
+  Project name. Must be unique within the domain.
+  """
+  name: String!
+  """
+  Name of the domain this project belongs to.
+  """
+  domainName: String!
+  """
+  Optional description.
+  """
+  description: String = null
+  """
+  External integration identifier.
+  """
+  integrationName: String = null
+  """
+  Name of the resource policy to apply.
+  """
+  resourcePolicy: String = null
+}
+
+"""
+Added in 26.4.2. Payload for project deletion mutation.
+"""
+type DeleteProjectPayload {
+  """
+  Whether the deletion was successful.
+  """
+  deleted: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `project`.")
+  """
+  Added in 26.10.0. The soft-deleted project.
+  """
+  project: ProjectV2!
+}
+
+"""
+Added in 26.2.0. Nested filter for projects belonging to a domain. Filters domains that have at least one project matching all specified conditions.
+"""
+input DomainProjectNestedFilter {
+  name: StringFilter = null
+  isActive: Boolean = null
+}
+
+"""
+Added in 26.2.0. Scope for querying projects within a specific domain. Used to restrict project queries to a particular domain context.
+"""
+input DomainProjectV2Scope {
+  """
+  Domain name to scope the query. Only projects belonging to this domain will be returned.
+  """
+  domainName: String!
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several projects, each answered for separately.
+"""
+input PartialBulkDeleteProjectsInput {
+  """
+  IDs of the projects to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk project operation: the projects processed and the ones that failed.
+"""
+type PartialBulkProjectsPayload {
+  """
+  The projects processed, as they now stand.
+  """
+  successes: [ProjectV2!]!
+  """
+  The projects not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted projects, each answered for separately.
+"""
+input PartialBulkRestoreProjectsInput {
+  """
+  IDs of the projects to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One project of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateProjectItemInput {
+  """
+  ID of the project to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the project.
+  """
+  input: UpdateProjectInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several projects, each answered for separately.
+"""
+input PartialBulkUpdateProjectsInput {
+  """
+  The projects to update, each with its fields.
+  """
+  items: [PartialBulkUpdateProjectItemInput!]!
+}
+
+"""
+Added in 26.2.0. Basic project information. Contains identity and descriptive fields for the project.
+"""
+type ProjectBasicInfo {
+  """
+  Project name.
+  """
+  name: String!
+  """
+  Optional description of the project.
+  """
+  description: String
+  """
+  Project type determining its purpose. See ProjectTypeV2 enum.
+  """
+  type: ProjectTypeV2!
+  """
+  External system integration identifier.
+  """
+  integrationName: String
+}
+
+"""
+Added in 25.19.0. Scope for project-level deployment operations.
+"""
+input ProjectDeploymentScope {
+  """
+  Project UUID to scope the deployment operation.
+  """
+  projectId: UUID!
+}
+
+"""
+Added in 26.2.0. Nested filter for the domain a project belongs to. Filters projects whose domain matches all specified conditions.
+"""
+input ProjectDomainNestedFilter {
+  name: StringFilter = null
+  isActive: Boolean = null
+}
+
+"""
+Added in 26.2.0. Project lifecycle information. Contains activation status and timestamp tracking.
+"""
+type ProjectLifecycleInfo {
+  """
+  Whether the project is active. Inactive projects cannot create new sessions or perform operations.
+  """
+  isActive: Boolean
+  """
+  Timestamp when the project was created.
+  """
+  createdAt: DateTime
+  """
+  Timestamp when the project was last modified.
+  """
+  modifiedAt: DateTime
+}
+
+"""
+Added in 26.2.0. Project's organizational context. Contains domain membership and resource policy information.
+"""
+type ProjectOrganizationInfo {
+  """
+  Name of the domain this project belongs to.
+  """
+  domainName: String!
+  """
+  Name of the project resource policy applied to this project.
+  """
+  resourcePolicy: String!
+}
+
+"""
+Added in 26.4.2. Payload for project mutation responses.
+"""
+type ProjectPayload {
+  """
+  The project entity.
+  """
+  project: ProjectV2!
+}
+
+"""
+Added in 26.4.2. Payload for project resource allocation query.
+"""
+type ProjectResourceAllocationV2 {
+  """
+  Project resource usage.
+  """
+  project: ScopeResourceUsageV2!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped project query. Each list is OR'd internally and across lists, and every scope named is authorized before the read runs.
+"""
+input ProjectScope {
+  """
+  Domains whose projects are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Users whose project memberships are being read.
+  """
+  user: [UUIDScope!] = null
+  """
+  Resource groups whose projects are being read.
+  """
+  resourceGroup: [UUIDScope!] = null
+  """
+  Added in 26.10.0. Container registries whose related projects are being read.
+  """
+  containerRegistry: [UUIDScope!] = null
+}
+
+"""
+Added in 26.2.0. Project storage configuration. Contains allowed virtual folder hosts and their permissions.
+"""
+type ProjectStorageInfo {
+  """
+  Storage hosts accessible to this project with their permissions. Each entry specifies a host and the operations allowed on it. Empty list means no storage access.
+  """
+  allowedVfolderHosts: [VFolderHostPermissionEntry!]!
+}
+
+"""
+Added in 26.2.0. Project type determining its purpose and behavior. GENERAL: Standard project for general computation. MODEL_STORE: Project for model storage and management. PERSONAL: Added in 26.9.0. Project holding one user's own resources, created and removed with that user.
+"""
+enum ProjectTypeV2 {
+  GENERAL
+  MODEL_STORE
+  PERSONAL
+}
+
+"""
+Added in 26.2.0. Filter for ProjectTypeEnum fields. Supports equals, in, not_equals, and not_in operations.
+"""
+input ProjectTypeV2EnumFilter {
+  equals: ProjectTypeV2 = null
+  in_: [ProjectTypeV2!] = null
+  notEquals: ProjectTypeV2 = null
+  notIn: [ProjectTypeV2!] = null
+}
+
+"""
+Added in 24.09.0. Scope parameters for filtering project usage buckets.
+"""
+input ProjectUsageScope {
+  """
+  Resource group to filter usage buckets by.
+  """
+  resourceGroupName: String!
+}
+
+"""
+Added in 26.2.0. Nested filter for users belonging to a project. Filters projects that have at least one user matching all specified conditions.
+"""
+input ProjectUserNestedFilter {
+  id: UUIDFilter = null
+  username: StringFilter = null
+  email: StringFilter = null
+  isActive: Boolean = null
+}
+
+"""
+Added in 26.2.0. Scope for querying users within a specific project. Used to restrict user queries to members of a particular project.
+"""
+input ProjectUserV2Scope {
+  """
+  Project UUID to scope the user query. Only users who are members of this project will be returned.
+  """
+  projectId: UUID!
+}
+
+"""
+Added in 26.2.0. Project entity with structured field groups. Formerly GroupNode. Provides comprehensive project information organized into logical categories: basic_info (identity), organization (domain/policy), storage (vfolders), and lifecycle (status/timestamps). All fields use typed structures instead of JSON scalars. Resource allocation and container registry are provided through separate dedicated APIs.
+"""
+type ProjectV2 implements Node @key(fields: "id") {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the project.
+  """
+  entityId: UUID!
+  """
+  Basic project information including name, type, and description.
+  """
+  basicInfo: ProjectBasicInfo!
+  """
+  Organizational context including domain membership and resource policy.
+  """
+  organization: ProjectOrganizationInfo!
+  """
+  Storage configuration and vfolder host permissions.
+  """
+  storage: ProjectStorageInfo!
+  """
+  Lifecycle information including activation status and timestamps.
+  """
+  lifecycle: ProjectLifecycleInfo!
+  """
+  Fair share record for this project in the specified resource group. Returns the scheduling priority configuration for this project. Always returns an object, even if no explicit configuration exists (in which case default values are used).
+  """
+  fairShare(scope: ProjectFairShareScope!): ProjectFairShare
+  """
+  Added in 26.4.0. Active resource usage overview for this project. Returns the currently occupied resource slots and the number of active sessions.
+  """
+  activeResourceOverview: ActiveResourceOverview
+  """
+  Usage buckets for this project, filtered by resource group. Returns aggregated resource usage statistics over time.
+  """
+  usageBuckets(scope: ProjectUsageScope!, filter: ProjectUsageBucketFilter = null, orderBy: [ProjectUsageBucketOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectUsageBucketConnection
+  """
+  The domain this project belongs to.
+  """
+  domain: DomainV2
+  """
+  Users who are members of this project.
+  """
+  users(filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.9.0. Resource groups this project may schedule on.
+  """
+  resourceGroups(filter: ResourceGroupFilter = null, orderBy: [ResourceGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ResourceGroupConnection
+  """
+  Added in 26.9.0. Model cards belonging to this project.
+  """
+  modelCards(filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection
+  """
+  Added in 26.10.0. VFolders auto-mounted into every session created in this project.
+  """
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderAutoMountConnection
+  """
+  Added in 26.10.0. System session environ rows registered in this project, soft-deleted ones included.
+  """
+  systemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SystemSessionEnvironConnection
+  """
+  Added in 26.10.0. Container registries this project is allowed to use.
+  """
+  containerRegistries(filter: ContainerRegistryV2Filter = null, orderBy: [ContainerRegistryV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ContainerRegistryV2Connection
+}
+
+"""
+Added in 26.2.0. Paginated connection for project records. Provides relay-style cursor-based pagination for efficient traversal of project data. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type ProjectV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ProjectV2Edge!]!
+  """
+  Total number of project records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ProjectV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ProjectV2!
+}
+
+"""
+Added in 26.2.0. Filter input for querying projects. Supports filtering by ID, name, domain, type, active status, and timestamps. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input ProjectV2Filter {
+  """
+  Filter by project ID (UUID).
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by project ID.
+  """
+  entityId: UUIDFilter = null
+  name: StringFilter = null
+  domainName: StringFilter = null
+  """
+  Added in 26.9.0. Filter by project description.
+  """
+  description: StringFilter = null
+  """
+  Added in 26.9.0. Filter by the external integration name.
+  """
+  integrationName: StringFilter = null
+  type: ProjectTypeV2EnumFilter = null
+  isActive: Boolean = null
+  createdAt: DateTimeFilter = null
+  modifiedAt: DateTimeFilter = null
+  """
+  Filter by the domain holding the project.
+  """
+  domain: ProjectDomainNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search domains first, then narrow by `domainName`.")
+  """
+  Filter by the users enrolled in the project.
+  """
+  user: ProjectUserNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on another entity's columns cannot check whether the caller may read that row. Search users first, then pass their ids as the `user` scope.")
+  AND: [ProjectV2Filter!] = null
+  OR: [ProjectV2Filter!] = null
+  NOT: [ProjectV2Filter!] = null
+}
+
+"""
+Added in 26.2.0. Specifies ordering for project query results. Combine field selection with direction to sort results. Default direction is DESC (descending).
+"""
+input ProjectV2OrderBy {
+  field: ProjectV2OrderField! = CREATED_AT
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.2.0. Fields available for ordering project query results. CREATED_AT: Order by creation timestamp. MODIFIED_AT: Order by last modification timestamp. NAME: Order by project name alphabetically. IS_ACTIVE: Order by active status. TYPE: Order by project type. DOMAIN_NAME: Order by domain name. ID: Order by project ID. DESCRIPTION: Order by project description. INTEGRATION_NAME: Order by the external integration name. USER_USERNAME: Order by username. USER_EMAIL: Order by user email.
+"""
+enum ProjectV2OrderField {
+  CREATED_AT
+  MODIFIED_AT
+  NAME
+  IS_ACTIVE
+  TYPE
+  DOMAIN_NAME
+  ID
+  DESCRIPTION
+  INTEGRATION_NAME
+  USER_USERNAME @deprecated(reason: "Deprecated since 26.9.0. A project holds many users, so this order folds them into a single username. Narrow the results with the `user` filter instead.")
+  USER_EMAIL @deprecated(reason: "Deprecated since 26.9.0. A project holds many users, so this order folds them into a single email address. Narrow the results with the `user` filter instead.")
+}
+
+"""
+Added in 26.1.0. Input item for a single project weight in bulk upsert. Represents one project's weight configuration.
+"""
+input ProjectWeightInputItem {
+  """
+  ID of the project to update weight for.
+  """
+  projectId: UUID!
+  """
+  Name of the domain this project belongs to.
+  """
+  domainName: String!
+  """
+  Priority weight multiplier. Higher weight = higher priority allocation ratio. Set to null to use resource group's default_weight.
+  """
+  weight: Decimal = null
+}
+
+"""
+Added in 26.4.2. Payload for project permanent deletion mutation.
+"""
+type PurgeProjectPayload {
+  """
+  Whether the purge was successful.
+  """
+  purged: Boolean!
+}
+
+"""
+Added in 26.9.0. Payload for project restore mutation.
+"""
+type RestoreProjectPayload {
+  """
+  Whether the restore was successful.
+  """
+  restored: Boolean! @deprecated(reason: "Deprecated since 26.10.0. Use `project`.")
+  """
+  Added in 26.10.0. The restored project.
+  """
+  project: ProjectV2!
+}
+
+"""
+Added in 26.4.2. Input for unassigning users from a project.
+"""
+input UnassignUsersFromProjectInput {
+  """
+  List of user UUIDs to unassign from the project.
+  """
+  userIds: [UUID!]!
+}
+
+"""
+Added in 26.4.2. Payload for user unassignment from project.
+"""
+type UnassignUsersFromProjectPayload {
+  """
+  List of users that were unassigned from the project.
+  """
+  unassignedUsers: [UserV2!]!
+  """
+  List of errors for users that could not be unassigned.
+  """
+  failed: [UnassignUserError!]!
+}
+
+"""
+Added in 26.4.2. Input for updating project information. All fields optional.
+"""
+input UpdateProjectInput {
+  """
+  New project name.
+  """
+  name: String
+  """
+  New description.
+  """
+  description: String
+  """
+  `false` runs `deleteProjectV2` and `true` runs `restoreProjectV2`; nothing happens when the project is already in that state.
+  """
+  isActive: Boolean @deprecated(reason: "Deprecated since 26.10.0. Use `deleteProjectV2` or `restoreProjectV2`.")
+  """
+  New external integration identifier.
+  """
+  integrationName: String
+  """
+  New resource policy name.
+  """
+  resourcePolicy: String
+}
+
+"""
+Added in 26.2.0. Nested filter for projects a user belongs to. Filters users that belong to at least one project matching all specified conditions.
+"""
+input UserProjectNestedFilter {
+  name: StringFilter = null
+  isActive: Boolean = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Update allowed projects for a resource group (admin only).
+  """
+  adminUpdateAllowedProjectsForResourceGroupV2(input: UpdateAllowedProjectsForResourceGroupInput!): AllowedProjectsPayload
+  """
+  Added in 26.4.2. Create a new project (admin only). Requires superadmin privileges.
+  """
+  adminCreateProjectV2(input: CreateProjectInput!): ProjectPayload
+  """
+  Added in 26.4.2. Update a project (admin only). Requires superadmin privileges. Only provided fields will be updated.
+  """
+  adminUpdateProjectV2(projectId: UUID!, input: UpdateProjectInput!): ProjectPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateProjectV2`.")
+  """
+  Added in 26.4.2. Soft-delete a project (admin only). Requires superadmin privileges.
+  """
+  adminDeleteProjectV2(projectId: UUID!): DeleteProjectPayload @deprecated(reason: "Deprecated since 26.10.0. Use `deleteProjectV2`.")
+  """
+  Added in 26.4.2. Permanently purge a project and all associated data (admin only). Requires superadmin privileges.
+  """
+  adminPurgeProjectV2(projectId: UUID!): PurgeProjectPayload
+  """
+  Added in 26.9.0. Restore a soft-deleted project (admin only). Requires superadmin privileges.
+  """
+  adminRestoreProjectV2(projectId: UUID!): RestoreProjectPayload @deprecated(reason: "Deprecated since 26.10.0. Use `restoreProjectV2`.")
+  """
+  Added in 26.10.0. Update a project. Only provided fields will be updated.
+  """
+  updateProjectV2(id: UUID!, input: UpdateProjectInput!): ProjectPayload!
+  """
+  Added in 26.10.0. Soft-delete a project.
+  """
+  deleteProjectV2(id: UUID!): DeleteProjectPayload!
+  """
+  Added in 26.10.0. Restore a soft-deleted project.
+  """
+  restoreProjectV2(id: UUID!): RestoreProjectPayload!
+  """
+  Added in 26.10.0. Update several projects, answering for each one.
+  """
+  partialBulkUpdateProjectsV2(input: PartialBulkUpdateProjectsInput!): PartialBulkProjectsPayload!
+  """
+  Added in 26.10.0. Soft-delete several projects, answering for each one.
+  """
+  partialBulkDeleteProjectsV2(input: PartialBulkDeleteProjectsInput!): PartialBulkProjectsPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted projects, answering for each one.
+  """
+  partialBulkRestoreProjectsV2(input: PartialBulkRestoreProjectsInput!): PartialBulkProjectsPayload!
+  """
+  Added in 26.4.2. Unassign users from a project. RBAC validates project admin permission.
+  """
+  unassignUsersFromProjectV2(projectId: UUID!, input: UnassignUsersFromProjectInput!): UnassignUsersFromProjectPayload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get allowed projects for a resource group (admin only).
+  """
+  adminAllowedProjectsForResourceGroupV2(resourceGroupName: String!): AllowedProjectsPayload
+  """
+  Added in 26.2.0. Get a single project by ID. Returns an error if project is not found.
+  """
+  projectV2(projectId: UUID!): ProjectV2
+  """
+  Added in 26.2.0. List all projects with filtering and pagination (admin only). Requires superadmin privileges.
+  """
+  adminProjectsV2(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.2.0. List projects within a specific domain. Requires domain admin privileges or higher.
+  """
+  domainProjectsV2(scope: DomainProjectV2Scope!, filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.9.0. Page through the projects the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedProjectsV2(scope: ProjectScope!, filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.10.0. Page through the projects the current user is a member of.
+  """
+  myProjectsV2(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
+  """
+  Added in 26.4.2. Get project resource allocation (project usage).
+  """
+  projectResourceAllocationV2(projectId: UUID!): ProjectResourceAllocationV2
+}

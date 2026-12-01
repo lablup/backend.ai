@@ -1,0 +1,1717 @@
+components:
+  schemas:
+    AdminSearchResourceGroupsInput:
+      description: Input for admin search of resource groups with cursor and offset pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceGroupFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceGroupOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceGroupUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; resource groups the caller cannot read are left out.
+      title: AdminSearchResourceGroupsInput
+      type: object
+    AgentSelectionStrategy:
+      enum:
+        - dispersed
+        - concentrated
+        - roundrobin
+        - legacy
+      title: AgentSelectionStrategy
+      type: string
+    CreateResourceGroupInput:
+      description: Input for creating a new resource group.
+      properties:
+        allowed_vfolder_hosts:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Allowed vfolder host permissions for the resource group.
+          title: Allowed Vfolder Hosts
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Human-readable description of the resource group.
+          title: Description
+        domain_name:
+          description: Domain name the resource group belongs to.
+          title: Domain Name
+          type: string
+        integration_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: External integration ID associated with this resource group.
+          title: Integration Name
+        is_active:
+          default: true
+          description: Whether the resource group is active.
+          title: Is Active
+          type: boolean
+        is_default:
+          default: false
+          description: Make this the default resource group. At most one resource group may hold the flag, so this is rejected while another one holds it; clear that one first.
+          title: Is Default
+          type: boolean
+        is_public:
+          default: true
+          description: Whether the resource group is public.
+          title: Is Public
+          type: boolean
+        name:
+          description: Resource group name. Must be non-empty after stripping whitespace.
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        resource_policy:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Resource policy name to apply to this resource group.
+          title: Resource Policy
+        scheduler_options:
+          anyOf:
+            - $ref: '#/components/schemas/CreateResourceGroupSchedulerOptionsInput'
+            - type: "null"
+          default: null
+          description: Scheduler options. Omit to use the defaults. Added in 26.10.0.
+        scheduler_type:
+          $ref: '#/components/schemas/SchedulerTypeDTO'
+          default: fifo
+          description: Scheduler type value (fifo/lifo/drf/fair-share).
+        total_resource_slots:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Total resource slot limits for the resource group.
+          title: Total Resource Slots
+      required:
+        - name
+        - domain_name
+      title: CreateResourceGroupInput
+      type: object
+    CreateResourceGroupSchedulerOptionsConfigInput:
+      description: Input for the ``config`` section of a new resource group's scheduler options.
+      properties:
+        num_retries_to_skip:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of scheduling retries before a pending session is skipped. Added in 26.10.0.
+          title: Num Retries To Skip
+      title: CreateResourceGroupSchedulerOptionsConfigInput
+      type: object
+    CreateResourceGroupSchedulerOptionsInput:
+      description: Input for a new resource group's scheduler options.
+      properties:
+        agent_selection_strategy:
+          $ref: '#/components/schemas/AgentSelectionStrategy'
+          default: dispersed
+          description: How agents are chosen for a session's kernels. Added in 26.10.0.
+        allow_fractional_resource_fragmentation:
+          default: true
+          description: Whether an agent may start a kernel that fragments a fractional resource request. Added in 26.10.0.
+          title: Allow Fractional Resource Fragmentation
+          type: boolean
+        allowed_session_types:
+          description: Session types that may be created in the resource group. Added in 26.10.0.
+          items:
+            $ref: '#/components/schemas/SessionTypes'
+          title: Allowed Session Types
+          type: array
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/CreateResourceGroupSchedulerOptionsConfigInput'
+            - type: "null"
+          default: null
+          description: The ``config`` section of the scheduler options. Added in 26.10.0.
+        pending_timeout:
+          default: 0
+          description: Seconds a session may stay pending before it is cancelled (0 = no timeout). Added in 26.10.0.
+          minimum: 0
+          title: Pending Timeout
+          type: number
+        route_cleanup_target_statuses:
+          description: Route health statuses whose routes are cleaned up automatically. Added in 26.10.0.
+          items:
+            $ref: '#/components/schemas/RouteHealthStatus'
+          title: Route Cleanup Target Statuses
+          type: array
+      title: CreateResourceGroupSchedulerOptionsInput
+      type: object
+    DefaultSessionOptionsInput:
+      description: |-
+        Resource-group default session options (admin replace payload).
+
+        Unlike `SessionOptionsInput`, this shape intentionally omits
+        per-session-only fields (`kernel_groups`,
+        `scheduling_target.designated_agents`) — those are inherently
+        request-time decisions.
+      properties:
+        agent_selection_policy:
+          anyOf:
+            - $ref: '#/components/schemas/AgentSelectionPolicyEnum'
+            - type: "null"
+          default: null
+          description: Default value for `SchedulingTargetInput.agent_selection_policy`.
+        cluster_mode:
+          anyOf:
+            - $ref: '#/components/schemas/ClusterModeEnum'
+            - type: "null"
+          default: null
+          description: Default `cluster_mode` for new sessions.
+        default_failure_policy:
+          anyOf:
+            - $ref: '#/components/schemas/FailurePolicyEnum'
+            - type: "null"
+          default: null
+          description: Resource-group fallback `failure_policy`. Used when neither the session request nor a kernel group supplies one. The final per-group value is frozen onto the session at enqueue.
+        default_kernel_execution_spec:
+          anyOf:
+            - $ref: '#/components/schemas/KernelExecutionSpecInput'
+            - type: "null"
+          default: null
+          description: Default kernel execution spec baseline. Supplies missing fields (shmem, environ, ...) into every kernel group that does not override them.
+        handler_options:
+          anyOf:
+            - $ref: '#/components/schemas/SessionHandlerOptionsInput'
+            - type: "null"
+          default: null
+          description: Default handler-keyed scheduler policy.
+        interpolation:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceArgumentInterpolationInput'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`.
+        is_preemptible:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Default preemption flag for new sessions.
+          title: Is Preemptible
+        priority:
+          anyOf:
+            - maximum: 100
+              minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Default scheduling priority for new sessions.
+          title: Priority
+      title: DefaultSessionOptionsInput
+      type: object
+    FailurePolicyEnum:
+      description: |-
+        Session-wide policy governing how a kernel group's startup
+        failures affect the owning session.
+
+        Concrete enforcement lives in a follow-up task; the DTO only
+        transports the choice from clients to the scheduler's write path,
+        where it is frozen onto the session snapshot.
+      enum:
+        - strict
+        - boot-all
+        - tolerant
+      title: FailurePolicyEnum
+      type: string
+    KernelExecutionSpecInput:
+      description: |-
+        Per-kernel execution spec shared by all replicas of one group.
+
+        Every field is optional. The resolver fills gaps from
+        `ResourceGroupRow.default_session_options.default_kernel_execution_spec`
+        before a session is enqueued; any remaining gaps are surfaced as
+        validation errors (e.g. an image must ultimately be resolved).
+      properties:
+        batch_timeout_sec:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: BATCH-session soft deadline in seconds for the whole run. Independent of `SessionHandlerOptionsInput.by_handler`, which tracks scheduler-loop handlers rather than user payload execution.
+          title: Batch Timeout Sec
+        bootstrap_script:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Shell script executed before `startup_command`. `null` skips the bootstrap step.
+          title: Bootstrap Script
+        environ:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: "null"
+          default: null
+          description: Environment variables injected on top of image labels and the keypair bootstrap environ at container start.
+          title: Environ
+        image_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Container image identifier. When omitted, adapters may resolve it from the `(image_canonical, architecture)` pair carried alongside in the request envelope.
+          title: Image Id
+        mounts:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/MountItemInput'
+              type: array
+            - type: "null"
+          default: null
+          description: 'VFolder mounts for the kernel. Resolved to typed entries by the adapter layer. Per-kernel override support lives in task #33.'
+          title: Mounts
+        resource_opts:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceOptsInput'
+            - type: "null"
+          default: null
+          description: Qualitative resource hints (shared memory, ...).
+        resources:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Quantitative resource request (cpu, mem, accelerators) as a list of `{resource_type, quantity}` entries. Subject to the caller's resource policy after scheduler admission.
+          title: Resources
+        starts_at:
+          anyOf:
+            - format: date-time
+              type: string
+            - type: "null"
+          default: null
+          description: Earliest start time for this kernel. `null` means start immediately on schedule. Role-ordered startup is expressed by staggered `starts_at` values across kernel groups.
+          title: Starts At
+        startup_command:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Command executed after kernel bootstrap. `null` falls back to the image's declared CMD.
+          title: Startup Command
+      title: KernelExecutionSpecInput
+      type: object
+    NonEmptyList_PartialBulkUpdateResourceGroupItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateResourceGroupItemInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeResourceGroupsInput:
+      description: Input for purging several resource groups, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the resource groups to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeResourceGroupsInput
+      type: object
+    PartialBulkUpdateResourceGroupItemInput:
+      description: One resource group of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the resource group to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateResourceGroupInput'
+          description: Fields to update on the resource group.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateResourceGroupItemInput
+      type: object
+    PartialBulkUpdateResourceGroupsInput:
+      description: Input for updating several resource groups, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateResourceGroupItemInput_'
+          description: The resource groups to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateResourceGroupsInput
+      type: object
+    PreemptionConfigInputDTO:
+      description: Input for preemption configuration.
+      properties:
+        enabled:
+          default: false
+          description: Whether preemption is enabled for this resource group (opt-in).
+          title: Enabled
+          type: boolean
+        mode:
+          default: terminate
+          description: How to preempt sessions (terminate/reschedule).
+          title: Mode
+          type: string
+        order:
+          default: oldest
+          description: Tie-breaking order for same-priority sessions (oldest/newest).
+          title: Order
+          type: string
+        preemptible_priority:
+          default: 5
+          description: Sessions with priority <= this value are eligible for preemption.
+          title: Preemptible Priority
+          type: integer
+        preemption_min_runtime:
+          default: 0
+          description: Minimum session runtime in seconds before it becomes preemptible (0 = disabled).
+          minimum: 0
+          title: Preemption Min Runtime
+          type: number
+        victim_scope:
+          $ref: '#/components/schemas/PreemptionVictimScope'
+          default: user
+          description: Scope preemption victims are drawn from (user/project/domain/resource-group). Default is user.
+      title: PreemptionConfigInputDTO
+      type: object
+    PreemptionVictimScope:
+      description: |-
+        Which sessions may become preemption victims for a pending session.
+
+        USER limits victims to the pending session's own sessions;
+        PROJECT/DOMAIN widen to sessions of the same project/domain;
+        RESOURCE_GROUP allows any session in the resource group.
+      enum:
+        - user
+        - project
+        - domain
+        - resource-group
+      title: PreemptionVictimScope
+      type: string
+    ReplaceResourceGroupDefaultDeploymentOptionsInput:
+      description: |-
+        REST body for replacing a resource group's ``default_deployment_options``.
+
+        Replace semantics — the supplied payload is the complete new value.
+        Admin-only: future deployments created in this resource group will
+        snapshot this new default. Existing deployments are not affected.
+      properties:
+        options:
+          $ref: '#/components/schemas/DeploymentOptionsInput'
+          description: New default deployment options payload. Replaces the existing default_deployment_options atomically.
+      required:
+        - options
+      title: ReplaceResourceGroupDefaultDeploymentOptionsInput
+      type: object
+    ReplaceResourceGroupDefaultSessionOptionsInput:
+      description: |-
+        REST body for replacing a resource group's ``default_session_options``.
+
+        Replace semantics — the supplied payload is the complete new value.
+        Admin-only: future sessions enqueued into this resource group will
+        consult this new default via the scheduling controller's options
+        resolver. Already-enqueued sessions are unaffected because they
+        snapshot the old default at their own enqueue time.
+      properties:
+        options:
+          $ref: '#/components/schemas/DefaultSessionOptionsInput'
+          description: New default session options payload. Replaces the existing default_session_options atomically.
+      required:
+        - options
+      title: ReplaceResourceGroupDefaultSessionOptionsInput
+      type: object
+    ResourceGroupFilter:
+      description: Filter criteria for searching resource groups.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceGroupFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: AND conjunction.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceGroupFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: NOT negation.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceGroupFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: OR conjunction.
+          title: Or
+        description:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by description.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by resource group ID.
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by active status.
+          title: Is Active
+        is_default:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by whether the resource group is the default one.
+          title: Is Default
+        is_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by public status.
+          title: Is Public
+        labels:
+          anyOf:
+            - $ref: '#/components/schemas/EntityLabelNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by the labels on the entity
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name.
+      title: ResourceGroupFilter
+      type: object
+    ResourceGroupOrder:
+      description: Order specification for resource group search results.
+      properties:
+        direction:
+          $ref: '#/components/schemas/ResourceGroupOrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ResourceGroupOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ResourceGroupOrder
+      type: object
+    ResourceGroupOrderDirection:
+      description: Order direction for resource group sorting.
+      enum:
+        - ASC
+        - DESC
+      title: ResourceGroupOrderDirection
+      type: string
+    ResourceGroupOrderField:
+      description: Fields available for ordering resource groups.
+      enum:
+        - name
+        - created_at
+        - is_active
+      title: ResourceGroupOrderField
+      type: string
+    ResourceGroupScope:
+      description: |-
+        Scope for the scoped resource group query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose resource groups are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose resource groups are being read
+          title: Project
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose resource groups are being read
+          title: User
+      title: ResourceGroupScope
+      type: object
+    ResourceGroupUsage:
+      description: |-
+        Uses narrowing the resource groups read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Resource groups the caller
+        cannot read are left out even when a listed entity is tied to them.
+      properties:
+        used_by:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceGroupUsedBy'
+            - type: "null"
+          default: null
+          description: Entities whose use of the resource group narrows the result
+      title: ResourceGroupUsage
+      type: object
+    ResourceGroupUsedBy:
+      description: Entities whose use of the resource group narrows the result.
+      properties:
+        deployment:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Deployments the resource group runs
+          title: Deployment
+        session:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Sessions the resource group runs
+          title: Session
+      title: ResourceGroupUsedBy
+      type: object
+    ResourceWeightEntryInput:
+      description: |-
+        A single resource weight entry for fair share calculation.
+
+        Set weight to null to remove the resource type weight (revert to default).
+      properties:
+        resource_type:
+          description: Resource type identifier (e.g., cpu, mem, cuda.shares)
+          title: Resource Type
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          default: null
+          description: Weight multiplier for this resource type. Set to null to remove (revert to default weight).
+          title: Weight
+      required:
+        - resource_type
+      title: ResourceWeightEntryInput
+      type: object
+    SchedulerTypeDTO:
+      description: Scheduler type for resource group.
+      enum:
+        - fifo
+        - lifo
+        - drf
+        - fair-share
+      title: SchedulerTypeDTO
+      type: string
+    ScopedSearchResourceGroupsInput:
+      description: Input for searching the resource groups the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceGroupFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceGroupOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/ResourceGroupScope'
+          description: Scope (OR across all items).
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceGroupUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; resource groups the caller cannot read are left out.
+      required:
+        - scope
+      title: ScopedSearchResourceGroupsInput
+      type: object
+    SessionHandlerOptionsInput:
+      description: |-
+        Handler-keyed scheduler policy for one session.
+
+        Resolution per handler name: `by_handler[name]` if present,
+        otherwise `default`. Within a chosen entry, any field-level `null`
+        falls back to the corresponding field on `default`.
+      properties:
+        by_handler:
+          description: Per-handler overrides. Each entry binds a handler name to a `HandlerOptions` payload.
+          items:
+            $ref: '#/components/schemas/HandlerOptionsEntryInput'
+          title: By Handler
+          type: array
+        default:
+          $ref: '#/components/schemas/HandlerOptionsInput'
+          description: Fallback per-handler policy applied to any scheduler handler not overridden by `by_handler`.
+      title: SessionHandlerOptionsInput
+      type: object
+    UpdateAllowedDomainsForResourceGroupInput:
+      description: Input for updating allowed domains for a resource group.
+      properties:
+        add:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Domain names to allow.
+          title: Add
+        remove:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Domain names to disallow.
+          title: Remove
+        resource_group_name:
+          description: Resource group name to update allowed domains for.
+          title: Resource Group Name
+          type: string
+      required:
+        - resource_group_name
+      title: UpdateAllowedDomainsForResourceGroupInput
+      type: object
+    UpdateAllowedProjectsForResourceGroupInput:
+      description: Input for updating allowed projects for a resource group.
+      properties:
+        add:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Project IDs to allow.
+          title: Add
+        remove:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Project IDs to disallow.
+          title: Remove
+        resource_group_name:
+          description: Resource group name to update allowed projects for.
+          title: Resource Group Name
+          type: string
+      required:
+        - resource_group_name
+      title: UpdateAllowedProjectsForResourceGroupInput
+      type: object
+    UpdateAllowedResourceGroupsForDomainInput:
+      description: Input for updating allowed resource groups for a domain.
+      properties:
+        add:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Resource group names to allow.
+          title: Add
+        domain_name:
+          description: Domain name to update allowed resource groups for.
+          title: Domain Name
+          type: string
+        remove:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Resource group names to disallow.
+          title: Remove
+      required:
+        - domain_name
+      title: UpdateAllowedResourceGroupsForDomainInput
+      type: object
+    UpdateAllowedResourceGroupsForProjectInput:
+      description: Input for updating allowed resource groups for a project.
+      properties:
+        add:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Resource group names to allow.
+          title: Add
+        project_id:
+          description: Project ID to update allowed resource groups for.
+          format: uuid
+          title: Project Id
+          type: string
+        remove:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Resource group names to disallow.
+          title: Remove
+      required:
+        - project_id
+      title: UpdateAllowedResourceGroupsForProjectInput
+      type: object
+    UpdateResourceGroupConfigInput:
+      description: Input for updating resource group configuration via GQL (all fields optional).
+      properties:
+        app_proxy_addr:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: App proxy address. Omit to leave unchanged; null clears.
+          title: App Proxy Addr
+        appproxy_api_token:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: App proxy API token. Omit to leave unchanged; null clears.
+          title: Appproxy Api Token
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Human-readable description. Omit to leave unchanged; null clears.
+          title: Description
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether the resource group is active. Omit to leave unchanged.
+          title: Is Active
+        is_default:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether this is the default resource group. At most one resource group may hold the flag, so setting it to true is rejected while another one holds it; clear that one first. Omit to leave unchanged.
+          title: Is Default
+        is_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether the resource group is public. Omit to leave unchanged.
+          title: Is Public
+        preemption:
+          anyOf:
+            - $ref: '#/components/schemas/PreemptionConfigInputDTO'
+            - type: "null"
+          description: Preemption configuration. Omit to leave unchanged.
+          title: Preemption
+        resource_group_name:
+          description: Name of the resource group to update.
+          title: Resource Group Name
+          type: string
+        scheduler_options:
+          anyOf:
+            - $ref: '#/components/schemas/UpdateResourceGroupSchedulerOptionsInput'
+            - type: "null"
+          description: Scheduler options. Omit to leave unchanged; omitted keys are kept. Added in 26.10.0.
+          title: Scheduler Options
+        scheduler_type:
+          anyOf:
+            - $ref: '#/components/schemas/SchedulerTypeDTO'
+            - type: "null"
+          description: Scheduler type value (fifo/lifo/drf/fair-share). Omit to leave unchanged.
+          title: Scheduler Type
+        use_host_network:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether to use host network mode. Omit to leave unchanged.
+          title: Use Host Network
+      required:
+        - resource_group_name
+      title: UpdateResourceGroupConfigInput
+      type: object
+    UpdateResourceGroupFairShareSpecInput:
+      description: Input for updating resource group fair share configuration (GQL-aligned).
+      properties:
+        decay_unit_days:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Granularity of decay buckets in days. Omit to leave unchanged.
+          title: Decay Unit Days
+        default_weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          description: Default weight for entities. Omit to leave unchanged.
+          title: Default Weight
+        half_life_days:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Half-life for exponential decay in days. Omit to leave unchanged.
+          title: Half Life Days
+        lookback_days:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Total lookback period in days. Omit to leave unchanged.
+          title: Lookback Days
+        resource_group_name:
+          description: Name of the resource group to update.
+          title: Resource Group Name
+          type: string
+        resource_weights:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceWeightEntryInput'
+              type: array
+            - type: "null"
+          description: Resource weights for fair share calculation. Omit to leave unchanged.
+          title: Resource Weights
+      required:
+        - resource_group_name
+      title: UpdateResourceGroupFairShareSpecInput
+      type: object
+    UpdateResourceGroupInput:
+      description: Input for updating a resource group. All fields optional for partial update.
+      properties:
+        allowed_vfolder_hosts:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          description: Updated allowed vfolder host permissions. Omit to leave unchanged; null clears.
+          title: Allowed Vfolder Hosts
+        app_proxy_addr:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: App proxy address. Omit to leave unchanged; null clears.
+          title: App Proxy Addr
+        appproxy_api_token:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: App proxy API token. Omit to leave unchanged; null clears.
+          title: Appproxy Api Token
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        integration_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated external integration ID. Omit to leave unchanged; null clears.
+          title: Integration Name
+        is_active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether the resource group is active. Omit to leave unchanged.
+          title: Is Active
+        is_default:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether this is the default resource group. At most one resource group may hold the flag, so setting it to true is rejected while another one holds it; clear that one first. Omit to leave unchanged.
+          title: Is Default
+        is_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether the resource group is public. Omit to leave unchanged.
+          title: Is Public
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated resource group name. Omit to leave unchanged.
+          title: Name
+        preemption:
+          anyOf:
+            - $ref: '#/components/schemas/PreemptionConfigInputDTO'
+            - type: "null"
+          description: Preemption configuration. Omit to leave unchanged.
+          title: Preemption
+        resource_policy:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated resource policy name. Omit to leave unchanged; null clears.
+          title: Resource Policy
+        scheduler_options:
+          anyOf:
+            - $ref: '#/components/schemas/UpdateResourceGroupSchedulerOptionsInput'
+            - type: "null"
+          description: Scheduler options. Omit to leave unchanged; omitted keys are kept. Added in 26.10.0.
+          title: Scheduler Options
+        scheduler_type:
+          anyOf:
+            - $ref: '#/components/schemas/SchedulerTypeDTO'
+            - type: "null"
+          description: Scheduler type value (fifo/lifo/drf/fair-share). Omit to leave unchanged.
+          title: Scheduler Type
+        total_resource_slots:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          description: Updated total resource slot limits. Omit to leave unchanged; null clears.
+          title: Total Resource Slots
+        use_host_network:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether to use host network mode. Omit to leave unchanged.
+          title: Use Host Network
+      title: UpdateResourceGroupInput
+      type: object
+    UpdateResourceGroupSchedulerOptionsConfigInput:
+      description: Input for updating the ``config`` section of a resource group's scheduler options.
+      properties:
+        num_retries_to_skip:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          description: Number of scheduling retries before a pending session is skipped. Omit to leave unchanged; null clears. Added in 26.10.0.
+          title: Num Retries To Skip
+      title: UpdateResourceGroupSchedulerOptionsConfigInput
+      type: object
+    UpdateResourceGroupSchedulerOptionsInput:
+      description: Input for updating a resource group's scheduler options. Omitted keys are kept.
+      properties:
+        agent_selection_strategy:
+          anyOf:
+            - $ref: '#/components/schemas/AgentSelectionStrategy'
+            - type: "null"
+          description: How agents are chosen for a session's kernels. Omit to leave unchanged. Added in 26.10.0.
+          title: Agent Selection Strategy
+        allow_fractional_resource_fragmentation:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether an agent may start a kernel that fragments a fractional resource request. Omit to leave unchanged. Added in 26.10.0.
+          title: Allow Fractional Resource Fragmentation
+        allowed_session_types:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionTypes'
+              type: array
+            - type: "null"
+          description: Session types that may be created in the resource group. Omit to leave unchanged. Added in 26.10.0.
+          title: Allowed Session Types
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/UpdateResourceGroupSchedulerOptionsConfigInput'
+            - type: "null"
+          description: The ``config`` section of the scheduler options. Omit to leave unchanged. Added in 26.10.0.
+          title: Config
+        pending_timeout:
+          anyOf:
+            - minimum: 0
+              type: number
+            - type: "null"
+          description: Seconds a session may stay pending before it is cancelled (0 = no timeout). Omit to leave unchanged. Added in 26.10.0.
+          title: Pending Timeout
+        route_cleanup_target_statuses:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/RouteHealthStatus'
+              type: array
+            - type: "null"
+          description: Route health statuses whose routes are cleaned up automatically. Omit to leave unchanged. Added in 26.10.0.
+          title: Route Cleanup Target Statuses
+      title: UpdateResourceGroupSchedulerOptionsInput
+      type: object
+paths:
+  /v2/resource-groups:
+    post:
+      description: |
+        Create a new resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourceGroupInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/resource-groups/{resource_group_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.admin_delete
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    get:
+      description: |
+        Retrieve a single resource group by name.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    patch:
+      description: |
+        Deprecated. Use `PATCH /v2/resource-groups/{resource_group_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.admin_update
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/allowed-domains:
+    get:
+      description: |
+        Get allowed domains for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get_allowed_domains_for_rg
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    post:
+      description: |
+        Update allowed domains for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_allowed_domains_for_rg
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAllowedDomainsForResourceGroupInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/allowed-projects:
+    get:
+      description: |
+        Get allowed projects for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get_allowed_projects_for_rg
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    post:
+      description: |
+        Update allowed projects for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_allowed_projects_for_rg
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAllowedProjectsForResourceGroupInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/config:
+    patch:
+      description: |
+        Update resource group configuration.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_config
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupConfigInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/default-options:
+    put:
+      description: |
+        Fully replace a resource group's ``default_deployment_options``.
+
+        Admin-only; the registry enforces ``superadmin_required``.
+
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.admin_replace_default_deployment_options
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceResourceGroupDefaultDeploymentOptionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/default-session-options:
+    put:
+      description: |
+        Fully replace a resource group's ``default_session_options``.
+
+        Admin-only; the registry enforces ``superadmin_required``.
+
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.admin_replace_default_session_options
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceResourceGroupDefaultSessionOptionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/fair-share-spec:
+    patch:
+      description: |
+        Update fair share spec for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_fair_share_spec
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupFairShareSpecInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{name}/resource-info:
+    get:
+      description: |
+        Get resource information for a resource group.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get_resource_info
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/{resource_group_id}:
+    delete:
+      description: |
+        Purge a resource group.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-groups.purge
+      parameters:
+        - in: path
+          name: resource_group_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    patch:
+      description: |
+        Update a resource group.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-groups.update
+      parameters:
+        - in: path
+          name: resource_group_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceGroupInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/domains/{domain_name}/allowed:
+    get:
+      description: |
+        Get allowed resource groups for a domain.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get_allowed_rgs_for_domain
+      parameters:
+        - in: path
+          name: domain_name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    post:
+      description: |
+        Update allowed resource groups for a domain.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_allowed_rgs_for_domain
+      parameters:
+        - in: path
+          name: domain_name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAllowedResourceGroupsForDomainInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/partial-bulk-purge:
+    post:
+      description: |
+        Purge several resource groups, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-groups.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeResourceGroupsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/partial-bulk-update:
+    post:
+      description: |
+        Update several resource groups, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-groups.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateResourceGroupsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/projects/{project_id}/allowed:
+    get:
+      description: |
+        Get allowed resource groups for a project.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.get_allowed_rgs_for_project
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+    post:
+      description: |
+        Update allowed resource groups for a project.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.update_allowed_rgs_for_project
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAllowedResourceGroupsForProjectInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/scoped/search:
+    post:
+      description: |
+        Search the resource groups the named scopes reach, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-groups.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchResourceGroupsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups
+  /v2/resource-groups/search:
+    post:
+      description: |
+        Search resource groups with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-groups.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourceGroupsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-groups

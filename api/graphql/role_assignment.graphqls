@@ -1,0 +1,142 @@
+"""
+Added in 26.3.0. RBAC role assignment (user-role association).
+"""
+type RoleAssignment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  The assigned user ID.
+  """
+  userId: UUID!
+  """
+  The assigned role ID.
+  """
+  roleId: UUID!
+  """
+  The user who granted this assignment.
+  """
+  grantedBy: UUID
+  grantedAt: DateTime!
+  """
+  The assigned role.
+  """
+  role: Role
+  """
+  The assigned user.
+  """
+  user: UserV2
+  """
+  Added in 26.4.3. The user who granted this role assignment.
+  """
+  grantedByUser: UserV2
+}
+
+"""
+Added in 26.3.0. Role assignment connection.
+"""
+type RoleAssignmentConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RoleAssignmentEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RoleAssignmentEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: RoleAssignment!
+}
+
+"""
+Added in 26.3.0. Filter for role assignments
+"""
+input RoleAssignmentFilter {
+  roleId: UUIDFilter = null
+  """
+  Filter assignments by the role they name.
+  """
+  role: RoleAssignmentRoleNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on the role an assignment names, or on what that role carries, cannot check whether the caller may read it. Search roles first and narrow by `roleId`.")
+  """
+  Filter assignments by the permissions their role carries.
+  """
+  permission: PermissionNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter on the role an assignment names, or on what that role carries, cannot check whether the caller may read it. Search roles first and narrow by `roleId`.")
+  username: StringFilter = null
+  email: StringFilter = null
+  AND: [RoleAssignmentFilter!] = null
+  OR: [RoleAssignmentFilter!] = null
+  NOT: [RoleAssignmentFilter!] = null
+}
+
+"""
+Added in 26.3.0. Order by specification for role assignments
+"""
+input RoleAssignmentOrderBy {
+  field: RoleAssignmentOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Role assignment ordering field
+"""
+enum RoleAssignmentOrderField {
+  USERNAME
+  EMAIL
+  GRANTED_AT
+}
+
+"""
+Added in 26.3.0. Nested filter for roles within a role assignment. Filters assignments that have a role matching all specified conditions.
+"""
+input RoleAssignmentRoleNestedFilter {
+  name: StringFilter = null
+  source: RoleSourceFilter = null
+  status: RoleStatusFilter = null
+  AND: [RoleAssignmentRoleNestedFilter!] = null
+  OR: [RoleAssignmentRoleNestedFilter!] = null
+  NOT: [RoleAssignmentRoleNestedFilter!] = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.3.0. Assign a role to a user (admin only).
+  """
+  adminAssignRole(input: AssignRoleInput!): RoleAssignment @deprecated(reason: "Deprecated since 26.10.0. Use `assignRole`.")
+  """
+  Added in 26.3.0. Revoke a role from a user (admin only).
+  """
+  adminRevokeRole(input: RevokeRoleInput!): RoleAssignment @deprecated(reason: "Deprecated since 26.10.0. Use `revokeRole`.")
+  """
+  Added in 26.10.0. Assign a role to a user.
+  """
+  assignRole(input: AssignRoleInput!): RoleAssignment!
+  """
+  Added in 26.10.0. Revoke a role from a user.
+  """
+  revokeRole(input: RevokeRoleInput!): RoleAssignment!
+}
+
+extend type Query {
+  """
+  Added in 26.3.0. List role assignments with filtering and pagination (admin only).
+  """
+  adminRoleAssignments(filter: RoleAssignmentFilter = null, orderBy: [RoleAssignmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleAssignmentConnection
+  """
+  Added in 26.3.0. List the assignment rows joining the current authenticated user to the roles they hold. Deprecated since 26.9.0. Use `myRolesV2`.
+  """
+  myRoles(filter: RoleAssignmentFilter = null, orderBy: [RoleAssignmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleAssignmentConnection @deprecated(reason: "Deprecated since 26.9.0. Use `myRolesV2`, which answers with the roles themselves.")
+}

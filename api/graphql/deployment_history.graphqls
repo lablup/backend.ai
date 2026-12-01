@@ -1,0 +1,128 @@
+"""
+Added in 26.3.0. Deployment history record.
+"""
+type DeploymentHistory implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the deployment history record.
+  """
+  fieldId: UUID!
+  deploymentId: ID!
+  phase: String!
+  fromStatus: String
+  toStatus: String
+  result: SchedulingResult!
+  errorCode: String
+  message: String
+  subSteps: [SubStepResultGQL!]!
+  attempts: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  """
+  Added in 26.4.4. Handler category that produced this row. ``lifecycle`` for monotonic lifecycle transitions; ``scaling`` for replica-reconcile transitions; ``health`` is reserved.
+  """
+  category: String!
+  """
+  Added in 26.4.3. The deployment this history record belongs to.
+  """
+  deployment: ModelDeployment
+}
+
+"""
+Added in 26.3.0. Deployment history connection.
+"""
+type DeploymentHistoryConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [DeploymentHistoryEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type DeploymentHistoryEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: DeploymentHistory!
+}
+
+"""
+Added in 24.09.0. Filter for deployment history
+"""
+input DeploymentHistoryFilter {
+  """
+  Filter by history record ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `fieldId`.")
+  """
+  Added in 26.10.0. Filter by history record ID.
+  """
+  fieldId: UUIDFilter = null
+  deploymentId: UUIDFilter = null
+  phase: StringFilter = null
+  fromStatus: [String!] = null
+  toStatus: [String!] = null
+  result: SchedulingResultFilter = null
+  errorCode: StringFilter = null
+  message: StringFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  AND: [DeploymentHistoryFilter!] = null
+  OR: [DeploymentHistoryFilter!] = null
+  NOT: [DeploymentHistoryFilter!] = null
+}
+
+"""
+Added in 24.09.0. Order by specification for deployment history
+"""
+input DeploymentHistoryOrderBy {
+  field: DeploymentHistoryOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering deployment history
+"""
+enum DeploymentHistoryOrderField {
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 24.09.0. Scope for deployment scheduling history query
+"""
+input DeploymentScope {
+  """
+  Deployment ID to get history for
+  """
+  deploymentId: UUID!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. List deployment history (admin only)
+  """
+  adminDeploymentHistories(filter: DeploymentHistoryFilter = null, orderBy: [DeploymentHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentHistoryConnection
+  """
+  Added in 26.2.0. Get scheduling history for a specific deployment.
+  """
+  deploymentScopedSchedulingHistories(scope: DeploymentScope!, filter: DeploymentHistoryFilter = null, orderBy: [DeploymentHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentHistoryConnection
+  """
+  Added in 26.4.2. List deployment history (superadmin only)
+  """
+  deploymentHistories(filter: DeploymentHistoryFilter = null, orderBy: [DeploymentHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentHistoryConnection @deprecated(reason: "Use admin_deployment_histories instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}

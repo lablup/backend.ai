@@ -1,0 +1,290 @@
+"""
+Added in 26.8.0. Create retention policy input.
+"""
+input CreateRetentionPolicyInput {
+  """
+  Retention category, validated against the fixed catalog.
+  """
+  category: RetentionCategory!
+  """
+  Retention period in days.
+  """
+  retentionPeriodDays: Int!
+  """
+  Whether this policy is active.
+  """
+  enabled: Boolean! = true
+}
+
+"""
+Added in 26.8.0. Create retention policy payload.
+"""
+type CreateRetentionPolicyPayload {
+  """
+  The created retention policy.
+  """
+  policy: RetentionPolicy!
+}
+
+"""
+Added in 26.8.0. Delete retention policy payload.
+"""
+type DeleteRetentionPolicyPayload {
+  """
+  ID of the deleted retention policy.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.10.0. Input for purging several retention policies, each answered for separately.
+"""
+input PartialBulkPurgeRetentionPoliciesInput {
+  """
+  IDs of the retention policies to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk retention policy operation: the policies processed and the ones that failed.
+"""
+type PartialBulkRetentionPoliciesPayload {
+  """
+  The retention policies processed, as they now stand.
+  """
+  successes: [RetentionPolicy!]!
+  """
+  The retention policies not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several retention policies, each answered for separately.
+"""
+input PartialBulkUpdateRetentionPoliciesInput {
+  """
+  The retention policies to update, each with its ID and fields.
+  """
+  items: [UpdateRetentionPolicyInput!]!
+}
+
+"""
+Added in 26.8.0. Purge retention policy payload.
+"""
+type PurgeRetentionPolicyPayload {
+  """
+  Added in 26.10.0. Global ID of the purged retention policy.
+  """
+  purgedId: ID!
+  """
+  ID of the purged retention policy.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged retention policy.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.8.0. Retention category identifying a code-side cleanup procedure.
+"""
+enum RetentionCategory {
+  LOGS
+  LOGIN
+  RECONCILE_HISTORY
+  ROLES_INVITATIONS
+  DEPLOYMENTS
+  SESSIONS
+  USAGE_RECORDS
+  USAGE_BUCKETS
+  PROJECTS
+}
+
+"""
+Added in 26.8.0. A per-category retention policy: admin-tunable cleanup settings for accumulating DB records.
+"""
+type RetentionPolicy implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the retention policy.
+  """
+  entityId: UUID!
+  """
+  Retention category.
+  """
+  category: RetentionCategory!
+  """
+  Retention period in days; records older than now - period are purged.
+  """
+  retentionPeriodDays: Int!
+  """
+  Whether this policy is active.
+  """
+  enabled: Boolean!
+  """
+  When this policy was last swept (read-only observability field).
+  """
+  lastSweptAt: DateTime
+  """
+  Timestamp when this policy was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the last modification.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 26.8.0. Paginated list of retention policies.
+"""
+type RetentionPolicyConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RetentionPolicyEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RetentionPolicyEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: RetentionPolicy!
+}
+
+"""
+Added in 26.8.0. Filter for retention policies.
+"""
+input RetentionPolicyFilter {
+  """
+  Category filter.
+  """
+  category: RetentionCategory = null
+  """
+  Enabled filter.
+  """
+  enabled: Boolean = null
+  """
+  Added in 26.10.0. Filter by retention policy ID.
+  """
+  entityId: UUIDFilter = null
+}
+
+"""
+Added in 26.8.0. Order specification.
+"""
+input RetentionPolicyOrderBy {
+  """
+  Field to order by.
+  """
+  field: RetentionPolicyOrderField!
+  """
+  ASC or DESC.
+  """
+  direction: String! = "ASC"
+}
+
+"""
+Added in 26.8.0. Order fields for retention policies.
+"""
+enum RetentionPolicyOrderField {
+  CATEGORY
+  CREATED_AT
+  LAST_SWEPT_AT
+}
+
+"""
+Added in 26.8.0. Update retention policy input.
+"""
+input UpdateRetentionPolicyInput {
+  """
+  Retention policy ID.
+  """
+  id: UUID!
+  """
+  New category.
+  """
+  category: RetentionCategory = null
+  """
+  New retention period in days.
+  """
+  retentionPeriodDays: Int = null
+  """
+  Toggle enabled.
+  """
+  enabled: Boolean = null
+}
+
+"""
+Added in 26.8.0. Update retention policy payload.
+"""
+type UpdateRetentionPolicyPayload {
+  """
+  The updated retention policy.
+  """
+  policy: RetentionPolicy!
+}
+
+extend type Mutation {
+  """
+  Added in 26.8.0. Create a retention policy (superadmin only).
+  """
+  adminCreateRetentionPolicy(input: CreateRetentionPolicyInput!): CreateRetentionPolicyPayload
+  """
+  Added in 26.8.0. Update a retention policy (superadmin only).
+  """
+  adminUpdateRetentionPolicy(input: UpdateRetentionPolicyInput!): UpdateRetentionPolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateRetentionPolicy`.")
+  """
+  Added in 26.8.0. Delete a retention policy (superadmin only).
+  """
+  adminDeleteRetentionPolicy(id: UUID!): DeleteRetentionPolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeRetentionPolicy`.")
+  """
+  Added in 26.8.0. Purge (permanently remove) a retention policy (superadmin only).
+  """
+  adminPurgeRetentionPolicy(id: UUID!): PurgeRetentionPolicyPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeRetentionPolicy`.")
+  """
+  Added in 26.10.0. Update a retention policy. Only provided fields will be updated.
+  """
+  updateRetentionPolicy(input: UpdateRetentionPolicyInput!): UpdateRetentionPolicyPayload!
+  """
+  Added in 26.10.0. Purge (permanently remove) a retention policy.
+  """
+  purgeRetentionPolicy(id: UUID!): PurgeRetentionPolicyPayload!
+  """
+  Added in 26.10.0. Update several retention policies, answering for each one.
+  """
+  partialBulkUpdateRetentionPolicies(input: PartialBulkUpdateRetentionPoliciesInput!): PartialBulkRetentionPoliciesPayload!
+  """
+  Added in 26.10.0. Purge several retention policies, answering for each one.
+  """
+  partialBulkPurgeRetentionPolicies(input: PartialBulkPurgeRetentionPoliciesInput!): PartialBulkRetentionPoliciesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.8.0. Search retention policies (superadmin only).
+  """
+  adminRetentionPolicies(filter: RetentionPolicyFilter = null, orderBy: [RetentionPolicyOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RetentionPolicyConnection
+  """
+  Added in 26.8.0. Get a single retention policy by ID (superadmin only).
+  """
+  adminRetentionPolicy(id: UUID!): RetentionPolicy
+}

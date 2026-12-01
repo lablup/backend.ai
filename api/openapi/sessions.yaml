@@ -1,0 +1,1982 @@
+components:
+  schemas:
+    AdminSearchKernelsInput:
+      description: Input for admin search of kernels.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/KernelFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: AdminSearchKernelsInput
+      type: object
+    AdminSearchSessionsInput:
+      description: Input for admin search of sessions with cursor and offset pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/SessionFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/SessionUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+      title: AdminSearchSessionsInput
+      type: object
+    BatchConfigInput:
+      description: Batch session specific configuration. Required when session_type is BATCH.
+      properties:
+        batch_timeout:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Execution timeout in seconds.
+          title: Batch Timeout
+        starts_at:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Scheduled start time in ISO 8601 format.
+          title: Starts At
+        startup_command:
+          description: Shell command to execute.
+          minLength: 1
+          title: Startup Command
+          type: string
+      required:
+        - startup_command
+      title: BatchConfigInput
+      type: object
+    ComputeScheduleInput:
+      description: |-
+        Compute a session's scheduling against a resource group without provisioning.
+
+        ``cluster_mode`` decides whether kernel slots are summed onto a single
+        node (SINGLE_NODE) or placed individually (MULTI_NODE).
+      properties:
+        agent_selection_policy:
+          anyOf:
+            - $ref: '#/components/schemas/AgentSelectionPolicyEnum'
+            - type: "null"
+          default: null
+          description: How `designated_agent_ids` is enforced (STRICT fails without capacity, PREFERRED falls back). Null inherits the resource group default.
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterModeEnum'
+          description: Cluster networking mode governing how kernel slots are placed.
+        designated_agent_ids:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Restrict the fitting check to these agents, with the same semantics as the scheduling path. Null means no restriction.
+          title: Designated Agent Ids
+        kernels:
+          description: Per-kernel resource requests to test against the resource group.
+          items:
+            $ref: '#/components/schemas/ComputeScheduleKernelResourceInput'
+          title: Kernels
+          type: array
+        resource_group_id:
+          description: Target resource group to compute the scheduling against.
+          format: uuid
+          title: Resource Group Id
+          type: string
+      required:
+        - kernels
+        - cluster_mode
+        - resource_group_id
+      title: ComputeScheduleInput
+      type: object
+    ComputeScheduleKernelResourceInput:
+      description: |-
+        Per-kernel resource inputs for a compute-schedule request.
+
+        Mirrors the scheduler's ``KernelResourceInput``: the requested resource
+        slots plus an optional image whose architecture and resource-group
+        defaults are resolved downstream. Results are correlated to kernels by
+        list index, so no identifier is carried here.
+      properties:
+        image_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Image to schedule this kernel against. May be null when a resource-group default supplies the image downstream.
+          title: Image Id
+        resources:
+          description: Requested resource slots (cpu, mem, accelerators) for this kernel.
+          items:
+            $ref: '#/components/schemas/ResourceSlotEntryInput'
+          title: Resources
+          type: array
+      title: ComputeScheduleKernelResourceInput
+      type: object
+    CreateSessionTypeEnum:
+      description: Session types allowed for user-initiated creation.
+      enum:
+        - interactive
+        - batch
+      title: CreateSessionTypeEnum
+      type: string
+    EnqueueSessionInput:
+      description: Input for enqueuing a new compute session (interactive or batch).
+      properties:
+        agent_list:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Designated agent IDs for placement constraint.
+          title: Agent List
+        agent_selection_policy:
+          anyOf:
+            - $ref: '#/components/schemas/AgentSelectionPolicyEnum'
+            - type: "null"
+          default: null
+          description: How agent_list is enforced (strict/preferred). null inherits the resource group default.
+        attach_network:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Persistent network UUID to attach.
+          title: Attach Network
+        batch:
+          anyOf:
+            - $ref: '#/components/schemas/BatchConfigInput'
+            - type: "null"
+          default: null
+          description: Batch configuration. Required for BATCH, rejected for INTERACTIVE.
+        bootstrap_script:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Shell script executed on container startup. Falls back to the user's default bootstrap script, then the resource group's default.
+          title: Bootstrap Script
+        callback_url:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Webhook URL for session lifecycle events.
+          title: Callback Url
+        cluster_mode:
+          $ref: '#/components/schemas/ClusterModeEnum'
+          default: single-node
+          description: Cluster networking mode.
+        cluster_size:
+          default: 1
+          description: Number of containers in the session.
+          minimum: 1
+          title: Cluster Size
+          type: integer
+        dependencies:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Session IDs that must complete before this session starts.
+          title: Dependencies
+        environ:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: "null"
+          default: null
+          description: Environment variables injected into the container.
+          title: Environ
+        image_id:
+          description: Image UUID to use for the session.
+          format: uuid
+          title: Image Id
+          type: string
+        interpolation:
+          anyOf:
+            - $ref: '#/components/schemas/ServiceArgumentInterpolationInput'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Variable syntax of the service arguments, fixed for the session. Omit to use the resource group's `default_session_options`.
+        is_preemptible:
+          default: true
+          description: Whether this session can be preempted.
+          title: Is Preemptible
+          type: boolean
+        job_priority:
+          default: 0
+          description: Scope-local preemption priority among the requester's own sessions (higher preempts lower; decoupled from `priority`).
+          title: Job Priority
+          type: integer
+        mounts:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/MountItemInput'
+              type: array
+            - type: "null"
+          default: null
+          description: Virtual folder mount specifications.
+          title: Mounts
+        owner_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Delegated owner user UUID. When set, the session is created on behalf of the specified user instead of the caller. Caller must have permission to act on behalf of the target user.
+          title: Owner Id
+        preopen_ports:
+          anyOf:
+            - items:
+                type: integer
+              type: array
+            - type: "null"
+          default: null
+          description: Ports to pre-open for services (e.g., [8080, 8888]).
+          title: Preopen Ports
+        priority:
+          anyOf:
+            - maximum: 100
+              minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Scheduling tier (0-100). Renamed to `tier`.
+          title: Priority
+        project_id:
+          description: Project (group) UUID.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_entries:
+          description: Resource slot allocations.
+          items:
+            $ref: '#/components/schemas/ResourceSlotEntryInput'
+          title: Resource Entries
+          type: array
+        resource_group:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Deprecated since 26.8.0. Use resource_group_id instead. Resource group name.
+          title: Resource Group
+        resource_group_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Resource group UUID. Auto-selected if omitted.
+          title: Resource Group Id
+        resource_opts:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceOptsInput'
+            - type: "null"
+          default: null
+          description: Additional resource options.
+        session_group_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Session group UUID the session joins. The group must belong to the session's owner and project.
+          title: Session Group Id
+        session_name:
+          description: Session name. Must be unique per user among active sessions.
+          maxLength: 64
+          minLength: 1
+          title: Session Name
+          type: string
+        session_type:
+          $ref: '#/components/schemas/CreateSessionTypeEnum'
+          description: Session type. Only INTERACTIVE and BATCH are user-creatable.
+        tag:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          description: User-defined tag.
+          title: Tag
+        tier:
+          anyOf:
+            - maximum: 100
+              minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Scheduling tier (0-100).
+          title: Tier
+      required:
+        - session_name
+        - session_type
+        - image_id
+        - resource_entries
+        - project_id
+      title: EnqueueSessionInput
+      type: object
+    ExcludeSessionIdleChecksInput:
+      description: Input for excluding session pairs from idle checks.
+      properties:
+        targets:
+          description: Added in 26.9.0. Checker-session pairs to exclude.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetInput'
+          title: Targets
+          type: array
+      required:
+        - targets
+      title: ExcludeSessionIdleChecksInput
+      type: object
+    IncludeSessionIdleChecksInput:
+      description: Input for including session pairs into idle checks.
+      properties:
+        targets:
+          description: Added in 26.9.0. Checker-session pairs to include; checks start from the initial grace period.
+          items:
+            $ref: '#/components/schemas/SessionIdleCheckTargetInput'
+          title: Targets
+          type: array
+      required:
+        - targets
+      title: IncludeSessionIdleChecksInput
+      type: object
+    KernelFilter:
+      description: Filter conditions for kernel search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: AND logical operator
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: NOT logical operator
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: OR logical operator
+          title: Or
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by kernel ID.
+        id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Deprecated since 26.10.0. Use `field_id`.
+        session_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by session ID
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/KernelStatusFilter'
+            - type: "null"
+          default: null
+          description: Filter by status
+      title: KernelFilter
+      type: object
+    KernelGroupEnvironFilter:
+      description: Filter for kernel group environ rows.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: AND logical combinator.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: NOT logical combinator.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: OR logical combinator.
+          title: Or
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by environ row ID.
+        kernel_group_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the kernel group the row belongs to.
+        key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by variable name.
+      title: KernelGroupEnvironFilter
+      type: object
+    KernelGroupEnvironNestedFilter:
+      description: |-
+        The `kernel_group_environ` field of a session filter.
+
+        Each quantifier matches one environ row of any of the session's kernel groups at a time.
+        To require two different variables, combine two of these with the session filter's `AND`.
+      properties:
+        every:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupEnvironFilter'
+            - type: "null"
+          default: null
+          description: Every related row matches; true when there is none.
+        exists:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: True for a row that has at least one related row, false for one that has none. Asks nothing about what the related rows hold.
+          title: Exists
+        none:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupEnvironFilter'
+            - type: "null"
+          default: null
+          description: No related row matches.
+        some:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupEnvironFilter'
+            - type: "null"
+          default: null
+          description: At least one related row matches.
+      title: KernelGroupEnvironNestedFilter
+      type: object
+    KernelGroupResourceSlotFilter:
+      description: Filter for kernel group resource slot rows.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: AND logical combinator.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: NOT logical combinator.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: OR logical combinator.
+          title: Or
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by resource slot row ID.
+        kernel_group_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the kernel group the row belongs to.
+        quantity:
+          anyOf:
+            - $ref: '#/components/schemas/DecimalFilter'
+            - type: "null"
+          default: null
+          description: Filter by the amount requested on each kernel.
+        slot_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by slot name.
+      title: KernelGroupResourceSlotFilter
+      type: object
+    KernelGroupResourceSlotNestedFilter:
+      description: |-
+        The `kernel_group_resource_slots` field of a session filter.
+
+        Each quantifier matches one slot row of any of the session's kernel groups at a time.
+        To require two different slots, combine two of these with the session filter's `AND`.
+      properties:
+        every:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+            - type: "null"
+          default: null
+          description: Every related row matches; true when there is none.
+        exists:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: True for a row that has at least one related row, false for one that has none. Asks nothing about what the related rows hold.
+          title: Exists
+        none:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+            - type: "null"
+          default: null
+          description: No related row matches.
+        some:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupResourceSlotFilter'
+            - type: "null"
+          default: null
+          description: At least one related row matches.
+      title: KernelGroupResourceSlotNestedFilter
+      type: object
+    KernelOrder:
+      description: Order specification for kernel search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/KernelOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: KernelOrder
+      type: object
+    KernelOrderField:
+      description: Fields available for ordering kernel search.
+      enum:
+        - cluster_idx
+        - created_at
+        - terminated_at
+        - status
+        - cluster_mode
+        - cluster_hostname
+      title: KernelOrderField
+      type: string
+    KernelStatusEnum:
+      description: Kernel lifecycle status values for DTO filtering.
+      enum:
+        - PENDING
+        - RESERVED
+        - SCHEDULED
+        - PREPARING
+        - PREPARED
+        - CREATING
+        - RUNNING
+        - TERMINATING
+        - TERMINATED
+        - CANCELLED
+      title: KernelStatusEnum
+      type: string
+    KernelStatusFilter:
+      description: Filter for kernel status values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/KernelStatusEnum'
+            - type: "null"
+          default: null
+        in_:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/KernelStatusEnum'
+            - type: "null"
+          default: null
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/KernelStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          title: Not In
+      title: KernelStatusFilter
+      type: object
+    NetworkTypeEnum:
+      description: Inter-container network types a session may use.
+      enum:
+        - volatile
+        - persistent
+        - host
+      title: NetworkTypeEnum
+      type: string
+    NetworkTypeFilter:
+      description: Filter for session network type values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/NetworkTypeEnum'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NetworkTypeEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/NetworkTypeEnum'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NetworkTypeEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: NetworkTypeFilter
+      type: object
+    PartialBulkTerminateSessionsInput:
+      description: Input for terminating several sessions, each answered for separately.
+      properties:
+        forced:
+          default: false
+          description: Force-terminate without waiting for cleanup.
+          title: Forced
+          type: boolean
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the sessions to terminate.
+      required:
+        - ids
+      title: PartialBulkTerminateSessionsInput
+      type: object
+    ScopedSearchSessionsInput:
+      description: Input for searching the sessions the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/SessionFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Max results per page (offset)
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Pagination offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+        scope:
+          $ref: '#/components/schemas/SessionScope'
+          description: Scope (OR across all items).
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/SessionUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+      required:
+        - scope
+      title: ScopedSearchSessionsInput
+      type: object
+    SessionFilter:
+      description: Filter criteria for session listing.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        access_key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Filter by the access key the session was created with. Deprecated since 26.10.0. Use `user_uuid`
+        batch_timeout:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by the batch execution timeout in seconds
+        cluster_size:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by the number of kernels in the session
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+        creation_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the id the creating request carried
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by session ID.
+        id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Deprecated since 26.10.0. Use `entity_id`.
+        is_preemptible:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by whether the session may be preempted
+          title: Is Preemptible
+        job_priority:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by the preemption priority among the owner's sessions
+        kernel_group_environ:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupEnvironNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by the environ rows of the session's kernel groups
+        kernel_group_resource_slots:
+          anyOf:
+            - $ref: '#/components/schemas/KernelGroupResourceSlotNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by the resource slot rows of the session's kernel groups
+        labels:
+          anyOf:
+            - $ref: '#/components/schemas/EntityLabelNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by the labels on the entity
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        network_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the network reference the session uses
+        network_type:
+          anyOf:
+            - $ref: '#/components/schemas/NetworkTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by the inter-container network type
+        priority:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Filter by the scheduling tier of the pending queue. Renamed to `tier`
+        project_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        replica_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the deployment replica the session serves
+        requested_starts_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by the reserved start time requested at creation
+        resource_group_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the resource group the session runs in
+        result:
+          anyOf:
+            - $ref: '#/components/schemas/SessionResultFilter'
+            - type: "null"
+          default: null
+          description: Filter by the session result
+        session_group_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the session group the session belongs to
+        session_type:
+          anyOf:
+            - $ref: '#/components/schemas/SessionTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by session type
+        starts_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by when the session started running
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/SessionStatusFilter'
+            - type: "null"
+          default: null
+        tag:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the user-supplied tag
+        terminated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by when the session terminated
+        tier:
+          anyOf:
+            - $ref: '#/components/schemas/IntFilter'
+            - type: "null"
+          default: null
+          description: Filter by the scheduling tier of the pending queue
+        use_host_network:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by whether the session uses the host network
+          title: Use Host Network
+        user_uuid:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+      title: SessionFilter
+      type: object
+    SessionIdleCheckTargetInput:
+      description: One (checker, session) pair targeted by an idle-check exclusion or inclusion.
+      properties:
+        checker_id:
+          description: Added in 26.9.0. Idle checker UUID of the pair.
+          format: uuid
+          title: Checker Id
+          type: string
+        session_id:
+          description: Added in 26.9.0. Session UUID of the pair.
+          format: uuid
+          title: Session Id
+          type: string
+      required:
+        - checker_id
+        - session_id
+      title: SessionIdleCheckTargetInput
+      type: object
+    SessionOrder:
+      description: Ordering specification for session listing.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+        field:
+          $ref: '#/components/schemas/SessionOrderField'
+      required:
+        - field
+        - direction
+      title: SessionOrder
+      type: object
+    SessionOrderField:
+      description: Fields available for ordering sessions.
+      enum:
+        - created_at
+        - terminated_at
+        - status
+        - id
+        - name
+        - creation_id
+        - session_type
+        - priority
+        - tier
+        - job_priority
+        - is_preemptible
+        - cluster_size
+        - resource_group_name
+        - domain_name
+        - project_id
+        - user_id
+        - access_key
+        - tag
+        - use_host_network
+        - batch_timeout
+        - starts_at
+        - result
+        - network_type
+        - network_id
+        - replica_id
+        - session_group_id
+        - requested_starts_at
+      title: SessionOrderField
+      type: string
+    SessionResultEnum:
+      description: Session result values.
+      enum:
+        - undefined
+        - success
+        - failure
+        - cancelled
+      title: SessionResultEnum
+      type: string
+    SessionResultFilter:
+      description: Filter for session result values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionResultEnum'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionResultEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionResultEnum'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionResultEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: SessionResultFilter
+      type: object
+    SessionScope:
+      description: |-
+        Scope for the scoped session query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose sessions are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose sessions are being read
+          title: Project
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose sessions are being read
+          title: User
+      title: SessionScope
+      type: object
+    SessionStatusEnum:
+      description: Full set of session lifecycle statuses for DTO filtering.
+      enum:
+        - PENDING
+        - SCHEDULED
+        - PREPARING
+        - PULLING
+        - PREPARED
+        - CREATING
+        - RUNNING
+        - RESTARTING
+        - RUNNING_DEGRADED
+        - DEPRIORITIZING
+        - RESERVED
+        - PREEMPTED
+        - RESCHEDULING
+        - TERMINATING
+        - TERMINATED
+        - ERROR
+        - CANCELLED
+      title: SessionStatusEnum
+      type: string
+    SessionStatusFilter:
+      description: Filter for session status values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionStatusEnum'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionStatusEnum'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionStatusEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: SessionStatusFilter
+      type: object
+    SessionTypeEnum:
+      description: Session types for DTO filtering.
+      enum:
+        - interactive
+        - batch
+        - inference
+        - system
+      title: SessionTypeEnum
+      type: string
+    SessionTypeFilter:
+      description: Filter for session type values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionTypeEnum'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionTypeEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/SessionTypeEnum'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SessionTypeEnum'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: SessionTypeFilter
+      type: object
+    SessionUsage:
+      description: |-
+        Uses narrowing the sessions read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Sessions the caller cannot read
+        are left out even when a listed entity is tied to them.
+      properties:
+        used_by:
+          anyOf:
+            - $ref: '#/components/schemas/SessionUsedBy'
+            - type: "null"
+          default: null
+          description: Entities whose use of the session narrows the result
+        uses:
+          anyOf:
+            - $ref: '#/components/schemas/SessionUses'
+            - type: "null"
+          default: null
+          description: Entities the session uses, whose ids narrow the result
+      title: SessionUsage
+      type: object
+    SessionUsedBy:
+      description: Entities whose use of the session narrows the result.
+      properties:
+        deployment:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Deployments whose route rows the session serves as a replica
+          title: Deployment
+      title: SessionUsedBy
+      type: object
+    SessionUses:
+      description: Entities the session uses, whose ids narrow the result.
+      properties:
+        agent:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Agents running a kernel of the session
+          title: Agent
+        image:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Images the session's kernels run
+          title: Image
+        resource_group:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Resource groups the session runs in
+          title: Resource Group
+        vfolder:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Vfolders the session's kernel groups mount
+          title: Vfolder
+      title: SessionUses
+      type: object
+    ShutdownSessionServiceInput:
+      description: Input for shutting down a service in a session.
+      properties:
+        service:
+          description: Service name to shut down.
+          title: Service
+          type: string
+      required:
+        - service
+      title: ShutdownSessionServiceInput
+      type: object
+    StartSessionServiceInput:
+      description: Input for starting an app service within a session.
+      properties:
+        arguments:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: "null"
+          default: null
+          description: Arguments passed to the service.
+          title: Arguments
+        envs:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: "null"
+          default: null
+          description: Environment variables for the service.
+          title: Envs
+        login_session_token:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Login session token for proxy auth.
+          title: Login Session Token
+        port:
+          anyOf:
+            - maximum: 65535
+              minimum: 1024
+              type: integer
+            - type: "null"
+          default: null
+          description: Specific container port.
+          title: Port
+        service:
+          description: Service name (e.g., 'jupyter', 'vscode', 'tensorboard').
+          title: Service
+          type: string
+      required:
+        - service
+      title: StartSessionServiceInput
+      type: object
+    TerminateSessionsInput:
+      description: Input for terminating one or more sessions.
+      properties:
+        forced:
+          default: false
+          description: Force-terminate without waiting for cleanup.
+          title: Forced
+          type: boolean
+        session_ids:
+          description: Session UUIDs to terminate.
+          items:
+            format: uuid
+            type: string
+          title: Session Ids
+          type: array
+      required:
+        - session_ids
+      title: TerminateSessionsInput
+      type: object
+    UpdateSessionInput:
+      description: Input for updating a session.
+      properties:
+        name:
+          anyOf:
+            - maxLength: 64
+              minLength: 1
+              type: string
+            - type: "null"
+          default: null
+          description: New session name.
+          title: Name
+        tag:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          description: Updated tag.
+          title: Tag
+      title: UpdateSessionInput
+      type: object
+paths:
+  /v2/sessions/{session_id}:
+    get:
+      description: |
+        Get a single session by ID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.get
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+    patch:
+      description: |
+        Update a session.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.update
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/{session_id}/kernels/search:
+    post:
+      description: |
+        Search kernels scoped to a specific session.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/sessions.admin_search_kernels_by_session
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchKernelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/{session_id}/logs:
+    get:
+      description: |
+        Get container logs for a session.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.get_logs
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: kernel_id
+          required: false
+          schema:
+            anyOf:
+              - format: uuid
+                type: string
+              - type: "null"
+            default: null
+            description: Specific kernel UUID. Main kernel if omitted.
+            title: Kernel Id
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/{session_id}/services/shutdown:
+    post:
+      description: |
+        Shut down a service in a session.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.shutdown_service
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShutdownSessionServiceInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/{session_id}/services/start:
+    post:
+      description: |
+        Start a service in a session.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.start_service
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSessionServiceInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/agents/{agent_id}/search:
+    post:
+      description: |
+        Search sessions scoped to a specific agent.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/sessions.admin_search_sessions_by_agent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/compute-schedule:
+    post:
+      description: |
+        Compute whether a would-be session fits a resource group, without provisioning.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.compute_schedule
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeScheduleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/enqueue:
+    post:
+      description: |
+        Enqueue a new compute session.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.enqueue
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnqueueSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/exclude-idle-checks:
+    post:
+      description: |
+        Exclude checker-session pairs from idle checks.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.exclude_idle_checks
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExcludeSessionIdleChecksInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/include-idle-checks:
+    post:
+      description: |
+        Include checker-session pairs into idle checks.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.include_idle_checks
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncludeSessionIdleChecksInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/kernels/agents/{agent_id}/search:
+    post:
+      description: |
+        Search kernels scoped to a specific agent.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/sessions.admin_search_kernels_by_agent
+      parameters:
+        - in: path
+          name: agent_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchKernelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/kernels/search:
+    post:
+      description: |
+        Search kernels with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/sessions.admin_search_kernels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchKernelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/my/search:
+    post:
+      description: |
+        Search sessions owned by the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/partial-bulk-terminate:
+    post:
+      description: |
+        Terminate several sessions, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.partial_bulk_terminate
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkTerminateSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/projects/{project_id}/search:
+    post:
+      description: |
+        Search sessions within a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.project_search
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/scoped/search:
+    post:
+      description: |
+        Search the sessions the named scopes reach, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/search:
+    post:
+      description: |
+        Search sessions with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/sessions.admin_search_sessions
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions
+  /v2/sessions/terminate:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/sessions/partial-bulk-terminate`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/sessions.terminate
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TerminateSessionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/sessions

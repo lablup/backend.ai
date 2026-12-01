@@ -38,6 +38,7 @@ Read the `AGENTS.md` of a directory before you work in it.
 | Directory | Content |
 |---|---|
 | `.github/AGENTS.md` | CI workflow and called script rules |
+| `api/AGENTS.md` | API schema layout, the split rules and `tools/apischema` |
 | `migrations/AGENTS.md` | Migration file rules |
 | `proposals/AGENTS.md` | BEP writing rules |
 | `scripts/AGENTS.md` | Rules for the scripts in `scripts/` |

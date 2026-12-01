@@ -1,0 +1,15 @@
+BlueGreenConfigInput:
+  description: Configuration for blue-green deployment strategy.
+  properties:
+    auto_promote:
+      default: false
+      description: Automatically promote new version
+      title: Auto Promote
+      type: boolean
+    promote_delay_seconds:
+      default: 0
+      description: Delay in seconds before auto promotion
+      title: Promote Delay Seconds
+      type: integer
+  title: BlueGreenConfigInput
+  type: object

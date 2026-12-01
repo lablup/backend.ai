@@ -1,0 +1,518 @@
+components:
+  schemas:
+    AdminSearchAppConfigFragmentInput:
+      description: Input for paginated app config fragment search (superadmin only).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AppConfigFragmentFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: maximum number of results.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: number of results to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigFragmentOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifiers, applied in sequence.
+          title: Order
+      title: AdminSearchAppConfigFragmentInput
+      type: object
+    AppConfigFragmentFilter:
+      description: Filter for app config fragment search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigFragmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigFragmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigFragmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        config_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by config name.
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation datetime.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by fragment ID.
+        scope_type:
+          anyOf:
+            - $ref: '#/components/schemas/AppConfigScopeTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by scope type.
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by last update datetime.
+      title: AppConfigFragmentFilter
+      type: object
+    AppConfigFragmentOrder:
+      description: Order specifier for app config fragment search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/AppConfigFragmentOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: AppConfigFragmentOrder
+      type: object
+    AppConfigFragmentOrderField:
+      enum:
+        - config_name
+        - scope_type
+        - created_at
+        - updated_at
+      title: AppConfigFragmentOrderField
+      type: string
+    AppConfigFragmentUpsertItem:
+      description: One (config_name, config) pair to upsert at the request's scope.
+      properties:
+        config:
+          additionalProperties: true
+          description: The fragment's JSON config document.
+          title: Config
+          type: object
+        config_name:
+          description: Registered config name.
+          maxLength: 128
+          minLength: 1
+          title: Config Name
+          type: string
+      required:
+        - config_name
+        - config
+      title: AppConfigFragmentUpsertItem
+      type: object
+    AppConfigScopeRef:
+      description: 'One app config scope: its kind, and its owner id for the kinds that have one.'
+      properties:
+        scope_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: 'Scope identifier: the domain id or the user id; null for public scope.'
+          title: Scope Id
+        scope_type:
+          $ref: '#/components/schemas/AppConfigScopeType'
+          description: Scope the fragments are written at (public | domain | user).
+      required:
+        - scope_type
+      title: AppConfigScopeRef
+      type: object
+    BulkPurgeAppConfigFragmentInput:
+      description: Input for purging many fragments (per-item partial success).
+      properties:
+        ids:
+          description: Fragment ids to purge.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          title: Ids
+          type: array
+      required:
+        - ids
+      title: BulkPurgeAppConfigFragmentInput
+      type: object
+    MyAppConfigFragmentsByNamesInput:
+      description: Read the current user's own user-scope fragments for the given config names.
+      properties:
+        config_names:
+          description: Config names whose fragments to read. Answered position by position, null where the scope holds no fragment for that name.
+          items:
+            type: string
+          minItems: 1
+          title: Config Names
+          type: array
+      required:
+        - config_names
+      title: MyAppConfigFragmentsByNamesInput
+      type: object
+    MyUpsertAppConfigFragmentsInput:
+      description: |-
+        Upsert many fragments at the current user's own user scope.
+
+        The scope is the acting user, resolved server-side, so it carries no scope fields.
+      properties:
+        items:
+          description: The (config_name, config) pairs to upsert.
+          items:
+            $ref: '#/components/schemas/AppConfigFragmentUpsertItem'
+          minItems: 1
+          title: Items
+          type: array
+      required:
+        - items
+      title: MyUpsertAppConfigFragmentsInput
+      type: object
+    NonEmptyList_AppConfigFragmentID_:
+      items:
+        format: uuid
+        type: string
+      minItems: 1
+      type: array
+    PartialBulkPurgeAppConfigFragmentsInput:
+      description: Input for purging several fragments, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_AppConfigFragmentID_'
+          description: IDs of the fragments to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeAppConfigFragmentsInput
+      type: object
+    ScopedAppConfigFragmentsByNamesInput:
+      description: Read the fragments written at one scope for the given config names.
+      properties:
+        config_names:
+          description: Config names whose fragments to read. Answered position by position, null where the scope holds no fragment for that name.
+          items:
+            type: string
+          minItems: 1
+          title: Config Names
+          type: array
+        scope:
+          $ref: '#/components/schemas/AppConfigScopeRef'
+          description: Scope whose fragments to read.
+      required:
+        - scope
+        - config_names
+      title: ScopedAppConfigFragmentsByNamesInput
+      type: object
+    ScopedUpsertAppConfigFragmentsInput:
+      description: Upsert many fragments at one scope; the scope is named once for all items.
+      properties:
+        items:
+          description: The (config_name, config) pairs to upsert.
+          items:
+            $ref: '#/components/schemas/AppConfigFragmentUpsertItem'
+          minItems: 1
+          title: Items
+          type: array
+        scope:
+          $ref: '#/components/schemas/AppConfigScopeRef'
+          description: Scope the fragments are written at.
+      required:
+        - scope
+        - items
+      title: ScopedUpsertAppConfigFragmentsInput
+      type: object
+paths:
+  /v2/app-config-fragments/{fragment_id}:
+    delete:
+      description: |
+        Purge a fragment by id (auth required, RBAC-gated).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.purge
+      parameters:
+        - in: path
+          name: fragment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+    get:
+      description: |
+        Get a fragment by id (auth required, RBAC-gated).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.get
+      parameters:
+        - in: path
+          name: fragment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/admin/search:
+    post:
+      description: |
+        Search fragments across all scopes with pagination (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-fragments.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAppConfigFragmentInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/bulk-delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/app-config-fragments/partial-bulk-purge`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkPurgeAppConfigFragmentInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/my/atomic-bulk-upsert:
+    post:
+      description: |
+        Upsert many fragments at the caller's own user scope, all or none (auth).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.my_atomic_bulk_upsert
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyUpsertAppConfigFragmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/my/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/app-config-fragments/my/atomic-bulk-upsert`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.my_bulk_upsert
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyUpsertAppConfigFragmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/my/by-names:
+    post:
+      description: |
+        Read the caller's own user-scope fragments for the given config names (auth).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.my_fragments_by_names
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyAppConfigFragmentsByNamesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/partial-bulk-purge:
+    post:
+      description: |
+        Purge several fragments, answering for each one (auth, RBAC-gated).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAppConfigFragmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/scoped/atomic-bulk-upsert:
+    post:
+      description: |
+        Upsert many fragments at one scope, all or none (auth, RBAC).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.scoped_atomic_bulk_upsert
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedUpsertAppConfigFragmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/scoped/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/app-config-fragments/scoped/atomic-bulk-upsert`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.scoped_bulk_upsert
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedUpsertAppConfigFragmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments
+  /v2/app-config-fragments/scoped/by-names:
+    post:
+      description: |
+        Read one scope's fragments for the given config names (auth, RBAC-authorized).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-fragments.scoped_fragments_by_names
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedAppConfigFragmentsByNamesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-fragments

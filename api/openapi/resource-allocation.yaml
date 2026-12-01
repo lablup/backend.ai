@@ -1,0 +1,234 @@
+components:
+  schemas:
+    AdminEffectiveResourceAllocationInput:
+      description: Input for admin querying effective assignable resources for a specific user.
+      properties:
+        project_id:
+          description: Project ID to check allocation for.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group_name:
+          description: Resource group name to check allocation for.
+          title: Resource Group Name
+          type: string
+        user_id:
+          description: Target user ID.
+          format: uuid
+          title: User Id
+          type: string
+      required:
+        - user_id
+        - project_id
+        - resource_group_name
+      title: AdminEffectiveResourceAllocationInput
+      type: object
+    CheckPresetAvailabilityInput:
+      description: Input for checking which resource presets are available.
+      properties:
+        project_id:
+          description: Project ID to check availability for.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group_name:
+          description: Resource group name to check availability for.
+          title: Resource Group Name
+          type: string
+      required:
+        - project_id
+        - resource_group_name
+      title: CheckPresetAvailabilityInput
+      type: object
+    EffectiveResourceAllocationInput:
+      description: Input for querying effective assignable resources for the current user.
+      properties:
+        project_id:
+          description: Project ID to check allocation for.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group_name:
+          description: Resource group name to check allocation for.
+          title: Resource Group Name
+          type: string
+      required:
+        - project_id
+        - resource_group_name
+      title: EffectiveResourceAllocationInput
+      type: object
+paths:
+  /v2/resource-allocation/admin/effective:
+    post:
+      description: |
+        Get effective assignable resources for a specific user (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-allocation.admin_effective_allocation
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminEffectiveResourceAllocationInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/check-preset-availability:
+    post:
+      description: |
+        Check which resource presets are available for session creation.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.check_preset_availability
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckPresetAvailabilityInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/domains/{domain_name}:
+    get:
+      description: |
+        Get domain resource usage (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-allocation.admin_domain_usage
+      parameters:
+        - in: path
+          name: domain_name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/effective:
+    post:
+      description: |
+        Get effective assignable resources for the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.effective_allocation
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EffectiveResourceAllocationInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/keypair/my:
+    get:
+      description: |
+        Deprecated. Use `GET /v2/resource-allocation/my/usage`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.my_keypair_usage
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/my/concurrency:
+    get:
+      description: |
+        Get the current user's concurrent session counts.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.my_concurrency
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/my/usage:
+    get:
+      description: |
+        Get the current user's resource usage across all their keypairs.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.my_user_usage
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/projects/{project_id}:
+    get:
+      description: |
+        Get project resource usage.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.project_usage
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation
+  /v2/resource-allocation/resource-groups/{name}:
+    get:
+      description: |
+        Get resource group usage.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-allocation.resource_group_usage
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-allocation

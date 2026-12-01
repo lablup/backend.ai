@@ -1,0 +1,135 @@
+"""
+Added in 26.10.0. One slot's amount requested on each kernel of a kernel group.
+"""
+type KernelGroupResourceSlot implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  ID of the resource slot row.
+  """
+  fieldId: UUID!
+  """
+  ID of the kernel group the row belongs to.
+  """
+  kernelGroupId: UUID!
+  """
+  Resource slot name (e.g. cpu, mem).
+  """
+  slotName: String!
+  """
+  Amount requested on each kernel of the group.
+  """
+  quantity: Decimal!
+}
+
+"""
+Added in 26.10.0. Paginated connection for kernel group resource slot rows.
+"""
+type KernelGroupResourceSlotConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection.
+  """
+  edges: [KernelGroupResourceSlotEdge!]!
+  """
+  Total number of resource slot rows matching the query.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.10.0. One kernel group resource slot row within a connection.
+"""
+type KernelGroupResourceSlotEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KernelGroupResourceSlot!
+}
+
+"""
+Added in 26.10.0. Filter for kernel group resource slot rows.
+"""
+input KernelGroupResourceSlotFilter {
+  """
+  Filter by resource slot row ID.
+  """
+  fieldId: UUIDFilter = null
+  """
+  Filter by the kernel group the row belongs to.
+  """
+  kernelGroupId: UUIDFilter = null
+  """
+  Filter by slot name.
+  """
+  slotName: StringFilter = null
+  """
+  Filter by the amount requested on each kernel.
+  """
+  quantity: DecimalFilter = null
+  """
+  Match all nested filters.
+  """
+  AND: [KernelGroupResourceSlotFilter!] = null
+  """
+  Match any nested filter.
+  """
+  OR: [KernelGroupResourceSlotFilter!] = null
+  """
+  Negate nested filters.
+  """
+  NOT: [KernelGroupResourceSlotFilter!] = null
+}
+
+"""
+Added in 26.10.0. Filter sessions by conditions on the resource slot rows of their kernel groups.
+"""
+input KernelGroupResourceSlotNestedFilter {
+  """
+  Matches sessions with at least one resource slot row when true, and sessions with none when false. Says nothing about what the rows hold.
+  """
+  exists: Boolean = null
+  """
+  Matches sessions with at least one resource slot row satisfying all conditions.
+  """
+  some: KernelGroupResourceSlotFilter = null
+  """
+  Matches sessions where every resource slot row satisfies all conditions (also true when the session has none).
+  """
+  every: KernelGroupResourceSlotFilter = null
+  """
+  Matches sessions with no resource slot row satisfying all conditions.
+  """
+  none: KernelGroupResourceSlotFilter = null
+}
+
+"""
+Added in 26.10.0. One ordering rule for a kernel group resource slot search.
+"""
+input KernelGroupResourceSlotOrderBy {
+  """
+  Field to order by.
+  """
+  field: KernelGroupResourceSlotOrderField!
+  """
+  Order direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.10.0. Fields available for ordering kernel group resource slot rows.
+"""
+enum KernelGroupResourceSlotOrderField {
+  SLOT_NAME
+  QUANTITY
+}

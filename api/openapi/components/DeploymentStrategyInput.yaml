@@ -1,0 +1,22 @@
+DeploymentStrategyInput:
+  description: Deployment strategy input.
+  properties:
+    blue_green:
+      anyOf:
+        - $ref: '#/components/schemas/BlueGreenConfigInput'
+        - type: "null"
+      default: null
+      description: Blue-green deployment configuration
+    rolling_update:
+      anyOf:
+        - $ref: '#/components/schemas/RollingUpdateConfigInput'
+        - type: "null"
+      default: null
+      description: Rolling update configuration
+    type:
+      $ref: '#/components/schemas/DeploymentStrategy'
+      description: Strategy type (ROLLING or BLUE_GREEN)
+  required:
+    - type
+  title: DeploymentStrategyInput
+  type: object

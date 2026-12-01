@@ -1,0 +1,14 @@
+DeploymentRevisionPresetUsage:
+  description: |-
+    Uses narrowing the presets read; every id is AND-ed.
+
+    An entity the caller cannot read refuses the request.
+  properties:
+    used_by:
+      anyOf:
+        - $ref: '#/components/schemas/DeploymentRevisionPresetUsedBy'
+        - type: "null"
+      default: null
+      description: Entities whose use of the preset narrows the result
+  title: DeploymentRevisionPresetUsage
+  type: object

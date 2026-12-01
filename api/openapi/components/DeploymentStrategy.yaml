@@ -1,0 +1,6 @@
+DeploymentStrategy:
+  enum:
+    - ROLLING
+    - BLUE_GREEN
+  title: DeploymentStrategy
+  type: string

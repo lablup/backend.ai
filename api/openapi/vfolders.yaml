@@ -1,0 +1,1590 @@
+components:
+  schemas:
+    BulkDeleteVFoldersInput:
+      description: Input for soft-deleting multiple virtual folders.
+      properties:
+        ids:
+          description: List of VFolder UUIDs to soft-delete.
+          items:
+            format: uuid
+            type: string
+          title: Ids
+          type: array
+      required:
+        - ids
+      title: BulkDeleteVFoldersInput
+      type: object
+    BulkPurgeVFoldersInput:
+      description: Input for permanently purging multiple virtual folders.
+      properties:
+        ids:
+          description: List of VFolder UUIDs to purge.
+          items:
+            format: uuid
+            type: string
+          title: Ids
+          type: array
+        options:
+          $ref: '#/components/schemas/PurgeVFolderOptions'
+          description: Optional behavior flags applied to every vfolder in the batch.
+      required:
+        - ids
+      title: BulkPurgeVFoldersInput
+      type: object
+    CloneVFolderInput:
+      description: |-
+        Input for cloning a virtual folder.
+
+        The source vfolder is identified by the path parameter {vfolder_id}.
+      properties:
+        cloneable:
+          default: false
+          description: Whether the cloned vfolder is cloneable
+          title: Cloneable
+          type: boolean
+        host:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Target storage host for the clone
+          title: Host
+        name:
+          description: Name for the cloned vfolder
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderPermissionField'
+            - type: "null"
+          default: null
+          description: Permission level of the cloned vfolder. The folder type's default when omitted.
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Project ID for the cloned vfolder. If omitted, cloned as user-owned.
+          title: Project Id
+        usage_mode:
+          $ref: '#/components/schemas/VFolderUsageMode'
+          default: general
+          description: Usage mode of the cloned vfolder
+      required:
+        - name
+      title: CloneVFolderInput
+      type: object
+    CreateDownloadSessionInput:
+      description: Input for creating a file download session.
+      properties:
+        archive:
+          default: false
+          description: Whether to archive the file for download
+          title: Archive
+          type: boolean
+        path:
+          description: File path to download
+          title: Path
+          type: string
+      required:
+        - path
+      title: CreateDownloadSessionInput
+      type: object
+    CreateUploadSessionInput:
+      description: Input for creating a file upload session.
+      properties:
+        path:
+          description: File path to upload to
+          title: Path
+          type: string
+        size:
+          description: File size in bytes
+          minimum: 0
+          title: Size
+          type: integer
+      required:
+        - path
+        - size
+      title: CreateUploadSessionInput
+      type: object
+    CreateVFolderInScopeInput:
+      description: |-
+        Scope-agnostic body for vfolder creation under a specific scope.
+
+        The owning scope (project, user, domain, …) is supplied externally by
+        the transport layer (REST path segment, GraphQL mutation argument)
+        and is NOT part of this body. This keeps the body reusable across
+        scope-specific endpoints without forcing clients to duplicate the
+        scope identifier.
+      properties:
+        cloneable:
+          default: false
+          description: Whether the vfolder is cloneable
+          title: Cloneable
+          type: boolean
+        host:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Storage host for the vfolder
+          title: Host
+        name:
+          description: VFolder name
+          title: Name
+          type: string
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderPermissionField'
+            - type: "null"
+          default: null
+          description: Default permission of the vfolder. The folder type's default when omitted.
+        usage_mode:
+          $ref: '#/components/schemas/VFolderUsageMode'
+          default: general
+          description: Usage mode of the vfolder
+      required:
+        - name
+      title: CreateVFolderInScopeInput
+      type: object
+    CreateVFolderInput:
+      description: Input for creating a virtual folder.
+      properties:
+        cloneable:
+          default: false
+          description: Whether the vfolder is cloneable
+          title: Cloneable
+          type: boolean
+        host:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Storage host for the vfolder
+          title: Host
+        name:
+          description: VFolder name
+          title: Name
+          type: string
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderPermissionField'
+            - type: "null"
+          default: null
+          description: Default permission of the vfolder. The folder type's default when omitted.
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Project ID for project-owned vfolder
+          title: Project Id
+        unmanaged_path:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Path for unmanaged vfolders
+          title: Unmanaged Path
+        usage_mode:
+          $ref: '#/components/schemas/VFolderUsageMode'
+          default: general
+          description: Usage mode of the vfolder
+      required:
+        - name
+      title: CreateVFolderInput
+      type: object
+    DeleteFilesInput:
+      description: Input for deleting files inside a virtual folder.
+      properties:
+        files:
+          description: List of file paths to delete
+          items:
+            type: string
+          minItems: 1
+          title: Files
+          type: array
+        recursive:
+          default: false
+          description: Whether to delete directories recursively
+          title: Recursive
+          type: boolean
+      required:
+        - files
+      title: DeleteFilesInput
+      type: object
+    DeployVFolderInput:
+      description: |-
+        Input for creating a deployment directly from a model VFolder.
+
+        The target VFolder must have ``usage_mode == MODEL``. Non-model
+        vfolders are rejected with ``NotAModelVFolder`` at the service
+        layer. The revision preset supplies image, runtime variant,
+        resource slots, environ, startup command, and (optionally)
+        deployment-level defaults; explicit overrides below take
+        precedence.
+      properties:
+        deployment_strategy:
+          anyOf:
+            - $ref: '#/components/schemas/DeploymentStrategyInput'
+            - type: "null"
+          default: null
+          description: Override for the deployment strategy (rolling or blue-green). If omitted, the preset default is used; otherwise no policy is attached.
+        desired_replica_count:
+          default: 1
+          description: Number of replicas to deploy.
+          minimum: 1
+          title: Desired Replica Count
+          type: integer
+        open_to_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Override for the deployment's open_to_public setting. If omitted, the preset default is used; otherwise falls back to False.
+          title: Open To Public
+        project_id:
+          description: Target project UUID where the deployment will be created. Must be a general project, not MODEL_STORE.
+          format: uuid
+          title: Project Id
+          type: string
+        replica_count:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Override for the deployment's replica_count. If omitted, the preset default is used; otherwise falls back to desired_replica_count or 1.
+          title: Replica Count
+        resource_group:
+          description: Resource group (scaling group) name for scheduling.
+          title: Resource Group
+          type: string
+        revision_history_limit:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Override for the deployment's revision_history_limit. If omitted, the preset default is used; otherwise falls back to 10.
+          title: Revision History Limit
+        revision_preset_id:
+          description: Deployment revision preset UUID that provides image, runtime variant, resource slots, environ, and startup command.
+          format: uuid
+          title: Revision Preset Id
+          type: string
+      required:
+        - project_id
+        - revision_preset_id
+        - resource_group
+      title: DeployVFolderInput
+      type: object
+    ListFilesInput:
+      description: Input for listing files in a virtual folder.
+      properties:
+        path:
+          description: Directory path to list files from
+          title: Path
+          type: string
+      required:
+        - path
+      title: ListFilesInput
+      type: object
+    MkdirInput:
+      description: Input for creating directories inside a virtual folder.
+      properties:
+        exist_ok:
+          default: false
+          description: Do not raise error if directory exists
+          title: Exist Ok
+          type: boolean
+        parents:
+          default: true
+          description: Create parent directories if needed
+          title: Parents
+          type: boolean
+        path:
+          anyOf:
+            - type: string
+            - items:
+                type: string
+              type: array
+          description: Directory path(s) to create
+          title: Path
+      required:
+        - path
+      title: MkdirInput
+      type: object
+    MoveFileInput:
+      description: Input for moving a file inside a virtual folder.
+      properties:
+        dst:
+          description: Destination file path
+          title: Dst
+          type: string
+        src:
+          description: Source file path
+          title: Src
+          type: string
+      required:
+        - src
+        - dst
+      title: MoveFileInput
+      type: object
+    NonEmptyList_PartialBulkUpdateVFolderItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateVFolderItemInput'
+      minItems: 1
+      type: array
+    PartialBulkDeleteVFoldersInput:
+      description: Input for soft-deleting several vfolders, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the vfolders to soft-delete.
+      required:
+        - ids
+      title: PartialBulkDeleteVFoldersInput
+      type: object
+    PartialBulkRestoreVFoldersInput:
+      description: Input for restoring several soft-deleted vfolders, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the vfolders to restore.
+      required:
+        - ids
+      title: PartialBulkRestoreVFoldersInput
+      type: object
+    PartialBulkUpdateVFolderItemInput:
+      description: One vfolder of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the vfolder to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateVFolderInput'
+          description: Fields to update on the vfolder.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateVFolderItemInput
+      type: object
+    PartialBulkUpdateVFoldersInput:
+      description: Input for updating several vfolders, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateVFolderItemInput_'
+          description: The vfolders to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateVFoldersInput
+      type: object
+    PurgeVFolderInput:
+      description: |-
+        Input for purging a virtual folder.
+
+        The target vfolder is identified exclusively by the URL path
+        parameter; the body carries only behavior flags so there is no
+        chance of a path/body id mismatch.
+      properties:
+        options:
+          $ref: '#/components/schemas/PurgeVFolderOptions'
+          description: Optional behavior flags for the purge.
+      title: PurgeVFolderInput
+      type: object
+    PurgeVFolderOptions:
+      description: |-
+        Optional behavior flags for vfolder purge operations.
+
+        Wrapped as a nested object so future flags can be added without
+        flattening the input shape further.
+      properties:
+        cascade_model_card:
+          default: false
+          description: If true, also delete model card record(s) referencing the vfolder. If false, the request is rejected when any model card still references it.
+          title: Cascade Model Card
+          type: boolean
+        force:
+          default: false
+          description: If true, bypass the in-use guards and purge the vfolder even when it is mounted by a live session, referenced by an active model-service endpoint, or not in a purgable status. Irreversible — use with caution. If false (default), the request is rejected in those cases.
+          title: Force
+          type: boolean
+      title: PurgeVFolderOptions
+      type: object
+    ScopedSearchVFoldersInput:
+      description: Input for searching the vfolders the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/VFolderScope'
+          description: Scope (OR across all items).
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+      required:
+        - scope
+      title: ScopedSearchVFoldersInput
+      type: object
+    SearchVFoldersInput:
+      description: Input for vfolder search with cursor and offset pagination (shared by admin and scoped searches).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+      title: SearchVFoldersInput
+      type: object
+    SetVFolderMountPolicyInput:
+      description: Input for setting the mount level one user gets on a virtual folder.
+      properties:
+        permission:
+          $ref: '#/components/schemas/VFolderPermissionField'
+          description: 'Mount level: none, ro or rw. wd is stored as rw.'
+        user_id:
+          description: User the mount level is set for
+          format: uuid
+          title: User Id
+          type: string
+      required:
+        - user_id
+        - permission
+      title: SetVFolderMountPolicyInput
+      type: object
+    UpdateVFolderInput:
+      description: Input for updating a virtual folder.
+      properties:
+        cloneable:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated cloneable setting. Omit to leave unchanged.
+          title: Cloneable
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated vfolder name. Omit to leave unchanged.
+          title: Name
+        permission:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderPermissionField'
+            - type: "null"
+          description: Updated permission level. Omit to leave unchanged.
+          title: Permission
+      title: UpdateVFolderInput
+      type: object
+    VFolderAutoMountNestedFilter:
+      description: |-
+        The `auto_mounts` field of a vfolder filter.
+
+        Each relation matches one auto-mount at a time.
+      properties:
+        every:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountFilter'
+            - type: "null"
+          default: null
+          description: Every related row matches; true when there is none.
+        exists:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: True for a row that has at least one related row, false for one that has none. Asks nothing about what the related rows hold.
+          title: Exists
+        none:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountFilter'
+            - type: "null"
+          default: null
+          description: No related row matches.
+        some:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountFilter'
+            - type: "null"
+          default: null
+          description: At least one related row matches.
+      title: VFolderAutoMountNestedFilter
+      type: object
+    VFolderFilter:
+      description: Filter criteria for searching virtual folders.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: AND logical combinator.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: NOT logical combinator.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: OR logical combinator.
+          title: Or
+        auto_mounts:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountNestedFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by the auto-mounts set on the vfolder.
+        cloneable:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by cloneable flag.
+          title: Cloneable
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation time.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by vfolder ID.
+        host:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by storage host.
+        labels:
+          anyOf:
+            - $ref: '#/components/schemas/EntityLabelNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by the labels on the entity
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by vfolder name.
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderStatusFilter'
+            - type: "null"
+          default: null
+          description: Filter by operation status.
+        usage_mode:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsageModeFilter'
+            - type: "null"
+          default: null
+          description: Filter by usage mode.
+      title: VFolderFilter
+      type: object
+    VFolderOperationStatusField:
+      enum:
+        - ready
+        - creating
+        - performing
+        - cloning
+        - mounted
+        - error
+        - delete-pending
+        - delete-ongoing
+        - delete-complete
+        - delete-error
+      title: VFolderOperationStatusField
+      type: string
+    VFolderOrder:
+      description: Order specification for virtual folder search results.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+        field:
+          $ref: '#/components/schemas/VFolderOrderField'
+      required:
+        - field
+        - direction
+      title: VFolderOrder
+      type: object
+    VFolderOrderField:
+      description: Fields available for ordering vfolders.
+      enum:
+        - name
+        - created_at
+        - status
+        - usage_mode
+        - host
+      title: VFolderOrderField
+      type: string
+    VFolderPermissionField:
+      enum:
+        - none
+        - ro
+        - rw
+        - wd
+        - wd
+      title: VFolderPermissionField
+      type: string
+    VFolderScope:
+      description: |-
+        Scope for the scoped vfolder query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose vfolders are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose vfolders are being read
+          title: Project
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose vfolders are being read
+          title: User
+      title: VFolderScope
+      type: object
+    VFolderStatusFilter:
+      description: Filter for vfolder operation status values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderOperationStatusField'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderOperationStatusField'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderOperationStatusField'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderOperationStatusField'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: VFolderStatusFilter
+      type: object
+    VFolderUsage:
+      description: |-
+        Uses narrowing the vfolders read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Vfolders the caller cannot read
+        are left out even when a listed entity is tied to them.
+      properties:
+        used_by:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsedBy'
+            - type: "null"
+          default: null
+          description: Entities whose use of the vfolder narrows the result
+      title: VFolderUsage
+      type: object
+    VFolderUsageMode:
+      description: |-
+        Usage mode of virtual folder.
+
+        GENERAL: normal virtual folder
+        MODEL: virtual folder which provides shared models
+        DATA: virtual folder which provides shared data
+      enum:
+        - general
+        - model
+        - data
+      title: VFolderUsageMode
+      type: string
+    VFolderUsageModeFilter:
+      description: Filter for vfolder usage mode values.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsageMode'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderUsageMode'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderUsageMode'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderUsageMode'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: VFolderUsageModeFilter
+      type: object
+    VFolderUsedBy:
+      description: Entities whose use of the vfolder narrows the result.
+      properties:
+        deployment:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Deployments whose live replica groups use the vfolder as the model of their current revision
+          title: Deployment
+        model_card:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Model cards built on the vfolder
+          title: Model Card
+        session:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Sessions whose kernel groups mount the vfolder
+          title: Session
+      title: VFolderUsedBy
+      type: object
+paths:
+  /v2/vfolders:
+    post:
+      description: |
+        Create a new vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVFolderInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}:
+    delete:
+      description: |
+        Deprecated. Use `POST /v2/vfolders/{vfolder_id}/delete`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.deprecated_delete
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+    get:
+      description: |
+        Get a vfolder by ID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.get
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+    patch:
+      description: |
+        Update a vfolder's name and options.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.update
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVFolderInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/clone:
+    post:
+      description: |
+        Clone a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.clone
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloneVFolderInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/delete:
+    post:
+      description: |
+        Soft-delete a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.delete
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/deploy:
+    post:
+      description: |
+        Deploy a deployment directly from a model VFolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.deploy
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployVFolderInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/download-session:
+    post:
+      description: |
+        Create a download session for a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.create_download_session
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDownloadSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/files/delete:
+    post:
+      description: |
+        Delete files in a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.delete_files
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteFilesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/files/list:
+    post:
+      description: |
+        List files in a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.list_files
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListFilesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/files/mkdir:
+    post:
+      description: |
+        Create a directory in a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.mkdir
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MkdirInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/files/move:
+    post:
+      description: |
+        Move a file within a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.move_file
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveFileInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/mount-policies:
+    get:
+      description: |
+        The mount levels set on the vfolder, one row per user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.list_mount_policies
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+    put:
+      description: |
+        Set the mount level one user gets on the vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.set_mount_policy
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetVFolderMountPolicyInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/mount-policies/{user_id}:
+    delete:
+      description: |
+        Take back the mount level one user was given on the vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.unset_mount_policy
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: user_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/purge:
+    post:
+      description: |
+        Permanently delete a vfolder, optionally cascading linked model cards.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.purge
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeVFolderInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/restore:
+    post:
+      description: |
+        Restore a trashed vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.restore
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/{vfolder_id}/upload-session:
+    post:
+      description: |
+        Create an upload session for a vfolder.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.create_upload_session
+      parameters:
+        - in: path
+          name: vfolder_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUploadSessionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/vfolders/partial-bulk-delete`.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkDeleteVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/my/search:
+    post:
+      description: |
+        Search vfolders owned by the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/partial-bulk-delete:
+    post:
+      description: |
+        Soft-delete several vfolders, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.partial_bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/partial-bulk-restore:
+    post:
+      description: |
+        Restore several soft-deleted vfolders, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.partial_bulk_restore
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/partial-bulk-update:
+    post:
+      description: |
+        Update several vfolders, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/projects/{project_id}/create:
+    post:
+      description: |
+        Create a vfolder owned by a project. Scope comes from the URL path.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.project_create
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVFolderInScopeInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/projects/{project_id}/search:
+    post:
+      description: |
+        Search vfolders within a project.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.project_search
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/purge:
+    post:
+      description: |
+        Permanently purge multiple vfolders, optionally cascading linked model cards.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkPurgeVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/scoped/search:
+    post:
+      description: |
+        Search the vfolders the named scopes reach, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolders.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders
+  /v2/vfolders/search:
+    post:
+      description: |
+        Search all vfolders (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfolders.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchVFoldersInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolders

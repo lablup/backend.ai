@@ -1,0 +1,1076 @@
+components:
+  schemas:
+    BulkDeleteModelCardsInput:
+      description: Input for bulk-deleting multiple model cards.
+      properties:
+        ids:
+          description: List of model card UUIDs to delete.
+          items:
+            format: uuid
+            type: string
+          title: Ids
+          type: array
+        options:
+          anyOf:
+            - $ref: '#/components/schemas/DeleteModelCardOptions'
+            - type: "null"
+          default: null
+          description: Options for the delete operation.
+      required:
+        - ids
+      title: BulkDeleteModelCardsInput
+      type: object
+    CreateModelCardInput:
+      properties:
+        access_level:
+          $ref: '#/components/schemas/ModelCardAccessLevel'
+          default: internal
+          description: Access level.
+        architecture:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+          default: null
+          title: Architecture
+        author:
+          anyOf:
+            - maxLength: 256
+              type: string
+            - type: "null"
+          default: null
+          title: Author
+        category:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+          default: null
+          title: Category
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Description
+        domain_name:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          description: Domain name. If omitted, uses the requester's domain.
+          title: Domain Name
+        framework:
+          items:
+            type: string
+          title: Framework
+          type: array
+        label:
+          items:
+            type: string
+          title: Label
+          type: array
+        license:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+          default: null
+          title: License
+        min_resource:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          default: null
+          title: Min Resource
+        model_store_project_id:
+          description: MODEL_STORE project UUID where the model card belongs.
+          format: uuid
+          title: Model Store Project Id
+          type: string
+        model_version:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          title: Model Version
+        name:
+          description: Model card name.
+          maxLength: 512
+          minLength: 1
+          title: Name
+          type: string
+        readme:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Readme
+        task:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+          default: null
+          title: Task
+        title:
+          anyOf:
+            - maxLength: 512
+              type: string
+            - type: "null"
+          default: null
+          title: Title
+        vfolder_id:
+          description: VFolder ID containing the model.
+          format: uuid
+          title: Vfolder Id
+          type: string
+      required:
+        - name
+        - vfolder_id
+        - model_store_project_id
+      title: CreateModelCardInput
+      type: object
+    DeleteModelCardOptions:
+      description: Options for the model card delete operation.
+      properties:
+        delete_associated_vfolder:
+          default: false
+          description: If true, also soft-delete (move to trash) the model VFolder(s) associated with the deleted model card(s).
+          title: Delete Associated Vfolder
+          type: boolean
+      title: DeleteModelCardOptions
+      type: object
+    DeployModelCardInput:
+      description: Input for creating a deployment from a model card.
+      properties:
+        deployment_strategy:
+          anyOf:
+            - $ref: '#/components/schemas/DeploymentStrategyInput'
+            - type: "null"
+          default: null
+          description: Override for the deployment strategy (rolling or blue-green). If omitted, the preset default is used; otherwise no policy is attached.
+        desired_replica_count:
+          default: 1
+          description: Number of replicas to deploy.
+          minimum: 1
+          title: Desired Replica Count
+          type: integer
+        open_to_public:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Override for the deployment's open_to_public setting. If omitted, the preset default is used; otherwise falls back to False.
+          title: Open To Public
+        project_id:
+          description: Target project UUID where the deployment will be created. Must be a general project, not MODEL_STORE.
+          format: uuid
+          title: Project Id
+          type: string
+        replica_count:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Override for the deployment's replica_count. If omitted, the preset default is used; otherwise falls back to desired_replica_count or 1.
+          title: Replica Count
+        resource_group:
+          description: Resource group (scaling group) name for scheduling.
+          title: Resource Group
+          type: string
+        revision_history_limit:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Override for the deployment's revision_history_limit. If omitted, the preset default is used; otherwise falls back to 10.
+          title: Revision History Limit
+        revision_preset_id:
+          description: Deployment revision preset UUID that provides image, runtime variant, resource slots, environ, and startup command.
+          format: uuid
+          title: Revision Preset Id
+          type: string
+      required:
+        - project_id
+        - revision_preset_id
+        - resource_group
+      title: DeployModelCardInput
+      type: object
+    ModelCardAccessLevel:
+      enum:
+        - public
+        - internal
+      title: ModelCardAccessLevel
+      type: string
+    ModelCardFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ModelCardFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ModelCardFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ModelCardFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        access_level:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Access level filter. The column stores the level as text, so this is a string match rather than an enum comparison.
+        architecture:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Architecture filter
+        author:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Author filter
+        category:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Category filter
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Creation datetime filter
+        creator_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the user who created the model card
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Domain name filter
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by model card ID
+        license:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: License filter
+        min_resource:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardResourceRequirementNestedFilter'
+            - type: "null"
+          default: null
+          description: Filter by conditions on the minimum resource requirements
+        model_version:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Model version filter
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Name filter
+        project_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by project ID
+        storage_host:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: 'Filter by the storage host backing the model card''s VFolder. Deprecated: search vfolders by host first, then pass their ids as `usage.uses.vfolder`.'
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Task filter
+        title:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Title filter
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/NullableDateTimeFilter'
+            - type: "null"
+          default: null
+          description: Update datetime filter (supports is_null)
+        vfolder_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the VFolder holding the model
+      title: ModelCardFilter
+      type: object
+    ModelCardOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/ModelCardOrderField'
+      required:
+        - field
+      title: ModelCardOrder
+      type: object
+    ModelCardOrderField:
+      enum:
+        - entity_id
+        - name
+        - vfolder_id
+        - domain_name
+        - project_id
+        - creator_id
+        - author
+        - title
+        - model_version
+        - task
+        - category
+        - architecture
+        - license
+        - access_level
+        - created_at
+        - updated_at
+      title: ModelCardOrderField
+      type: string
+    ModelCardResourceRequirementFilter:
+      description: Filter for one minimum resource requirement row.
+      properties:
+        min_quantity:
+          anyOf:
+            - $ref: '#/components/schemas/DecimalFilter'
+            - type: "null"
+          default: null
+          description: Minimum quantity filter
+        slot_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Resource slot name filter
+      title: ModelCardResourceRequirementFilter
+      type: object
+    ModelCardResourceRequirementNestedFilter:
+      description: |-
+        The `min_resource` field of a model card filter.
+
+        Each quantifier matches one requirement at a time. To require two different slots,
+        combine two of these with the model card filter's own `AND`.
+      properties:
+        every:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardResourceRequirementFilter'
+            - type: "null"
+          default: null
+          description: Every related row matches; true when there is none.
+        exists:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: True for a row that has at least one related row, false for one that has none. Asks nothing about what the related rows hold.
+          title: Exists
+        none:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardResourceRequirementFilter'
+            - type: "null"
+          default: null
+          description: No related row matches.
+        some:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardResourceRequirementFilter'
+            - type: "null"
+          default: null
+          description: At least one related row matches.
+      title: ModelCardResourceRequirementNestedFilter
+      type: object
+    ModelCardScope:
+      description: |-
+        Scope for the scoped model card query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose model cards are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose model cards are being read
+          title: Project
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose model cards are being read
+          title: User
+      title: ModelCardScope
+      type: object
+    ModelCardUsage:
+      description: |-
+        Uses narrowing the model cards read; every id is AND-ed.
+
+        An entity the caller cannot read refuses the request. Model cards the caller cannot
+        read are left out even when a listed entity is tied to them.
+      properties:
+        uses:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardUses'
+            - type: "null"
+          default: null
+          description: Entities the model card uses, whose ids narrow the result
+      title: ModelCardUsage
+      type: object
+    ModelCardUses:
+      description: Entities the model card uses, whose ids narrow the result.
+      properties:
+        vfolder:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: VFolders the model card is built on
+          title: Vfolder
+      title: ModelCardUses
+      type: object
+    NonEmptyList_UpdateModelCardInput_:
+      items:
+        $ref: '#/components/schemas/UpdateModelCardInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeModelCardsInput:
+      description: Input for purging several model cards, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the model cards to purge.
+        options:
+          anyOf:
+            - $ref: '#/components/schemas/DeleteModelCardOptions'
+            - type: "null"
+          default: null
+          description: Options for the purge.
+      required:
+        - ids
+      title: PartialBulkPurgeModelCardsInput
+      type: object
+    PartialBulkUpdateModelCardsInput:
+      description: Input for updating several model cards, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateModelCardInput_'
+          description: The model cards to update, each with its ID and fields.
+      required:
+        - items
+      title: PartialBulkUpdateModelCardsInput
+      type: object
+    ScopedSearchModelCardsInput:
+      description: Input for searching the model cards the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ModelCardOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        scope:
+          $ref: '#/components/schemas/ModelCardScope'
+          description: Scope (OR across all items).
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+      required:
+        - scope
+      title: ScopedSearchModelCardsInput
+      type: object
+    SearchModelCardsInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ModelCardOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardUsage'
+            - type: "null"
+          default: null
+          description: Uses narrowing the result. Each listed entity must be readable by the caller; model cards the caller cannot read are left out.
+      title: SearchModelCardsInput
+      type: object
+    UpdateModelCardInput:
+      properties:
+        access_level:
+          anyOf:
+            - $ref: '#/components/schemas/ModelCardAccessLevel'
+            - type: "null"
+          description: Access level. Omit to leave unchanged.
+          title: Access Level
+        architecture:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model architecture. Omit to leave unchanged; null clears.
+          title: Architecture
+        author:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model card author. Omit to leave unchanged; null clears.
+          title: Author
+        category:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model category. Omit to leave unchanged; null clears.
+          title: Category
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model card description. Omit to leave unchanged; null clears.
+          title: Description
+        framework:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          description: Frameworks. Omit to leave unchanged.
+          title: Framework
+        id:
+          description: Model card ID.
+          format: uuid
+          title: Id
+          type: string
+        label:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          description: Labels. Omit to leave unchanged.
+          title: Label
+        license:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model license. Omit to leave unchanged; null clears.
+          title: License
+        min_resource:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotEntryInput'
+              type: array
+            - type: "null"
+          description: Minimum resource requirements. Omit to leave unchanged; null clears.
+          title: Min Resource
+        model_version:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model version. Omit to leave unchanged; null clears.
+          title: Model Version
+        name:
+          anyOf:
+            - maxLength: 512
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Model card name. Omit to leave unchanged.
+          title: Name
+        readme:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model readme. Omit to leave unchanged; null clears.
+          title: Readme
+        task:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Task type. Omit to leave unchanged; null clears.
+          title: Task
+        title:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Model card title. Omit to leave unchanged; null clears.
+          title: Title
+      required:
+        - id
+      title: UpdateModelCardInput
+      type: object
+paths:
+  /v2/model-cards:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/model-cards.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModelCardInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/{card_id}:
+    delete:
+      description: |
+        Purge a model card.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.purge
+      parameters:
+        - in: path
+          name: card_id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: delete_associated_vfolder
+          required: false
+          schema:
+            default: false
+            description: If true, also soft-delete (move to trash) the model VFolder(s) associated with the deleted model card(s).
+            title: Delete Associated Vfolder
+            type: boolean
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+    get:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.get
+      parameters:
+        - in: path
+          name: card_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+    patch:
+      description: |
+        Update a model card.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.update
+      parameters:
+        - in: path
+          name: card_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateModelCardInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/{card_id}/available-presets/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.available_presets
+      parameters:
+        - in: path
+          name: card_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDeploymentRevisionPresetsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/{card_id}/deploy:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.deploy
+      parameters:
+        - in: path
+          name: card_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployModelCardInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/bulk-delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/model-cards/partial-bulk-purge`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/model-cards.admin_bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkDeleteModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/my/search:
+    post:
+      description: |
+        Search the model cards the current user holds through membership.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/partial-bulk-purge:
+    post:
+      description: |
+        Purge several model cards, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/partial-bulk-update:
+    post:
+      description: |
+        Update several model cards, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/projects/{project_id}/scan:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.scan_project
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/projects/{project_id}/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.project_search
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/scoped/search:
+    post:
+      description: |
+        Search the model cards the named scopes reach, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/model-cards.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards
+  /v2/model-cards/search:
+    post:
+      description: |2
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/model-cards.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchModelCardsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/model-cards

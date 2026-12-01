@@ -1,0 +1,525 @@
+components:
+  schemas:
+    CreateEntityShareInput:
+      description: |-
+        One offer of one entity to one recipient.
+
+        The cap is given as the permissions it holds rather than a bitmask; an empty list
+        means no ceiling, so the recipient's own permissions stand unclipped.
+      properties:
+        permissions:
+          description: Permissions the offer caps at; empty for no ceiling
+          items:
+            $ref: '#/components/schemas/PermissionBitDTO'
+          title: Permissions
+          type: array
+        recipient:
+          $ref: '#/components/schemas/EntityShareRecipientInput'
+          description: Who the offer goes to
+        target_entity_id:
+          description: Id of the entity being offered
+          format: uuid
+          title: Target Entity Id
+          type: string
+        target_entity_type:
+          description: Type of the entity being offered
+          title: Target Entity Type
+          type: string
+      required:
+        - target_entity_type
+        - target_entity_id
+        - recipient
+      title: CreateEntityShareInput
+      type: object
+    EntityShareFilter:
+      properties:
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by entity share ID.
+        recipient_email:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+        recipient_entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/EntityShareStatusFilter'
+            - type: "null"
+          default: null
+        target_entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+      title: EntityShareFilter
+      type: object
+    EntityShareOrderBy:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          $ref: '#/components/schemas/EntityShareOrderField'
+      required:
+        - field
+      title: EntityShareOrderBy
+      type: object
+    EntityShareOrderField:
+      enum:
+        - created_at
+        - updated_at
+        - status
+      title: EntityShareOrderField
+      type: string
+    EntityShareRecipientInput:
+      description: |-
+        Who an offer goes to, named exactly one of three ways.
+
+        A project takes it directly, a person takes it into the project that is theirs
+        alone, and an address reaches someone who may have no account yet.
+      properties:
+        email:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Address the offer goes to
+          title: Email
+        project_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Project the offer goes to
+          title: Project Id
+        user_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Person the offer goes to; it lands in their own project
+          title: User Id
+      title: EntityShareRecipientInput
+      type: object
+    EntityShareScope:
+      description: |-
+        Scope for the scoped entity share query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is
+        empty. Naming a user reads the shares addressed to them or sent by them, which the
+        permission check on that user's scope is what allows.
+      properties:
+        recipient:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users the shares are addressed to
+          title: Recipient
+        recipient_project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects the shares are addressed to
+          title: Recipient Project
+        sharer:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users who sent the shares
+          title: Sharer
+        target:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EntityShareTargetScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Entities the shares lend
+          title: Target
+      title: EntityShareScope
+      type: object
+    EntityShareSideDTO:
+      description: Which side of a share the caller stands on.
+      enum:
+        - recipient
+        - sharer
+      title: EntityShareSideDTO
+      type: string
+    EntityShareStatusDTO:
+      enum:
+        - pending
+        - accepted
+        - rejected
+        - canceled
+        - revoked
+      title: EntityShareStatusDTO
+      type: string
+    EntityShareStatusFilter:
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/EntityShareStatusDTO'
+            - type: "null"
+          default: null
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EntityShareStatusDTO'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+      title: EntityShareStatusFilter
+      type: object
+    EntityShareTargetScope:
+      description: |-
+        One entity whose shares are being read.
+
+        Its own pair rather than the shared ``EntityTypeScope``: what a share lends is an
+        open entity type, which that closed element enum cannot name.
+      properties:
+        entity_id:
+          description: Id of the entity being offered
+          format: uuid
+          title: Entity Id
+          type: string
+        entity_type:
+          description: Type of the entity being offered
+          title: Entity Type
+          type: string
+      required:
+        - entity_type
+        - entity_id
+      title: EntityShareTargetScope
+      type: object
+    MySearchEntitySharesInput:
+      description: |-
+        The shares the caller stands on one or both sides of.
+
+        Which side is a value rather than an operation of its own, the same way the scoped
+        query names its sides. Naming both reads them together, which is what a caller
+        asking for their own shares usually means.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/EntityShareFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EntityShareOrderBy'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        sides:
+          description: Sides of the share the caller stands on
+          items:
+            $ref: '#/components/schemas/EntityShareSideDTO'
+          title: Sides
+          type: array
+      title: MySearchEntitySharesInput
+      type: object
+    ScopedSearchEntitySharesInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/EntityShareFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/EntityShareOrderBy'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        scope:
+          $ref: '#/components/schemas/EntityShareScope'
+          description: Scope (OR across all items)
+      required:
+        - scope
+      title: ScopedSearchEntitySharesInput
+      type: object
+paths:
+  /v2/entity-shares:
+    post:
+      description: |
+        Offer one entity to one address.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEntityShareInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/{share_id}:
+    delete:
+      description: |
+        Withdraw the offer before it was answered.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.cancel
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+    get:
+      description: |
+        Read one share from the side that offered it.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.get
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/{share_id}/accept:
+    post:
+      description: |
+        Take what was offered.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.accept
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/{share_id}/leave:
+    post:
+      description: |
+        Give back what was taken.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.leave
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/{share_id}/reject:
+    post:
+      description: |
+        Turn down what was offered.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.reject
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/{share_id}/revoke:
+    post:
+      description: |
+        Take back what was lent.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.revoke
+      parameters:
+        - in: path
+          name: share_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/my/search:
+    post:
+      description: |
+        The shares the caller stands on a side of.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchEntitySharesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares
+  /v2/entity-shares/scoped/search:
+    post:
+      description: |
+        The shares the named scopes reach.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-shares.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchEntitySharesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-shares

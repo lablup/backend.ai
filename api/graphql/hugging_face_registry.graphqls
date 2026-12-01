@@ -1,0 +1,243 @@
+"""
+Added in 25.14.0. 
+"""
+input CreateHuggingFaceRegistryInput {
+  name: String!
+  url: String!
+  token: String = null
+}
+
+"""
+Added in 25.14.0. Payload for creating a HuggingFace registry.
+"""
+type CreateHuggingFaceRegistryPayload {
+  """
+  Created HuggingFace registry
+  """
+  huggingfaceRegistry: HuggingFaceRegistry!
+}
+
+"""
+Added in 25.14.0. 
+"""
+input DeleteHuggingFaceRegistryInput {
+  id: ID!
+}
+
+"""
+Added in 25.14.0. Payload for deleting a HuggingFace registry.
+"""
+type DeleteHuggingFaceRegistryPayload {
+  """
+  ID of the deleted HuggingFace registry
+  """
+  id: UUID!
+}
+
+"""
+Added in 25.14.0. HuggingFace registry node.
+"""
+type HuggingFaceRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the HuggingFace registry.
+  """
+  entityId: UUID!
+  url: String!
+  name: String!
+  """
+  Access token for the registry. Masked unless the caller is a superadmin.
+  """
+  token: String
+}
+
+"""
+Added in 25.14.0. Relay-style connection for paginated HuggingFace registry queries.
+"""
+type HuggingFaceRegistryConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [HuggingFaceRegistryEdge!]!
+  """
+  The count of this entity.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type HuggingFaceRegistryEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: HuggingFaceRegistry!
+}
+
+"""
+Added in 26.10.0. Input for purging several HuggingFace registries, each answered for separately.
+"""
+input PartialBulkPurgeHuggingFaceRegistriesInput {
+  """
+  IDs of the registries to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk HuggingFace registry purge: the registries purged and the ones that failed.
+"""
+type PartialBulkPurgeHuggingFaceRegistriesPayload {
+  """
+  The registries purged.
+  """
+  successes: [PurgeHuggingFaceRegistryPayload!]!
+  """
+  The registries not purged, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several HuggingFace registries, each answered for separately.
+"""
+input PartialBulkUpdateHuggingFaceRegistriesInput {
+  """
+  The registries to update, each with its fields.
+  """
+  items: [PartialBulkUpdateHuggingFaceRegistryItemInput!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk HuggingFace registry update: the registries updated and the ones that failed.
+"""
+type PartialBulkUpdateHuggingFaceRegistriesPayload {
+  """
+  The registries updated, as they now stand.
+  """
+  successes: [HuggingFaceRegistry!]!
+  """
+  The registries not updated, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One HuggingFace registry of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateHuggingFaceRegistryItemInput {
+  """
+  ID of the registry to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the registry.
+  """
+  input: UpdateHuggingFaceRegistryBodyInput!
+}
+
+"""
+Added in 26.10.0. Payload for purging a HuggingFace registry.
+"""
+type PurgeHuggingFaceRegistryPayload {
+  """
+  Added in 26.10.0. Global ID of the purged HuggingFace registry.
+  """
+  purgedId: ID!
+  """
+  ID of the purged HuggingFace registry.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged HuggingFace registry.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.10.0. Fields to update on a HuggingFace registry.
+"""
+input UpdateHuggingFaceRegistryBodyInput {
+  """
+  New registry name.
+  """
+  name: String
+  """
+  New HuggingFace Hub URL.
+  """
+  url: String
+  """
+  New access token.
+  """
+  token: String
+}
+
+"""
+Added in 25.14.0. 
+"""
+input UpdateHuggingFaceRegistryInput {
+  id: ID!
+  url: String
+  name: String
+  token: String
+}
+
+"""
+Added in 25.14.0. Payload for updating a HuggingFace registry.
+"""
+type UpdateHuggingFaceRegistryPayload {
+  """
+  Updated HuggingFace registry
+  """
+  huggingfaceRegistry: HuggingFaceRegistry!
+}
+
+extend type Mutation {
+  """
+  Added in 25.14.0. Create huggingface registry.
+  """
+  createHuggingfaceRegistry(input: CreateHuggingFaceRegistryInput!): CreateHuggingFaceRegistryPayload
+  """
+  Added in 25.14.0. Update huggingface registry.
+  """
+  updateHuggingfaceRegistry(input: UpdateHuggingFaceRegistryInput!): UpdateHuggingFaceRegistryPayload
+  """
+  Added in 25.14.0. Delete huggingface registry.
+  """
+  deleteHuggingfaceRegistry(input: DeleteHuggingFaceRegistryInput!): DeleteHuggingFaceRegistryPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeHuggingfaceRegistry`.")
+  """
+  Added in 26.10.0. Permanently delete a HuggingFace registry.
+  """
+  purgeHuggingfaceRegistry(id: UUID!): PurgeHuggingFaceRegistryPayload!
+  """
+  Added in 26.10.0. Update several HuggingFace registries, answering for each one.
+  """
+  partialBulkUpdateHuggingfaceRegistries(input: PartialBulkUpdateHuggingFaceRegistriesInput!): PartialBulkUpdateHuggingFaceRegistriesPayload!
+  """
+  Added in 26.10.0. Permanently delete several HuggingFace registries, answering for each one.
+  """
+  partialBulkPurgeHuggingfaceRegistries(input: PartialBulkPurgeHuggingFaceRegistriesInput!): PartialBulkPurgeHuggingFaceRegistriesPayload!
+}
+
+extend type Query {
+  """
+  Added in 25.14.0. Get a HuggingFace registry by ID
+  """
+  huggingfaceRegistry(id: ID!): HuggingFaceRegistry
+  """
+  Added in 25.14.0. List all HuggingFace registries
+  """
+  huggingfaceRegistries(before: String = null, after: String = null, first: Int = null, last: Int = null, offset: Int = null, limit: Int = null): HuggingFaceRegistryConnection
+}

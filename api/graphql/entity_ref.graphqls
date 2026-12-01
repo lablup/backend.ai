@@ -1,0 +1,36 @@
+"""
+Added in 26.3.0. A role and the scope it belongs to. Deprecated since 26.9.0. Use `Role.scope`.
+"""
+type EntityRef implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  scopeType: String!
+  scopeId: String!
+  entityType: String!
+  entityId: String!
+  registeredAt: DateTime!
+  """
+  The resolved entity object.
+  """
+  entity: EntityNode
+  """
+  Added in 26.4.3. The resolved scope object in which the entity is registered.
+  """
+  scope: EntityNode
+}
+
+"""
+An edge in a connection.
+"""
+type EntityRefEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: EntityRef!
+}
