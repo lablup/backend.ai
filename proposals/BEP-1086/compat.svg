@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="API generated from the schema source and the compatibility check"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="420" rx="12"/>
+<rect class="box" x="30" y="20" width="300" height="64" rx="10"/>
+<text class="t" x="180.0" y="47.0" text-anchor="middle">api/graphql/&lt;entity&gt;.graphqls</text>
+<text class="s" x="180.0" y="65.0" text-anchor="middle">One file per entity, common.graphqls</text>
+<rect class="box" x="350" y="20" width="300" height="64" rx="10"/>
+<text class="t" x="500.0" y="47.0" text-anchor="middle">api/openapi/&lt;tag&gt;.yaml</text>
+<text class="s" x="500.0" y="65.0" text-anchor="middle">One file per tag, components/*.yaml</text>
+<path class="ac" d="M180 84 L180 116"/>
+<polygon class="ah" points="174,110 186,110 180,116"/>
+<path class="ac" d="M500 84 L500 116"/>
+<polygon class="ah" points="494,110 506,110 500,116"/>
+<rect class="acc" x="30" y="116" width="300" height="50" rx="10"/>
+<text class="t" x="180.0" y="136.0" text-anchor="middle">gqlgen</text>
+<text class="s" x="180.0" y="154.0" text-anchor="middle">api/graphql/gen</text>
+<rect class="acc" x="350" y="116" width="300" height="50" rx="10"/>
+<text class="t" x="500.0" y="136.0" text-anchor="middle">oapi-codegen</text>
+<text class="s" x="500.0" y="154.0" text-anchor="middle">api/rest/&lt;tag&gt;/gen per tag</text>
+<rect class="ext" x="30" y="200" width="620" height="112" rx="10"/>
+<text class="t" x="44" y="222" text-anchor="start">WebUI compatibility check (BEP-1083)</text>
+<text class="s" x="44" y="242" text-anchor="start">Schema diff check on the merged split schema, WebUI relay-compiler check</text>
+<text class="s" x="44" y="260" text-anchor="start">Snapshot api/legacy/: Query 240, Mutation 414, Subscription 6 fields, 503 paths under /v2</text>
+<text class="s" x="44" y="278" text-anchor="start">A breaking change adds an entry and a WebUI issue to the allow list together</text>
+<text class="s" x="44" y="296" text-anchor="start">The adapter computes and returns old state values</text>
+<path class="ln" d="M180 166 L180 200"/>
+<polygon class="al" points="174,194 186,194 180,200"/>
+<path class="ln" d="M500 166 L500 200"/>
+<polygon class="al" points="494,194 506,194 500,200"/>
+<rect class="box" x="30" y="340" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="363.0" text-anchor="middle">Not provided</text>
+<text class="s" x="340.0" y="381.0" text-anchor="middle">280 paths outside /v2 (/auth, /admin/*, /acl, etc.) and v1 behavior</text>
+</svg>

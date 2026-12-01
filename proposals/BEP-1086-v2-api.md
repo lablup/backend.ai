@@ -1,0 +1,142 @@
+---
+Author: HyeokJin Kim (hyeokjin@lablup.com)
+Status: Draft
+Created: 2026-12-02
+Created-Version: 26.10.0
+Target-Version:
+Implemented-Version:
+---
+
+<!-- context-for-ai
+type: master-bep
+scope: Package placement of the v2 Go API, compatibility with the existing REST and GQL, standard operations, error format, scope, events, auth frame
+detail-docs: [operations.md, bulk.md, scoped-writes.md, aggregate.md, events.md, auth.md]
+key-constraints: [Go serves the v2 API only, the schema source is the per-entity .graphqls in api/graphql/ and the per-tag yaml in api/openapi/ (BEP-1085), api/legacy/ is the snapshot that the compatibility check compares against, no external calls inside a request, parent BEPs are linked and not rewritten]
+phases: 6
+-->
+
+# v2 API
+
+## Goals
+
+The v2 Go API runs with standard operations, an error format, scope, events and an auth frame that are compatible with the existing REST and GQL schemas.
+
+| Goal | Current | Done when | Issue |
+|---|---|---|---|
+| Per-entity package placement | No api, service or store packages (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity answers requests through REST, GQL, service and store | BAI-1012 |
+| Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The generated code passes the WebUI compatibility check | BAI-1012 |
+| Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
+| Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
+| aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
+| Events and GQL subscription | No event row or delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
+| Auth frame and file token | No auth or token signing (`cmd/` holds `doc.go` only) | Requests work with a personal token and a cookie session, and api issues a signed file token | (issue TBD) |
+
+## Non-goals
+
+- Entity fields per domain and the order of the move: covered by the domain Epics.
+- worker, transition functions, deletion lifecycle reconcile: covered by BEP-1087.
+- plugin, agent contract, app access: covered by BEP-1088, BEP-1089 and BEP-1092.
+- Receiving reports: covered by BEP-1089.
+- Token check and upload offset of Storage Proxy: covered by a v2 Storage Proxy BEP to be added later.
+- SSO and TOTP implementation and per-method formats: decided in the worker attach phase (BAI-1013).
+- The value of the event retention period and re-sending on subscription reconnect: not decided.
+
+## Document Index
+
+| Document | Content |
+|---|---|
+| [Standard operations](./BEP-1086/operations.md) | create, get, search, update, soft delete, restore, purge, requested fields, nested filters |
+| [partial bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore and purge |
+| [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations |
+| [aggregate](./BEP-1086/aggregate.md) | Input, response and calculation of admin and scoped aggregate |
+| [Events and subscription](./BEP-1086/events.md) | Event recording and delivery, GQL subscription |
+| [Auth frame](./BEP-1086/auth.md) | Credentials, permission decision, where login methods attach, file token signing |
+
+## Design
+
+### Package placement
+
+![Package placement and request flow of one entity](BEP-1086/placement.svg)
+
+One entity sits in the layer packages of BEP-1085 as the table below shows. The REST handler and the GQL resolver call the same operation of the Service interface defined by api, and signatures use domain types only. This interface replaces the Adapter that REST and GQL shared in Python, and every operation of `service` goes through the gate and the audit record.
+
+| Package (under `internal/`) | Role in this BEP |
+|---|---|
+| `domain/<entity>` | Entity type, operation input types |
+| `api/rest/<tag>` | handler. Conversion between the generated REST code and domain types |
+| `api/graphql/resolver` | Per-entity `<entity>.resolvers.go` (hand-written), passing the selected fields, DataLoader. `api/graphql/gen/` is generated code |
+| `service/<entity>` | gate, audit record, guard, intent recording, event row append. No external calls inside a request |
+| `store/postgres/service/<entity>` | Queries, transactions, SELECT of the requested fields |
+| `assembly/<entity>` | Assembly of the components above |
+
+### Compatibility with the existing REST and GQL
+
+![API generated from the schema source and the compatibility check](BEP-1086/compat.svg)
+
+api is generated from the schema source in `api/graphql/` and `api/openapi/`, which splits `v2-schema.graphql` of the `api/legacy/` snapshot (Query 240, Mutation 414, Subscription 6 fields) and `openapi.json` (503 of 783 paths are under `/v2`), so field and path names are kept, and this BEP adds aggregate and scoped writes to the schema. Go serves the v2 API only, so the 280 paths outside `/v2` are not provided, and compatibility is checked by the schema diff check of BEP-1083 and the `relay-compiler` check, while the tool that merges the split schemas and compares them with the snapshot belongs to the schema split tool step of the [BEP-1085 Implementation Order](./BEP-1085-v2-go-code.md#implementation-order). The Go behavior at five points that match or differ from Python follows the table below.
+
+| Point | Go behavior |
+|---|---|
+| Empty scope list | Rejected (same as Python). A read without scope is the admin operation only |
+| Cursor format and order | Same as Python. base64 of `cursor:v1:<uuid>`, cursor mode fixes the order |
+| offset default and total | Same as Python. limit 10, mixing the two modes is an error, total is computed in the same query |
+| GQL that ignored page arguments | `vfsStorages` and `objectStorages` follow the arguments and are added to the allow list |
+| Source of membership scope | Graph EXISTS over `entity_memberships`. `association_groups_users` is not read |
+
+### Error format
+
+![Error code and REST, GQL responses](BEP-1086/error-format.svg)
+
+Errors are of three kinds, entity errors, field errors and system errors, and each has one `error_code`. REST returns the same code as `application/problem+json` (RFC 7807) and GQL as `errors[].extensions.code`. 4xx shows the reason as is, 5xx shows only the title, and an error is logged once at the place where it happens.
+
+| Item | Rule |
+|---|---|
+| `error_code` | `{domain}_{operation}_{detail}`. Words are joined with hyphens and the underscore is only a separator |
+| `domain` | The entity kind for an entity error, `{owner}-{field}` for a field error, `ErrorDomain` for a system error |
+| `operation` | An operation name such as create, read, search, update, soft-delete, restore, purge |
+| `detail` | A cause name such as bad-request, not-found, conflict, forbidden, unauthorized |
+| REST body | `type`, `title`, `error_code`, `msg` (optional), `data` (optional) |
+| GQL | `extensions.code`. An input validation error adds `extensions.errors` |
+| Log | trace for 4xx, error for 5xx. A layer that re-raises does not log |
+
+### scope
+
+![Scope input per access form](BEP-1086/scope.svg)
+
+A search by a non-admin requires scope, and scope comes from a per-entity input in the request body (`domain`, `project` and `user` lists, items ORed). An empty list is rejected, naming even one scope the caller cannot see rejects the whole request, and the scope kinds of the input are fixed to the scopes that can own the entity. Names and gates per form follow the table below.
+
+| Form | Path | gate |
+|---|---|---|
+| admin | `POST /v2/<entity>/search`, GQL `admin` prefix | superadmin |
+| scoped | `POST /v2/<entity>/scoped/search`, scope in the body | Per named scope |
+| my | `POST /v2/<entity>/my/search`, GQL `my` prefix | Authenticated. The user scope is built from `current_user()` |
+| public | `POST /v2/<entity>/public/<operation>` | Every authenticated user. Reads only |
+
+## Impact
+
+- WebUI: two GQL fields that ignored page arguments now follow them and are added to the allow list.
+- SDK, CLI: requests use a personal bearer token instead of the keypair HMAC signature.
+- Deletion request: purge of an entity with a lifecycle intent answers 202 without waiting.
+- Storage Proxy: tokens carry an asymmetric signature and user and permission claims.
+- Operators: events are delivered through Postgres instead of MQ and Valkey.
+
+## Implementation Order
+
+1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
+2. Standard operations and partial bulk: one entity passes the WebUI compatibility check (issue TBD)
+3. Scoped writes and relation operations: bulk writes with a scope, link and unlink work (issue TBD)
+4. aggregate: admin and scoped aggregate work (issue TBD)
+5. Events and GQL subscription: several api replicas deliver the same event (issue TBD)
+6. Auth frame and file token: personal token, cookie session and signed token work (issue TBD)
+
+## References
+
+- [BEP-1084 v2 Architecture](BEP-1084-v2-architecture.md)
+- [BEP-1085 v2 Go Code Structure](BEP-1085-v2-go-code.md)
+- [BEP-1083 v2 Development](BEP-1083-v2-development.md)
+- [BEP-1060 Nested Filters](BEP-1060-v2-connection-type-nested-filters.md)
+- [BEP-1069 Deletion Lifecycle](BEP-1069-entity-lifecycle-deletion.md)
+- [BEP-1075 Relation Operations](BEP-1075-entity-relation-operations.md)
+- [BEP-1080 aggregate](BEP-1080-aggregate-ops.md)
+- [BEP-1082 Requested Field Read](BEP-1082-requested-field-read.md)
+- BAI-1012 Epic: BEP and common foundation of the v2 API

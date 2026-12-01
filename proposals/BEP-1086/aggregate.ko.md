@@ -19,6 +19,7 @@ depends-on: [operations.ko.md, bulk.ko.md]
 |---|---|---|---|
 | admin | `POST /v2/<엔티티>/aggregate`, `admin<엔티티>Aggregate` | `{ total, groups }` | superadmin |
 | scoped | `POST /v2/<엔티티>/scoped/aggregate`, `scoped<엔티티>Aggregates` | scope 마다 `{ scope, error, total, groups }` | scope 마다 |
+
 | 항목 | 규칙 |
 |---|---|
 | 입력 | `scope`(scoped 만, 항목마다 종류 하나), `filter`, `groupBy`, `orderBy`, `limit` |

@@ -1,0 +1,69 @@
+<!-- context-for-ai
+type: detail-doc
+parent: BEP-1086 (v2 API)
+scope: Personal bearer token, cookie login session, permission decision, where SSO and TOTP attach, file token signing
+depends-on: [operations.md]
+-->
+
+# BEP-1086: Auth frame
+
+## Design
+
+### Credentials and login session
+
+![Credentials and login session](credentials.svg)
+
+There are two credentials, a personal bearer token and a login session, and the auth middleware determines the user and sets it in the request context as `current_user()`. A token is `<row id>.<secret part>`, only a hash is kept in the DB, and it is looked up by id and compared. The login session is kept in the Manager DB and sent only as an HttpOnly cookie (BEP-1084).
+
+| Item | Rule |
+|---|---|
+| Personal bearer token | Credential of the CLI, SDK and automation |
+| Login session | Credential of the WebUI. No `X-BackendAI-SessionID` header |
+| Not accepted | keypair HMAC signature |
+| Login history | `login-sessions` and `login-history` provide history, revocation and unblock |
+
+### Permission decision
+
+![Gate per operation shape](gates.svg)
+
+Each operation shape has a gate that decides permission, and the decision combines the permission bits in one SQL query that follows the RBAC graph. A denial is also written to the audit record. The target of the decision per shape follows the table below.
+
+| Shape | Decision |
+|---|---|
+| single entity | Permission on the entity id |
+| bulk | Per entity. partial puts denied items in the result |
+| scope | search and create. Per named scope, and one denial denies the whole request |
+| relation | Both end scopes |
+| global | Permission bits of the `global` singleton. MONITOR is the same as superadmin for reads only |
+| lookup | A missing key and a denial get the same response |
+| public | Every authenticated user. Used for reads only |
+
+### Where login methods attach
+
+![Login methods and session issuing](login-frame.svg)
+
+The login session, SSO and TOTP are handled by Manager api instead of webserver. OIDC is built into api, SAML uses an external broker, and TOTP applies to password login only. This BEP decides session issue and revoke, setting the user context and where the methods attach, and the request and response format per method is decided in the worker attach phase (BAI-1013).
+
+| Method | Handling |
+|---|---|
+| Password + TOTP | Check the password, then TOTP, then issue a session |
+| OIDC | The built-in callback of api finishes, then the same session is issued |
+| SAML | The result of the external broker arrives, then the same session is issued |
+| Session issue | Set the cookie, record the login history, check for blocks |
+| Session revoke | `revoke` of `login-sessions` (the user, admin) |
+| Auth plugin | How it attaches is in BEP-1088 |
+
+### File token signing
+
+![File token signing and verification](file-token.svg)
+
+Storage Proxy has no DB and cannot verify personal tokens and sessions, so api decides vfolder permission with a gate and signs the file token with an asymmetric key. The client attaches the token to Storage Proxy file requests (list, mkdir, rename, upload, download) and Storage Proxy verifies it with the public key of api. api does not call Storage Proxy synchronously, and vfolder create, delete, clone and quota record an intent that the worker calls.
+
+| Item | Rule |
+|---|---|
+| claim | vfolder id, volume, allowed op list, path prefix, read-only flag, user id, exp, kid |
+| Signature | Asymmetric key. The key is rotated by `kid`. The claim changes from the HS256 symmetric key of Python |
+| Public key | Storage Proxy fetches the public key of api over HTTP |
+| TTL | Issued per op. A few minutes for reads, shorter for destructive ops such as delete |
+| Revocation | None before expiry. Limited by TTL |
+| Files the server reads | Files shown to the user are read by the client directly, files needed for reconcile are read by the worker |
