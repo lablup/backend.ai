@@ -1457,7 +1457,7 @@ class AbstractAgent[
             async with self.registry_lock:
                 kernel_obj = self.kernel_registry.get(ev.kernel_id)
                 if kernel_obj is None:
-                    log.warning(
+                    log.debug(
                         "destroy_kernel(k:{0}, c:{1}) kernel missing (already dead?)",
                         ev.kernel_id,
                         ev.container_id,
@@ -1737,7 +1737,7 @@ class AbstractAgent[
                 # In such cases, it is safe to ignore the missing kernel_regisry item.
                 pass
             else:
-                log.warning(
+                log.debug(
                     "injecting lifecycle event (e:{}) for unknown kernel (k:{})",
                     event.name,
                     kernel_id,
