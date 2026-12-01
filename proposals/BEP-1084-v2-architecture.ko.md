@@ -21,7 +21,7 @@ v2 의 Manager api 와 worker, agent gateway, cluster gateway, node agent, Stora
 - 브랜치와 전환: BEP-1083 에서 다룹니다.
 - Go 코드 구조: BEP-1085 에서 다룹니다.
 - Go CLI: 별도 Epic 에서 다룹니다.
-- account manager, 이미지 commit, 자동 롤백, Jupyter 없는 이미지 실행: 첫 릴리스에서 제외합니다.
+- account manager, 이미지 commit, 자동 롤백, 코드 실행(session execute): 첫 릴리스에서 제외합니다.
 - Kueue 연동, agent gateway 이중화, 일부 가속기, mTLS 와 사설 CA: 후속으로 다룹니다.
 
 ## 설계
