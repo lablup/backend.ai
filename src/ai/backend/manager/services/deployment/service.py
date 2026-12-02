@@ -783,50 +783,7 @@ class DeploymentService:
             ]
         )
 
-<<<<<<< HEAD
-=======
-    async def partial_bulk_update_auto_scaling_rules(
-        self, action: PartialBulkUpdateAutoScalingRulesAction
-    ) -> BulkFieldOpsResult[ModelDeploymentAutoScalingRuleData]:
-        """Update each named rule in its own transaction, answering for every one."""
-        successes: dict[FieldIdentifier, ModelDeploymentAutoScalingRuleData] = {}
-        errors: dict[FieldIdentifier, Exception] = {}
-        for rule_id, modifier in action.modifiers.items():
-            try:
-                await self._ensure_updated_replica_bounds(rule_id, modifier)
-                successes[
-                    rule_id
-                ] = await self._deployment_repository.update_model_deployment_autoscaling_rule(
-                    rule_id, modifier
-                )
-            except BackendAIError as e:
-                errors[rule_id] = e
-        return BulkFieldOpsResult(successes=successes, errors=errors)
-
-    async def partial_bulk_purge_auto_scaling_rules(
-        self, action: PartialBulkPurgeAutoScalingRulesAction
-    ) -> BulkFieldOpsResult[ModelDeploymentAutoScalingRuleData]:
-        """Delete the named rules, answering for every one with the rule as it stood."""
-        found: dict[FieldIdentifier, ModelDeploymentAutoScalingRuleData] = {}
-        errors: dict[FieldIdentifier, Exception] = {}
-        for rule_id in action.rule_ids:
-            try:
-                found[
-                    rule_id
-                ] = await self._deployment_repository.get_model_deployment_autoscaling_rule(rule_id)
-            except BackendAIError as e:
-                errors[rule_id] = e
-        deleted = set(await self._deployment_repository.bulk_delete_autoscaling_rules(list(found)))
-        successes: dict[FieldIdentifier, ModelDeploymentAutoScalingRuleData] = {}
-        for found_id, data in found.items():
-            if found_id in deleted:
-                successes[found_id] = data
-            else:
-                errors[found_id] = AutoScalingRuleNotFound(f"Autoscaling rule {found_id} not found")
-        return BulkFieldOpsResult(successes=successes, errors=errors)
-
->>>>>>> e5fe5d97 (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
-    # ========== Access Token ==========
+# ========== Access Token ==========
 
     async def _mint_endpoint_jwt(
         self,
