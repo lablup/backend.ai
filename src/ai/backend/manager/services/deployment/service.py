@@ -181,6 +181,9 @@ from ai.backend.manager.services.deployment.actions.update_deployment import (
     UpdateDeploymentAction,
     UpdateDeploymentActionResult,
 )
+from ai.backend.manager.services.deployment.memory_estimate.calculator import (
+    AssignedMemoryCalculator,
+)
 from ai.backend.manager.services.deployment.memory_estimate.estimator import (
     DeploymentMemoryEstimator,
 )
@@ -345,6 +348,7 @@ class DeploymentService:
         deployment_revision_preset_repository: DeploymentPresetRepository | None = None,
         runtime_variant_preset_repository: RuntimeVariantPresetRepository | None = None,
         memory_estimator: DeploymentMemoryEstimator | None = None,
+        assigned_memory_calculator: AssignedMemoryCalculator | None = None,
     ) -> None:
         """Initialize deployment service with controller and repository."""
         self._deployment_controller = deployment_controller
@@ -355,7 +359,9 @@ class DeploymentService:
         self._runtime_variant_preset_repository = runtime_variant_preset_repository
         if memory_estimator is None and runtime_variant_preset_repository is not None:
             memory_estimator = DeploymentMemoryEstimator(
-                deployment_repository, runtime_variant_preset_repository
+                deployment_repository,
+                runtime_variant_preset_repository,
+                assigned_calculator=assigned_memory_calculator,
             )
         self._memory_estimator = memory_estimator
 

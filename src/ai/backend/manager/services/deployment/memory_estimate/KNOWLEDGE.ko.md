@@ -38,6 +38,22 @@ English: [KNOWLEDGE.md](KNOWLEDGE.md)
 - `assigned.py`(BAI-1852)는 resource group, 지정 agent, 자원 요청으로 GPU당 배정량을 계산한다.
 - 둘이 들어오기 전에는 "계산 안 함" 사유가 붙은 빈 결과를 돌려주므로 판정은 `unknown` 이다.
 
+## 배정량은 GPU 요청 종류에 따라 정한다
+
+| 요청 | GPU당 배정량 | 그 밖 |
+|---|---|---|
+| `cuda.device` N | resource group 의 살아 있고 스케줄 가능한 agent 의 모든 GPU 총 메모리의 최솟값과 최댓값(지정 agent 가 있으면 그 agent 만) | 그런 agent 가 없거나 GPU 메모리를 보고하지 않으면 unknown, `no_gpu_memory_reported` |
+| `cuda.shares` S | S x share 당 메모리, GPU 하나로 본다(최소 = 최대) | 설정이 없으면 unknown, `memory_per_share_missing`. tensor 나 pipeline parallel 크기가 2 이상이면 unknown, `shares_with_model_parallel` |
+| cluster 크기 2 이상 | 없음 | unknown, `cluster_size_unsupported` |
+
+- GPU당 총 메모리는 Valkey 의 agent live stat 에서 장치별 `cuda_mem` measure(`<slot 접두사>_mem`, mock accelerator 는 `<key>_mem`)의 `capacity` 다. 구조는 `{"devices": {<metric key>: {<device id>: {"capacity": ...}}}}`(`ai.backend.agent.stats`)이고 Valkey 키는 agent id 다.
+- 판정은 최솟값을 사용하고, 최댓값은 사용자에게 보여 주는 값이다.
+- share 당 메모리는 etcd 의 `config/plugins/accelerator/<plugin>/unit_mem`(`<plugin>` 은 slot 접두사)이다. mock accelerator 가 같은 key 를 읽는다(`_share_to_spec`). 상용 CUDA 플러그인의 `unit_mem` key 는 이 저장소에서 확인하지 못했다.
+- shares 요청은 장치 하나에 걸리므로 모델을 여러 GPU 로 나누는 경우는 판정하지 못한다.
+- `AssignedMemoryQuery.cluster_size` 는 병합된 revision 의 cluster 크기를 담는다(기본 1).
+- `services/factory.py` 가 `AgentGpuMemorySource` 와 `EtcdMemoryPerShareSource` 로 계산기를 만들어 `DeploymentService(assigned_memory_calculator=...)` 로 전달한다.
+- 데이터 접근은 `GpuMemorySource` 와 `MemoryPerShareSource`(`assigned_sources.py`) 뒤에 두어 계산기를 fake 로 시험한다.
+
 ## 권한 검사는 배포 생성과 같다
 
 - action 은 `CreateDeploymentAction` 처럼 project scope `CREATE` action 이다.

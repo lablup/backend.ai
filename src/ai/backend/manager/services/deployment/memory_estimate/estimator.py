@@ -105,6 +105,7 @@ class DeploymentMemoryEstimator:
                 designated_agent_ids=designated_agent_ids,
                 resource_slots=resource_slots,
                 engine=engine,
+                cluster_size=merged.cluster_size or 1,
             )
         )
         verdict = decide_verdict(required.memory, assigned.memory, engine)

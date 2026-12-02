@@ -63,6 +63,22 @@ The required amount and the assigned amount come from two separate calculators, 
 - `assigned.py` (BAI-1852) computes the assigned amount per GPU from the resource group, designated agents and resource request.
 - Until they land, both return an empty result with a "not computed" reason, so the verdict is `unknown`.
 
+## The assigned amount depends on the kind of GPU request
+
+| Request | Assigned amount per GPU | Otherwise |
+|---|---|---|
+| `cuda.device` N | min and max of the total memory of every GPU of the alive, schedulable agents of the resource group (only the designated agents when given) | no such agent or no reported GPU memory: unknown, `no_gpu_memory_reported` |
+| `cuda.shares` S | S x memory per share, as one GPU (min = max) | no setting: unknown, `memory_per_share_missing`. Tensor or pipeline parallel size 2 or more: unknown, `shares_with_model_parallel` |
+| cluster size 2 or more | none | unknown, `cluster_size_unsupported` |
+
+- The per-GPU total is the `capacity` of the per-device `cuda_mem` measure (`<slot prefix>_mem`, so `<key>_mem` for the mock accelerator) in the agent live stat in Valkey, layout `{"devices": {<metric key>: {<device id>: {"capacity": ...}}}}` (`ai.backend.agent.stats`). Valkey is keyed by the agent id.
+- The verdict uses the min; the max is shown for the user.
+- Memory per share is the etcd value `config/plugins/accelerator/<plugin>/unit_mem` (`<plugin>` is the slot prefix). The mock accelerator reads the same key (`_share_to_spec`); the commercial CUDA plugin's `unit_mem` key is not verified in this repository.
+- A shares request spans one device, so a model split over several GPUs cannot be judged by it.
+- `AssignedMemoryQuery.cluster_size` carries the merged revision's cluster size (default 1).
+- `services/factory.py` builds the calculator with `AgentGpuMemorySource` and `EtcdMemoryPerShareSource` and passes it through `DeploymentService(assigned_memory_calculator=...)`.
+- Data access sits behind `GpuMemorySource` and `MemoryPerShareSource` (`assigned_sources.py`) so the calculator is tested with fakes.
+
 ## The permission checks are those of deployment creation
 
 - The action is a project-scope `CREATE` action like `CreateDeploymentAction`.
