@@ -37,16 +37,43 @@ func (g *Gate) Single(ctx context.Context, op rbac.Operation, _ entity.RuntimeID
 }
 
 // Bulk decides an operation on each of the entities. A refusal is not an error: the
-// entities are split into Allowed and Denied. A context without a principal is an error.
+// entities are split into Allowed and Denied, each in input order. A repeated id keeps
+// every position and gets the same decision. A context without a principal is an error.
 func (g *Gate) Bulk(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
-	allowed, err := g.decide(ctx, op)
+	allowed, err := g.allowedIDs(ctx, op, ids)
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
-	if allowed {
-		return rbac.BulkDecision{Allowed: ids}, nil
+	return partition(ids, allowed), nil
+}
+
+// allowedIDs returns the ids the principal may run the operation on. The own and govern
+// bits read through the PermissionReader (Owned, Governed) join here.
+func (g *Gate) allowedIDs(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (map[entity.RuntimeID]struct{}, error) {
+	ok, err := g.decide(ctx, op)
+	if err != nil {
+		return nil, err
 	}
-	return rbac.BulkDecision{Denied: ids}, nil
+	allowed := make(map[entity.RuntimeID]struct{}, len(ids))
+	if ok {
+		for _, id := range ids {
+			allowed[id] = struct{}{}
+		}
+	}
+	return allowed, nil
+}
+
+// partition splits ids by the allowed set, keeping the input order.
+func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rbac.BulkDecision {
+	var d rbac.BulkDecision
+	for _, id := range ids {
+		if _, ok := allowed[id]; ok {
+			d.Allowed = append(d.Allowed, id)
+		} else {
+			d.Denied = append(d.Denied, id)
+		}
+	}
+	return d
 }
 
 // Scope decides an operation within the scopes. One refused scope refuses all.

@@ -3,6 +3,7 @@ package rbacsvc_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -91,6 +92,40 @@ func TestBulkSplitsByDecision(t *testing.T) {
 	}
 	if _, err := g.Bulk(context.Background(), op, ids); !errors.Is(err, errcode.Unauthorized) {
 		t.Fatalf("no principal: got %v, want Unauthorized", err)
+	}
+}
+
+func TestBulkKeepsOrderAndDuplicates(t *testing.T) {
+	g := rbacsvc.NewGate(noReader{})
+	a := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	b := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	ids := []entity.RuntimeID{b, a, b}
+	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
+
+	d, err := g.Bulk(ctxOf(rbac.Superadmin), op, ids)
+	if err != nil || !slices.Equal(d.Allowed, ids) || len(d.Denied) != 0 {
+		t.Fatalf("superadmin: %+v err=%v", d, err)
+	}
+	d, err = g.Bulk(ctxOf(rbac.User), op, ids)
+	if err != nil || !slices.Equal(d.Denied, ids) || len(d.Allowed) != 0 {
+		t.Fatalf("user: %+v err=%v", d, err)
+	}
+}
+
+func TestPartitionSplitsMixed(t *testing.T) {
+	var ids []entity.RuntimeID
+	for range 5 {
+		ids = append(ids, entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())})
+	}
+	ids = append(ids, ids[1])
+	allowed := map[entity.RuntimeID]struct{}{ids[1]: {}, ids[3]: {}}
+
+	d := rbacsvc.Partition(ids, allowed)
+	if want := []entity.RuntimeID{ids[1], ids[3], ids[1]}; !slices.Equal(d.Allowed, want) {
+		t.Errorf("Allowed = %v, want %v", d.Allowed, want)
+	}
+	if want := []entity.RuntimeID{ids[0], ids[2], ids[4]}; !slices.Equal(d.Denied, want) {
+		t.Errorf("Denied = %v, want %v", d.Denied, want)
 	}
 }
 
