@@ -37,6 +37,10 @@ class EstimateReasonCode(enum.StrEnum):
     ASSIGNED_MEMORY_MISSING = "assigned_memory_missing"
     TOO_FEW_GPUS = "too_few_gpus"
     UNUSED_GPUS = "unused_gpus"
+    NO_GPU_MEMORY_REPORTED = "no_gpu_memory_reported"
+    CLUSTER_SIZE_UNSUPPORTED = "cluster_size_unsupported"
+    MEMORY_PER_SHARE_MISSING = "memory_per_share_missing"
+    SHARES_WITH_MODEL_PARALLEL = "shares_with_model_parallel"
 
 
 @dataclass(frozen=True)

@@ -50,6 +50,7 @@ class AssignedMemoryQuery:
     designated_agent_ids: Sequence[UUID]
     resource_slots: Mapping[str, str]
     engine: EngineSettings
+    cluster_size: int = 1
 
 
 @dataclass(frozen=True)
