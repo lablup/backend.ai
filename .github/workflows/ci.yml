@@ -21,6 +21,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Path-independent build and test cache keys.
+  GOFLAGS: -trimpath
+
 jobs:
   fmt:
     runs-on: ubuntu-latest
@@ -105,7 +109,6 @@ jobs:
           path: ${{ steps.go.outputs.cache-paths }}
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
-  # Not in `ci-gate` on a pull request: it reports without blocking.
   test-short:
     runs-on: ubuntu-latest
     steps:
@@ -126,6 +129,7 @@ jobs:
           path: ${{ steps.go.outputs.cache-paths }}
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
+  # The database tests run on a push to `v2` and in `release.yml`, not on a pull request.
   test:
     if: github.event_name == 'push'
     uses: ./.github/workflows/test.yml
@@ -134,7 +138,7 @@ jobs:
   vuln:
     uses: ./.github/workflows/vuln.yml
 
-  # Not in `ci-gate` on a pull request: it reports without blocking. On a push
+  # In `ci-gate` on a pull request. On a push
   # a difference opens a pull request with the regenerated code.
   generate-diff:
     runs-on: ubuntu-latest
@@ -170,16 +174,18 @@ jobs:
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
   ci-gate:
-    needs: [fmt, lint, build]
+    needs: [fmt, lint, build, test-short, generate-diff]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in fmt lint build; do
+          for name in fmt lint build test-short generate-diff; do
             case "$name" in
               fmt) r="${{ needs.fmt.result }}" ;;
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
+              test-short) r="${{ needs.test-short.result }}" ;;
+              generate-diff) r="${{ needs.generate-diff.result }}" ;;
             esac
             echo "$name: $r"
             if [ "$r" != "success" ]; then
