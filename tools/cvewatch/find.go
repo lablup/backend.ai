@@ -109,13 +109,14 @@ func runFind(ctx context.Context, args []string, stdout io.Writer, now time.Time
 	if fs.NArg() > 0 {
 		return usageError{fmt.Errorf("find takes no argument: %q", fs.Args())}
 	}
-	start, end, err := window(*startArg, *endArg, now)
+	win, err := window(*startArg, *endArg, now)
 	if err != nil {
 		return usageError{err}
 	}
+	start, end := win.start, win.end
 
 	client := newNVDClient()
-	cves, err := searchAll(ctx, client.get, start, end)
+	cves, err := searchAll(ctx, client.get, win)
 	if err != nil {
 		return err
 	}
@@ -134,19 +135,24 @@ func runFind(ctx context.Context, args []string, stdout io.Writer, now time.Time
 }
 
 // window resolves --start and --end; an empty value takes its default.
-func window(startArg, endArg string, now time.Time) (start, end time.Time, err error) {
-	end, err = parseTime(endArg, now.UTC().Truncate(time.Microsecond))
+func window(startArg, endArg string, now time.Time) (timeWindow, error) {
+	end, err := parseTime(endArg, now.UTC().Truncate(time.Microsecond))
 	if err != nil {
-		return start, end, fmt.Errorf("--end: %w", err)
+		return timeWindow{}, fmt.Errorf("--end: %w", err)
 	}
-	start, err = parseTime(startArg, end.Add(-defaultWindow))
+	start, err := parseTime(startArg, end.Add(-defaultWindow))
 	if err != nil {
-		return start, end, fmt.Errorf("--start: %w", err)
+		return timeWindow{}, fmt.Errorf("--start: %w", err)
 	}
 	if !start.Before(end) {
-		return start, end, fmt.Errorf("--start %s is not before --end %s", isoTime(start), isoTime(end))
+		return timeWindow{}, fmt.Errorf("--start %s is not before --end %s", isoTime(start), isoTime(end))
 	}
-	return start, end, nil
+	return timeWindow{start: start, end: end}, nil
+}
+
+// timeWindow is the half-open time range a run searches.
+type timeWindow struct {
+	start, end time.Time
 }
 
 // parseTime reads an ISO date or datetime, as UTC when it carries no offset.
@@ -186,10 +192,10 @@ func nvdTime(t time.Time) string {
 type getPage func(ctx context.Context, params url.Values) (nvdPage, error)
 
 // searchAll searches each keyword and merges the hits by CVE id; the first hit wins.
-func searchAll(ctx context.Context, get getPage, start, end time.Time) (map[string]nvdCVE, error) {
+func searchAll(ctx context.Context, get getPage, win timeWindow) (map[string]nvdCVE, error) {
 	cves := map[string]nvdCVE{}
 	for _, keyword := range keywords() {
-		found, err := search(ctx, get, keyword, start, end)
+		found, err := search(ctx, get, keyword, win)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +209,8 @@ func searchAll(ctx context.Context, get getPage, start, end time.Time) (map[stri
 }
 
 // search reads every page of one keyword, in chunks of at most maxRange.
-func search(ctx context.Context, get getPage, keyword string, start, end time.Time) ([]nvdCVE, error) {
+func search(ctx context.Context, get getPage, keyword string, win timeWindow) ([]nvdCVE, error) {
+	start, end := win.start, win.end
 	var found []nvdCVE
 	for chunkStart := start; chunkStart.Before(end); {
 		chunkEnd := chunkStart.Add(maxRange)

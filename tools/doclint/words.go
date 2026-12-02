@@ -105,9 +105,18 @@ func floorMod(a, b int) int {
 	return a - floorDiv(a, b)*b
 }
 
-func split(syllable rune) (initial, vowel, final int) {
+// syllableParts are the indexes of the initial, the vowel and the final of a syllable.
+type syllableParts struct {
+	initial, vowel, final int
+}
+
+func split(syllable rune) syllableParts {
 	offset := int(syllable - syllableBase)
-	return floorDiv(offset, vowelCount*finalCount), floorMod(floorDiv(offset, finalCount), vowelCount), floorMod(offset, finalCount)
+	return syllableParts{
+		initial: floorDiv(offset, vowelCount*finalCount),
+		vowel:   floorMod(floorDiv(offset, finalCount), vowelCount),
+		final:   floorMod(offset, finalCount),
+	}
 }
 
 func join(initial, vowel, final int) rune {
@@ -184,7 +193,8 @@ func alternation(items []string) string {
 func (m *matcher) verbForms(stem string) []string {
 	runes := []rune(stem)
 	head, last := string(runes[:len(runes)-1]), runes[len(runes)-1]
-	initial, vowel, final := split(last)
+	parts := split(last)
+	initial, vowel, final := parts.initial, parts.vowel, parts.final
 	consonant := stem + class(m.verb.ConsonantEndings)
 	if final == m.droppedFinal {
 		dropped := head + string(join(initial, vowel, 0))
@@ -208,9 +218,9 @@ func (m *matcher) verbForms(stem string) []string {
 		contracted = []rune(replacement)[0]
 	case string(last) == m.verb.Irregular.Syllable && head != "":
 		headRunes := []rune(head)
-		priorInitial, priorVowel, _ := split(headRunes[len(headRunes)-1])
+		prior := split(headRunes[len(headRunes)-1])
 		return append(forms, string(headRunes[:len(headRunes)-1])+
-			string(join(priorInitial, priorVowel, m.irregularFinal))+class(m.verb.Irregular.Endings))
+			string(join(prior.initial, prior.vowel, m.irregularFinal))+class(m.verb.Irregular.Endings))
 	default:
 		replaced, ok := m.contractedVowels[vowel]
 		if !ok {
@@ -474,13 +484,19 @@ func languageOf(sc *scope, path string) string {
 	return spec.English
 }
 
+// wordFindings are the failures and the review lines of one file.
+type wordFindings struct {
+	problems, reviews []string
+}
+
 // checkWords returns the failures and the review lines of one file. numbers limits the lines.
-func checkWords(sc *scope, path string, numbers map[int]bool, rules *wordRules) (problems, reviews []string, err error) {
+func checkWords(sc *scope, path string, numbers map[int]bool, rules *wordRules) (wordFindings, error) {
 	language := languageOf(sc, path)
 	data, err := sc.read(path)
 	if err != nil {
-		return nil, nil, err
+		return wordFindings{}, err
 	}
+	var found wordFindings
 	prose := proseLines(string(data))
 	for _, number := range slices.Sorted(maps.Keys(prose)) {
 		if numbers != nil && !numbers[number] {
@@ -504,13 +520,13 @@ func checkWords(sc *scope, path string, numbers map[int]bool, rules *wordRules) 
 			}
 			message := w.message(path, number)
 			if w.advisory {
-				reviews = append(reviews, message)
+				found.reviews = append(found.reviews, message)
 			} else {
-				problems = append(problems, message)
+				found.problems = append(found.problems, message)
 			}
 		}
 	}
-	return problems, reviews, nil
+	return found, nil
 }
 
 func matchesAny(patterns []spec.Pattern, text string) bool {
@@ -576,12 +592,12 @@ func runWords(sc *scope, out *report) error {
 		if sc.stdin == nil && matchesAny(sc.spec.Words.SkippedPaths, path) {
 			continue
 		}
-		fileProblems, fileReviews, err := checkWords(sc, path, targets[path], rules)
+		found, err := checkWords(sc, path, targets[path], rules)
 		if err != nil {
 			return err
 		}
-		problems = append(problems, fileProblems...)
-		reviews = append(reviews, fileReviews...)
+		problems = append(problems, found.problems...)
+		reviews = append(reviews, found.reviews...)
 	}
 	for _, review := range reviews {
 		out.review(review)

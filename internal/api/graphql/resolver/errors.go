@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/99designs/gqlgen/graphql"
-	"github.com/google/uuid"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
@@ -20,12 +19,12 @@ const relayDomain errcode.ErrorDomain = "relay"
 
 // DecodeNodeID returns the GraphQL type name and the uuid in a Relay id. An id that
 // does not decode is an errcode.InvalidInput.
-func DecodeNodeID(id string) (string, uuid.UUID, error) {
-	typeName, u, err := compat.DecodeRelayID(id)
+func DecodeNodeID(id string) (compat.RelayID, error) {
+	v, err := compat.DecodeRelayID(id)
 	if err != nil {
-		return "", uuid.Nil, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+		return compat.RelayID{}, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
 	}
-	return typeName, u, nil
+	return v, nil
 }
 
 // DecodeID returns the typed entity id in a Relay id of the GraphQL type typeName. An
@@ -50,7 +49,7 @@ func ErrorPresenter(ctx context.Context, err error) *gqlerror.Error {
 		return out
 	}
 	status, body := problem.Of(err)
-	problem.Log(ctx, status, body.ErrorCode, err, "path", out.Path.String())
+	problem.Log(ctx, problem.Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []any{"path", out.Path.String()}})
 	out.Message = body.Msg
 	if status >= http.StatusInternalServerError || body.Msg == "" {
 		out.Message = body.Title

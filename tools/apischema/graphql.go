@@ -532,20 +532,26 @@ func removeGlob(pattern string) error {
 	return nil
 }
 
+// mergeResult is a merged document and the problems found while merging.
+type mergeResult[D any] struct {
+	Doc      D
+	Problems []string
+}
+
 // gqlMerge reads the files of the directories into one document and reports
 // the types that two files both define. A directory may be absent.
-func gqlMerge(dirs ...string) (*ast.SchemaDocument, []string, error) {
+func gqlMerge(dirs ...string) (mergeResult[*ast.SchemaDocument], error) {
 	var paths []string
 	for _, dir := range dirs {
 		p, err := filepath.Glob(filepath.Join(dir, "*"+gqlExt))
 		if err != nil {
-			return nil, nil, err
+			return mergeResult[*ast.SchemaDocument]{}, err
 		}
 		sort.Strings(p)
 		paths = append(paths, p...)
 	}
 	if len(paths) == 0 {
-		return nil, nil, fmt.Errorf("no %s file in %s", gqlExt, strings.Join(dirs, ", "))
+		return mergeResult[*ast.SchemaDocument]{}, fmt.Errorf("no %s file in %s", gqlExt, strings.Join(dirs, ", "))
 	}
 	docs := make([]*ast.SchemaDocument, len(paths))
 	labels := make([]string, len(paths))
@@ -553,11 +559,11 @@ func gqlMerge(dirs ...string) (*ast.SchemaDocument, []string, error) {
 	for i, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
-			return nil, nil, err
+			return mergeResult[*ast.SchemaDocument]{}, err
 		}
 		labels[i] = filepath.Join(filepath.Base(filepath.Dir(p)), filepath.Base(p))
 		if docs[i], err = parseGQL(labels[i], data); err != nil {
-			return nil, nil, err
+			return mergeResult[*ast.SchemaDocument]{}, err
 		}
 		all.Schema = append(all.Schema, docs[i].Schema...)
 		all.SchemaExtension = append(all.SchemaExtension, docs[i].SchemaExtension...)
@@ -612,7 +618,7 @@ func gqlMerge(dirs ...string) (*ast.SchemaDocument, []string, error) {
 		merged.DirectiveExtensions = append(merged.DirectiveExtensions, doc.DirectiveExtensions...)
 		merged.Extensions = append(merged.Extensions, doc.Extensions...)
 	}
-	return merged, problems, nil
+	return mergeResult[*ast.SchemaDocument]{Doc: merged, Problems: problems}, nil
 }
 
 func sameText(a, b *ast.SchemaDocument) bool {
@@ -732,10 +738,11 @@ func gqlRoundTrip(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, problems, err := gqlMerge(filepath.Join(root, gqlDir))
+	res, err := gqlMerge(filepath.Join(root, gqlDir))
 	if err != nil {
 		return nil, err
 	}
+	merged, problems := res.Doc, res.Problems
 	return append(problems, diffTexts("graphql", canonicalGQL(snapshot), canonicalGQL(merged))...), nil
 }
 
@@ -805,10 +812,11 @@ func validateGQL(doc *ast.SchemaDocument) error {
 
 // gqlCheck validates the schema merged from the new sources and the legacy files.
 func gqlCheck(root string) ([]string, error) {
-	merged, problems, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
+	res, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
 	if err != nil {
 		return nil, err
 	}
+	merged, problems := res.Doc, res.Problems
 	dropEmptyRoots(merged)
 	if err := validateGQL(merged); err != nil {
 		problems = append(problems, "graphql: "+strings.ReplaceAll(err.Error(), "\n", "\ngraphql: "))

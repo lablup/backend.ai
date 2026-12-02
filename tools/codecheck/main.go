@@ -9,7 +9,10 @@
 // `Release`, a cancel function) is allowed only inside a `defer`, and a `Lock`,
 // `RLock` or cancel function must be followed directly by its deferred release.
 // A goroutine (`go`, `Go`, `TryGo`) is allowed only in `internal/routine`; a test
-// file is not checked for goroutines. No file is exempt for the other checks,
+// file is not checked for goroutines. A function, function literal, function type
+// or interface method may return three or more values only as `(T, bool, error)`.
+// `errors.Is` and `errors.As` are allowed only in the directories of
+// `errorBoundaries` and in test files. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
 // (`// Code generated ... DO NOT EDIT.`), `testdata` directories and directories
 // starting with `.` or `_`.
@@ -31,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -43,17 +47,42 @@ type finding struct {
 	msg string
 }
 
-// checks returns the checks of a file. A test file is not checked for goroutines.
+// checks returns the checks of a file. A test file is not checked for goroutines
+// and for error inspection.
 func checks(test bool) []check {
-	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer}
+	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount}
 	if !test {
-		list = append(list, goroutines)
+		list = append(list, goroutines, errorInspection)
 	}
 	return list
 }
 
 // routineDir is the only directory that may start goroutines in non-test code.
 const routineDir = "internal/routine"
+
+// errorBoundaries lists the directories (slash-separated, relative to the root, exact
+// match) that may call errors.Is and errors.As in non-test code, and the trees
+// (a directory and everything under it).
+//
+//   - internal/store/postgres: TranslateError turns driver errors into errcode errors.
+//   - internal/api/rest/problem, internal/api/graphql/resolver: map an errcode error to a response.
+//   - internal/domain/errcode: defines the error type and its Is, As helpers.
+//   - internal/routine: cancellation handling.
+//   - internal/dbtest: test support that probes the database.
+//   - internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
+//   - tools: command line tools.
+func errorBoundaries() (exact, trees []string) {
+	return []string{
+		"internal/store/postgres",
+		"internal/api/rest/problem",
+		"internal/api/graphql/resolver",
+		"internal/domain/errcode",
+		"internal/routine",
+		"internal/dbtest",
+		"internal/manager/app",
+		"internal/worker/app",
+	}, []string{"tools"}
+}
 
 // embedDir is the only directory that may use `//go:embed`.
 const embedDir = "migrations"
@@ -261,17 +290,15 @@ func unlockOf(lock string) string {
 	return ""
 }
 
-// methodCall returns the receiver expression and the method name of `x.M(...)`.
-func methodCall(e ast.Expr) (recv ast.Expr, method string, ok bool) {
+// methodCall returns the selector `x.M` of a call `x.M(...)`: X is the receiver
+// expression and Sel the method name.
+func methodCall(e ast.Expr) (*ast.SelectorExpr, bool) {
 	call, ok := e.(*ast.CallExpr)
 	if !ok {
-		return nil, "", false
+		return nil, false
 	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return nil, "", false
-	}
-	return sel.X, sel.Sel.Name, true
+	return sel, ok
 }
 
 // isCancelCtor reports a call of context.WithCancel, WithTimeout, WithDeadline or
@@ -351,7 +378,7 @@ func releaseDefer(file *ast.File, _ string) []finding {
 			case *ast.CommClause:
 				out = append(out, listFindings(n.Body, handedOut)...)
 			case *ast.CallExpr:
-				if _, m, ok := methodCall(n); ok && m == "Cleanup" {
+				if sel, ok := methodCall(n); ok && sel.Sel.Name == "Cleanup" {
 					for _, a := range n.Args {
 						if _, isLit := a.(*ast.FuncLit); isLit {
 							inDefer++
@@ -367,8 +394,8 @@ func releaseDefer(file *ast.File, _ string) []finding {
 				if inDefer > 0 {
 					break
 				}
-				if recv, m, ok := methodCall(n); ok && isReleaseMethod(m) && !isOwnerField(recv, owner) {
-					out = append(out, finding{n.Pos(), m + " of " + types.ExprString(recv) + " outside defer"})
+				if sel, ok := methodCall(n); ok && isReleaseMethod(sel.Sel.Name) && !isOwnerField(sel.X, owner) {
+					out = append(out, finding{n.Pos(), sel.Sel.Name + " of " + types.ExprString(sel.X) + " outside defer"})
 				}
 				if id, ok := n.Fun.(*ast.Ident); ok && cancels[id.Name] {
 					out = append(out, finding{n.Pos(), "cancel function " + id.Name + " called outside defer"})
@@ -468,10 +495,11 @@ func listFindings(list []ast.Stmt, handedOut map[string]bool) []finding {
 		if !ok {
 			continue
 		}
-		recv, m, ok := methodCall(es.X)
-		if !ok || unlockOf(m) == "" {
+		sel, ok := methodCall(es.X)
+		if !ok || unlockOf(sel.Sel.Name) == "" {
 			continue
 		}
+		recv, m := sel.X, sel.Sel.Name
 		if !deferCalls(next, recv, "", unlockOf(m)) {
 			text := types.ExprString(recv)
 			out = append(out, finding{es.Pos(), m + " of " + text + " is not followed by defer " + unlockOf(m)})
@@ -491,8 +519,8 @@ func deferCalls(stmt ast.Stmt, recv ast.Expr, name, method string) bool {
 		id, ok := d.Call.Fun.(*ast.Ident)
 		return ok && id.Name == name && len(d.Call.Args) == 0
 	}
-	r, m, ok := methodCall(d.Call)
-	return ok && m == method && types.ExprString(r) == types.ExprString(recv)
+	sel, ok := methodCall(d.Call)
+	return ok && sel.Sel.Name == method && types.ExprString(sel.X) == types.ExprString(recv)
 }
 
 // goroutines reports a `go` statement and a one-argument call of a `Go` or `TryGo`
@@ -508,9 +536,79 @@ func goroutines(file *ast.File, dir string) []finding {
 		case *ast.GoStmt:
 			out = append(out, finding{n.Pos(), "go statement outside " + routineDir})
 		case *ast.CallExpr:
-			if _, m, ok := methodCall(n); ok && (m == "Go" || m == "TryGo") && len(n.Args) == 1 {
-				out = append(out, finding{n.Pos(), m + " call outside " + routineDir})
+			if sel, ok := methodCall(n); ok && (sel.Sel.Name == "Go" || sel.Sel.Name == "TryGo") && len(n.Args) == 1 {
+				out = append(out, finding{n.Pos(), sel.Sel.Name + " call outside " + routineDir})
 			}
+		}
+		return true
+	})
+	return out
+}
+
+// resultCount reports a function, function literal, function type or interface
+// method with three or more results unless they are `(T, bool, error)`.
+func resultCount(file *ast.File, _ string) []finding {
+	var out []finding
+	ast.Inspect(file, func(n ast.Node) bool {
+		ft, ok := n.(*ast.FuncType)
+		if !ok || ft.Results == nil {
+			return true
+		}
+		count := 0
+		var types []ast.Expr
+		for _, f := range ft.Results.List {
+			k := max(len(f.Names), 1)
+			count += k
+			for range k {
+				types = append(types, f.Type)
+			}
+		}
+		if count >= 3 && (count > 3 || !isIdent(types[1], "bool") || !isIdent(types[2], "error")) {
+			out = append(out, finding{ft.Pos(), fmt.Sprintf("%d results, want at most 2 or (T, bool, error)", count)})
+		}
+		return true
+	})
+	return out
+}
+
+func isIdent(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+// errorInspection reports errors.Is and errors.As outside the directories of
+// errorBoundaries.
+func errorInspection(file *ast.File, dir string) []finding {
+	exact, trees := errorBoundaries()
+	if slices.Contains(exact, dir) {
+		return nil
+	}
+	for _, t := range trees {
+		if dir == t || strings.HasPrefix(dir, t+"/") {
+			return nil
+		}
+	}
+	name := ""
+	for _, spec := range file.Imports {
+		if spec.Path.Value != `"errors"` {
+			continue
+		}
+		name = "errors"
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+	}
+	if name == "" || name == "_" || name == "." {
+		return nil
+	}
+	var out []finding
+	ast.Inspect(file, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Is" && sel.Sel.Name != "As" {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == name {
+			out = append(out, finding{sel.Pos(), "errors." + sel.Sel.Name + " outside the error boundaries"})
 		}
 		return true
 	})

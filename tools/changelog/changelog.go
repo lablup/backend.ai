@@ -56,28 +56,34 @@ func kindTitle(kind string) (string, bool) {
 	return "", false
 }
 
+// fragmentName is the issue key and the kind in a fragment file name.
+type fragmentName struct {
+	key  string
+	kind string
+}
+
 // parseName splits `<issue key>.<kind>.md`.
-func parseName(name string) (key, kind string, err error) {
+func parseName(name string) (fragmentName, error) {
 	stem, ok := strings.CutSuffix(name, ".md")
 	if !ok {
-		return "", "", fmt.Errorf("%s: the name must be <issue key>.<kind>.md", name)
+		return fragmentName{}, fmt.Errorf("%s: the name must be <issue key>.<kind>.md", name)
 	}
 	i := strings.LastIndex(stem, ".")
 	if i < 0 {
-		return "", "", fmt.Errorf("%s: the name must be <issue key>.<kind>.md", name)
+		return fragmentName{}, fmt.Errorf("%s: the name must be <issue key>.<kind>.md", name)
 	}
-	key, kind = stem[:i], stem[i+1:]
+	key, kind := stem[:i], stem[i+1:]
 	if !issueKeyRe().MatchString(key) {
-		return "", "", fmt.Errorf("%s: %q is not an issue key such as BAI-123", name, key)
+		return fragmentName{}, fmt.Errorf("%s: %q is not an issue key such as BAI-123", name, key)
 	}
 	if _, ok := kindTitle(kind); !ok {
 		names := make([]string, len(kinds()))
 		for j, k := range kinds() {
 			names[j] = k.name
 		}
-		return "", "", fmt.Errorf("%s: unknown kind %q (one of %s)", name, kind, strings.Join(names, ", "))
+		return fragmentName{}, fmt.Errorf("%s: unknown kind %q (one of %s)", name, kind, strings.Join(names, ", "))
 	}
-	return key, kind, nil
+	return fragmentName{key: key, kind: kind}, nil
 }
 
 // readFragments reads and validates every fragment under root. It returns the
@@ -99,11 +105,12 @@ func readFragments(root string) ([]fragment, []error) {
 			errs = append(errs, fmt.Errorf("%s: a directory is not a fragment", name))
 			continue
 		}
-		key, kind, err := parseName(name)
+		parsed, err := parseName(name)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
+		key, kind := parsed.key, parsed.kind
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			errs = append(errs, err)

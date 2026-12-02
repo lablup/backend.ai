@@ -17,9 +17,9 @@ func TestRelayIDRoundTrip(t *testing.T) {
 	if want := base64.StdEncoding.EncodeToString([]byte("Domain:" + id.String())); s != want {
 		t.Fatalf("EncodeRelayID = %q, want %q", s, want)
 	}
-	typeName, got, err := compat.DecodeRelayID(s)
-	if err != nil || typeName != "Domain" || got != id {
-		t.Fatalf("DecodeRelayID = %q, %v, %v", typeName, got, err)
+	got, err := compat.DecodeRelayID(s)
+	if err != nil || got.TypeName != "Domain" || got.ID != id {
+		t.Fatalf("DecodeRelayID = %v, %v", got, err)
 	}
 }
 
@@ -33,7 +33,7 @@ func TestDecodeRelayIDErrors(t *testing.T) {
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, _, err := compat.DecodeRelayID(in); !errors.Is(err, compat.ErrRelayID) {
+			if _, err := compat.DecodeRelayID(in); !errors.Is(err, compat.ErrRelayID) {
 				t.Fatalf("err = %v, want ErrRelayID", err)
 			}
 		})

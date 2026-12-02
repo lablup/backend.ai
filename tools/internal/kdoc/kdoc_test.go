@@ -17,8 +17,8 @@ func load(t *testing.T, text string) (Raw, error) {
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	raw, _, err := Load(path)
-	return raw, err
+	parsed, err := Load(path)
+	return parsed.Raw, err
 }
 
 func TestLoad(t *testing.T) {

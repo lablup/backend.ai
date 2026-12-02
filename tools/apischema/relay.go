@@ -70,10 +70,10 @@ func cleanDefinition(d *ast.Definition) *ast.Definition {
 }
 
 // mergeOptional merges the files of a directory, or returns nil when it has none.
-func mergeOptional(dir string) (*ast.SchemaDocument, []string, error) {
+func mergeOptional(dir string) (mergeResult[*ast.SchemaDocument], error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*"+gqlExt))
 	if err != nil || len(files) == 0 {
-		return nil, nil, err
+		return mergeResult[*ast.SchemaDocument]{}, err
 	}
 	return gqlMerge(dir)
 }
@@ -95,10 +95,11 @@ func composeRelay(root string) (*ast.SchemaDocument, error) {
 	}
 	var layers []*ast.SchemaDocument
 	for _, dir := range []string{gqlNewDir, gqlDir} {
-		doc, problems, err := mergeOptional(filepath.Join(root, dir))
+		res, err := mergeOptional(filepath.Join(root, dir))
 		if err != nil {
 			return nil, err
 		}
+		doc, problems := res.Doc, res.Problems
 		if len(problems) > 0 {
 			return nil, fmt.Errorf("the schema in %s has problems; run apischema check\n%s", dir, strings.Join(problems, "\n"))
 		}
