@@ -108,7 +108,7 @@ if TYPE_CHECKING:
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
-# ponytail: temporary until the router isolates deployments itself, so the names stay in code.
+# Option that sets the served model name, per runtime variant. Temporary until the router isolates deployments.
 _SERVED_MODEL_NAME_OPTIONS: Mapping[str, str] = {
     "vllm": "--served-model-name",
     "sglang": "--served-model-name",
@@ -437,7 +437,9 @@ class DeploymentController:
                 " revision preset, or via a model-definition.yaml in the model vfolder"
             )
         resolved_model_definition = self._with_served_model_name(
-            merged.model_definition.to_resolved(), chain.runtime_variant_name, endpoint_id
+            merged.model_definition.to_resolved(),
+            chain.runtime_variant_name,
+            self._served_model_name(endpoint_id),
         )
         if not resolved_model_definition.models:
             raise InvalidAPIParameters("model_definition.models must contain at least one entry")
@@ -477,21 +479,19 @@ class DeploymentController:
         return revision_data
 
     @staticmethod
+    def _served_model_name(deployment_id: DeploymentID) -> str:
+        return str(deployment_id)
+
+    @staticmethod
     def _with_served_model_name(
         model_definition: ModelDefinition,
         runtime_variant_name: str,
-        deployment_id: DeploymentID,
+        served_model_name: str,
     ) -> ModelDefinition:
-        """Append the served-name option of the variant (the deployment id) to each start command.
-
-        Replicas of different deployments otherwise report the same model name and the
-        router mixes them. Skipped for a variant without an option, an empty start command
-        and a start command that already sets the option.
-        """
+        """Set the served model name in each start command unless it is already set."""
         option = _SERVED_MODEL_NAME_OPTIONS.get(runtime_variant_name)
         if option is None:
             return model_definition
-        suffix = shlex.join([option, str(deployment_id)])
         models = []
         for model in model_definition.models:
             service = model.service
@@ -499,7 +499,8 @@ class DeploymentController:
             if service is None or not command or option in shlex.split(command):
                 models.append(model)
                 continue
-            new_service = service.model_copy(update={"start_command": f"{command} {suffix}"})
+            command_with_name = f"{command} {option} {shlex.quote(served_model_name)}"
+            new_service = service.model_copy(update={"start_command": command_with_name})
             models.append(model.model_copy(update={"service": new_service}))
         return model_definition.model_copy(update={"models": models})
 
