@@ -6,19 +6,28 @@ import dataclasses
 import json
 from collections.abc import Mapping
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 
+from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
+from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.model_deployment.memory_estimate import (
     AssignedMemory,
     EngineSettings,
     EstimateReasonCode,
     MemoryVerdict,
 )
-from ai.backend.manager.data.vfolder.types import VFolderLocation, VFolderOwnershipType
+from ai.backend.manager.data.deployment.creator import ModelRevisionCreator, VFolderMountsCreator
+from ai.backend.manager.data.deployment.types import ExecutionSpec, RevisionDraft
+from ai.backend.manager.data.vfolder.types import VFolderData
 from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
+from ai.backend.manager.services.deployment.actions.estimate_memory import (
+    EstimateDeploymentMemoryAction,
+)
 from ai.backend.manager.services.deployment.memory_estimate.calculator import (
     RequiredMemoryQuery,
     RequiredMemoryResult,
@@ -30,6 +39,8 @@ from ai.backend.manager.services.deployment.memory_estimate.required import (
     VFolderRequiredMemoryCalculator,
 )
 from ai.backend.manager.services.deployment.memory_estimate.verdict import decide_verdict
+from ai.backend.manager.services.deployment.service import DeploymentService
+from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
 
 GiB = 1024**3
 
@@ -64,14 +75,17 @@ class _FakeStorageClient:
                 {
                     "name": name,
                     "type": "FILE",
-                    "stat": {
-                        "size": self._sizes.get(prefix + name, len(self._files[prefix + name]))
-                    },
+                    "stat": {"size": self._size_of(prefix + name)},
                 }
                 for name in sorted(names)
             ]
             + [{"name": "subdir", "type": "DIRECTORY", "stat": {"size": 4096}}]
         }
+
+    def _size_of(self, path: str) -> int:
+        if path in self._sizes:
+            return self._sizes[path]
+        return len(self._files[path])
 
     async def fetch_file_content(self, volume: str, vfid: str, relpath: str) -> bytes:
         content = self._files.get(relpath.removeprefix("./"))
@@ -88,12 +102,13 @@ def _calculator(
     storage_manager.get_proxy_and_volume.return_value = ("proxy", "volume")
     storage_manager.get_manager_facing_client.return_value = client
 
-    async def locate(vfolder_id: UUID) -> VFolderLocation:
-        return VFolderLocation(
+    async def locate(vfolder_id: UUID) -> VFolderData:
+        return MagicMock(
+            spec=VFolderData,
             id=vfolder_id,
             quota_scope_id=None,
             host="proxy:volume",
-            ownership_type=VFolderOwnershipType.USER,
+            unmanaged_path=None,
         )
 
     return VFolderRequiredMemoryCalculator(StorageProxyModelFolderReader(storage_manager, locate))
@@ -309,3 +324,52 @@ class TestModelDirectory:
         result = await _calculator(sizes, files).calculate(_query(_engine(), subpath="base"))
 
         assert result.memory.weights_bytes == 7 * GiB
+
+
+class TestWiredIntoTheService:
+    async def test_the_service_estimate_uses_the_vfolder_calculator(
+        self, qwen3_files: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            RevisionDraftReader,
+            "read_for_deployment_revision",
+            AsyncMock(return_value=[RevisionDraft(resource_slots={"cuda.device": "1"})]),
+        )
+        deployment_repository = MagicMock()
+        deployment_repository.resolve_user_vfolder_permissions = AsyncMock(return_value={})
+        preset_repository = MagicMock()
+        preset_repository.get_by_runtime_variant = AsyncMock(return_value=[])
+        service = DeploymentService(
+            MagicMock(),
+            deployment_repository,
+            agent_repository=MagicMock(),
+            appproxy_client_pool=MagicMock(),
+            runtime_variant_preset_repository=preset_repository,
+            required_memory_calculator=_calculator(QWEN3_SIZES, qwen3_files),
+        )
+        revision = ModelRevisionCreator(
+            image_id=ImageID(uuid4()),
+            mounts=VFolderMountsCreator(
+                model_vfolder_id=VFolderUUID(uuid4()),
+                model_definition_path=None,
+                model_mount_destination="/models",
+                extra_mounts=[],
+                model_mount_perm=None,
+            ),
+            execution=ExecutionSpec(runtime_variant_id=RuntimeVariantID(uuid4())),
+        )
+        action = EstimateDeploymentMemoryAction(
+            project_id=ProjectID(uuid4()),
+            requester_id=uuid4(),
+            resource_group_name="default",
+            designated_agents=frozenset(),
+            revision=revision,
+        )
+
+        estimate = (await service.estimate_memory(action)).estimate
+
+        assert estimate.required.weights_bytes == 7 * GiB
+        assert estimate.required.kv_cache_bytes == 36 * GiB
+        assert EstimateReasonCode.REQUIRED_MEMORY_NOT_COMPUTED not in {
+            reason.code for reason in estimate.reasons
+        }

@@ -101,8 +101,9 @@ def count_kv_cache(
 
 def _text_config(config: dict[str, Any]) -> dict[str, Any]:
     """A multimodal model keeps the language model's keys under ``text_config``."""
-    if "num_hidden_layers" not in config and isinstance(config.get("text_config"), dict):
-        return config["text_config"]
+    nested = config.get("text_config")
+    if "num_hidden_layers" not in config and isinstance(nested, dict):
+        return {str(key): value for key, value in nested.items()}
     return config
 
 

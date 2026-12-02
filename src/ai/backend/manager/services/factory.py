@@ -152,6 +152,12 @@ from ai.backend.manager.services.auto_generated_file.processors import AutoGener
 from ai.backend.manager.services.client_ip_masking.processors import ClientIPMaskingProcessors
 from ai.backend.manager.services.container_registry.processors import ContainerRegistryProcessors
 from ai.backend.manager.services.container_registry.service import ContainerRegistryService
+from ai.backend.manager.services.deployment.memory_estimate.model_folder import (
+    StorageProxyModelFolderReader,
+)
+from ai.backend.manager.services.deployment.memory_estimate.required import (
+    VFolderRequiredMemoryCalculator,
+)
 from ai.backend.manager.services.deployment.processors import DeploymentProcessors
 from ai.backend.manager.services.deployment.service import DeploymentService
 from ai.backend.manager.services.deployment_revision_preset.processors import (
@@ -588,6 +594,11 @@ def create_services(args: ServiceArgs, action_registry: ProcessorRegistry[Any]) 
             deployment_revision_preset_repository=repositories.deployment_revision_preset.repository,
             runtime_variant_preset_repository=repositories.runtime_variant_preset.repository,
             appproxy_client_pool=args.appproxy_client_pool,
+            required_memory_calculator=VFolderRequiredMemoryCalculator(
+                StorageProxyModelFolderReader(
+                    args.storage_manager, repositories.vfolder.repository.get_by_id
+                )
+            ),
         ),
         idle_checker_assignment=IdleCheckerAssignmentService(repositories.idle_checker.repository),
         scheduling_history=SchedulingHistoryService(repositories.scheduling_history.repository),

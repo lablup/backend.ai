@@ -12,7 +12,8 @@ from ai.backend.manager.clients.storage_proxy.manager_facing_client import (
     StorageProxyManagerFacingClient,
 )
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
-from ai.backend.manager.data.vfolder.types import VFolderLocation
+from ai.backend.manager.data.vfolder.types import VFolderData
+from ai.backend.manager.defs import is_unmanaged
 from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
 
 __all__ = (
@@ -21,8 +22,8 @@ __all__ = (
     "VFolderLocator",
 )
 
-VFolderLocator = Callable[[UUID], Awaitable[VFolderLocation]]
-"""Resolves a vfolder id to where it lives in storage."""
+VFolderLocator = Callable[[UUID], Awaitable[VFolderData]]
+"""Resolves a vfolder id to its data, such as ``VFolderRepository.get_by_id``."""
 
 _FILE_TYPE = "FILE"
 
@@ -72,9 +73,11 @@ class StorageProxyModelFolderReader:
         return content or None
 
     async def _resolve(self, vfolder_id: UUID) -> _Target:
-        location = await self._locate(vfolder_id)
-        vfid = VFolderID(location.quota_scope_id, location.id)
-        proxy_name, volume = self._storage_manager.get_proxy_and_volume(location.host)
+        vfolder = await self._locate(vfolder_id)
+        vfid = VFolderID(vfolder.quota_scope_id, vfolder.id)
+        proxy_name, volume = self._storage_manager.get_proxy_and_volume(
+            vfolder.host, is_unmanaged(vfolder.unmanaged_path)
+        )
         return _Target(
             volume=volume,
             vfid=str(vfid),
