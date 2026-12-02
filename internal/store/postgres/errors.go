@@ -1,0 +1,49 @@
+package postgres
+
+import (
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
+
+// SQLSTATE codes TranslateError maps.
+const (
+	sqlstateNotNull    = "23502"
+	sqlstateForeignKey = "23503"
+	sqlstateUnique     = "23505"
+	sqlstateCheck      = "23514"
+)
+
+// TranslateError turns a database error of an operation on owner into an errcode
+// error that wraps err. It maps nil to nil, pgx.ErrNoRows to NotFound, unique
+// violation to Conflict, foreign key violation to Conflict for SoftDelete and Purge
+// (the row is still referenced) and to InvalidInput for the other operations, and
+// check and not-null violation to InvalidInput. Any other error is returned unchanged.
+func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errcode.NewEntity(owner, op, errcode.NotFound).Wrap(err)
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return err
+	}
+	switch pgErr.Code {
+	case sqlstateUnique:
+		return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
+	case sqlstateForeignKey:
+		if op == errcode.SoftDelete || op == errcode.Purge {
+			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
+		}
+		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+	case sqlstateCheck, sqlstateNotNull:
+		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+	}
+	return err
+}

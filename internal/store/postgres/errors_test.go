@@ -1,0 +1,91 @@
+package postgres_test
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/store/postgres"
+)
+
+const owner = "domain"
+
+func TestTranslateErrorPassThrough(t *testing.T) {
+	if got := postgres.TranslateError(nil, owner, errcode.Read); got != nil {
+		t.Errorf("TranslateError(nil) = %v, want nil", got)
+	}
+
+	err := postgres.TranslateError(fmt.Errorf("get: %w", pgx.ErrNoRows), owner, errcode.Read)
+	if !errors.Is(err, errcode.NotFound) || !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("TranslateError(ErrNoRows) = %v, want NotFound wrapping ErrNoRows", err)
+	}
+	var e *errcode.Error
+	if !errors.As(err, &e) || e.Code() != "domain_read_not-found" {
+		t.Errorf("code = %v, want domain_read_not-found", err)
+	}
+
+	unknown := errors.New("unknown")
+	if got := postgres.TranslateError(unknown, owner, errcode.Read); got != unknown {
+		t.Errorf("TranslateError(unknown) = %v, want the error unchanged", got)
+	}
+}
+
+func TestTranslateErrorSQLState(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	setup := []string{
+		"CREATE TABLE tr_parent (id int PRIMARY KEY)",
+		"CREATE TABLE tr_child (id int PRIMARY KEY, parent_id int REFERENCES tr_parent (id), name text NOT NULL DEFAULT 'x', n int CHECK (n >= 0))",
+		"INSERT INTO tr_parent (id) VALUES (1)",
+		"INSERT INTO tr_child (id, parent_id) VALUES (1, 1)",
+	}
+	for _, q := range setup {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name string
+		sql  string
+		op   errcode.Operation
+		want errcode.Kind
+	}{
+		{"unique", "INSERT INTO tr_parent (id) VALUES (1)", errcode.Create, errcode.Conflict},
+		{"foreign key on create", "INSERT INTO tr_child (id, parent_id) VALUES (2, 99)", errcode.Create, errcode.InvalidInput},
+		{"foreign key on update", "UPDATE tr_child SET parent_id = 99", errcode.Update, errcode.InvalidInput},
+		{"foreign key on soft delete", "DELETE FROM tr_parent WHERE id = 1", errcode.SoftDelete, errcode.Conflict},
+		{"foreign key on purge", "DELETE FROM tr_parent WHERE id = 1", errcode.Purge, errcode.Conflict},
+		{"check", "INSERT INTO tr_child (id, n) VALUES (3, -1)", errcode.Create, errcode.InvalidInput},
+		{"not null", "INSERT INTO tr_child (id, name) VALUES (4, NULL)", errcode.Create, errcode.InvalidInput},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(ctx, tt.sql)
+			if err == nil {
+				t.Fatal("the statement did not fail")
+			}
+			got := postgres.TranslateError(err, owner, tt.op)
+			if !errors.Is(got, tt.want) {
+				t.Errorf("TranslateError() = %v, want kind %s", got, tt.want)
+			}
+			if !errors.Is(got, err) {
+				t.Errorf("TranslateError() = %v, does not wrap the original error", got)
+			}
+		})
+	}
+
+	t.Run("syntax error is unchanged", func(t *testing.T) {
+		_, err := pool.Exec(ctx, "SELEC 1")
+		if err == nil {
+			t.Fatal("the statement did not fail")
+		}
+		if got := postgres.TranslateError(err, owner, errcode.Read); got != err {
+			t.Errorf("TranslateError() = %v, want the error unchanged", got)
+		}
+	})
+}
