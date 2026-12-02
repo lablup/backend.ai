@@ -40,7 +40,8 @@ The manager and the worker are built from the layers below. A request flows from
 Query rules:
 
 - A query file is `queries/<entity>_service.sql` (the service store) or `queries/<entity>_reconcile.sql` (the reconcile store).
-- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Get<Entity>ByName`, `Update<Entity>`, `RecordIntent<Entity>`. Write the standard operations of the Store interface and no ad-hoc lookup. A dynamic filter or order is not a sqlc query; it goes through `store/postgres/search`.
+- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Update<Entity>` (user-editable fields only, never intent or status), `SoftDelete<Entity>`, `Restore<Entity>`, `Purge<Entity>`. `SoftDelete`, `Restore` and `Purge` set only fixed values (for example `intent` active to deleted) and put the allowed transition in the WHERE clause. Write no other lookup.
+- Admin search, scoped search and aggregate are not sqlc queries; the search frame (`store/postgres/search`) builds them.
 - Select and insert named columns; `SELECT *` and an `INSERT` without a column list are not allowed.
 - Call a generated query with the pool or transaction as the `db` argument: `sqlgen.New().GetDomain(ctx, db, id)`. A uuid column maps to `github.com/google/uuid.UUID`.
 - `sqlc.yaml` sets `omit_unused_structs: true` (`gen/models.go` holds only the types the queries use) and `analyzer.database: false`, so generation needs no database.
