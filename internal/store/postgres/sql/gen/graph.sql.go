@@ -52,7 +52,7 @@ func (q *Queries) DeleteMembershipCaps(ctx context.Context, db DBTX, membershipI
 	return err
 }
 
-const insertGraphNode = `-- name: InsertGraphNode :one
+const insertGraphNode = `-- name: InsertGraphNode :many
 INSERT INTO virtual_entities (entity_type, entity_id)
 VALUES ($1, $2)
 ON CONFLICT (entity_type, entity_id) DO NOTHING
@@ -64,11 +64,24 @@ type InsertGraphNodeParams struct {
 	EntityID   uuid.UUID
 }
 
-func (q *Queries) InsertGraphNode(ctx context.Context, db DBTX, arg InsertGraphNodeParams) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, insertGraphNode, arg.EntityType, arg.EntityID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) InsertGraphNode(ctx context.Context, db DBTX, arg InsertGraphNodeParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, insertGraphNode, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertGraphSelfGovern = `-- name: InsertGraphSelfGovern :exec
@@ -152,7 +165,7 @@ func (q *Queries) InsertScopeBindings(ctx context.Context, db DBTX, arg InsertSc
 	return err
 }
 
-const selectGraphNode = `-- name: SelectGraphNode :one
+const selectGraphNode = `-- name: SelectGraphNode :many
 SELECT id
 FROM virtual_entities
 WHERE entity_type = $1 AND entity_id = $2
@@ -163,11 +176,24 @@ type SelectGraphNodeParams struct {
 	EntityID   uuid.UUID
 }
 
-func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphNodeParams) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, selectGraphNode, arg.EntityType, arg.EntityID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) SelectGraphNode(ctx context.Context, db DBTX, arg SelectGraphNodeParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, selectGraphNode, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectRelatedShareIDs = `-- name: SelectRelatedShareIDs :many
