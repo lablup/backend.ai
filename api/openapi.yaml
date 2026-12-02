@@ -20,20 +20,6 @@ components:
           minimum: 0
           type: integer
       type: object
-    PageResult:
-      description: The page fields of a search result. A result schema adds `items` with allOf.
-      properties:
-        hasNextPage:
-          type: boolean
-        hasPreviousPage:
-          type: boolean
-        totalCount:
-          description: The number of rows that match the filter.
-          type: integer
-      required:
-        - totalCount
-        - hasNextPage
-      type: object
     Problem:
       description: The body of an error response (application/problem+json).
       properties:

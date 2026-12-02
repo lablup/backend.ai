@@ -33,19 +33,9 @@ type ComplexityRoot struct {
 		Name func(childComplexity int) int
 	}
 
-	FrameConnection struct {
-		Count    func(childComplexity int) int
-		Edges    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	FrameEdge struct {
-		Node func(childComplexity int) int
-	}
-
-	PageInfo struct {
-		HasNextPage     func(childComplexity int) int
-		HasPreviousPage func(childComplexity int) int
+	FramePage struct {
+		Items func(childComplexity int) int
+		Total func(childComplexity int) int
 	}
 
 	Query struct {
@@ -83,44 +73,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Frame.Name(childComplexity), true
 
-	case "FrameConnection.count":
-		if e.ComplexityRoot.FrameConnection.Count == nil {
+	case "FramePage.items":
+		if e.ComplexityRoot.FramePage.Items == nil {
 			break
 		}
 
-		return e.ComplexityRoot.FrameConnection.Count(childComplexity), true
-	case "FrameConnection.edges":
-		if e.ComplexityRoot.FrameConnection.Edges == nil {
+		return e.ComplexityRoot.FramePage.Items(childComplexity), true
+	case "FramePage.total":
+		if e.ComplexityRoot.FramePage.Total == nil {
 			break
 		}
 
-		return e.ComplexityRoot.FrameConnection.Edges(childComplexity), true
-	case "FrameConnection.pageInfo":
-		if e.ComplexityRoot.FrameConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.FrameConnection.PageInfo(childComplexity), true
-
-	case "FrameEdge.node":
-		if e.ComplexityRoot.FrameEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.FrameEdge.Node(childComplexity), true
-
-	case "PageInfo.hasNextPage":
-		if e.ComplexityRoot.PageInfo.HasNextPage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.HasNextPage(childComplexity), true
-	case "PageInfo.hasPreviousPage":
-		if e.ComplexityRoot.PageInfo.HasPreviousPage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.HasPreviousPage(childComplexity), true
+		return e.ComplexityRoot.FramePage.Total(childComplexity), true
 
 	case "Query.frame":
 		if e.ComplexityRoot.Query.Frame == nil {
@@ -255,20 +219,6 @@ interface Node {
 }
 
 """
-Information to aid in pagination.
-"""
-type PageInfo {
-  """
-  Is there a page after this one?
-  """
-  hasNextPage: Boolean!
-  """
-  Is there a page before this one?
-  """
-  hasPreviousPage: Boolean!
-}
-
-"""
 Added in 24.09.0. Sort direction for ordering
 """
 enum OrderDirection {
@@ -295,19 +245,14 @@ type Frame implements Node {
   name: String!
 }
 
-type FrameEdge {
-  node: Frame!
-}
-
-type FrameConnection {
-  pageInfo: PageInfo!
-  edges: [FrameEdge!]!
-  count: Int!
+type FramePage {
+  items: [Frame!]!
+  total: Int!
 }
 
 extend type Query {
   frame(id: ID!): Frame
-  frames(limit: Int = null, offset: Int = null): FrameConnection
+  frames(limit: Int = null, offset: Int = null): FramePage
 }
 `, BuiltIn: false},
 }
@@ -327,34 +272,14 @@ func (ec *executionContext) childFields_Frame(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Frame", field.Name)
 }
 
-func (ec *executionContext) childFields_FrameConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_FramePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_FrameConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_FrameConnection_edges(ctx, field)
-	case "count":
-		return ec.fieldContext_FrameConnection_count(ctx, field)
+	case "items":
+		return ec.fieldContext_FramePage_items(ctx, field)
+	case "total":
+		return ec.fieldContext_FramePage_total(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type FrameConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_FrameEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "node":
-		return ec.fieldContext_FrameEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type FrameEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_PageInfo(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "hasNextPage":
-		return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
-	case "hasPreviousPage":
-		return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type FramePage", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

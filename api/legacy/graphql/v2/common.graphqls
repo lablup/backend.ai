@@ -1295,6 +1295,28 @@ input OperationTypeFilter {
 }
 
 """
+Information to aid in pagination.
+"""
+type PageInfo {
+  """
+  When paginating forwards, are there more items?
+  """
+  hasNextPage: Boolean!
+  """
+  When paginating backwards, are there more items?
+  """
+  hasPreviousPage: Boolean!
+  """
+  When paginating backwards, the cursor to continue.
+  """
+  startCursor: String
+  """
+  When paginating forwards, the cursor to continue.
+  """
+  endCursor: String
+}
+
+"""
 Added in 26.10.0. One entity a partial bulk operation named and did not process.
 """
 type PartialBulkFailure {

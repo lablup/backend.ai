@@ -25,6 +25,6 @@
 <polygon class="ah" points="334,228 346,228 340,234"/>
 <rect class="box" x="30" y="234" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="255.0" text-anchor="middle">결과</text>
-<text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount, hasNextPage</text>
+<text class="s" x="340.0" y="273.0" text-anchor="middle">items, total</text>
 <text class="s" x="340.0" y="291.0" text-anchor="middle">soft delete 한 행은 목록에서 빠지고 filter 로 포함</text>
 </svg>

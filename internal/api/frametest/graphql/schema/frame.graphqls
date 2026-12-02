@@ -6,17 +6,12 @@ type Frame implements Node {
   name: String!
 }
 
-type FrameEdge {
-  node: Frame!
-}
-
-type FrameConnection {
-  pageInfo: PageInfo!
-  edges: [FrameEdge!]!
-  count: Int!
+type FramePage {
+  items: [Frame!]!
+  total: Int!
 }
 
 extend type Query {
   frame(id: ID!): Frame
-  frames(limit: Int = null, offset: Int = null): FrameConnection
+  frames(limit: Int = null, offset: Int = null): FramePage
 }

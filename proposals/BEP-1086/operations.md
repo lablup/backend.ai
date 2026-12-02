@@ -35,7 +35,7 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | admin search | `POST /v2/<entity>/search`. superadmin, no scope |
 | scoped search | `POST /v2/<entity>/scoped/search`. scope required (the scope section of BEP-1086) |
 | offset | `limit`, `offset`. The requested order applies. A nullable order column puts NULL last |
-| Result | `items`, `totalCount`, `hasNextPage` |
+| Result | `items`, `total` |
 | GQL | `admin`, `scoped` and `my` prefixes. The arguments `limit` and `offset` are accepted |
 
 Names of offset and cursor search (cursor search is not implemented)

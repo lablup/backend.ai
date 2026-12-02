@@ -21,14 +21,10 @@ type Frame struct {
 	Name string             `json:"name"`
 }
 
-// FrameSearchResult defines model for FrameSearchResult.
-type FrameSearchResult struct {
-	HasNextPage     bool    `json:"hasNextPage"`
-	HasPreviousPage *bool   `json:"hasPreviousPage,omitempty"`
-	Items           []Frame `json:"items"`
-
-	// TotalCount The number of rows that match the filter.
-	TotalCount int `json:"totalCount"`
+// FramePage defines model for FramePage.
+type FramePage struct {
+	Items []Frame `json:"items"`
+	Total int     `json:"total"`
 }
 
 // PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
@@ -38,15 +34,6 @@ type PageInput struct {
 
 	// Offset The number of rows to skip.
 	Offset *int `json:"offset,omitempty"`
-}
-
-// PageResult The page fields of a search result. A result schema adds `items` with allOf.
-type PageResult struct {
-	HasNextPage     bool  `json:"hasNextPage"`
-	HasPreviousPage *bool `json:"hasPreviousPage,omitempty"`
-
-	// TotalCount The number of rows that match the filter.
-	TotalCount int `json:"totalCount"`
 }
 
 // Problem The body of an error response (application/problem+json).
@@ -263,7 +250,7 @@ type SearchFramesResponseObject interface {
 	VisitSearchFramesResponse(w http.ResponseWriter) error
 }
 
-type SearchFrames200JSONResponse FrameSearchResult
+type SearchFrames200JSONResponse FramePage
 
 func (response SearchFrames200JSONResponse) VisitSearchFramesResponse(w http.ResponseWriter) error {
 

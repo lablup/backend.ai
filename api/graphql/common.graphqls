@@ -16,20 +16,6 @@ interface Node {
 }
 
 """
-Information to aid in pagination.
-"""
-type PageInfo {
-  """
-  Is there a page after this one?
-  """
-  hasNextPage: Boolean!
-  """
-  Is there a page before this one?
-  """
-  hasPreviousPage: Boolean!
-}
-
-"""
 Added in 24.09.0. Sort direction for ordering
 """
 enum OrderDirection {

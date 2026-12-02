@@ -11,17 +11,18 @@ components:
         - id
         - name
       type: object
-    FrameSearchResult:
-      allOf:
-        - $ref: '#/components/schemas/PageResult'
-        - properties:
-            items:
-              items:
-                $ref: '#/components/schemas/Frame'
-              type: array
-          required:
-            - items
-          type: object
+    FramePage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Frame'
+          type: array
+        total:
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     PageInput:
       description: The page arguments of a search. With no argument the page is limit 10, offset 0.
       properties:
@@ -33,20 +34,6 @@ components:
           description: The number of rows to skip.
           minimum: 0
           type: integer
-      type: object
-    PageResult:
-      description: The page fields of a search result. A result schema adds `items` with allOf.
-      properties:
-        hasNextPage:
-          type: boolean
-        hasPreviousPage:
-          type: boolean
-        totalCount:
-          description: The number of rows that match the filter.
-          type: integer
-      required:
-        - totalCount
-        - hasNextPage
       type: object
     Problem:
       description: The body of an error response (application/problem+json).
@@ -115,7 +102,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FrameSearchResult'
+                $ref: '#/components/schemas/FramePage'
           description: A page of frames.
         "400":
           content:

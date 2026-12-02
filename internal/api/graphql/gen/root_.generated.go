@@ -28,11 +28,6 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
-	PageInfo struct {
-		HasNextPage     func(childComplexity int) int
-		HasPreviousPage func(childComplexity int) int
-	}
-
 	Query struct {
 		Node  func(childComplexity int, id string) int
 		Nodes func(childComplexity int, ids []string) int
@@ -52,19 +47,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
-
-	case "PageInfo.hasNextPage":
-		if e.ComplexityRoot.PageInfo.HasNextPage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.HasNextPage(childComplexity), true
-	case "PageInfo.hasPreviousPage":
-		if e.ComplexityRoot.PageInfo.HasPreviousPage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.HasPreviousPage(childComplexity), true
 
 	case "Query.node":
 		if e.ComplexityRoot.Query.Node == nil {
@@ -173,20 +155,6 @@ interface Node {
   The Globally Unique ID of this object
   """
   id: ID!
-}
-
-"""
-Information to aid in pagination.
-"""
-type PageInfo {
-  """
-  Is there a page after this one?
-  """
-  hasNextPage: Boolean!
-  """
-  Is there a page before this one?
-  """
-  hasPreviousPage: Boolean!
 }
 
 """

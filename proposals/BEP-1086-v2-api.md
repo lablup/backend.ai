@@ -27,7 +27,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The WebUI `v2` branch compiles with relay-compiler against the generated schema | BAI-1012 |
 | Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
-| aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
+| aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the total of search | (issue TBD) |
 | Events and GQL subscription | No event row or delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
 | Auth frame and file token | No auth or token signing (`cmd/` holds `doc.go` only) | Requests work with a personal token and a cookie session, and api issues a signed file token | (issue TBD) |
 

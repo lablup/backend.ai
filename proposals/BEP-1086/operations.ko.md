@@ -35,7 +35,7 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | admin search | `POST /v2/<엔티티>/search`. superadmin, scope 없음 |
 | scoped search | `POST /v2/<엔티티>/scoped/search`. scope 필수(BEP-1086 의 scope 절) |
 | offset | `limit`, `offset`. 요청한 정렬을 적용. NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
-| 결과 | `items`, `totalCount`, `hasNextPage` |
+| 결과 | `items`, `total` |
 | GQL | `admin`, `scoped`, `my` 접두사. `limit`, `offset` 인자를 받음 |
 
 offset search 와 cursor search 의 이름 (cursor search 는 구현하지 않음)

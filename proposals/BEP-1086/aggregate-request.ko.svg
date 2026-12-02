@@ -21,5 +21,5 @@
 <text class="t" x="340.0" y="223.0" text-anchor="middle">scoped 는 partial bulk</text>
 <text class="s" x="340.0" y="241.0" text-anchor="middle">스코프마다 검사하고 값 또는 오류, 요청 순서</text>
 <rect class="ext" x="30" y="276" width="620" height="40" rx="10"/>
-<text class="t" x="340.0" y="300.0" text-anchor="middle">같은 scope, filter 에서 total.count 는 search 의 totalCount 와 같음</text>
+<text class="t" x="340.0" y="300.0" text-anchor="middle">같은 scope, filter 에서 total.count 는 search 의 total 와 같음</text>
 </svg>

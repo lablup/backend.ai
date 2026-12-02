@@ -100,19 +100,19 @@ func TestRESTSearchPages(t *testing.T) {
 
 	t.Run("no arguments is limit 10 offset 0", func(t *testing.T) {
 		got := search(`{}`)
-		if n := len(items(got)); n != 5 || got["totalCount"] != float64(5) || got["hasNextPage"] != false {
+		if n := len(items(got)); n != 5 || got["total"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset form", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":1}`)
-		if names := items(got); strings.Join(names, ",") != "frame-2,frame-3" || got["hasNextPage"] != true {
+		if names := items(got); strings.Join(names, ",") != "frame-2,frame-3" || got["total"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset past the page continues", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":3}`)
-		if names := items(got); strings.Join(names, ",") != "frame-4,frame-5" || got["hasNextPage"] != false || got["hasPreviousPage"] != true {
+		if names := items(got); strings.Join(names, ",") != "frame-4,frame-5" || got["total"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
@@ -192,14 +192,14 @@ func TestGraphQLOperationResponds(t *testing.T) {
 		t.Fatalf("response = %v", got)
 	}
 
-	conn := gql(t, h, `{ frames(limit: 2) { count pageInfo { hasNextPage hasPreviousPage } edges { node { name } } } }`)
-	frames := conn["data"].(map[string]any)["frames"].(map[string]any)
-	edges := frames["edges"].([]any)
-	if frames["count"] != float64(5) || len(edges) != 2 || frames["pageInfo"].(map[string]any)["hasNextPage"] != true {
-		t.Fatalf("response = %v", conn)
+	page := gql(t, h, `{ frames(limit: 2) { total items { name } } }`)
+	frames := page["data"].(map[string]any)["frames"].(map[string]any)
+	items := frames["items"].([]any)
+	if frames["total"] != float64(5) || len(items) != 2 {
+		t.Fatalf("response = %v", page)
 	}
-	if name := edges[1].(map[string]any)["node"].(map[string]any)["name"]; name != "frame-2" {
-		t.Fatalf("second edge = %v", edges[1])
+	if name := items[1].(map[string]any)["name"]; name != "frame-2" {
+		t.Fatalf("second item = %v", items[1])
 	}
 }
 
@@ -227,7 +227,7 @@ func TestGraphQLErrorsTakeTheErrorShape(t *testing.T) {
 		{"errcode not found", fmt.Sprintf(`{ frame(id: %q) { id } }`, frameRelayID(9)), "frame_read_not-found", "no such frame"},
 		{"relay id does not decode", `{ frame(id: "!!!") { id } }`, "relay_read_bad-request", ""},
 		{"relay id of another type", fmt.Sprintf(`{ frame(id: %q) { id } }`, compat.EncodeRelayID("Other", frameID(1).UUID())), "relay_read_bad-request", ""},
-		{"negative offset", `{ frames(offset: -1) { count } }`, "pagination_search_bad-request", ""},
+		{"negative offset", `{ frames(offset: -1) { total } }`, "pagination_search_bad-request", ""},
 		{"error without errcode", fmt.Sprintf(`{ frame(id: %q) { id } }`, compat.EncodeID("Frame", frametest.BrokenID())), "server_handle_internal", "Internal Server Error"},
 	}
 	for _, tt := range tests {

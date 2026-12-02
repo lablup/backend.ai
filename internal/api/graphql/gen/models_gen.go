@@ -16,14 +16,6 @@ type Node interface {
 	GetID() string
 }
 
-// Information to aid in pagination.
-type PageInfo struct {
-	// Is there a page after this one?
-	HasNextPage bool `json:"hasNextPage"`
-	// Is there a page before this one?
-	HasPreviousPage bool `json:"hasPreviousPage"`
-}
-
 type Query struct {
 }
 

@@ -28,7 +28,7 @@ func (r *queryResolver) Frame(ctx context.Context, id string) (*gen.Frame, error
 }
 
 // Frames is the resolver for the frames field.
-func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*gen.FrameConnection, error) {
+func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*gen.FramePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
@@ -37,13 +37,9 @@ func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*g
 	if err != nil {
 		return nil, err
 	}
-	conn := &gen.FrameConnection{
-		PageInfo: &gen.PageInfo{HasNextPage: res.HasNext, HasPreviousPage: res.HasPrevious},
-		Edges:    make([]*gen.FrameEdge, 0, len(res.Items)),
-		Count:    res.Total,
-	}
+	out := &gen.FramePage{Items: make([]*gen.Frame, 0, len(res.Items)), Total: res.Total}
 	for _, f := range res.Items {
-		conn.Edges = append(conn.Edges, &gen.FrameEdge{Node: toNode(f)})
+		out.Items = append(out.Items, toNode(f))
 	}
-	return conn, nil
+	return out, nil
 }

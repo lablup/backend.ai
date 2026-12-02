@@ -22,20 +22,6 @@ enum OrderDirection {
   DESC
 }
 
-"""
-Information to aid in pagination.
-"""
-type PageInfo {
-  """
-  Is there a page after this one?
-  """
-  hasNextPage: Boolean!
-  """
-  Is there a page before this one?
-  """
-  hasPreviousPage: Boolean!
-}
-
 type Query {
   """
   Relay Global Object Identification: resolve any Node by its global ID. An ID matching no node, or one the caller may not read, is null.
