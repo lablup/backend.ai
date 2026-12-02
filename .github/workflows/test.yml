@@ -1,7 +1,7 @@
 name: test
 
 # The full Go test: `go test -race ./...` against a Postgres service container.
-# Called by `ci.yml` (pull request and push to `v2`) and `release.yml`.
+# Called by `ci.yml` (push to `v2`) and `release.yml`.
 
 on:
   workflow_call:

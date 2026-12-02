@@ -149,7 +149,7 @@ Run only the tests you changed or added.
 | Integration | `INTEGRATION_ENDPOINT=<server address> go test -tags integration -count=1 -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
-- The PR checks of CI are fmt, lint, build, the full test (`go test -race ./...` with PostgreSQL 16) and the generated code diff; `go test -short ./...` only reports. The full test also runs on a push to `v2` and on a release.
+- The PR checks of CI are fmt, lint, build, `go test -short ./...` and the generated code diff. The database tests (`go test -race ./...` with PostgreSQL 16) run on a push to `v2` and on a release; they do not block a pull request.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint`.
 
 ## Related documents
