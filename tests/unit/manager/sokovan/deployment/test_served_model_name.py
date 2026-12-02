@@ -34,18 +34,18 @@ class TestServedModelName:
 
 class TestWithServedModelName:
     @pytest.mark.parametrize(
-        ("variant", "option"),
+        ("variant", "flag"),
         [
             ("vllm", "--served-model-name"),
             ("sglang", "--served-model-name"),
             ("mlxcel", "--alias"),
         ],
     )
-    def test_appends_the_option_of_the_variant(self, variant: str, option: str) -> None:
+    def test_appends_the_flag_of_the_variant(self, variant: str, flag: str) -> None:
         result = DeploymentController._with_served_model_name(
             _definition("serve '/models'"), variant, SERVED_MODEL_NAME
         )
-        assert _start_command(result) == f"serve '/models' {option} {SERVED_MODEL_NAME}"
+        assert _start_command(result) == f"serve '/models' {flag} {SERVED_MODEL_NAME}"
 
     def test_leaves_a_variant_without_an_option(self) -> None:
         definition = _definition("python server.py")

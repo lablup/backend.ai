@@ -109,7 +109,7 @@ if TYPE_CHECKING:
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
 # Option that sets the served model name, per runtime variant. Temporary until the router isolates deployments.
-_SERVED_MODEL_NAME_OPTIONS: Mapping[str, str] = {
+_SERVED_MODEL_NAME_FLAG_BY_VARIANT: Mapping[str, str] = {
     "vllm": "--served-model-name",
     "sglang": "--served-model-name",
     "mlxcel": "--alias",
@@ -489,18 +489,20 @@ class DeploymentController:
         served_model_name: str,
     ) -> ModelDefinition:
         """Set the served model name in each start command unless it is already set."""
-        option = _SERVED_MODEL_NAME_OPTIONS.get(runtime_variant_name)
-        if option is None:
+        served_model_name_flag = _SERVED_MODEL_NAME_FLAG_BY_VARIANT.get(runtime_variant_name)
+        if served_model_name_flag is None:
             return model_definition
         models = []
         for model in model_definition.models:
             service = model.service
             command = service.start_command if service else None
-            if service is None or not command or option in shlex.split(command):
+            if service is None or not command or served_model_name_flag in shlex.split(command):
                 models.append(model)
                 continue
-            command_with_name = f"{command} {option} {shlex.quote(served_model_name)}"
-            new_service = service.model_copy(update={"start_command": command_with_name})
+            command_with_served_name = (
+                f"{command} {served_model_name_flag} {shlex.quote(served_model_name)}"
+            )
+            new_service = service.model_copy(update={"start_command": command_with_served_name})
             models.append(model.model_copy(update={"service": new_service}))
         return model_definition.model_copy(update={"models": models})
 
