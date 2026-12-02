@@ -88,7 +88,7 @@ Rejected alternative: assembly in main, since `package main` cannot be imported 
 1. depguard rules: reject an import that violates the layer rules (BAI-1698)
 2. Assembly skeleton: assemble a server by Options → Complete → New (BAI-1701)
 3. DB access: the stores work with the api dynamic query frame and the worker sqlc static SQL (BAI-1702)
-4. Schema split tool (BAI-1829): split the snapshot once into `api/legacy/`, then validate the merged new and remaining legacy schema
+4. Schema split tool (BAI-1829): split the snapshot once into `api/legacy/`, then validate the merged schema
 5. Pilot entity: GQL and REST work, the 4 test kinds pass, the six Impact pilot items are done (BAI-1703)
 
 ## References

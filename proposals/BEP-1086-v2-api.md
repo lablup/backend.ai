@@ -73,7 +73,7 @@ One entity sits in the layer packages of BEP-1085 as the table below shows. The 
 
 ![API generated from the schema source and the compatibility check](BEP-1086/compat.svg)
 
-api is generated from the schema source in `api/graphql/` and `api/openapi/`, which is written anew when an entity moves, following the standard operation names and shapes of this BEP, and GQL names carry no `V2` suffix. This BEP adds aggregate and scoped writes to the schema. The split, deletion and allow list rules of the legacy snapshot (Query 240, Mutation 414, Subscription 6 fields of `v2-schema.graphql` and the 503 `/v2` paths of `openapi.json`), the schema diff check and the `relay-compiler` check follow BEP-1083, and Go does not provide the 280 paths outside `/v2`. The Go behavior at five points that match or differ from Python follows the table below.
+api is generated from the schema source in `api/graphql/` and `api/openapi/`, which is written anew when an entity moves, following the standard operation names and shapes of this BEP, and GQL names carry no `V2` suffix, and this BEP adds aggregate and scoped writes to the schema. The split, deletion and allow list rules of the legacy snapshot (Query 240, Mutation 414, Subscription 6 fields of `v2-schema.graphql` and the 503 `/v2` paths of `openapi.json`), the schema diff check and the `relay-compiler` check follow BEP-1083, and Go does not provide the 280 paths outside `/v2`. The Go behavior at five points that match or differ from Python follows the table below.
 
 | Point | Go behavior |
 |---|---|
