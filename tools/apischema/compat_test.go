@@ -224,99 +224,45 @@ func TestCompatRESTNonBreaking(t *testing.T) {
 	}
 }
 
-func TestApplyAllowlist(t *testing.T) {
-	changes := []string{"graphql type removed: A", "graphql field removed: B.c"}
-	entries := []allowEntry{{Change: "graphql type removed: A", WebUI: "BAI-1"}, {Change: "graphql field removed: B.c", WebUI: "BAI-2"}}
-	if got := applyAllowlist(changes, entries); len(got) != 0 {
-		t.Errorf("all allowed: %q", got)
-	}
-	got := applyAllowlist(changes, entries[:1])
-	if len(got) != 1 || !strings.Contains(got[0], "not in "+compatAllowlist) || !strings.Contains(got[0], "B.c") {
-		t.Errorf("one change outside the list: %q", got)
-	}
-	got = applyAllowlist(changes[:1], entries)
-	if len(got) != 1 || !strings.Contains(got[0], "matches no breaking change") || !strings.Contains(got[0], "B.c") {
-		t.Errorf("one unmatched entry: %q", got)
-	}
-}
-
-func writeAllowlist(t *testing.T, root, body string) {
-	t.Helper()
-	p := filepath.Join(root, compatAllowlist)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestReadAllowlist(t *testing.T) {
-	root := t.TempDir()
-	if got, err := readAllowlist(filepath.Join(root, compatAllowlist)); err != nil || got != nil {
-		t.Fatalf("a missing file: %v, %v", got, err)
-	}
-	cases := map[string]string{
-		"no webui":      "entries:\n  - change: graphql type removed: A\n",
-		"no change":     "entries:\n  - webui: BAI-1\n",
-		"duplicate":     "entries:\n  - {change: 'graphql type removed: A', webui: BAI-1}\n  - {change: 'graphql type removed: A', webui: BAI-2}\n",
-		"unknown field": "entries:\n  - {change: 'graphql type removed: A', webui: BAI-1, note: x}\n",
-	}
-	for name, body := range cases {
-		writeAllowlist(t, root, body)
-		if _, err := readAllowlist(filepath.Join(root, compatAllowlist)); err == nil {
-			t.Errorf("%s: no error", name)
-		}
-	}
-	writeAllowlist(t, root, "entries: []\n")
-	if got, err := readAllowlist(filepath.Join(root, compatAllowlist)); err != nil || len(got) != 0 {
-		t.Errorf("an empty list: %v, %v", got, err)
-	}
-}
-
 func TestCompatZeroRightAfterSplit(t *testing.T) {
 	root := setup(t)
+	changes, err := compatChanges(root)
+	if err != nil || len(changes) != 0 {
+		t.Fatalf("no new schema: %q, %v", changes, err)
+	}
 	if err := run([]string{"compat", "--root", root}); err != nil {
-		t.Fatalf("no new schema: %v", err)
+		t.Fatal(err)
 	}
 }
 
-func TestCompatAllowlistEndToEnd(t *testing.T) {
+func TestCompatReportsAndExitsZero(t *testing.T) {
 	root := setup(t)
 	if err := os.Remove(filepath.Join(root, restDir, "projects.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	const change = "openapi path removed: /v2/projects/search"
-
-	err := run([]string{"compat", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "breaking change not in "+compatAllowlist+": "+change) {
-		t.Fatalf("a breaking change outside the allowlist: %v", err)
+	changes, err := compatChanges(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	writeAllowlist(t, root, "entries:\n  - change: '"+change+"'\n    webui: BAI-1\n")
+	if want := []string{"openapi path removed: /v2/projects/search"}; !reflect.DeepEqual(changes, want) {
+		t.Errorf("changes = %q, want %q", changes, want)
+	}
 	if err := run([]string{"compat", "--root", root}); err != nil {
-		t.Fatalf("an allowlisted change: %v", err)
-	}
-
-	writeAllowlist(t, root, "entries:\n  - {change: '"+change+"', webui: BAI-1}\n  - {change: 'graphql type removed: Nothing', webui: BAI-2}\n")
-	err = run([]string{"compat", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "matches no breaking change (remove it): graphql type removed: Nothing") {
-		t.Fatalf("an unmatched entry: %v", err)
+		t.Errorf("a report exits 0 with changes: %v", err)
 	}
 }
 
 func TestCompatGQLEndToEnd(t *testing.T) {
 	root := setup(t)
 	replaceInFile(t, filepath.Join(root, gqlDir, "model_deployment.graphqls"), "owner: UserV2\n", "")
-	err := run([]string{"compat", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "graphql field removed: ModelDeployment.owner") {
-		t.Fatalf("a removed field: %v", err)
-	}
 	writeNewGQL(t, root, "extra.graphqls", "type Extra {\n  id: ID!\n}\n")
 	replaceInFile(t, filepath.Join(root, gqlDir, "model_deployment.graphqls"), "status: DeploymentStatus!", "status: DeploymentStatus!\n  note: String")
-	writeAllowlist(t, root, "entries:\n  - {change: 'graphql field removed: ModelDeployment.owner', webui: BAI-1}\n")
-	if err := run([]string{"compat", "--root", root}); err != nil {
-		t.Fatalf("an added type and field with the removal allowed: %v", err)
+	changes, err := compatChanges(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"graphql field removed: ModelDeployment.owner"}; !reflect.DeepEqual(changes, want) {
+		t.Errorf("a removed field with an added type and field: %q, want %q", changes, want)
 	}
 }
 

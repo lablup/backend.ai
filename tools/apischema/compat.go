@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,76 +9,7 @@ import (
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
-	"go.yaml.in/yaml/v3"
 )
-
-const compatAllowlist = "api/compat/allowlist.yaml"
-
-// allowEntry allows one breaking change. Change is the line `compat` prints
-// for it, and WebUI is the issue that adapts the WebUI.
-type allowEntry struct {
-	Change string `yaml:"change"`
-	WebUI  string `yaml:"webui"`
-}
-
-type allowFile struct {
-	Entries []allowEntry `yaml:"entries"`
-}
-
-// readAllowlist reads the allowlist and checks each entry. A missing file is an empty list.
-func readAllowlist(path string) ([]allowEntry, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var f allowFile
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && err.Error() != "EOF" {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	seen := map[string]bool{}
-	for i, e := range f.Entries {
-		e.Change, e.WebUI = strings.TrimSpace(e.Change), strings.TrimSpace(e.WebUI)
-		f.Entries[i] = e
-		switch {
-		case e.Change == "":
-			return nil, fmt.Errorf("%s: entry %d has no change", path, i+1)
-		case e.WebUI == "":
-			return nil, fmt.Errorf("%s: entry %q has no webui issue", path, e.Change)
-		case seen[e.Change]:
-			return nil, fmt.Errorf("%s: change %q is listed twice", path, e.Change)
-		}
-		seen[e.Change] = true
-	}
-	return f.Entries, nil
-}
-
-// applyAllowlist returns the failures: each change no entry allows, and each
-// entry that matches no change.
-func applyAllowlist(changes []string, entries []allowEntry) []string {
-	allowed := map[string]bool{}
-	for _, e := range entries {
-		allowed[e.Change] = true
-	}
-	present := map[string]bool{}
-	var failures []string
-	for _, c := range changes {
-		present[c] = true
-		if !allowed[c] {
-			failures = append(failures, "breaking change not in "+compatAllowlist+": "+c)
-		}
-	}
-	for _, e := range entries {
-		if !present[e.Change] {
-			failures = append(failures, fmt.Sprintf("allowlist entry matches no breaking change (remove it): %s (webui: %s)", e.Change, e.WebUI))
-		}
-	}
-	return failures
-}
 
 // compatChanges lists the breaking changes of the merged schemas against the snapshots.
 func compatChanges(root string) ([]string, error) {
@@ -119,23 +49,18 @@ func compatChanges(root string) ([]string, error) {
 	return append(changes, restBreaking(want, normalize(got).(object))...), nil
 }
 
-// compat fails on a breaking change the allowlist does not name, and on an
-// allowlist entry that names none.
+// compat prints the breaking changes of the merged schemas against the
+// snapshots, one line each. It is a report: it exits 0 with changes too.
 func compat(root string) error {
 	changes, err := compatChanges(root)
 	if err != nil {
 		return err
 	}
-	entries, err := readAllowlist(filepath.Join(root, compatAllowlist))
-	if err != nil {
-		return err
+	for _, c := range changes {
+		fmt.Println(c)
 	}
-	failures := applyAllowlist(changes, entries)
-	if len(failures) == 0 {
-		fmt.Printf("apischema: %d breaking changes, all in the allowlist\n", len(changes))
-		return nil
-	}
-	return fmt.Errorf("%d problems in the compatibility check\n%s", len(failures), strings.Join(failures, "\n"))
+	fmt.Printf("apischema: %d breaking changes\n", len(changes))
+	return nil
 }
 
 func sortedUnique(in []string) []string {

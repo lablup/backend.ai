@@ -5,11 +5,9 @@
 | Path | Content |
 |---|---|
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. Empty until the first entity moves |
-| `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of the WebUI compatibility check |
+| `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
 | `api/legacy/rest/v2/<tag>.yaml`, `components/<Schema>.yaml`, `root.yaml` | The `/v2` part of the REST snapshot split once. The entity's schema PR deletes its tag file and the schemas only that tag reached |
-| `api/compat/allowlist.yaml` | The breaking changes the compatibility check allows, each with its WebUI issue |
-| `api/compat/webui-commit.txt` | The WebUI commit (`lablup/backend.ai-webui`) the `relay-compiler` check compiles. One line, the full SHA |
 
 `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are not split.
 
@@ -18,8 +16,9 @@
 ```
 go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2, api/legacy/rest/v2
 go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
-go run ./tools/apischema compat  # list the breaking changes against the snapshots; exit 1 on one the allowlist does not name
+go run ./tools/apischema compat  # print the breaking changes against the snapshots; a report, exit 0
 go run ./tools/apischema relay-schema --out <file>   # write the schema the WebUI queries run against
+scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against that schema with the WebUI's relay-compiler
 ```
 
 `check` runs in the CI `build` job. It parses and validates the GraphQL schema merged from `api/graphql` and `api/legacy/graphql/v2`, and checks that the OpenAPI merged from `api/openapi` and `api/legacy/rest/v2` has every `$ref` resolved. A name defined in two files is a problem, except:
@@ -32,9 +31,9 @@ A root type left with no field in the merge is dropped from the merged schema. A
 
 ## Compatibility check
 
-The CI job `webui-compat` (in `ci-gate`) runs two checks. Both pass right after the split, when no new schema exists.
+A schema PR runs two tools. Neither is a CI job. Both report nothing right after the split, when no new schema exists.
 
-`compat` compares the merged schemas (`api/graphql` + `api/legacy/graphql/v2`, and `api/openapi` + `api/legacy/rest/v2`) with the snapshots: the GraphQL snapshot, and the `/v2` paths and the schemas they reach in the REST snapshot. It prints one line per breaking change; the line is the key of an allowlist entry.
+`compat` compares the merged schemas (`api/graphql` + `api/legacy/graphql/v2`, and `api/openapi` + `api/legacy/rest/v2`) with the snapshots: the GraphQL snapshot, and the `/v2` paths and the schemas they reach in the REST snapshot. It prints one line per breaking change and exits 0.
 
 | Breaking change | Line |
 |---|---|
@@ -48,30 +47,17 @@ The CI job `webui-compat` (in `ci-gate`) runs two checks. Both pass right after 
 - A new type, field, optional argument, enum value, path or property is not breaking.
 - A change inside a named REST schema is printed once for the schema, however many operations use it.
 
-A failure is one of two lines:
+`relay-schema` writes the schema the WebUI runs against, without federation directives and types. Precedence: `api/graphql` > `api/legacy/graphql/v2` > the graphene part of the legacy schema (`api/legacy/graphql/schema.graphql`). A type a higher source defines replaces the lower definition whole, and a root field a higher source defines wins; distinct root fields are combined. The graphene (v1) fields are in it only so `relay-compiler` can compile the WebUI today; the Go server does not serve them.
 
-- `breaking change not in api/compat/allowlist.yaml: <key>`: the schema change breaks the WebUI. Add an entry, with the WebUI issue that adapts it, or keep the old shape.
-- `allowlist entry matches no breaking change (remove it)`: the entry is stale. Remove it.
-
-`api/compat/allowlist.yaml`:
-
-```yaml
-entries:
-  - change: "graphql field removed: UserV2.isActive"
-    webui: BAI-1234
-```
-
-`change` is the printed key, character for character. `webui` is the WebUI issue and is required. A key listed twice or an unknown field is an error.
-
-`relay-schema` writes the schema the WebUI runs against, without federation directives and types. Precedence: `api/graphql` > `api/legacy/graphql/v2` > the graphene part of the legacy schema (`api/legacy/graphql/schema.graphql`). A type a higher source defines replaces the lower definition whole, and a root field a higher source defines wins; distinct root fields are combined. The graphene (v1) fields are in it only so `relay-compiler` can compile the WebUI today; the Go server does not serve them. `.github/scripts/check-relay-compile.sh` copies it to `data/schema.graphql` of the WebUI checkout at the commit in `api/compat/webui-commit.txt` and runs the `relay-compiler` version of the WebUI's `pnpm-lock.yaml`. The check fails when a query, mutation or fragment of the WebUI does not compile against the schema. It does not use `--validate`: the WebUI's generated files differ whenever the backend adds a field, which breaks no query. To move the WebUI forward, change the commit in `webui-commit.txt`.
+`scripts/check-webui-relay.sh` clones the WebUI at `--ref` (default `v2`, the WebUI branch that adapts to the Go API), writes that schema to its `data/schema.graphql` and runs the `relay-compiler` version of its `pnpm-lock.yaml`. It fails when a query, mutation or fragment of the WebUI does not compile, and when the ref does not exist. It does not use `--validate`: the generated files of the WebUI differ whenever the backend adds a field, which breaks no query.
 
 ## Schema PR of an entity
 
 1. Add the new schema under `api/graphql/` and `api/openapi/`, with the standard operation names and shapes. GraphQL type names have no `V2` suffix.
 2. Delete the legacy files of the entity.
 3. Point the legacy references that remain to the new types.
-4. Add an allowlist entry for each old status value and deprecated field the new schema leaves out, with its WebUI issue.
-5. Run `go run ./tools/apischema check` and `go run ./tools/apischema compat`.
+4. Run `go run ./tools/apischema check`, `go run ./tools/apischema compat` and `scripts/check-webui-relay.sh` (WebUI `v2`). Paste the output of the last two into the PR body.
+5. Add one work item to the WebUI epic for each breaking change `compat` prints, including each old status value and deprecated field the new schema leaves out. The WebUI is fixed on its `v2` branch, with pull requests whose base is `v2`.
 
 ## Split rules
 

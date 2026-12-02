@@ -24,7 +24,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | Goal | Current | Done when | Issue |
 |---|---|---|---|
 | Per-entity package placement | No api, service or store packages (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity answers requests through REST, GQL, service and store | BAI-1012 |
-| Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The generated code passes the WebUI compatibility check | BAI-1012 |
+| Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The WebUI `v2` branch compiles with relay-compiler against the generated schema | BAI-1012 |
 | Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
 | aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
@@ -73,14 +73,14 @@ One entity sits in the layer packages of BEP-1085 as the table below shows. The 
 
 ![API generated from the schema source and the compatibility check](BEP-1086/compat.svg)
 
-api is generated from the schema source in `api/graphql/` and `api/openapi/`, which is written anew when an entity moves, following the standard operation names and shapes of this BEP, and GQL names carry no `V2` suffix, and this BEP adds aggregate and scoped writes to the schema. The split, deletion and allow list rules of the legacy snapshot (Query 240, Mutation 414, Subscription 6 fields of `v2-schema.graphql` and the 503 `/v2` paths of `openapi.json`), the schema diff check and the `relay-compiler` check follow BEP-1083, and Go does not provide the 280 paths outside `/v2`. The Go behavior at five points that match or differ from Python follows the table below.
+api is generated from the schema source in `api/graphql/` and `api/openapi/`, which is written anew when an entity moves, following the standard operation names and shapes of this BEP, and GQL names carry no `V2` suffix, and this BEP adds aggregate and scoped writes to the schema. The split and deletion rules of the legacy snapshot (Query 240, Mutation 414, Subscription 6 fields of `v2-schema.graphql` and the 503 `/v2` paths of `openapi.json`), the schema diff check and the `relay-compiler` check follow BEP-1083, and Go does not provide the 280 paths outside `/v2`. The Go behavior at five points that match or differ from Python follows the table below.
 
 | Point | Go behavior |
 |---|---|
 | Empty scope list | Rejected (same as Python). A read without scope is the admin operation only |
 | Cursor format and order | Same as Python. base64 of `cursor:v1:<uuid>`, cursor mode fixes the order |
 | offset default and total | Same as Python. limit 10, mixing the two modes is an error, total is computed in the same query |
-| GQL that ignored page arguments | `vfsStorages` and `objectStorages` follow the arguments and are added to the allow list |
+| GQL that ignored page arguments | `vfsStorages` and `objectStorages` follow the arguments and become work items of the WebUI epic |
 | Source of membership scope | Graph EXISTS over `entity_memberships`. `association_groups_users` is not read |
 
 ### Error format
@@ -114,7 +114,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 
 ## Impact
 
-- WebUI: two GQL fields that ignored page arguments now follow them and are added to the allow list.
+- WebUI: two GQL fields that ignored page arguments now follow them and become work items of the WebUI epic.
 - SDK, CLI: requests use a personal bearer token instead of the keypair HMAC signature.
 - Deletion request: purge of an entity with a lifecycle intent answers 202 without waiting.
 - Storage Proxy: tokens carry an asymmetric signature and user and permission claims.
@@ -123,7 +123,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 ## Implementation Order
 
 1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
-2. Standard operations and partial bulk: one entity passes the WebUI compatibility check (issue TBD)
+2. Standard operations and partial bulk: the schema PR of one entity compiles on the WebUI `v2` branch with relay-compiler (issue TBD)
 3. Scoped writes and relation operations: bulk writes with a scope, link and unlink work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
 5. Events and GQL subscription: several api replicas deliver the same event (issue TBD)

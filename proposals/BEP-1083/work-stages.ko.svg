@@ -17,7 +17,7 @@
 <text class="t" x="130.0" y="119.0" text-anchor="middle">2. API 전체</text>
 <text class="s" x="130.0" y="137.0" text-anchor="middle">모든 엔티티를 기반 단계의 틀로</text>
 <rect class="box" x="290" y="96" width="360" height="56" rx="10"/>
-<text class="t" x="470.0" y="119.0" text-anchor="middle">WebUI 호환 검사가 허용 목록 밖 0건,</text>
+<text class="t" x="470.0" y="119.0" text-anchor="middle">WebUI v2 브랜치가 relay-compiler 로 컴파일,</text>
 <text class="s" x="470.0" y="137.0" text-anchor="middle">시나리오의 API row 통과</text>
 <path class="ac" d="M230 124 L290 124"/>
 <polygon class="ah" points="284,118 284,130 290,124"/>
@@ -45,6 +45,6 @@
 <polygon class="al" points="124,258 136,258 130,264"/>
 <rect class="ext" x="30" y="344" width="620" height="76" rx="10"/>
 <text class="t" x="340.0" y="368.0" text-anchor="middle">WebUI 호환 검사(API 전체 단계)</text>
-<text class="s" x="340.0" y="386.0" text-anchor="middle">스키마 차이 검사와 relay-compiler 검사로 깨지는 변경을 찾고 허용 목록에 항목과 WebUI 이슈를 추가</text>
-<text class="s" x="340.0" y="404.0" text-anchor="middle">Go 는 v2 API 만 제공, 옛 상태 값은 허용 목록 항목, WebUI 는 깨진 곳만 수정</text>
+<text class="s" x="340.0" y="386.0" text-anchor="middle">스키마 PR 이 차이와 relay-compiler 결과를 남기고 깨지는 변경을 WebUI Epic 의 작업 항목으로 추가</text>
+<text class="s" x="340.0" y="404.0" text-anchor="middle">Go 는 v2 API 만 제공, WebUI 는 v2 브랜치에서 깨진 곳만 수정</text>
 </svg>

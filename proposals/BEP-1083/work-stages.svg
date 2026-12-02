@@ -17,7 +17,7 @@
 <text class="t" x="130.0" y="119.0" text-anchor="middle">2. Whole API</text>
 <text class="s" x="130.0" y="137.0" text-anchor="middle">Every entity on the frame</text>
 <rect class="box" x="290" y="96" width="360" height="56" rx="10"/>
-<text class="t" x="470.0" y="119.0" text-anchor="middle">WebUI check: 0 items outside the allow list,</text>
+<text class="t" x="470.0" y="119.0" text-anchor="middle">WebUI v2 branch compiles with relay-compiler,</text>
 <text class="s" x="470.0" y="137.0" text-anchor="middle">API rows of the scenarios pass</text>
 <path class="ac" d="M230 124 L290 124"/>
 <polygon class="ah" points="284,118 284,130 290,124"/>
@@ -45,6 +45,6 @@
 <polygon class="al" points="124,258 136,258 130,264"/>
 <rect class="ext" x="30" y="344" width="620" height="76" rx="10"/>
 <text class="t" x="340.0" y="368.0" text-anchor="middle">WebUI compatibility check (whole API stage)</text>
-<text class="s" x="340.0" y="386.0" text-anchor="middle">Find breaking changes with schema diff and relay-compiler checks; add item and WebUI issue to allow list</text>
-<text class="s" x="340.0" y="404.0" text-anchor="middle">Go serves only the v2 API, old status values are allow list entries, WebUI fixes only broken places</text>
+<text class="s" x="340.0" y="386.0" text-anchor="middle">The schema PR records the diff and relay-compiler result and adds each breaking change to the WebUI epic</text>
+<text class="s" x="340.0" y="404.0" text-anchor="middle">Go serves only the v2 API, WebUI fixes only broken places on its v2 branch</text>
 </svg>
