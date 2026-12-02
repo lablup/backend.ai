@@ -1,0 +1,8 @@
+import{st as e}from"./DefaultProviders-BjEaWL4q.js";import{t}from"./jsx-runtime-BapUIyWk.js";import{N as n}from"./usePressFeedback-2iW1mmwP.js";import{n as r}from"./Skeleton-7NiiG1nY.js";import{t as i}from"./VStack-eC8llNC6.js";import{t as a}from"./Badge-DV3o-0I6.js";import{t as o}from"./Token-C2iUL246.js";import{t as s}from"./Popover-B62wMfAm.js";import{t as c}from"./HoverCard-DdLdWtzC.js";var l=t();function u({items:t,maxInline:u=3,emptyText:d=`-`,variant:f=`token`,trigger:p=`hover`}){if(t.length===0)return(0,l.jsx)(l.Fragment,{children:d});let m=t.slice(0,u),h=t.slice(u),g=h.length,_=(0,l.jsx)(i,{align:`start`,className:`uic-token-list__rest`,children:h.map((e,t)=>(0,l.jsx)(n,{children:e},`${e}-${t}`))}),v=p===`hover`?(0,l.jsx)(c,{content:_,touchTrigger:`tap`,children:f===`text`?(0,l.jsx)(a,{variant:`neutral`,label:`+${g}`,tabIndex:0,className:`uic-token-list__count`}):(0,l.jsxs)(e,{children:[`+`,g]})}):(0,l.jsx)(s,{label:`+${g}`,content:_,hasCloseButton:!1,hasAutoFocus:!1,role:`none`,children:(0,l.jsxs)(e,{children:[`+`,g]})});return f===`text`?(0,l.jsxs)(r,{gap:1,align:`center`,className:`uic-token-list uic-token-list--text`,children:[m.map((e,t)=>(0,l.jsx)(`span`,{className:`uic-token-list__text`,children:e},`${e}-${t}`)),g>0&&v]}):(0,l.jsxs)(`span`,{children:[(0,l.jsx)(r,{gap:2,align:`center`,wrap:`wrap`,className:`uic-token-list`,children:m.map((e,t)=>(0,l.jsx)(o,{label:String(e)},`${e}-${t}`))}),g>0&&(0,l.jsxs)(l.Fragment,{children:[`\xA0`,v]})]})}u.displayName=`TokenList`;
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+
+ui-common `TokenList` under its BUI name; the props are identical.
+*/
+var d=u;export{d as t};

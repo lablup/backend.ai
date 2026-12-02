@@ -1,0 +1,1 @@
+import{h as e,jt as t}from"./themeProps-DPSryFHY.js";function n(){return typeof navigator<`u`&&typeof navigator.vibrate==`function`}function r(t){return n()?navigator.vibrate([...e[t].value]):!1}t(`gestures/haptics/label-id`,1);export{r as n,n as t};

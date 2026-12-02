@@ -10,7 +10,8 @@ PATH, checks those whole files.
 
 Term variants and expressions with a qualifier in parentheses have other valid
 meanings, so a match prints as "review:" and does not fail. Code spans, fenced
-blocks, frontmatter, the glossary and `report.md` are not checked. Exits 1 when any
+blocks, frontmatter, the glossary, `report.md` and the bundled WebUI under
+`src/ai/backend/web/static/` are not checked. Exits 1 when any
 other match exists. CI runs this via knowledge-check.yml, and `scripts/pre-push.sh` before a push.
 """
 
@@ -28,6 +29,7 @@ EXPRESSION_HEADERS = {"사용하지 않는 표현": False, "Do not write": True}
 TERM_HEADERS = ("사용하지 않는 어휘", "Do not write")
 SKIPPED_NAMES = frozenset({"report.md", "report.ko.md", "GLOSSARY.md", "GLOSSARY.ko.md"})
 SKIPPED_PARTS = frozenset({"glossary"})
+SKIPPED_PREFIX = "src/ai/backend/web/static/"
 HANGUL = "가-힣"
 PARTICLES = "은는이가을를의에도로와과만"
 QUALIFIER = re.compile(r"\s*\([^)]*\)\s*$")
@@ -202,7 +204,11 @@ def load_words(root: Path) -> tuple[list[Word], list[Word]]:
 
 def _is_skipped(path: str) -> bool:
     parts = Path(path).parts
-    return parts[-1] in SKIPPED_NAMES or bool(SKIPPED_PARTS.intersection(parts))
+    return (
+        path.startswith(SKIPPED_PREFIX)
+        or parts[-1] in SKIPPED_NAMES
+        or bool(SKIPPED_PARTS.intersection(parts))
+    )
 
 
 def _prose_lines(text: str) -> dict[int, str]:

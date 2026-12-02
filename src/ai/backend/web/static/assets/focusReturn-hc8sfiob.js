@@ -1,0 +1,1 @@
+import{m as e}from"./focusReturn-C6_fh8Bi.js";function t(t){let n=t.ownerDocument;return e(n)||t.contains(n.activeElement)}function n(e){var n;let r=((n=e.ownerDocument.defaultView)==null?void 0:n.frameElement)??null;return n=>{queueMicrotask(()=>{e.isConnected||t(e)&&(r==null||t(r))&&n!=null&&n.isConnected&&n.focus({preventScroll:!0})})}}export{n as t};
