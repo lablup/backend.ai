@@ -5,6 +5,193 @@ run:
   build-tags:
     - integration
 
+linters:
+  enable:
+    - depguard
+  settings:
+    depguard:
+      # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
+      # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.
+      # `_test.go` is outside the layer rules.
+      rules:
+        cmd-manager:
+          list-mode: original
+          files:
+            - ${base-path}/cmd/manager/**
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/manager/app
+        cmd-worker:
+          list-mode: original
+          files:
+            - ${base-path}/cmd/worker/**
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/worker/app
+        manager-app:
+          files:
+            - ${base-path}/internal/manager/app/**
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/worker
+              desc: the manager app does not import the worker app
+            - pkg: github.com/lablup/backend.ai/internal/store/postgres/reconcile
+              desc: the manager assembly uses only the service store
+        worker-app:
+          files:
+            - ${base-path}/internal/worker/app/**
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/manager
+              desc: the worker app does not import the manager app
+            - pkg: github.com/lablup/backend.ai/internal/store/postgres/service
+              desc: the worker assembly uses only the reconcile store
+        assembly:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/assembly/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/service
+            - github.com/lablup/backend.ai/internal/api
+            - github.com/lablup/backend.ai/internal/store/postgres
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: assembly imports only domain, service, api and store/postgres
+        domain:
+          list-mode: original
+          files:
+            - ${base-path}/internal/domain/**
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/google/uuid
+          deny:
+            - pkg: net/http
+              desc: domain does not import net/http
+            - pkg: database/sql
+              desc: domain does not import the SQL packages
+        domain-entity:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/domain/**
+            - "!${base-path}/internal/domain/entity/**"
+            - "!${base-path}/internal/domain/query/**"
+            - "!${base-path}/internal/domain/patch/**"
+            - "!${base-path}/internal/domain/errcode/**"
+            - "!${base-path}/internal/domain/rbac/**"
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain/entity$
+            - github.com/lablup/backend.ai/internal/domain/entity/
+            - github.com/lablup/backend.ai/internal/domain/query$
+            - github.com/lablup/backend.ai/internal/domain/query/
+            - github.com/lablup/backend.ai/internal/domain/patch$
+            - github.com/lablup/backend.ai/internal/domain/patch/
+            - github.com/lablup/backend.ai/internal/domain/errcode$
+            - github.com/lablup/backend.ai/internal/domain/errcode/
+            - github.com/lablup/backend.ai/internal/domain/rbac$
+            - github.com/lablup/backend.ai/internal/domain/rbac/
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/domain
+              desc: an entity package imports only entity, query, patch, errcode and rbac of domain
+        service:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/service/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/service/rbac
+            - github.com/lablup/backend.ai/internal/service/audit
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: service imports only domain, service/rbac and service/audit
+            - pkg: github.com/jackc/pgx
+              desc: service does not import the DB driver
+            - pkg: database/sql
+              desc: service does not import the SQL packages
+            - pkg: net/http
+              desc: service does not import net/http
+        api:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/api/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/api
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: api imports only domain and api
+            - pkg: github.com/jackc/pgx
+              desc: api does not import the DB driver
+            - pkg: database/sql
+              desc: api does not import the SQL packages
+        store:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/store/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+            - github.com/lablup/backend.ai/internal/store
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: store imports only domain and store
+        store-service:
+          files:
+            - ${base-path}/internal/store/postgres/service/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/postgres/reconcile
+              desc: the service store and the reconcile store do not import each other
+        store-reconcile:
+          files:
+            - ${base-path}/internal/store/postgres/reconcile/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store/postgres/search
+              desc: the reconcile store writes static SQL and does not use the search frame
+            - pkg: github.com/lablup/backend.ai/internal/store/postgres/service
+              desc: the service store and the reconcile store do not import each other
+        reconcile:
+          files:
+            - ${base-path}/internal/reconcile/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: reconcile defines the Store interface and does not import a store implementation
+            - pkg: github.com/lablup/backend.ai/internal/runtime
+              desc: reconcile defines the Runtime interface and does not import a runtime implementation
+            - pkg: github.com/jackc/pgx
+              desc: reconcile does not import the DB driver
+            - pkg: database/sql
+              desc: reconcile does not import the SQL packages
+        contract:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/contract/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: contract imports only domain
+            - pkg: github.com/jackc/pgx
+              desc: contract does not import the DB driver
+            - pkg: database/sql
+              desc: contract does not import the SQL packages
+            - pkg: net/http
+              desc: contract does not import net/http
+        runtime:
+          files:
+            - ${base-path}/internal/runtime/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/reconcile
+              desc: a runtime implementation does not import reconcile
+
 formatters:
   enable:
     - gofmt
