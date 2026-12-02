@@ -1,6 +1,6 @@
 -- name: InsertGraphNode :one
 INSERT INTO virtual_entities (entity_type, entity_id)
-VALUES ($1, $2)
+VALUES (@entity_type, @entity_id)
 ON CONFLICT (entity_type, entity_id) DO NOTHING
 RETURNING id;
 
@@ -17,7 +17,7 @@ ON CONFLICT DO NOTHING;
 -- name: SelectGraphNode :one
 SELECT id
 FROM virtual_entities
-WHERE entity_type = $1 AND entity_id = $2;
+WHERE entity_type = @entity_type AND entity_id = @entity_id;
 
 -- name: UpsertScopeMemberships :many
 INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
@@ -37,7 +37,7 @@ ON CONFLICT DO NOTHING;
 -- name: SelectScopedRoleIDs :many
 SELECT id
 FROM roles
-WHERE scope_type = $1 AND scope_id = $2;
+WHERE scope_type = @scope_type AND scope_id = @scope_id;
 
 -- name: SelectRelatedShareIDs :many
 SELECT id
@@ -47,11 +47,11 @@ WHERE (target_entity_type = @entity_type AND target_entity_id = @entity_id)
 
 -- name: DeleteGraphNode :exec
 DELETE FROM virtual_entities
-WHERE entity_type = $1 AND entity_id = $2;
+WHERE entity_type = @entity_type AND entity_id = @entity_id;
 
 -- name: DeleteGraphLabels :exec
 DELETE FROM entity_labels
-WHERE entity_type = $1 AND entity_id = $2;
+WHERE entity_type = @entity_type AND entity_id = @entity_id;
 
 -- name: SelectRolePresets :many
 SELECT id, name, role_name_template, auto_assign
@@ -64,14 +64,14 @@ ORDER BY created_at, id;
 -- name: SelectRolePresetPermissions :many
 SELECT entity_type, permission
 FROM role_permission_presets
-WHERE role_preset_id = $1
+WHERE role_preset_id = @role_preset_id
 ORDER BY entity_type, permission;
 
 -- name: InsertPresetRole :one
 INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
-VALUES ($1, 'system', 'active', $2, $3, $4, $5)
+VALUES (@name, 'system', 'active', @auto_assign, @role_preset_id, @scope_type, @scope_id)
 RETURNING id;
 
 -- name: InsertRolePermission :exec
 INSERT INTO permissions (role_id, entity_type, permission)
-VALUES ($1, $2, $3);
+VALUES (@role_id, @entity_type, @permission);
