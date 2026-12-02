@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 )
 
@@ -42,8 +43,11 @@ func (o Options) Complete() (Completed, error) {
 	return Completed{postgres: pg, shutdownTimeout: o.ShutdownTimeout}, nil
 }
 
-// loop is one long-running piece of the worker. It runs until ctx ends.
-type loop func(ctx context.Context) error
+// loop is one long-running piece of the worker. run runs until its context ends.
+type loop struct {
+	name string
+	run  func(ctx context.Context) error
+}
 
 // Worker is the worker: a connection pool and the loops of its reconcilers and runtimes.
 type Worker struct {
@@ -59,9 +63,8 @@ type Worker struct {
 
 // running is the state of the started loops.
 type running struct {
-	end     context.CancelFunc
-	results chan error
-	n       int
+	end   context.CancelFunc
+	group *routine.Group
 }
 
 // New opens the connection pool and builds the reconcilers and the runtimes.
@@ -73,26 +76,20 @@ func New(ctx context.Context, c Completed) (*Worker, error) {
 	return &Worker{pool: pool}, nil
 }
 
-// Start runs every reconciler and runtime in its own goroutine and returns.
+// Start runs every reconciler and runtime in its own routine and returns.
 func (w *Worker) Start(ctx context.Context) error {
-	runCtx, loops, err := w.markStarted(ctx)
+	group, loops, err := w.markStarted(ctx)
 	if err != nil {
 		return err
 	}
 	for _, l := range loops {
-		go w.run(runCtx, l)
+		group.Go(l.name, l.run)
 	}
 	return nil
 }
 
-// run runs l until ctx ends and reports its result. Stop receives the results.
-func (w *Worker) run(ctx context.Context, l loop) {
-	w.running.results <- l(ctx)
-}
-
-// markStarted creates the context of the loops and the channel of their results.
-// Stop ends the context.
-func (w *Worker) markStarted(ctx context.Context) (context.Context, []loop, error) {
+// markStarted creates the group of the loops. Stop ends its context.
+func (w *Worker) markStarted(ctx context.Context) (*routine.Group, []loop, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.started || w.stopped {
@@ -101,8 +98,9 @@ func (w *Worker) markStarted(ctx context.Context) (context.Context, []loop, erro
 	w.started = true
 	loops := append(append([]loop(nil), w.runtimes...), w.reconcilers...)
 	runCtx, end := context.WithCancel(context.WithoutCancel(ctx))
-	w.running = running{end: end, results: make(chan error, len(loops)), n: len(loops)}
-	return runCtx, loops, nil
+	group, _ := routine.NewGroup(runCtx)
+	w.running = running{end: end, group: group}
+	return group, loops, nil
 }
 
 // markStopped records the stop and returns the started loops, nil when Start did not
@@ -120,29 +118,28 @@ func (w *Worker) markStopped() (r *running, already bool) {
 	return &w.running, false
 }
 
-// Stop ends the loops, waits for each of them until ctx ends, and closes the pool.
+// Stop ends the loops, waits for them until ctx ends, and closes the pool.
 func (w *Worker) Stop(ctx context.Context) error {
 	r, already := w.markStopped()
 	if already {
 		return nil
 	}
-
-	var errs []error
-	if r != nil {
-		r.end()
-		for range r.n {
-			select {
-			case err := <-r.results:
-				if err != nil && !errors.Is(err, context.Canceled) {
-					errs = append(errs, err)
-				}
-			case <-ctx.Done():
-				errs = append(errs, fmt.Errorf("wait for the loops: %w", ctx.Err()))
-				w.pool.Close()
-				return errors.Join(errs...)
-			}
-		}
+	defer w.pool.Close()
+	if r == nil {
+		return nil
 	}
-	w.pool.Close()
-	return errors.Join(errs...)
+
+	r.end()
+	done := make(chan error, 1)
+	waiter, _ := routine.NewGroup(context.WithoutCancel(ctx))
+	waiter.Go("wait-loops", func(context.Context) error {
+		done <- r.group.Wait()
+		return nil
+	})
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the loops: %w", ctx.Err())
+	}
 }

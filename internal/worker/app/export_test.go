@@ -12,10 +12,10 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stderr 
 
 // AddReconciler adds a loop to the reconcilers before Start.
 func (w *Worker) AddReconciler(f func(ctx context.Context) error) {
-	w.reconcilers = append(w.reconcilers, f)
+	w.reconcilers = append(w.reconcilers, loop{name: "reconciler", run: f})
 }
 
 // AddRuntime adds a loop to the runtimes before Start.
 func (w *Worker) AddRuntime(f func(ctx context.Context) error) {
-	w.runtimes = append(w.runtimes, f)
+	w.runtimes = append(w.runtimes, loop{name: "runtime", run: f})
 }

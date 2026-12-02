@@ -1,0 +1,18 @@
+// Package routine is the only place that starts goroutines in non-test code.
+//
+//	g, ctx := routine.NewGroup(ctx)
+//	g.Go("http-server", s.serve) // fn is func(ctx context.Context) error
+//	err := g.Wait()
+//
+// Contract:
+//   - Every routine receives the context of the group.
+//   - Wait blocks until every routine returns and returns the first error. The first
+//     error cancels the context of the others. Wait cancels the context when it returns.
+//   - An error is wrapped with the name of its routine. A panic in a routine becomes an
+//     error with the name and the panic value.
+//   - A context.Canceled error returned after the context of the group is done is not
+//     an error: a routine that stops with its context does not fail the group.
+//
+// Only binary assembly (internal/manager/app, internal/worker/app) and the
+// reconcile and runtime base packages import it. It imports the standard library only.
+package routine

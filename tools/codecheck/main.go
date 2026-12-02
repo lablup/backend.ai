@@ -8,9 +8,8 @@
 // `migrations` directory. A release call (`Unlock`, `RUnlock`, `Close`, `Rollback`,
 // `Release`, a cancel function) is allowed only inside a `defer`, and a `Lock`,
 // `RLock` or cancel function must be followed directly by its deferred release.
-// Goroutines (`go`, `Go`, `TryGo`) are allowed only in the base packages of
-// `goroutineDirs`, and the started call takes a context first argument; a test file
-// is not checked for goroutines. No file is exempt for the other checks,
+// A goroutine (`go`, `Go`, `TryGo`) is allowed only in `internal/routine`; a test
+// file is not checked for goroutines. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
 // (`// Code generated ... DO NOT EDIT.`), `testdata` directories and directories
 // starting with `.` or `_`.
@@ -32,7 +31,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -54,11 +52,8 @@ func checks(test bool) []check {
 	return list
 }
 
-// goroutineDirs are the base packages that may start goroutines in non-test code.
-// Extend this list when a new base package needs one.
-func goroutineDirs() []string {
-	return []string{"internal/manager/app", "internal/worker/app"}
-}
+// routineDir is the only directory that may start goroutines in non-test code.
+const routineDir = "internal/routine"
 
 // embedDir is the only directory that may use `//go:embed`.
 const embedDir = "migrations"
@@ -500,85 +495,24 @@ func deferCalls(stmt ast.Stmt, recv ast.Expr, name, method string) bool {
 	return ok && m == method && types.ExprString(r) == types.ExprString(recv)
 }
 
-// goroutines reports a `go` statement and a call of a `Go` or `TryGo` method
-// (sync.WaitGroup, errgroup.Group) outside goroutineDirs. Inside them, the started
-// function must be handed a context: a direct call whose first argument is a
-// context, or a function literal whose body is that one call.
+// goroutines reports a `go` statement and a one-argument call of a `Go` or `TryGo`
+// method (sync.WaitGroup, errgroup.Group) outside routineDir. routine.Group.Go takes
+// a name and a function, so it is not matched.
 func goroutines(file *ast.File, dir string) []finding {
-	allowed := slices.Contains(goroutineDirs(), dir)
+	if dir == routineDir {
+		return nil
+	}
 	var out []finding
 	ast.Inspect(file, func(n ast.Node) bool {
-		var started ast.Expr
-		var pos token.Pos
-		var what string
 		switch n := n.(type) {
 		case *ast.GoStmt:
-			started, pos, what = n.Call, n.Pos(), "go statement"
-			if lit, ok := n.Call.Fun.(*ast.FuncLit); ok {
-				started = lit
-			}
+			out = append(out, finding{n.Pos(), "go statement outside " + routineDir})
 		case *ast.CallExpr:
-			_, m, ok := methodCall(n)
-			if !ok || (m != "Go" && m != "TryGo") || len(n.Args) != 1 {
-				return true
+			if _, m, ok := methodCall(n); ok && (m == "Go" || m == "TryGo") && len(n.Args) == 1 {
+				out = append(out, finding{n.Pos(), m + " call outside " + routineDir})
 			}
-			started, pos, what = n.Args[0], n.Pos(), m+" call"
-		default:
-			return true
-		}
-		switch {
-		case !allowed:
-			out = append(out, finding{pos, what + " outside the base packages " + strings.Join(goroutineDirs(), ", ")})
-		case !startsWithContext(started):
-			out = append(out, finding{pos, what + " does not start a call with a context first argument"})
 		}
 		return true
 	})
 	return out
-}
-
-// startsWithContext reports a call whose first argument is a context, or a function
-// literal whose body is one such call (as a statement or a return).
-func startsWithContext(e ast.Expr) bool {
-	if lit, ok := e.(*ast.FuncLit); ok {
-		if len(lit.Body.List) != 1 {
-			return false
-		}
-		switch st := lit.Body.List[0].(type) {
-		case *ast.ExprStmt:
-			e = st.X
-		case *ast.ReturnStmt:
-			if len(st.Results) != 1 {
-				return false
-			}
-			e = st.Results[0]
-		default:
-			return false
-		}
-	}
-	call, ok := e.(*ast.CallExpr)
-	if !ok || len(call.Args) == 0 {
-		return false
-	}
-	if _, isLit := call.Fun.(*ast.FuncLit); isLit {
-		return false
-	}
-	return isContextExpr(call.Args[0])
-}
-
-// isContextExpr reports an identifier named ctx or ending in Ctx, or a call into the
-// context package.
-func isContextExpr(e ast.Expr) bool {
-	switch e := e.(type) {
-	case *ast.Ident:
-		return e.Name == "ctx" || strings.HasSuffix(e.Name, "Ctx")
-	case *ast.CallExpr:
-		sel, ok := e.Fun.(*ast.SelectorExpr)
-		if !ok {
-			return false
-		}
-		pkg, ok := sel.X.(*ast.Ident)
-		return ok && pkg.Name == "context"
-	}
-	return false
 }

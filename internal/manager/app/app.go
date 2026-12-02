@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 )
 
@@ -80,7 +81,7 @@ type Server struct {
 
 	mu      sync.Mutex
 	ln      net.Listener
-	served  chan error
+	group   *routine.Group
 	started bool
 	stopped bool
 }
@@ -126,55 +127,55 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	group, groupCtx := routine.NewGroup(context.WithoutCancel(ctx))
+	s.http.BaseContext = func(net.Listener) context.Context { return groupCtx }
 	s.ln = ln
+	s.group = group
 	s.started = true
-	s.served = make(chan error, 1)
-	go s.serve(ctx, ln)
+	group.Go("http-server", s.serve)
 	return nil
 }
 
-// serve serves ln until Stop. Stop waits for it through s.served. The requests
-// inherit the values of ctx but not its cancellation.
-func (s *Server) serve(ctx context.Context, ln net.Listener) {
-	s.http.BaseContext = func(net.Listener) context.Context { return context.WithoutCancel(ctx) }
-	err := s.http.Serve(ln)
-	if errors.Is(err, http.ErrServerClosed) {
-		err = nil
+// serve serves until Stop shuts the server down.
+func (s *Server) serve(context.Context) error {
+	if err := s.http.Serve(s.ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
-	s.served <- err
+	return nil
 }
 
 // Stop stops accepting requests, waits for the running ones until ctx ends, and
 // closes the pool. A request still running when ctx ends is cut off.
 func (s *Server) Stop(ctx context.Context) error {
-	started, served, already := s.markStopped()
+	group, already := s.markStopped()
 	if already {
 		return nil
 	}
 
 	var errs []error
-	if started {
+	if group != nil {
 		if err := s.http.Shutdown(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("shutdown http server: %w", err))
 			if err := s.http.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close http server: %w", err))
 			}
 		}
-		if err := <-served; err != nil {
-			errs = append(errs, fmt.Errorf("serve: %w", err))
+		if err := group.Wait(); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	s.pool.Close()
 	return errors.Join(errs...)
 }
 
-// markStopped records the stop. already is true when Stop ran before.
-func (s *Server) markStopped() (started bool, served chan error, already bool) {
+// markStopped records the stop and returns the group of the server, nil when Start did
+// not run. already is true when Stop ran before.
+func (s *Server) markStopped() (group *routine.Group, already bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped {
-		return false, nil, true
+		return nil, true
 	}
 	s.stopped = true
-	return s.started, s.served, false
+	return s.group, false
 }
