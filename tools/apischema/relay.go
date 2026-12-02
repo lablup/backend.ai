@@ -169,7 +169,7 @@ func composeRelay(root string) (*ast.SchemaDocument, error) {
 	}
 	sd := &ast.SchemaDefinition{}
 	for _, kind := range []string{"query", "mutation", "subscription"} {
-		name := gqlRootNames[kind]
+		name := gqlRootNames()[kind]
 		if d, ok := index[name]; ok && len(d.Fields) > 0 {
 			sd.OperationTypes = append(sd.OperationTypes, &ast.OperationTypeDefinition{Operation: ast.Operation(kind), Type: name})
 		}

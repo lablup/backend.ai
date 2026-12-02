@@ -271,7 +271,7 @@ func restBreaking(oldDoc, newDoc object) []string {
 			c.add("path removed: " + p)
 			continue
 		}
-		for _, m := range httpMethods {
+		for _, m := range httpMethods() {
 			oo, ok := oi[m].(object)
 			if !ok {
 				continue
