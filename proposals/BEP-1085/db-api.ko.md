@@ -64,7 +64,7 @@ depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB
 | REST 스키마 원본 | `api/openapi/<tag>.yaml`, 공통은 `api/openapi/components/*.yaml` |
 | REST 생성 | `internal/api/rest/<tag>/gen/`. oapi-codegen 이 tag 마다 생성 |
 | REST handler | 손으로 쓰는 `internal/api/rest/<tag>/handler.go`. 생성한 server interface 를 구현 |
-| `api/legacy/` | Python 스냅숏. 수정하지 않고 호환 검사 기준으로만 사용. 검사는 나눈 파일을 합친 결과를 스냅숏과 비교 |
+| `api/legacy/` | Python 스냅숏과 엔티티별로 나눈 파일. 스냅숏은 수정하지 않고 호환 검사 기준으로 사용. 엔티티의 스키마 PR 이 그 엔티티의 나눈 파일을 지움. 검사는 새 스키마와 남은 나눈 파일을 합친 스키마를 스냅숏과 비교 |
 
 | 생성 파일 | 규칙 |
 |---|---|

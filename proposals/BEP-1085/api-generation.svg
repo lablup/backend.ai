@@ -42,6 +42,6 @@
 <path class="ln" d="M580 290 L580 266"/>
 <polygon class="al" points="574,272 586,272 580,266"/>
 <text class="s" x="20" y="376" text-anchor="start">Paths are under internal/. The operation API is under /api</text>
-<text class="s" x="20" y="398" text-anchor="start">api/legacy/ is the Python snapshot, not edited. The compatibility check compares it with the merged split files</text>
+<text class="s" x="20" y="398" text-anchor="start">api/legacy/ is the Python snapshot, not edited. The compatibility check compares it with the new schema merged with the remaining legacy files</text>
 <text class="s" x="20" y="420" text-anchor="start">Generated files: DO NOT EDIT first line, linguist-generated mark. CI checks no diff after go generate</text>
 </svg>

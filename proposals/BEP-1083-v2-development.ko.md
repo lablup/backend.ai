@@ -75,10 +75,12 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 
 | 항목 | 규칙 |
 |---|---|
-| 스키마 차이 검사 | 나눈 스키마 원본을 합친 결과를 `api/legacy/` 스냅숏과 비교해 바뀐 곳을 검사 |
-| `relay-compiler` 검사 | WebUI 의 `relay-compiler` 를 Go 스키마에 실행 |
-| 상태 값 | adapter 가 옛 상태 값을 계산해 반환 |
-| 깨지는 변경 | 허용 목록에 항목과 WebUI 이슈를 함께 추가 |
+| 스키마 원본 | 엔티티는 스키마 PR, 구현 PR 두 단계로 옮김. 엔티티를 옮길 때 BEP-1086 의 표준 동작 이름과 모양으로 새로 씀. GQL 이름에 `V2` 접미사를 붙이지 않음. 아직 옮기지 않은 경로는 404 를 반환하고 legacy 파일에서 코드를 생성하지 않음 |
+| legacy 스키마 | 스냅숏을 엔티티별 파일로 한 번 나눠 `api/legacy/` 에 둠. 엔티티를 옮기는 스키마 PR 이 그 엔티티의 legacy 파일을 삭제하고, 남은 legacy 의 참조를 새 타입으로 변경하고, 허용 목록 항목과 WebUI 이슈를 추가함. 스냅숏 원본 파일은 차이 검사 기준으로 남김 |
+| 스키마 차이 검사 | 새 스키마와 남은 legacy 파일을 합친 스키마를 스냅숏 원본과 비교해 바뀐 곳을 검사 |
+| `relay-compiler` 검사 | WebUI 의 `relay-compiler` 를 합친 GQL 스키마에 실행 |
+| 상태 값과 사용 중단 항목 | 옛 상태 값(`status`, `isActive`)과 사용 중단 필드와 동작(이름 기반 사용 중단 mutation 포함)은 새 스키마에 넣지 않음. 각각 허용 목록 항목과 WebUI 이슈가 됨 |
+| 깨지는 변경 | `api/compat/allowlist.yaml` 항목으로만 허용하고 항목과 WebUI 이슈를 함께 추가 |
 | WebUI 화면 | 뷰를 먼저 변경하지 않고 깨진 곳만 수정 |
 
 ### 전환 절차와 릴리스
@@ -104,7 +106,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 
 1. goose(기반 단계): goose 가 migration 을 실행하고 0001 이 첫 migration(BAI-1699)
 2. PR gate(기반 단계): DB 테스트가 PR 을 차단(BAI-1700)
-3. WebUI 호환 검사(기반 단계): 합친 스키마의 차이 검사와 `relay-compiler` 검사가 동작(BAI-1704)
+3. WebUI 호환 검사(기반 단계): 스키마 차이, `relay-compiler` 검사 동작(BAI-1704)
 4. API 전체 단계: 모든 엔티티 API 가 WebUI 호환 검사를 통과(BAI-1012)
 5. worker 붙이기 단계: reconciler 가 시나리오 row 통과, SSO 와 TOTP 동작(BAI-1013)
 6. Storage Proxy(worker 붙이기 단계): 시나리오 row 통과(BAI-1014)

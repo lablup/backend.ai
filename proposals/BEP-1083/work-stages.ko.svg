@@ -46,5 +46,5 @@
 <rect class="ext" x="30" y="344" width="620" height="76" rx="10"/>
 <text class="t" x="340.0" y="368.0" text-anchor="middle">WebUI 호환 검사(API 전체 단계)</text>
 <text class="s" x="340.0" y="386.0" text-anchor="middle">스키마 차이 검사와 relay-compiler 검사로 깨지는 변경을 찾고 허용 목록에 항목과 WebUI 이슈를 추가</text>
-<text class="s" x="340.0" y="404.0" text-anchor="middle">Go 는 v2 API 만 제공, 옛 상태 값은 adapter 가 계산, WebUI 는 깨진 곳만 수정</text>
+<text class="s" x="340.0" y="404.0" text-anchor="middle">Go 는 v2 API 만 제공, 옛 상태 값은 허용 목록 항목, WebUI 는 깨진 곳만 수정</text>
 </svg>
