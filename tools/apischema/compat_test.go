@@ -346,3 +346,68 @@ func TestRelaySchema(t *testing.T) {
 		t.Errorf("Node defined more than once")
 	}
 }
+
+func TestRelaySchemaPrecedence(t *testing.T) {
+	root := setup(t)
+	graphene := `interface Node {
+  id: ID!
+}
+
+type Domain implements Node {
+  id: ID!
+  legacyOnly: String
+}
+
+type UserV2 {
+  graphene: String
+}
+
+type AgentNode implements Node {
+  id: ID!
+}
+
+type Query {
+  domain(name: String): Domain
+  user: String
+  legacy: String
+}
+`
+	if err := os.WriteFile(filepath.Join(root, gqlGrapheneSchema), []byte(graphene), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeNewGQL(t, root, "domain.graphqls", "type Domain implements Node {\n  id: ID!\n  name: String!\n}\n\ntype Query {\n  domain(id: ID!): Domain\n}\n")
+	doc, err := composeRelay(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := formatGQL(doc)
+	section := func(header string) string {
+		i := strings.Index(got, header)
+		if i < 0 {
+			t.Fatalf("no %q in the relay schema", header)
+		}
+		rest := got[i:]
+		return rest[:strings.Index(rest, "\n}\n")]
+	}
+	domain := section("type Domain")
+	if !strings.Contains(domain, "name: String!") || strings.Contains(domain, "legacyOnly") {
+		t.Errorf("the new Domain replaces the graphene one whole:\n%s", domain)
+	}
+	user := section("type UserV2")
+	if !strings.Contains(user, "name: String!") || strings.Contains(user, "graphene") {
+		t.Errorf("the legacy v2 type replaces the graphene one whole:\n%s", user)
+	}
+	query := section("type Query")
+	if !strings.Contains(query, "domain(id: ID!): Domain") || strings.Contains(query, "domain(name") {
+		t.Errorf("the new root field domain wins:\n%s", query)
+	}
+	if strings.Contains(query, "  user: String") || !strings.Contains(query, "user(id: ID!): UserV2") {
+		t.Errorf("the legacy v2 root field user wins over graphene:\n%s", query)
+	}
+	if !strings.Contains(query, "legacy: String") || !strings.Contains(query, "deployment(id: ID!)") {
+		t.Errorf("distinct root fields are kept:\n%s", query)
+	}
+	if strings.Count(got, "type Query") != 1 {
+		t.Errorf("Query is defined once")
+	}
+}

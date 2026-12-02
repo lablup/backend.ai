@@ -66,72 +66,103 @@ func cleanDefinition(d *ast.Definition) *ast.Definition {
 	return &cp
 }
 
-// composeRelay builds the schema the WebUI queries run against: the graphene
-// part of the legacy schema plus the merged v2 schema. The v2 side adds its
-// types and the fields of the operation types; a type both sides define keeps
-// the graphene definition. Federation names and directives are left out.
+// mergeOptional merges the files of a directory, or returns nil when it has none.
+func mergeOptional(dir string) (*ast.SchemaDocument, []string, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*"+gqlExt))
+	if err != nil || len(files) == 0 {
+		return nil, nil, err
+	}
+	return gqlMerge(dir)
+}
+
+// composeRelay builds the schema the WebUI queries run against from three
+// layers, highest first: the new schema (`api/graphql`), the legacy v2 split
+// files, and the graphene part of the legacy schema. A type a higher layer
+// defines replaces the lower layers' definition whole. The fields of the
+// operation types are combined, and a field a higher layer defines wins.
+// Federation names and directives are left out.
 func composeRelay(root string) (*ast.SchemaDocument, error) {
 	data, err := os.ReadFile(filepath.Join(root, gqlGrapheneSchema))
 	if err != nil {
 		return nil, err
 	}
-	base, err := parseGQL(gqlGrapheneSchema, data)
+	graphene, err := parseGQL(gqlGrapheneSchema, data)
 	if err != nil {
 		return nil, err
 	}
-	v2, problems, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
-	if err != nil {
-		return nil, err
+	var layers []*ast.SchemaDocument
+	for _, dir := range []string{gqlNewDir, gqlDir} {
+		doc, problems, err := mergeOptional(filepath.Join(root, dir))
+		if err != nil {
+			return nil, err
+		}
+		if len(problems) > 0 {
+			return nil, fmt.Errorf("the schema in %s has problems; run apischema check\n%s", dir, strings.Join(problems, "\n"))
+		}
+		if doc != nil {
+			layers = append(layers, doc)
+		}
 	}
-	if len(problems) > 0 {
-		return nil, fmt.Errorf("the merged schema has problems; run apischema check\n%s", strings.Join(problems, "\n"))
-	}
-	dropEmptyRoots(v2)
-	roots := gqlRoots(v2)
-	for r := range gqlRoots(base) {
-		roots[r] = true
-	}
+	layers = append(layers, graphene)
 
+	roots := map[string]bool{}
+	for _, l := range layers {
+		for r := range gqlRoots(l) {
+			roots[r] = true
+		}
+	}
 	out := &ast.SchemaDocument{}
 	index := map[string]*ast.Definition{}
-	add := func(d *ast.Definition) {
-		if isFederationName(d.Name) {
-			return
-		}
-		cp := cleanDefinition(d)
-		index[cp.Name] = cp
-		out.Definitions = append(out.Definitions, cp)
-	}
-	for _, d := range base.Definitions {
-		add(d)
-	}
-	for _, d := range v2.Definitions {
-		prev, dup := index[d.Name]
-		switch {
-		case !dup:
-			add(d)
-		case roots[d.Name]:
-			mergeExtension(prev, cleanDefinition(d))
+	definedAt := map[string]int{}
+	// The operation types take the fields of every layer, highest layer first.
+	for _, l := range layers {
+		for _, d := range append(append(ast.DefinitionList{}, l.Definitions...), l.Extensions...) {
+			if !roots[d.Name] {
+				continue
+			}
+			cp := cleanDefinition(d)
+			if prev, ok := index[cp.Name]; ok {
+				mergeExtension(prev, cp)
+				continue
+			}
+			index[cp.Name] = cp
+			out.Definitions = append(out.Definitions, cp)
 		}
 	}
-	for _, e := range append(append(ast.DefinitionList{}, base.Extensions...), v2.Extensions...) {
-		if isFederationName(e.Name) {
-			continue
+	for i, l := range layers {
+		for _, d := range l.Definitions {
+			if roots[d.Name] || isFederationName(d.Name) || index[d.Name] != nil {
+				continue
+			}
+			cp := cleanDefinition(d)
+			index[cp.Name] = cp
+			definedAt[cp.Name] = i
+			out.Definitions = append(out.Definitions, cp)
 		}
-		cp := cleanDefinition(e)
-		if target, ok := index[cp.Name]; ok {
-			mergeExtension(target, cp)
-			continue
+	}
+	for i, l := range layers {
+		for _, e := range l.Extensions {
+			if roots[e.Name] || isFederationName(e.Name) {
+				continue
+			}
+			target, ok := index[e.Name]
+			if !ok {
+				return nil, fmt.Errorf("type %s is extended but no file defines it", e.Name)
+			}
+			if definedAt[e.Name] >= i {
+				mergeExtension(target, cleanDefinition(e))
+			}
 		}
-		return nil, fmt.Errorf("type %s is extended but no file defines it", cp.Name)
 	}
 	seen := map[string]bool{}
-	for _, d := range append(append(ast.DirectiveDefinitionList{}, base.Directives...), v2.Directives...) {
-		if federationDirectiveNames[d.Name] || seen[d.Name] {
-			continue
+	for _, l := range layers {
+		for _, d := range l.Directives {
+			if federationDirectiveNames[d.Name] || seen[d.Name] {
+				continue
+			}
+			seen[d.Name] = true
+			out.Directives = append(out.Directives, d)
 		}
-		seen[d.Name] = true
-		out.Directives = append(out.Directives, d)
 	}
 	sd := &ast.SchemaDefinition{}
 	for _, kind := range []string{"query", "mutation", "subscription"} {
