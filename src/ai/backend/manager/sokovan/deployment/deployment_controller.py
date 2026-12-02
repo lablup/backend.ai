@@ -81,6 +81,7 @@ from ai.backend.manager.sokovan.deployment.exceptions import (
     InvalidEndpointState,
 )
 from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
+from ai.backend.manager.sokovan.deployment.served_model_name import with_served_model_name
 from ai.backend.manager.sokovan.deployment.types import (
     ActivateRevisionResult,
     DeploymentLifecycleType,
@@ -409,12 +410,12 @@ class DeploymentController:
                 "or via a revision preset that sets runtime_variant_id."
             )
 
-        drafts = await self._revision_draft_reader.read_for_deployment_revision(
+        chain = await self._revision_draft_reader.read_for_deployment_revision(
             runtime_variant_id=runtime_variant_id,
             request_draft=overrides,
             preset_id=preset_id,
         )
-        merged = functools.reduce(RevisionDraft.merge, drafts, RevisionDraft())
+        merged = functools.reduce(RevisionDraft.merge, chain.drafts, RevisionDraft())
 
         endpoint_info = await self._deployment_repository.get_endpoint_info(endpoint_id)
         if merged.image_id is None:
@@ -426,7 +427,9 @@ class DeploymentController:
                 "model_definition is required to add a revision; provide it in the request,"
                 " revision preset, or via a model-definition.yaml in the model vfolder"
             )
-        resolved_model_definition = merged.model_definition.to_resolved()
+        resolved_model_definition = with_served_model_name(
+            merged.model_definition.to_resolved(), chain.runtime_variant_name, endpoint_id
+        )
         if not resolved_model_definition.models:
             raise InvalidAPIParameters("model_definition.models must contain at least one entry")
         revision_creator = DeploymentRevisionCreator(

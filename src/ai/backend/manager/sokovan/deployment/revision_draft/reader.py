@@ -14,6 +14,7 @@ except ``custom`` at time of writing) skip storage access entirely.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai.backend.common.config import ModelConfigDraft, ModelDefinitionDraft
@@ -36,6 +37,14 @@ if TYPE_CHECKING:
     from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 
 __all__ = ("RevisionDraftReader",)
+
+
+@dataclass(frozen=True)
+class RevisionDraftChain:
+    """Drafts in merge order (low to high) and the name of the runtime variant they came from."""
+
+    drafts: list[RevisionDraft]
+    runtime_variant_name: str
 
 
 class RevisionDraftReader:
@@ -94,7 +103,7 @@ class RevisionDraftReader:
         runtime_variant_id: RuntimeVariantID,
         request_draft: RevisionDraft,
         preset_id: DeploymentPresetID | None,
-    ) -> list[RevisionDraft]:
+    ) -> RevisionDraftChain:
         """v2 ``add_revision``: typed variant id, no base layer."""
         bundle = await self._deployment_repository.load_deployment_revision_read_bundle(
             runtime_variant_id=runtime_variant_id,
@@ -110,7 +119,7 @@ class RevisionDraftReader:
             drafts.append(self._preset_to_draft(bundle.preset, bundle.preset_resource_slots or []))
         drafts.extend(await self._read_vfolder_drafts(request_draft.mounts, bundle.variant))
         drafts.append(request_draft)
-        return drafts
+        return RevisionDraftChain(drafts=drafts, runtime_variant_name=bundle.variant.name)
 
     def _variant_baseline_to_draft(self, variant: RuntimeVariantData) -> RevisionDraft:
         """Project the variant's ``default_model_definition`` into a RevisionDraft."""
