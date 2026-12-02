@@ -5,7 +5,7 @@
 | Path | Content |
 |---|---|
 | `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `PageInfo`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls` |
-| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `PageResult` |
+| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `PageResult`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
@@ -81,6 +81,24 @@ A schema PR runs two tools. Neither is a CI job. Both report nothing right after
 `relay-schema` writes the schema the WebUI runs against, without federation directives and types. Precedence: `api/graphql` > `api/legacy/graphql/v2` > the graphene part of the legacy schema (`api/legacy/graphql/schema.graphql`). A type a higher source defines replaces the lower definition whole, and a root field a higher source defines wins; distinct root fields are combined. The graphene (v1) fields are in it only so `relay-compiler` can compile the WebUI today; the Go server does not serve them.
 
 `scripts/check-webui-relay.sh` clones the WebUI at `--ref` (default `v2`, the WebUI branch that adapts to the Go API), writes that schema to its `data/schema.graphql` and runs the `relay-compiler` version of its `pnpm-lock.yaml`. It fails when a query, mutation or fragment of the WebUI does not compile, and when the ref does not exist. It does not use `--validate`: the generated files of the WebUI differ whenever the backend adds a field, which breaks no query.
+
+## Schema writing rules
+
+Order:
+
+- Each entity has `input <X>OrderBy @oneOf { <field>: OrderDirection, <relation>: <Y>OrderBy }`, requested as `orderBy: [<X>OrderBy!]`. REST takes the same JSON.
+- `OrderDirection` (`ASC`, `DESC`) is the only order type in `common.graphqls` and in the OpenAPI common components. Do not add an order type per value type.
+- An element has one key. The list order is the priority.
+- Order fields only on indexed columns. Give no order field to an id, a reference id, a JSON field or a list field.
+- An enum value has no request-side priority. An entity that needs one exposes an indexed rank field.
+- Nest `<relation>: <Y>OrderBy` only for a to-one relation where reading the parent implies reading the related row. Do not nest a to-many relation.
+- The default is `createdAt DESC`. The search frame appends the id as the last key.
+
+Enum:
+
+- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, intent, role, `OrderDirection`.
+- Write a value that grows by configuration or plugins, and a name a human chooses, as a string.
+- Adding a value to an output enum goes into the diff list of the schema PR and into the WebUI epic.
 
 ## Schema PR of an entity
 
