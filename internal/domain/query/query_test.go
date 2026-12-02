@@ -1,7 +1,6 @@
 package query_test
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -70,32 +69,6 @@ func TestPageModeAndLimit(t *testing.T) {
 	}
 	if query.DefaultLimit != 10 {
 		t.Fatalf("DefaultLimit = %d", query.DefaultLimit)
-	}
-}
-
-func TestCursorRoundTrip(t *testing.T) {
-	id := uuid.MustParse("7a3f5b1e-0c2d-4e8a-9b6f-1d2c3e4f5a6b")
-	cursor := query.EncodeCursor(id)
-	raw, err := base64.StdEncoding.DecodeString(cursor)
-	if err != nil || string(raw) != "cursor:v1:"+id.String() {
-		t.Fatalf("cursor = %q (%v)", raw, err)
-	}
-	got, err := query.DecodeCursor(cursor)
-	if err != nil || got != id {
-		t.Fatalf("got %v, %v", got, err)
-	}
-}
-
-func TestDecodeCursorInvalid(t *testing.T) {
-	cases := map[string]string{
-		"not base64":   "!!!",
-		"wrong prefix": base64.StdEncoding.EncodeToString([]byte("cursor:v2:" + uuid.Must(uuid.NewV7()).String())),
-		"not a uuid":   base64.StdEncoding.EncodeToString([]byte("cursor:v1:abc")),
-	}
-	for name, cursor := range cases {
-		if _, err := query.DecodeCursor(cursor); !errors.Is(err, query.ErrCursorInvalid) {
-			t.Errorf("%s: err = %v", name, err)
-		}
 	}
 }
 

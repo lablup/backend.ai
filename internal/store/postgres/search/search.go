@@ -118,7 +118,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	st.hash = orderHash(keys)
 
 	b := &builder{}
-	root := condScope{table: s.table, key: s.id}
+	root := condScope{table: s.table, key: s.id, invalid: s.invalid}
 	var where []string
 	if scoped {
 		w, err := s.scopeSQL(b, scopes)

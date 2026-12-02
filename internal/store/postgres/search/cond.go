@@ -1,7 +1,7 @@
 package search
 
 import (
-	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -19,6 +19,7 @@ const (
 	condOr
 	condNot
 	condExists
+	condIsNull
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -32,16 +33,28 @@ type Cond struct {
 	subs  []Cond
 	child schema.Table
 	join  schema.Column
-	err   error
+	msg   string // set when the request built an invalid condition
 }
 
-// Eq matches the rows whose column equals v. A nil v matches NULL.
-func Eq(c schema.Column, v any) Cond { return Cond{kind: condEq, col: c, val: v} }
+func invalidCond(msg string) Cond { return Cond{msg: msg} }
 
-// Match matches a string column with every operator set in f. An empty filter is no condition.
+// Eq matches the rows whose column equals v. A nil v, a nil pointer included, is an
+// invalid condition: use IsNull.
+func Eq(c schema.Column, v any) Cond {
+	if rv := reflect.ValueOf(v); v == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+		return invalidCond("Eq of a nil value; use IsNull")
+	}
+	return Cond{kind: condEq, col: c, val: v}
+}
+
+// IsNull matches the rows whose column is NULL.
+func IsNull(c schema.Column) Cond { return Cond{kind: condIsNull, col: c} }
+
+// Match matches a string column with every operator set in f. An empty filter is an
+// invalid condition.
 func Match(c schema.Column, f query.StringFilter) Cond {
 	if f == (query.StringFilter{}) {
-		return Cond{}
+		return invalidCond("Match with an empty filter")
 	}
 	return Cond{kind: condMatch, col: c, str: f}
 }
@@ -58,12 +71,12 @@ func And(cs ...Cond) Cond {
 	return Cond{kind: condAnd, subs: subs}
 }
 
-// Or matches the rows any condition matches. A zero Cond matches every row, so it
-// makes the whole Or match every row.
+// Or matches the rows any condition matches. An Or without a condition and an Or with a
+// zero Cond are invalid conditions.
 func Or(cs ...Cond) Cond {
 	subs := nonZero(cs)
 	if len(subs) != len(cs) || len(subs) == 0 {
-		return Cond{}
+		return invalidCond("Or with an empty condition")
 	}
 	if len(subs) == 1 {
 		return subs[0]
@@ -71,10 +84,10 @@ func Or(cs ...Cond) Cond {
 	return Cond{kind: condOr, subs: subs}
 }
 
-// Not matches the rows c does not match. Not of a zero Cond is an error of the search.
+// Not matches the rows c does not match. Not of a zero Cond is an invalid condition.
 func Not(c Cond) Cond {
-	if c.kind == condNone && c.err == nil {
-		return Cond{err: errors.New("search: Not of an empty condition")}
+	if c.kind == condNone && c.msg == "" {
+		return invalidCond("Not of an empty condition")
 	}
 	return Cond{kind: condNot, subs: []Cond{c}}
 }
@@ -89,7 +102,7 @@ func Exists(child schema.Table, join schema.Column, where Cond) Cond {
 func nonZero(cs []Cond) []Cond {
 	out := make([]Cond, 0, len(cs))
 	for _, c := range cs {
-		if c.kind != condNone || c.err != nil {
+		if c.kind != condNone || c.msg != "" {
 			out = append(out, c)
 		}
 	}
@@ -101,6 +114,8 @@ type condScope struct {
 	table  schema.Table
 	key    schema.Column // id column of the table, joined by Exists
 	nested bool
+	// invalid builds the bad-request error of a request that built an invalid condition.
+	invalid func(format string, args ...any) error
 }
 
 type builder struct{ args []any }
@@ -112,18 +127,16 @@ func (b *builder) arg(v any) string {
 
 // sql writes the condition. A zero Cond writes "".
 func (c Cond) sql(b *builder, sc condScope) (string, error) {
-	if c.err != nil {
-		return "", c.err
+	if c.msg != "" {
+		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
 	case condNone:
 		return "", nil
 	case condEq:
-		col := ident(sc.table, c.col)
-		if c.val == nil {
-			return col + " IS NULL", nil
-		}
-		return col + " = " + b.arg(c.val), nil
+		return ident(sc.table, c.col) + " = " + b.arg(c.val), nil
+	case condIsNull:
+		return ident(sc.table, c.col) + " IS NULL", nil
 	case condMatch:
 		return matchSQL(b, ident(sc.table, c.col), c.str), nil
 	case condAnd, condOr:
@@ -148,11 +161,11 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "NOT (" + p + ")", nil
 	case condExists:
 		if sc.nested {
-			return "", errors.New("search: Exists inside Exists is not supported")
+			return "", sc.invalid("Exists inside Exists is not supported")
 		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.child) + " WHERE " +
 			ident(c.child, c.join) + " = " + ident(sc.table, sc.key)
-		where, err := c.subs[0].sql(b, condScope{table: c.child, nested: true})
+		where, err := c.subs[0].sql(b, condScope{table: c.child, nested: true, invalid: sc.invalid})
 		if err != nil {
 			return "", err
 		}
@@ -161,7 +174,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		}
 		return out + ")", nil
 	}
-	return "", errors.New("search: unknown condition")
+	return "", sc.invalid("unknown condition")
 }
 
 func escapeLike(v string) string {

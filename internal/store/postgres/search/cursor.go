@@ -36,11 +36,11 @@ func encodeCursor(hash string, texts []string) string {
 		// A struct of strings always marshals.
 		panic(err)
 	}
-	return base64.StdEncoding.EncodeToString([]byte(cursorPrefix + string(raw)))
+	return base64.RawURLEncoding.EncodeToString([]byte(cursorPrefix + string(raw)))
 }
 
 func (s *Spec) decodeCursor(cursor, hash string, keys int) ([]string, error) {
-	raw, err := base64.StdEncoding.DecodeString(cursor)
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return nil, s.invalid("%v: %v", query.ErrCursorInvalid, err)
 	}

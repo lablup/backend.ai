@@ -1,8 +1,10 @@
 package search_test
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -383,7 +385,8 @@ func TestCursorRejections(t *testing.T) {
 	}{
 		"not base64":        {nil, "!!!"},
 		"another order":     {byRankOrder, first.EndCursor},
-		"a plain id cursor": {nil, query.EncodeCursor(uid(1))},
+		"a plain id cursor": {nil, base64.RawURLEncoding.EncodeToString([]byte("cursor:v1:" + uid(1).String()))},
+		"padded base64":     {nil, base64.StdEncoding.EncodeToString([]byte("cursor:v2:{}"))},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -406,16 +409,17 @@ func TestFilters(t *testing.T) {
 	}{
 		{"no condition", s, search.Cond{}, []int{7, 6, 5, 4, 3, 2, 1}},
 		{"eq", s, search.Eq(colRank, 2), []int{4, 3}},
-		{"eq nil matches null", s, search.Eq(colNote(), nil), []int{7, 6, 5, 4, 3, 2, 1}},
+		{"is null", s, search.IsNull(colNote()), []int{7, 6, 5, 4, 3, 2, 1}},
+		{"is null of a filled column", s, search.IsNull(colName), []int{}},
+		{"not is null", s, search.Not(search.IsNull(colName)), []int{7, 6, 5, 4, 3, 2, 1}},
 		{"match contains", s, search.Match(colName, query.StringFilter{Contains: ptr("an")}), []int{7, 2}},
 		{"match case sensitive misses", s, search.Match(colName, query.StringFilter{Contains: ptr("APPLE")}), []int{}},
 		{"match icontains", s, search.Match(colName, query.StringFilter{IContains: ptr("APPLE")}), []int{3, 1}},
 		{"match wildcard is literal", s, search.Match(colName, query.StringFilter{Contains: ptr("%_")}), []int{5}},
 		{"match starts and not ends", s, search.Match(colName, query.StringFilter{StartsWith: ptr("a"), NotEndsWith: ptr("x")}), []int{3, 1}},
-		{"empty match is no condition", s, search.Match(colName, query.StringFilter{}), []int{7, 6, 5, 4, 3, 2, 1}},
 		{"and", s, search.And(search.Eq(colRank, 2), search.Eq(colStatus, "active")), []int{3}},
 		{"or", s, search.Or(search.Eq(colRank, 5), search.Eq(colRank, 4)), []int{7, 5}},
-		{"or with an empty condition matches all", s, search.Or(search.Eq(colRank, 5), search.Cond{}), []int{7, 6, 5, 4, 3, 2, 1}},
+		{"and drops an empty condition", s, search.And(search.Eq(colRank, 5), search.Cond{}), []int{5}},
 		{"not", s, search.Not(search.Or(search.Eq(colRank, 1), search.Eq(colRank, 2))), []int{7, 5, 1}},
 		{"exists", s, search.Exists(tags, colItem, search.Eq(colLabel, "red")), []int{3, 1}},
 		{"exists without where", s, search.Exists(tags, colItem, search.Cond{}), []int{5, 3, 1}},
@@ -441,6 +445,33 @@ func TestFilters(t *testing.T) {
 }
 
 func colNote() schema.Column { return "note" }
+
+func TestCursorIsURLSafe(t *testing.T) {
+	pool := seed(t)
+	s := newSpec(t)
+	res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(3)}, search.Cond{}), scanItem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{res.StartCursor, res.EndCursor} {
+		if c == "" || strings.ContainsAny(c, "+/=") || url.QueryEscape(c) != c {
+			t.Errorf("cursor %q is not URL-safe", c)
+		}
+		if _, err := base64.RawURLEncoding.DecodeString(c); err != nil {
+			t.Errorf("cursor %q: %v", c, err)
+		}
+	}
+	// The cursor survives a query string.
+	got, err := url.ParseQuery("after=" + res.EndCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := got.Get("after")
+	next, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(3), After: &after}, search.Cond{}), scanItem)
+	if err != nil || !slices.Equal(ordinals(next.Items), []int{4, 3, 2}) {
+		t.Fatalf("next = %v, %v", ordinals(next.Items), err)
+	}
+}
 
 func TestScopedSearch(t *testing.T) {
 	pool := seed(t)

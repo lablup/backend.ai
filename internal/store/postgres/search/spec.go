@@ -110,8 +110,8 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		}
 		seen[j.Table] = true
 	}
-	if s.exclude.err != nil {
-		return nil, fmt.Errorf("search spec: exclude: %w", s.exclude.err)
+	if s.exclude.msg != "" {
+		return nil, fmt.Errorf("search spec: exclude: %s", s.exclude.msg)
 	}
 	return s, nil
 }

@@ -67,12 +67,12 @@ There is no query yet, so `store/postgres/sql` has no `go:generate` line (sqlc f
 | Part | Rule |
 |---|---|
 | `Spec` | One per entity: `NewSpec(schema.<Table>, WithEntity, WithID, WithCreatedAt, ...)`. `WithScope(type, column)` maps a scope type to its column, `WithJoin` adds a to-one relation an order may reach, `WithExclude` sets the condition every search applies (the exclusion of deleted rows), `WithMaxLimit` sets the page limit (default 100). Build it in the store constructor, not in a package variable |
-| `Cond` | `Eq`, `Match`, `And`, `Or`, `Not`, `Exists`. A column is a `schema.Column`, a value is a bind argument. The zero `Cond` is no condition. `Exists` is one level deep; `Not` of the zero `Cond` is an error |
+| `Cond` | `Eq`, `IsNull`, `Match`, `And`, `Or`, `Not`, `Exists`. A column is a `schema.Column`, a value is a bind argument. The zero `Cond` is no condition and `And` drops it. `Eq` of nil, `Match` of an empty filter, `Or` or `Not` with an empty condition, and `Exists` inside `Exists` are `errcode.InvalidInput`. `Exists` is one level deep |
 | Scope | `ScopedSearch` takes the scope list. An empty list and a scope type without `WithScope` are errors; admin reads use `AdminSearch` |
 | Page | No argument gives `query.DefaultLimit`; a limit over `WithMaxLimit` and a mix of offset and cursor arguments are `errcode.InvalidInput`. Cursor arguments are forward (`First`, `After`) or backward (`Last`, `Before`), not both |
 | Total | `Result.Total` counts the rows of the scope and the condition, not the cursor position. It comes in the same statement as the rows; an empty page reads it with one more query |
 | Order | Map each order field of the entity to a `Ref` in a `search.OrderMap[F]` and turn the request with `search.Resolve`. No order gives `created_at DESC`. The frame adds the id as the last key in the direction of the last order key. An empty list, an unknown field and a field given twice are `errcode.InvalidInput` |
 | Order column | Index it as `(column, id)`. It must be `NOT NULL`: the cursor compares column values, so a NULL fails the search. A nested order reaches the column of a `WithJoin` table (LEFT JOIN on a unique remote column, one level) |
-| Cursor | Holds the key values and the id of the row and a hash of the order. A cursor made for another order is `errcode.InvalidInput` |
+| Cursor | `base64.RawURLEncoding` of the key values, the id of the row and a hash of the order, so it passes in a query string. A cursor made for another order or a malformed one is `errcode.InvalidInput` |
 
 Tests: use `dbtest.New` with tables created in the test. Call `searchtest.CheckOrderIndexes(t, pool, spec, orderMap)` in the test of an entity store: it fails when the first page of an order by any field, in both directions, has a `Seq Scan` with sequential scans turned off.

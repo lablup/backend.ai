@@ -93,17 +93,38 @@ func TestRejections(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
-	t.Run("Not of an empty condition", func(t *testing.T) {
-		_, _, err := s.Statement(search.Query{Columns: itemColumns(), Where: search.Not(search.Cond{})})
+	invalidConds := map[string]search.Cond{
+		"Not of an empty condition":  search.Not(search.Cond{}),
+		"Exists inside Exists":       search.Exists(tags, colItem, search.Exists(tags, colItem, search.Cond{})),
+		"Or without a condition":     search.Or(),
+		"Or with an empty condition": search.Or(search.Eq(colRank, 1), search.Cond{}),
+		"Match with an empty filter": search.Match(colName, query.StringFilter{}),
+		"Eq of nil":                  search.Eq(colNote(), nil),
+		"Eq of a nil pointer":        search.Eq(colNote(), (*string)(nil)),
+		"invalid inside And":         search.And(search.Eq(colRank, 1), search.Match(colName, query.StringFilter{})),
+		"invalid inside Exists":      search.Exists(tags, colItem, search.Or()),
+		"invalid inside Not":         search.Not(search.Eq(colRank, nil)),
+	}
+	for name, cond := range invalidConds {
+		t.Run(name, func(t *testing.T) {
+			q := search.Query{Columns: itemColumns(), Where: cond}
+			_, _, err := s.Statement(q)
+			wantKind(t, err, errcode.InvalidInput)
+			_, err = search.AdminSearch(t.Context(), nil, s, q, scanItem)
+			wantKind(t, err, errcode.InvalidInput)
+		})
+	}
+	t.Run("invalid exclude fails NewSpec", func(t *testing.T) {
+		_, err := search.NewSpec(items, search.WithEntity(itemEntity), search.WithID(colID),
+			search.WithCreatedAt(colCreated), search.WithExclude(search.Or()))
 		if err == nil {
 			t.Fatal("expected an error")
 		}
 	})
-	t.Run("Exists inside Exists", func(t *testing.T) {
-		inner := search.Exists(tags, colItem, search.Cond{})
-		_, _, err := s.Statement(search.Query{Columns: itemColumns(), Where: search.Exists(tags, colItem, inner)})
-		if err == nil {
-			t.Fatal("expected an error")
+	t.Run("a non-nil pointer value is accepted", func(t *testing.T) {
+		v := "x"
+		if _, _, err := s.Statement(search.Query{Columns: itemColumns(), Where: search.Eq(colName, &v)}); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
