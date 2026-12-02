@@ -1,0 +1,196 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres"
+)
+
+// unreachableURL is a valid URL no server answers: the pool opens lazily, so the
+// skeleton starts and stops without a database.
+const unreachableURL = "postgres://u:p@127.0.0.1:1/db"
+
+func completed(t *testing.T) app.Completed {
+	t.Helper()
+	c, err := app.Options{
+		ListenAddr: "127.0.0.1:0",
+		Postgres:   postgres.Options{URL: unreachableURL},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestOptionsCompleteErrors(t *testing.T) {
+	pg := postgres.Options{URL: unreachableURL}
+	tests := []struct {
+		name string
+		opts app.Options
+	}{
+		{name: "missing postgres url", opts: app.Options{}},
+		{name: "listen addr without port", opts: app.Options{ListenAddr: "localhost", Postgres: pg}},
+		{name: "negative shutdown timeout", opts: app.Options{Postgres: pg, ShutdownTimeout: -time.Second}},
+		{name: "negative read header timeout", opts: app.Options{Postgres: pg, ReadHeaderTimeout: -time.Second}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := tt.opts.Complete(); err == nil {
+				t.Error("Complete() error = nil, want an error")
+			}
+		})
+	}
+}
+
+func TestOptionsCompleteDefaults(t *testing.T) {
+	if _, err := (app.Options{Postgres: postgres.Options{URL: unreachableURL}}).Complete(); err != nil {
+		t.Errorf("Complete() with the url only: %v", err)
+	}
+}
+
+func TestServerStartStop(t *testing.T) {
+	ctx := t.Context()
+	s, err := app.New(ctx, completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Addr() != nil {
+		t.Errorf("Addr() before Start = %v, want nil", s.Addr())
+	}
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx); err == nil {
+		t.Error("second Start() error = nil, want an error")
+	}
+
+	resp, err := http.Get("http://" + s.Addr().String() + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("status = %d, want 404 with no routes", resp.StatusCode)
+	}
+
+	stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := s.Stop(stopCtx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	if err := s.Stop(stopCtx); err != nil {
+		t.Errorf("second Stop() error = %v, want nil", err)
+	}
+}
+
+func TestServerStopWithoutStart(t *testing.T) {
+	s, err := app.New(t.Context(), completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Stop(t.Context()); err != nil {
+		t.Errorf("Stop() error = %v", err)
+	}
+}
+
+func TestServerHandler(t *testing.T) {
+	s, err := app.New(t.Context(), completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404 with no routes", rec.Code)
+	}
+}
+
+func TestServerStartListenError(t *testing.T) {
+	first, err := app.New(t.Context(), completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Stop(t.Context()) }()
+	if err := first.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := app.Options{
+		ListenAddr: first.Addr().String(),
+		Postgres:   postgres.Options{URL: unreachableURL},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Stop(t.Context()) }()
+	if err := second.Start(t.Context()); err == nil {
+		t.Error("Start() on a used address error = nil, want an error")
+	}
+}
+
+// TestMainReturnsOnContextCancel runs until the deadline of the context ends and
+// checks that Run returns with exit code 0.
+func TestMainReturnsOnContextCancel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", unreachableURL}
+	var stderr bytes.Buffer
+	done := make(chan int, 1)
+	go func() { done <- app.Run(ctx, args, func(string) string { return "" }, &stderr) }()
+
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return after the context ended")
+	}
+}
+
+func TestMainReadsEnvironment(t *testing.T) {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
+	defer cancel()
+	env := map[string]string{
+		"BACKEND_AI_MANAGER_LISTEN_ADDR": "127.0.0.1:0",
+		"BACKEND_AI_POSTGRES_URL":        unreachableURL,
+	}
+	var stderr bytes.Buffer
+	if code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr); code != 0 {
+		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+	}
+}
+
+func TestMainBadInput(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "missing postgres url", args: nil},
+		{name: "unknown flag", args: []string{"-nope"}},
+		{name: "max conns out of range", args: []string{"-postgres-max-conns", "99999999999"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			code := app.Run(t.Context(), tt.args, func(string) string { return "" }, &stderr)
+			if code != 2 {
+				t.Errorf("exit code = %d, want 2", code)
+			}
+			if stderr.Len() == 0 {
+				t.Error("nothing was written to stderr")
+			}
+		})
+	}
+}

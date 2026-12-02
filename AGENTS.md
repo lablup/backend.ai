@@ -39,6 +39,7 @@ Read the `AGENTS.md` of a directory before you work in it.
 |---|---|
 | `.github/AGENTS.md` | CI workflow and called script rules |
 | `api/AGENTS.md` | API schema sources, the legacy split, the schema PR rules and `tools/apischema` |
+| `internal/AGENTS.md` | Go server layer table, import rules and assembly |
 | `migrations/AGENTS.md` | Migration file rules |
 | `proposals/AGENTS.md` | BEP writing rules |
 | `scripts/AGENTS.md` | Rules for the scripts in `scripts/` |
@@ -56,6 +57,8 @@ Where documents go:
 - Do not wait with `time.Sleep` in a `-short` test.
 - Put an integration test in `tests/integration/` and add `//go:build integration` at the top of every Go file. CI does not run it. `ci-gate` rejects a file without the tag.
 - In every Go file, a main package and a test file included, with or without a comment, do not use a blank import (`import _ "pkg"`), `func init()`, a package-level `var` or `//go:embed`. Exceptions: an `Err` sentinel made with `errors.New` or `fmt.Errorf`, and a `//go:embed` variable in the `migrations` package. `var _ I = ...` is not an exception. Generated files are out of scope. Build a regexp, a map or a table in a function or in `main` and pass it down. The `lint` job runs `go run ./tools/codecheck`.
+- Release a resource only in a `defer`, directly or inside a deferred function literal: `Unlock`, `RUnlock`, `Close`, `Rollback`, `Release` and a cancel function from `context.WithCancel`, `WithTimeout`, `WithDeadline` or `WithCancelCause`. Follow `Lock` or `RLock` immediately with `defer` of the unlock on the same receiver, and a cancel function with `defer cancel()` (unless the function returns it or stores it in a field). Exceptions: a method named `Close` or `Stop` releases the fields of its own receiver without `defer`, and a function literal passed to `Cleanup` counts as deferred. When only a part of a function holds a resource, move that part into its own method or function. `go run ./tools/codecheck` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
+- Start a goroutine only through `internal/routine` (`g.Go(name, fn)` with `fn func(ctx context.Context) error`, then `g.Wait()`), never with `go`, `sync.WaitGroup.Go` or `errgroup`. Only binary assembly (`internal/manager/app`, `internal/worker/app`) and the reconcile and runtime base packages import it. `go run ./tools/codecheck` and `depguard` enforce it; test files may start goroutines.
 - A tunable value is an `Options` field, not a const.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - Do not add an alembic migration to main.

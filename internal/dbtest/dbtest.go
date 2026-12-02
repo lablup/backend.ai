@@ -105,7 +105,11 @@ func createDatabase(ctx context.Context, adminURL string, empty bool) (string, e
 	if err != nil {
 		return "", fmt.Errorf("connect to %s: %w", urlEnv, err)
 	}
-	defer closeConn(admin)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = admin.Close(closeCtx)
+	}()
 	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", int64(lockKey)); err != nil {
 		return "", fmt.Errorf("lock: %w", err)
 	}
@@ -179,15 +183,13 @@ func dropDatabase(adminURL, quoted string) error {
 	if err != nil {
 		return err
 	}
-	defer closeConn(conn)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = conn.Close(closeCtx)
+	}()
 	_, err = conn.Exec(ctx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
 	return err
-}
-
-func closeConn(conn *pgx.Conn) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	_ = conn.Close(ctx)
 }
 
 type file struct {

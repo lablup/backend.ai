@@ -1,0 +1,85 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+)
+
+// Main runs the worker for cmd/worker and returns the exit code. It reads the flags
+// in args (each falls back to an environment variable), runs until SIGINT or
+// SIGTERM, then stops.
+func Main(args []string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return run(ctx, args, os.Getenv, os.Stderr)
+}
+
+// run works until ctx ends. It is Main without the signal and the process globals.
+func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) int {
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	opts, err := parseOptions(args, getenv, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		log.Error("worker: invalid options", "error", err)
+		return 2
+	}
+	c, err := opts.Complete()
+	if err != nil {
+		log.Error("worker: invalid options", "error", err)
+		return 2
+	}
+	w, err := New(ctx, c)
+	if err != nil {
+		log.Error("worker: start failed", "error", err)
+		return 1
+	}
+	if err := w.Start(ctx); err != nil {
+		log.Error("worker: start failed", "error", err)
+		_ = w.Stop(context.WithoutCancel(ctx))
+		return 1
+	}
+	log.Info("worker started")
+
+	<-ctx.Done()
+
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.shutdownTimeout)
+	defer cancel()
+	if err := w.Stop(stopCtx); err != nil {
+		log.Error("worker: stop failed", "error", err)
+		return 1
+	}
+	log.Info("worker stopped")
+	return 0
+}
+
+// parseOptions reads Options from args. A flag that is not given takes the value of its
+// environment variable.
+func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (Options, error) {
+	var o Options
+	fs := flag.NewFlagSet("worker", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&o.Postgres.URL, "postgres-url", getenv("BACKEND_AI_POSTGRES_URL"), "PostgreSQL URL (env BACKEND_AI_POSTGRES_URL)")
+	fs.StringVar(&o.Postgres.ListenURL, "postgres-listen-url", getenv("BACKEND_AI_POSTGRES_LISTEN_URL"), "PostgreSQL URL for LISTEN (env BACKEND_AI_POSTGRES_LISTEN_URL)")
+	fs.Func("postgres-max-conns", "connection pool limit", func(s string) error {
+		n, err := strconv.ParseInt(s, 10, 32)
+		if err != nil {
+			return err
+		}
+		o.Postgres.MaxConns = int32(n)
+		return nil
+	})
+	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for the loops on stop")
+	if err := fs.Parse(args); err != nil {
+		return Options{}, err
+	}
+	return o, nil
+}

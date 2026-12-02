@@ -196,19 +196,30 @@ func splitPaths(paths object) (map[string]object, error) {
 }
 
 func writeYAML(path string, v any) error {
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(v); err != nil {
+	data, err := encodeYAML(v)
+	if err != nil {
 		return fmt.Errorf("encode %s: %w", path, err)
-	}
-	if err := enc.Close(); err != nil {
-		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	return os.WriteFile(path, data, 0o644)
+}
+
+// encodeYAML returns v as YAML. The encoder is closed before the result is read.
+func encodeYAML(v any) (data []byte, err error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	defer func() {
+		if cerr := enc.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		if err == nil {
+			data = buf.Bytes()
+		}
+	}()
+	enc.SetIndent(2)
+	return nil, enc.Encode(v)
 }
 
 func readYAML(path string) (object, error) {

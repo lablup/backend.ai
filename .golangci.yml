@@ -8,12 +8,29 @@ run:
 linters:
   enable:
     - depguard
+    - bodyclose
+    - rowserrcheck
   settings:
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
       # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.
       # `_test.go` is outside the layer rules.
       rules:
+        errgroup:
+          files:
+            - $all
+            - "!${base-path}/internal/routine/**"
+          deny:
+            - pkg: golang.org/x/sync/errgroup
+              desc: start goroutines through internal/routine
+        routine:
+          list-mode: original
+          files:
+            - ${base-path}/internal/routine/**
+            - "!$test"
+          allow:
+            - $gostd
+            - golang.org/x/sync/errgroup
         cmd-manager:
           list-mode: original
           files:
