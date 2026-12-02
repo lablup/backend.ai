@@ -97,6 +97,7 @@ class DeploymentMemoryEstimator:
                 model_vfolder_id=revision.mounts.model_vfolder_id,
                 model_vfolder_subpath=revision.mounts.vfolder_subpath,
                 engine=engine,
+                model_mount_destination=revision.mounts.model_mount_destination,
             )
         )
         assigned = await self._assigned_calculator.calculate(

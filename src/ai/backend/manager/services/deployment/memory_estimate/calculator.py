@@ -36,6 +36,7 @@ class RequiredMemoryQuery:
     model_vfolder_id: UUID
     model_vfolder_subpath: str | None
     engine: EngineSettings
+    model_mount_destination: str = "/models"
 
 
 @dataclass(frozen=True)

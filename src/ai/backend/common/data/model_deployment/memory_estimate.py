@@ -37,6 +37,11 @@ class EstimateReasonCode(enum.StrEnum):
     ASSIGNED_MEMORY_MISSING = "assigned_memory_missing"
     TOO_FEW_GPUS = "too_few_gpus"
     UNUSED_GPUS = "unused_gpus"
+    MODEL_OUTSIDE_VFOLDER = "model_outside_vfolder"
+    NO_WEIGHT_FILE = "no_weight_file"
+    WEIGHT_FILE_NOT_CHOSEN = "weight_file_not_chosen"
+    KV_CACHE_NOT_COUNTED = "kv_cache_not_counted"
+    ATTENTION_NOT_COUNTABLE = "attention_not_countable"
 
 
 @dataclass(frozen=True)
