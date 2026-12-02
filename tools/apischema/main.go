@@ -1,11 +1,13 @@
 // Command apischema splits the legacy API schema snapshots into per-entity and
-// per-tag files, and checks that the schema sources and the legacy files
-// together are valid.
+// per-tag files, checks that the schema sources and the legacy files together
+// are valid, and compares them with the snapshots for breaking changes.
 //
 // Usage, from the repository root:
 //
 //	go run ./tools/apischema split [--root <dir>]
 //	go run ./tools/apischema check [--root <dir>]
+//	go run ./tools/apischema compat [--root <dir>]
+//	go run ./tools/apischema relay-schema --out <file> [--root <dir>]
 //
 // The rules and the file layout are in api/AGENTS.md.
 package main
@@ -28,10 +30,11 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: apischema split|check")
+		return fmt.Errorf("usage: apischema split|check|compat|relay-schema")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
+	out := fs.String("out", "", "relay-schema: the file to write")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -46,6 +49,13 @@ func run(args []string) error {
 		return nil
 	case "check":
 		return check(*root)
+	case "compat":
+		return compat(*root)
+	case "relay-schema":
+		if *out == "" {
+			return fmt.Errorf("relay-schema needs --out <file>")
+		}
+		return relaySchema(*root, *out)
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
