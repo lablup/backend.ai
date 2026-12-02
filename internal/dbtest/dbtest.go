@@ -16,7 +16,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/lablup/backend.ai/internal/store/postgres/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -34,6 +36,17 @@ const (
 // closed and the database dropped on test cleanup; it can be called from a t.Parallel test.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return open(t, false)
+}
+
+// NewEmpty is New without the migrations: the database has no tables.
+func NewEmpty(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return open(t, true)
+}
+
+func open(t *testing.T, empty bool) *pgxpool.Pool {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("skipped by -short")
 	}
@@ -48,7 +61,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 
-	name, err := createDatabase(ctx, adminURL)
+	name, err := createDatabase(ctx, adminURL, empty)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +88,9 @@ func New(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// createDatabase creates a random database from the template of the current migrations.
-func createDatabase(ctx context.Context, adminURL string) (string, error) {
+// createDatabase creates a random database from the template of the current migrations,
+// or an empty one.
+func createDatabase(ctx context.Context, adminURL string, empty bool) (string, error) {
 	cfg, err := pgx.ParseConfig(adminURL)
 	if err != nil {
 		return "", fmt.Errorf("parse %s: %w", urlEnv, err)
@@ -87,12 +101,6 @@ func createDatabase(ctx context.Context, adminURL string) (string, error) {
 	}
 	name := "test_" + hex.EncodeToString(b)
 
-	files, err := readMigrations()
-	if err != nil {
-		return "", err
-	}
-	template := templateName(files)
-
 	admin, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return "", fmt.Errorf("connect to %s: %w", urlEnv, err)
@@ -101,10 +109,18 @@ func createDatabase(ctx context.Context, adminURL string) (string, error) {
 	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", int64(lockKey)); err != nil {
 		return "", fmt.Errorf("lock: %w", err)
 	}
-	if err := ensureTemplate(ctx, admin, cfg, template, files); err != nil {
-		return "", err
+	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
+	if !empty {
+		files, err := readMigrations()
+		if err != nil {
+			return "", err
+		}
+		template := templateName(files)
+		if err := ensureTemplate(ctx, admin, cfg, template); err != nil {
+			return "", err
+		}
+		query += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
 	}
-	query := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize() + " TEMPLATE " + pgx.Identifier{template}.Sanitize()
 	if _, err := admin.Exec(ctx, query); err != nil {
 		return "", fmt.Errorf("create database: %w", err)
 	}
@@ -112,7 +128,7 @@ func createDatabase(ctx context.Context, adminURL string) (string, error) {
 }
 
 // ensureTemplate builds the template database when it does not exist. The caller holds the lock.
-func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, template string, files []file) error {
+func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, template string) error {
 	var isTemplate bool
 	err := admin.QueryRow(ctx, "SELECT datistemplate FROM pg_database WHERE datname = $1", template).Scan(&isTemplate)
 	if err == nil && isTemplate {
@@ -131,7 +147,7 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
 		return fmt.Errorf("create the template: %w", err)
 	}
-	if err := migrate(ctx, cfg, template, files); err != nil {
+	if err := applyMigrations(ctx, cfg, template); err != nil {
 		return err
 	}
 	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" IS_TEMPLATE true"); err != nil {
@@ -140,20 +156,14 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 	return nil
 }
 
-// migrate uses its own connection: the dump sets an empty search_path on the session.
-func migrate(ctx context.Context, cfg *pgx.ConnConfig, database string, files []file) error {
+// applyMigrations uses its own connection: the dump sets an empty search_path on the session.
+func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string) error {
 	cfg = cfg.Copy()
 	cfg.Database = database
-	conn, err := pgx.ConnectConfig(ctx, cfg)
-	if err != nil {
-		return fmt.Errorf("connect to the template: %w", err)
-	}
-	defer closeConn(conn)
-	for _, f := range files {
-		// Without arguments, Exec runs the file as one simple-protocol query string.
-		if _, err := conn.Exec(ctx, string(f.sql)); err != nil {
-			return fmt.Errorf("apply %s: %w", f.name, err)
-		}
+	db := stdlib.OpenDB(*cfg)
+	defer func() { _ = db.Close() }()
+	if err := migrate.Up(ctx, db); err != nil {
+		return fmt.Errorf("migrate the template: %w", err)
 	}
 	return nil
 }
