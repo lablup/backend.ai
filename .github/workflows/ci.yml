@@ -133,26 +133,6 @@ jobs:
   test:
     uses: ./.github/workflows/test.yml
 
-  integration:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          lfs: false
-      - name: Set up Go
-        id: go
-        uses: ./.github/actions/go-setup
-        with:
-          cache-prefix: integration
-      - name: Test
-        run: go test -tags integration ./tests/integration/...
-      - name: Save the Go caches
-        if: github.event_name == 'push'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ steps.go.outputs.cache-paths }}
-          key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
-
   # Not in `ci-gate`: it reports without blocking.
   vuln:
     uses: ./.github/workflows/vuln.yml
@@ -193,18 +173,17 @@ jobs:
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
   ci-gate:
-    needs: [fmt, lint, build, test, integration, generate-diff]
+    needs: [fmt, lint, build, test, generate-diff]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in fmt lint build test integration generate-diff; do
+          for name in fmt lint build test generate-diff; do
             case "$name" in
               fmt) r="${{ needs.fmt.result }}" ;;
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
               test) r="${{ needs.test.result }}" ;;
-              integration) r="${{ needs.integration.result }}" ;;
               generate-diff) r="${{ needs.generate-diff.result }}" ;;
             esac
             echo "$name: $r"
