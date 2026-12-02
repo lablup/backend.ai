@@ -157,7 +157,7 @@ jobs:
   vuln:
     uses: ./.github/workflows/vuln.yml
 
-  # Not in `ci-gate` on a pull request: it reports without blocking. On a push
+  # In `ci-gate` on a pull request. On a push
   # a difference opens a pull request with the regenerated code.
   generate-diff:
     runs-on: ubuntu-latest
@@ -193,18 +193,19 @@ jobs:
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
   ci-gate:
-    needs: [fmt, lint, build, test, integration]
+    needs: [fmt, lint, build, test, integration, generate-diff]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in fmt lint build test integration; do
+          for name in fmt lint build test integration generate-diff; do
             case "$name" in
               fmt) r="${{ needs.fmt.result }}" ;;
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
               test) r="${{ needs.test.result }}" ;;
               integration) r="${{ needs.integration.result }}" ;;
+              generate-diff) r="${{ needs.generate-diff.result }}" ;;
             esac
             echo "$name: $r"
             if [ "$r" != "success" ]; then
