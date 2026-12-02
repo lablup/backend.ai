@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -25,7 +26,11 @@ type Migration struct {
 
 // Up applies the migrations that are not yet applied, in version order.
 func Up(ctx context.Context, db *sql.DB) error {
-	p, err := newProvider(db)
+	return up(ctx, db, migrations.Files)
+}
+
+func up(ctx context.Context, db *sql.DB, fsys fs.FS) error {
+	p, err := newProvider(db, fsys)
 	if err != nil {
 		return err
 	}
@@ -37,7 +42,7 @@ func Up(ctx context.Context, db *sql.DB) error {
 
 // Status lists every migration file with whether it is applied.
 func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
-	p, err := newProvider(db)
+	p, err := newProvider(db, migrations.Files)
 	if err != nil {
 		return nil, err
 	}
@@ -57,8 +62,8 @@ func Status(ctx context.Context, db *sql.DB) ([]Migration, error) {
 	return out, nil
 }
 
-func newProvider(db *sql.DB) (*goose.Provider, error) {
-	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.Files, goose.WithTableName(versionTable))
+func newProvider(db *sql.DB, fsys fs.FS) (*goose.Provider, error) {
+	p, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithTableName(versionTable))
 	if err != nil {
 		return nil, fmt.Errorf("create the migration provider: %w", err)
 	}

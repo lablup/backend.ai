@@ -2,12 +2,15 @@ package migrate_test
 
 import (
 	"database/sql"
+	"io/fs"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/store/postgres/migrate"
+	"github.com/lablup/backend.ai/migrations"
 )
 
 func openEmpty(t *testing.T) *sql.DB {
@@ -80,5 +83,73 @@ func TestStatus(t *testing.T) {
 	}
 	if !after[0].Applied || after[0].AppliedAt.IsZero() {
 		t.Fatalf("status after Up = %+v, want version 1 applied", after)
+	}
+}
+
+const failingSecond = `-- +goose Up
+CREATE TABLE public.partial_probe (id integer);
+INSERT INTO public.no_such_table (id) VALUES (1);
+`
+
+const fixedSecond = `-- +goose Up
+CREATE TABLE public.partial_probe (id integer);
+`
+
+func twoMigrations(t *testing.T, second string) fs.FS {
+	t.Helper()
+	first, err := fs.ReadFile(migrations.Files, "0001_initial_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fstest.MapFS{
+		"0001_initial_schema.sql": {Data: first},
+		"0002_probe.sql":          {Data: []byte(second)},
+	}
+}
+
+func count(t *testing.T, db *sql.DB, query string) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRowContext(t.Context(), query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestUpFailingMigrationLeavesNothingApplied(t *testing.T) {
+	db := openEmpty(t)
+	ctx := t.Context()
+
+	if err := migrate.UpFS(ctx, db, twoMigrations(t, failingSecond)); err == nil {
+		t.Fatal("Up returned nil for a failing migration")
+	}
+
+	if n := count(t, db, "SELECT count(*) FROM public.goose_db_version WHERE version_id = 1 AND is_applied"); n != 1 {
+		t.Fatalf("version 1 rows = %d, want 1", n)
+	}
+	if n := count(t, db, "SELECT count(*) FROM public.goose_db_version WHERE version_id = 2"); n != 0 {
+		t.Fatalf("version 2 rows = %d, want 0", n)
+	}
+	if n := count(t, db, "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename = 'partial_probe'"); n != 0 {
+		t.Fatalf("partial_probe tables = %d, want 0", n)
+	}
+}
+
+func TestUpAppliesFixedMigrationAfterFailure(t *testing.T) {
+	db := openEmpty(t)
+	ctx := t.Context()
+
+	if err := migrate.UpFS(ctx, db, twoMigrations(t, failingSecond)); err == nil {
+		t.Fatal("Up returned nil for a failing migration")
+	}
+	if err := migrate.UpFS(ctx, db, twoMigrations(t, fixedSecond)); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, db, "SELECT count(*) FROM public.goose_db_version WHERE version_id = 2 AND is_applied"); n != 1 {
+		t.Fatalf("version 2 rows = %d, want 1", n)
+	}
+	if n := count(t, db, "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename = 'partial_probe'"); n != 1 {
+		t.Fatalf("partial_probe tables = %d, want 1", n)
 	}
 }
