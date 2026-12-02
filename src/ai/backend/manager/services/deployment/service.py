@@ -35,6 +35,7 @@ from ai.backend.manager.data.deployment.creator import (
     ModelRevisionCreator,
     VFolderMountsCreator,
 )
+from ai.backend.manager.data.deployment.scale_modifier import ModelDeploymentAutoScalingRuleModifier
 from ai.backend.manager.data.deployment.types import (
     DeploymentInfo,
     ExecutionSpec,
@@ -261,6 +262,13 @@ def _convert_deployment_info_to_legacy_data(info: DeploymentInfo) -> LegacyDeplo
         policy=info.policy,
         sub_step=info.sub_step,
     )
+
+
+def _ensure_replica_bounds(min_replicas: int | None, max_replicas: int | None) -> None:
+    if min_replicas is not None and max_replicas is not None and min_replicas > max_replicas:
+        raise InvalidAPIParameters(
+            f"min_replicas ({min_replicas}) must not be greater than max_replicas ({max_replicas})."
+        )
 
 
 def _build_creator_from_revision_data(data: ModelRevisionData) -> ModelRevisionCreator:
@@ -826,11 +834,27 @@ class DeploymentService:
         Returns:
             UpdateAutoScalingRuleActionResult: Result containing the updated rule data
         """
+        await self._ensure_updated_replica_bounds(action.auto_scaling_rule_id, action.modifier)
         data = await self._deployment_repository.update_model_deployment_autoscaling_rule(
             action.auto_scaling_rule_id,
             action.modifier,
         )
         return UpdateAutoScalingRuleActionResult(data=data)
+
+    async def _ensure_updated_replica_bounds(
+        self, rule_id: UUID, modifier: ModelDeploymentAutoScalingRuleModifier
+    ) -> None:
+        """Compare the replica bounds an update leaves, filling an unchanged one from the
+        stored rule."""
+        min_replicas = modifier.min_replicas
+        max_replicas = modifier.max_replicas
+        if min_replicas.is_nop() and max_replicas.is_nop():
+            return
+        current = await self._deployment_repository.get_model_deployment_autoscaling_rule(rule_id)
+        _ensure_replica_bounds(
+            current.min_replicas if min_replicas.is_nop() else min_replicas.optional_value(),
+            current.max_replicas if max_replicas.is_nop() else max_replicas.optional_value(),
+        )
 
     async def delete_auto_scaling_rule(
         self, action: DeleteAutoScalingRuleAction
@@ -878,6 +902,7 @@ class DeploymentService:
         errors: dict[FieldIdentifier, Exception] = {}
         for rule_id, modifier in action.modifiers.items():
             try:
+                await self._ensure_updated_replica_bounds(rule_id, modifier)
                 successes[
                     rule_id
                 ] = await self._deployment_repository.update_model_deployment_autoscaling_rule(
