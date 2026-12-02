@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/frametest/graphql/gen"
 	graphqlresolver "github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Frame is the resolver for the frame field.
@@ -29,8 +28,8 @@ func (r *queryResolver) Frame(ctx context.Context, id string) (*gen.Frame, error
 }
 
 // Frames is the resolver for the frames field.
-func (r *queryResolver) Frames(ctx context.Context, before *string, after *string, first *int, last *int, limit *int, offset *int) (*gen.FrameConnection, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset, First: first, After: after, Last: last, Before: before}.Page()
+func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*gen.FramePage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
 	if err != nil {
 		return nil, err
 	}
@@ -38,16 +37,9 @@ func (r *queryResolver) Frames(ctx context.Context, before *string, after *strin
 	if err != nil {
 		return nil, err
 	}
-	conn := &gen.FrameConnection{
-		PageInfo: &gen.PageInfo{HasNextPage: res.HasNext, HasPreviousPage: res.HasPrevious},
-		Edges:    make([]*gen.FrameEdge, 0, len(res.Items)),
-		Count:    res.Total,
-	}
-	if res.StartCursor != "" {
-		conn.PageInfo.StartCursor, conn.PageInfo.EndCursor = &res.StartCursor, &res.EndCursor
-	}
+	out := &gen.FramePage{Nodes: make([]*gen.Frame, 0, len(res.Items)), TotalCount: res.Total}
 	for _, f := range res.Items {
-		conn.Edges = append(conn.Edges, &gen.FrameEdge{Cursor: query.EncodeCursor(f.ID.UUID()), Node: toNode(f)})
+		out.Nodes = append(out.Nodes, toNode(f))
 	}
-	return conn, nil
+	return out, nil
 }

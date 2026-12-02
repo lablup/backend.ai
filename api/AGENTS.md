@@ -4,8 +4,8 @@
 
 | Path | Content |
 |---|---|
-| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `PageInfo`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls` |
-| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `PageResult`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
+| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`. The legacy pagination type stays in the legacy file |
+| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
@@ -46,7 +46,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
 - gqlgen moves code that is not a resolver out of a `*.resolvers.go` file. Put helpers in another file of the package.
 - gqlgen rejects a root type with no field. `common.graphqls` has `Query` only. The schema PR of the first entity with a mutation (or subscription) adds `type Mutation` (or `type Subscription`) to `common.graphqls`; the entity files then `extend` it.
 - oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
-- A GraphQL connection is per entity: `<X>Connection { pageInfo: PageInfo!, edges: [<X>Edge!]!, count: Int! }` and `<X>Edge { cursor: String!, node: <X>! }`. The page arguments are `before`, `after`, `first`, `last`, `limit`, `offset` on the field, in this order, each defaulting to `null`. A REST search body takes the `PageInput` schema and answers with `PageResult` plus `items`.
+- The offset search of an entity answers `<X>Page { nodes: [<X>!]!, totalCount: Int! }` in GraphQL and a `<X>Page` schema with `nodes` and `totalCount` in REST. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`, and a REST search body takes the `PageInput` schema. The cursor search follows the Relay Cursor Connections shape in `proposals/BEP-1086/operations.md`.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
 
 ## Serving

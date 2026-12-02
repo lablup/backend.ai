@@ -38,7 +38,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FrameSearchResult'
+                $ref: '#/components/schemas/FramePage'
           description: A page of frames.
         "400":
           content:
@@ -61,14 +61,15 @@ components:
         - id
         - name
       type: object
-    FrameSearchResult:
-      allOf:
-        - $ref: '#/components/schemas/PageResult'
-        - properties:
-            items:
-              items:
-                $ref: '#/components/schemas/Frame'
-              type: array
-          required:
-            - items
-          type: object
+    FramePage:
+      properties:
+        nodes:
+          items:
+            $ref: '#/components/schemas/Frame'
+          type: array
+        totalCount:
+          type: integer
+      required:
+        - nodes
+        - totalCount
+      type: object

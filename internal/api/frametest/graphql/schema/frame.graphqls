@@ -6,18 +6,12 @@ type Frame implements Node {
   name: String!
 }
 
-type FrameEdge {
-  cursor: String!
-  node: Frame!
-}
-
-type FrameConnection {
-  pageInfo: PageInfo!
-  edges: [FrameEdge!]!
-  count: Int!
+type FramePage {
+  nodes: [Frame!]!
+  totalCount: Int!
 }
 
 extend type Query {
   frame(id: ID!): Frame
-  frames(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): FrameConnection
+  frames(limit: Int = null, offset: Int = null): FramePage
 }

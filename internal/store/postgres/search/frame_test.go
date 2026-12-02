@@ -48,13 +48,8 @@ func TestRejections(t *testing.T) {
 		kind errcode.Kind
 	}{
 		{"limit over the maximum", search.Query{Columns: itemColumns(), Page: query.Page{Limit: ptr(51)}}, errcode.InvalidInput},
-		{"first over the maximum", search.Query{Columns: itemColumns(), Page: query.Page{First: ptr(51)}}, errcode.InvalidInput},
-		{"last over the maximum", search.Query{Columns: itemColumns(), Page: query.Page{Last: ptr(51)}}, errcode.InvalidInput},
-		{"offset with cursor", search.Query{Columns: itemColumns(), Page: query.Page{Limit: ptr(1), After: ptr("x")}}, errcode.InvalidInput},
+		{"negative offset", search.Query{Columns: itemColumns(), Page: query.Page{Offset: ptr(-1)}}, errcode.InvalidInput},
 		{"negative limit", search.Query{Columns: itemColumns(), Page: query.Page{Limit: ptr(-1)}}, errcode.InvalidInput},
-		{"first with last", search.Query{Columns: itemColumns(), Page: query.Page{First: ptr(1), Last: ptr(1)}}, errcode.InvalidInput},
-		{"after with before", search.Query{Columns: itemColumns(), Page: query.Page{After: ptr("x"), Before: ptr("y")}}, errcode.InvalidInput},
-		{"first with before", search.Query{Columns: itemColumns(), Page: query.Page{First: ptr(1), Before: ptr("y")}}, errcode.InvalidInput},
 		{"empty order", search.Query{Columns: itemColumns(), Order: []search.OrderBy{}}, errcode.InvalidInput},
 		{"duplicate order column", search.Query{Columns: itemColumns(), Order: []search.OrderBy{
 			{Ref: search.Col(items, colName)}, {Ref: search.Col(items, colName), Direction: query.Desc},
@@ -65,22 +60,22 @@ func TestRejections(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, _, err := s.Statement(c.q)
+			_, err := s.Statement(c.q)
 			wantKind(t, err, c.kind)
-			_, err = search.AdminSearch(t.Context(), nil, s, c.q, scanItem)
+			_, err = search.New(s, scanItem).Admin(t.Context(), nil, c.q)
 			wantKind(t, err, c.kind)
 		})
 	}
 
 	t.Run("no columns", func(t *testing.T) {
-		_, err := search.AdminSearch(t.Context(), nil, s, search.Query{}, scanItem)
+		_, err := search.New(s, scanItem).Admin(t.Context(), nil, search.Query{})
 		if err != search.ErrColumnsMissing {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("scoped search without a scope", func(t *testing.T) {
 		for _, scopes := range [][]entity.RuntimeID{nil, {}} {
-			_, err := search.ScopedSearch(t.Context(), nil, s, scopes, search.Query{Columns: itemColumns()}, scanItem)
+			_, err := search.New(s, scanItem).Scoped(t.Context(), nil, scopes, search.Query{Columns: itemColumns()})
 			if err != search.ErrScopeMissing {
 				t.Fatalf("scopes %v: err = %v", scopes, err)
 			}
@@ -88,7 +83,7 @@ func TestRejections(t *testing.T) {
 	})
 	t.Run("scoped search of an unsupported scope type", func(t *testing.T) {
 		bad := []entity.RuntimeID{scopeOf, {Type: "project"}}
-		_, err := search.ScopedSearch(t.Context(), nil, s, bad, search.Query{Columns: itemColumns()}, scanItem)
+		_, err := search.New(s, scanItem).Scoped(t.Context(), nil, bad, search.Query{Columns: itemColumns()})
 		if err == nil || !strings.Contains(err.Error(), "project") {
 			t.Fatalf("err = %v", err)
 		}
@@ -108,9 +103,9 @@ func TestRejections(t *testing.T) {
 	for name, cond := range invalidConds {
 		t.Run(name, func(t *testing.T) {
 			q := search.Query{Columns: itemColumns(), Where: cond}
-			_, _, err := s.Statement(q)
+			_, err := s.Statement(q)
 			wantKind(t, err, errcode.InvalidInput)
-			_, err = search.AdminSearch(t.Context(), nil, s, q, scanItem)
+			_, err = search.New(s, scanItem).Admin(t.Context(), nil, q)
 			wantKind(t, err, errcode.InvalidInput)
 		})
 	}
@@ -123,7 +118,7 @@ func TestRejections(t *testing.T) {
 	})
 	t.Run("a non-nil pointer value is accepted", func(t *testing.T) {
 		v := "x"
-		if _, _, err := s.Statement(search.Query{Columns: itemColumns(), Where: search.Eq(colName, &v)}); err != nil {
+		if _, err := s.Statement(search.Query{Columns: itemColumns(), Where: search.Eq(colName, &v)}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -162,10 +157,11 @@ func TestStatement(t *testing.T) {
 		Columns: itemColumns(),
 		Where:   search.And(search.Eq(colName, "x'; DROP TABLE search_items; --"), search.Eq(colRank, 3)),
 	}
-	sql, args, err := s.Statement(q)
+	stmt, err := s.Statement(q)
 	if err != nil {
 		t.Fatal(err)
 	}
+	sql, args := stmt.SQL, stmt.Args
 	if strings.Contains(sql, "DROP") || strings.Contains(sql, "x'") {
 		t.Errorf("a value reached the SQL text: %s", sql)
 	}
@@ -187,10 +183,11 @@ func TestStatement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sql, _, err = s.Statement(search.Query{Columns: itemColumns(), Order: order})
+	stmt, err = s.Statement(search.Query{Columns: itemColumns(), Order: order})
 	if err != nil {
 		t.Fatal(err)
 	}
+	sql = stmt.SQL
 	if !strings.Contains(sql, `LEFT JOIN "search_groups" ON "search_groups"."id" = "search_items"."group_id"`) {
 		t.Errorf("join: %s", sql)
 	}

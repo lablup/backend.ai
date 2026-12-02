@@ -69,8 +69,8 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 | 지점 | Go 의 동작 |
 |---|---|
 | 빈 scope 목록 | 거부(Python 과 같음). scope 없는 조회는 admin 동작만 |
-| cursor 형식과 정렬 | Python 과 호환되지 않음. `cursor:v2:` + JSON(정렬 키 해시, 정렬 키 값 문자열, 마지막에 id)의 패딩 없는 URL-safe base64(`RawURLEncoding`). 다른 정렬의 cursor 는 거부 |
-| offset 기본값과 total | Python 과 같음. limit 10, 방식 혼용은 오류, total 은 같은 쿼리에서 계산 |
+| 페이지 방식 | offset 만 제공(`limit`, `offset`). cursor 는 사용하지 않으며, 필요한 엔티티는 search 옆의 별도 동작(`operations.md` 의 이름 표)으로 그 엔티티의 이슈가 정함 |
+| offset 기본값과 totalCount | Python 과 같음. limit 10, totalCount 는 같은 쿼리에서 계산 |
 | 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 WebUI Epic 의 작업 항목이 됨 |
 | 멤버십 scope 의 원본 | `entity_memberships` 의 그래프 EXISTS. `association_groups_users` 는 읽지 않음 |
 

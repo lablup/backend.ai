@@ -27,27 +27,9 @@ func (Frame) IsNode() {}
 // The Globally Unique ID of this object
 func (this Frame) GetID() string { return this.ID }
 
-type FrameConnection struct {
-	PageInfo *PageInfo    `json:"pageInfo"`
-	Edges    []*FrameEdge `json:"edges"`
-	Count    int          `json:"count"`
-}
-
-type FrameEdge struct {
-	Cursor string `json:"cursor"`
-	Node   *Frame `json:"node"`
-}
-
-// Information to aid in pagination.
-type PageInfo struct {
-	// When paginating forwards, are there more items?
-	HasNextPage bool `json:"hasNextPage"`
-	// When paginating backwards, are there more items?
-	HasPreviousPage bool `json:"hasPreviousPage"`
-	// When paginating backwards, the cursor to continue.
-	StartCursor *string `json:"startCursor,omitempty"`
-	// When paginating forwards, the cursor to continue.
-	EndCursor *string `json:"endCursor,omitempty"`
+type FramePage struct {
+	Nodes      []*Frame `json:"nodes"`
+	TotalCount int      `json:"totalCount"`
 }
 
 type Query struct {

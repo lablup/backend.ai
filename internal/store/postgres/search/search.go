@@ -9,10 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
@@ -36,56 +34,63 @@ type Query struct {
 type Row struct {
 	rows    pgx.Rows
 	total   *int
-	keys    []*string
 	scanned *bool
 }
 
 // Scan reads the columns of Query.Columns, in order, into dest.
 func (r Row) Scan(dest ...any) error {
-	all := make([]any, 0, len(dest)+1+len(r.keys))
+	all := make([]any, 0, len(dest)+1)
 	all = append(all, dest...)
 	all = append(all, r.total)
-	for i := range r.keys {
-		all = append(all, &r.keys[i])
-	}
 	*r.scanned = true
 	return r.rows.Scan(all...)
 }
 
-// AdminSearch reads the rows of the whole table.
-func AdminSearch[T any](ctx context.Context, db DB, s *Spec, q Query, scan func(Row) (T, error)) (query.Result[T], error) {
-	st, err := s.build(q, nil, false)
-	if err != nil {
-		return query.Result[T]{}, err
-	}
-	return run(ctx, db, s, st, scan)
+// Searcher runs the searches of one entity: its Spec and the function that scans a row
+// into T. Build it in the store constructor.
+type Searcher[T any] struct {
+	spec *Spec
+	scan func(Row) (T, error)
 }
 
-// ScopedSearch reads the rows that belong to at least one of the scopes. An empty list is
-// an error. A scope of a type the Spec has no WithScope for is an error.
-func ScopedSearch[T any](ctx context.Context, db DB, s *Spec, scopes []entity.RuntimeID, q Query, scan func(Row) (T, error)) (query.Result[T], error) {
-	st, err := s.build(q, scopes, true)
+// New returns the Searcher of a Spec. The scan function calls Row.Scan once.
+func New[T any](spec *Spec, scan func(Row) (T, error)) *Searcher[T] {
+	return &Searcher[T]{spec: spec, scan: scan}
+}
+
+// Admin reads the rows of the whole table.
+func (r *Searcher[T]) Admin(ctx context.Context, db DB, q Query) (query.Result[T], error) {
+	st, err := r.spec.build(q, nil, false)
 	if err != nil {
 		return query.Result[T]{}, err
 	}
-	return run(ctx, db, s, st, scan)
+	return r.run(ctx, db, st)
+}
+
+// Scoped reads the rows that belong to at least one of the scopes. An empty list is
+// an error. A scope of a type the Spec has no WithScope for is an error.
+func (r *Searcher[T]) Scoped(ctx context.Context, db DB, scopes []entity.RuntimeID, q Query) (query.Result[T], error) {
+	st, err := r.spec.build(q, scopes, true)
+	if err != nil {
+		return query.Result[T]{}, err
+	}
+	return r.run(ctx, db, st)
+}
+
+// Statement is the SQL text and the bind arguments of a search.
+type Statement struct {
+	SQL  string
+	Args []any
 }
 
 // Statement returns the SQL and the arguments of an admin search, for a check of its plan.
-func (s *Spec) Statement(q Query) (string, []any, error) {
+func (s *Spec) Statement(q Query) (Statement, error) {
 	st, err := s.build(q, nil, false)
 	if err != nil {
-		return "", nil, err
+		return Statement{}, err
 	}
-	return st.sql, st.args, nil
+	return Statement{SQL: st.sql, Args: st.args}, nil
 }
-
-type direction int
-
-const (
-	forward direction = iota
-	backward
-)
 
 type statement struct {
 	sql       string
@@ -94,12 +99,6 @@ type statement struct {
 	countArgs []any
 	limit     int
 	offset    int
-	dir       direction
-	keys      int // order keys with the id
-	hash      string
-	hasAfter  bool
-	hasBefore bool
-	cursorOn  bool
 }
 
 func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement, error) {
@@ -114,8 +113,6 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	if err != nil {
 		return st, err
 	}
-	st.keys = len(keys)
-	st.hash = orderHash(keys)
 
 	b := &builder{}
 	root := condScope{table: s.table, key: s.id, invalid: s.invalid}
@@ -143,38 +140,11 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	st.countSQL = "SELECT count(*) FROM " + tableIdent(s.table) + whereSQL
 	st.countArgs = slices.Clone(b.args)
 
-	if st.dir == backward {
-		keys = slices.Clone(keys)
-		for i := range keys {
-			keys[i].Direction = flip(keys[i].Direction)
-		}
-	}
-	cursorSQL := ""
-	if st.cursorOn {
-		raw := q.Page.After
-		if st.dir == backward {
-			raw = q.Page.Before
-		}
-		texts, err := s.decodeCursor(*raw, st.hash, len(keys))
-		if err != nil {
-			return st, err
-		}
-		cursorSQL = cursorCond(b, keys, texts)
-		if whereSQL == "" {
-			whereSQL = " WHERE " + cursorSQL
-		} else {
-			whereSQL += " AND " + cursorSQL
-		}
-	}
-
 	var sel []string
 	for _, c := range q.Columns {
 		sel = append(sel, ident(s.table, c))
 	}
 	sel = append(sel, "("+st.countSQL+")")
-	for _, k := range keys {
-		sel = append(sel, keyIdent(k.Ref)+"::text")
-	}
 
 	from := tableIdent(s.table)
 	joined := map[schema.Table]bool{}
@@ -189,7 +159,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 
 	orderBy := make([]string, 0, len(keys))
 	for _, k := range keys {
-		orderBy = append(orderBy, keyIdent(k.Ref)+" "+sqlDirection(k.Direction))
+		orderBy = append(orderBy, keyIdent(k.Ref)+" "+sqlDirection(k.Direction)+nullsLast(k.Ref))
 	}
 	// Row limit + 1 tells whether another row follows.
 	limitArg := b.arg(st.limit + 1)
@@ -203,7 +173,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	return st, nil
 }
 
-// checkPage validates the paging arguments and records the mode in st.
+// checkPage validates the paging arguments and records them in st.
 func (s *Spec) checkPage(p query.Page, st *statement) error {
 	if err := p.Validate(); err != nil {
 		return s.invalid("%v", err)
@@ -213,20 +183,6 @@ func (s *Spec) checkPage(p query.Page, st *statement) error {
 		return s.invalid("limit %d is over the maximum %d", st.limit, s.maxLimit)
 	}
 	st.offset = p.EffectiveOffset()
-	st.hasAfter = p.After != nil
-	st.hasBefore = p.Before != nil
-	if p.Mode() == query.ModeOffset {
-		return nil
-	}
-	fwd := p.First != nil || p.After != nil
-	bwd := p.Last != nil || p.Before != nil
-	if fwd && bwd {
-		return s.invalid("forward and backward cursor arguments cannot be mixed")
-	}
-	if bwd {
-		st.dir = backward
-	}
-	st.cursorOn = p.After != nil || p.Before != nil
 	return nil
 }
 
@@ -283,39 +239,7 @@ func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
 	return "(" + strings.Join(parts, " OR ") + ")", nil
 }
 
-// cursorCond writes the condition of the rows after the cursor row in the order of keys:
-// (k0 > v0) OR (k0 = v0 AND k1 > v1) OR ...
-func cursorCond(b *builder, keys []OrderBy, texts []string) string {
-	idents := make([]string, len(keys))
-	params := make([]string, len(keys))
-	for i, k := range keys {
-		idents[i] = keyIdent(k.Ref)
-		params[i] = b.arg(texts[i])
-	}
-	alts := make([]string, 0, len(keys))
-	for i, k := range keys {
-		op := ">"
-		if k.Direction == query.Desc {
-			op = "<"
-		}
-		var conj []string
-		for j := range i {
-			conj = append(conj, idents[j]+" = "+params[j])
-		}
-		conj = append(conj, idents[i]+" "+op+" "+params[i])
-		alts = append(alts, "("+strings.Join(conj, " AND ")+")")
-	}
-	return "(" + strings.Join(alts, " OR ") + ")"
-}
-
 func keyIdent(r Ref) string { return ident(r.Table, r.Column) }
-
-func flip(d query.Direction) query.Direction {
-	if d == query.Asc {
-		return query.Desc
-	}
-	return query.Asc
-}
 
 func sqlDirection(d query.Direction) string {
 	if d == query.Desc {
@@ -324,84 +248,74 @@ func sqlDirection(d query.Direction) string {
 	return "ASC"
 }
 
-func run[T any](ctx context.Context, db DB, s *Spec, st statement, scan func(Row) (T, error)) (query.Result[T], error) {
+// nullsLast places the NULL rows of a nullable order column after the others in both
+// directions. A NOT NULL column keeps the default, which an index of the column serves.
+func nullsLast(r Ref) string {
+	if r.Nullable {
+		return " NULLS LAST"
+	}
+	return ""
+}
+
+func (r *Searcher[T]) run(ctx context.Context, db DB, st statement) (query.Result[T], error) {
 	var res query.Result[T]
 	rows, err := db.Query(ctx, st.sql, st.args...)
 	if err != nil {
-		return res, s.translate(err)
+		return res, r.spec.translate(err)
 	}
-	items, cursors, total, more, err := readRows(rows, st, scan)
+	pg, err := readRows(rows, st, r.scan)
 	if err != nil {
-		return res, s.translate(err)
+		return res, r.spec.translate(err)
 	}
-
-	if len(items) == 0 && (st.offset > 0 || st.cursorOn || more) {
-		if err := db.QueryRow(ctx, st.countSQL, st.countArgs...).Scan(&total); err != nil {
-			return res, s.translate(err)
+	if len(pg.items) == 0 && (st.offset > 0 || pg.more) {
+		if err := db.QueryRow(ctx, st.countSQL, st.countArgs...).Scan(&pg.total); err != nil {
+			return res, r.spec.translate(err)
 		}
 	}
-	if st.dir == backward {
-		slices.Reverse(items)
-		slices.Reverse(cursors)
-	}
-	res.Items = items
-	res.Total = total
-	switch st.dir {
-	case backward:
-		res.HasPrevious = more
-		res.HasNext = st.hasBefore
-	default:
-		res.HasNext = more
-		res.HasPrevious = st.offset > 0 || st.hasAfter
-	}
-	if n := len(cursors); n > 0 {
-		res.StartCursor = cursors[0]
-		res.EndCursor = cursors[n-1]
-	}
+	res.Items = pg.items
+	res.Total = pg.total
+	res.HasNext = pg.more
+	res.HasPrevious = st.offset > 0
 	return res, nil
 }
 
-// readRows reads up to st.limit rows. more tells that a row follows them.
-func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (items []T, cursors []string, total int, more bool, err error) {
+// rowPage is the rows read for one page. more tells that a row follows them.
+type rowPage[T any] struct {
+	items []T
+	total int
+	more  bool
+}
+
+// readRows reads up to st.limit rows.
+func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (rowPage[T], error) {
 	defer rows.Close()
+	var pg rowPage[T]
 	for rows.Next() {
-		if len(items) == st.limit {
-			more = true
+		if len(pg.items) == st.limit {
+			pg.more = true
 			break
 		}
 		scanned := false
-		r := Row{rows: rows, total: new(int), keys: make([]*string, st.keys), scanned: &scanned}
+		r := Row{rows: rows, total: new(int), scanned: &scanned}
 		item, err := scan(r)
 		if err != nil {
-			return nil, nil, 0, false, err
+			return rowPage[T]{}, err
 		}
 		if !scanned {
-			return nil, nil, 0, false, errors.New("search: the scan function did not call Row.Scan")
+			return rowPage[T]{}, errors.New("search: the scan function did not call Row.Scan")
 		}
-		texts := make([]string, st.keys)
-		for i, k := range r.keys {
-			if k == nil {
-				return nil, nil, 0, false, errors.New("search: an order column is NULL; order columns must be NOT NULL")
-			}
-			texts[i] = *k
+		if len(pg.items) == 0 {
+			pg.total = *r.total
 		}
-		if len(items) == 0 {
-			total = *r.total
-		}
-		items = append(items, item)
-		cursors = append(cursors, encodeCursor(st.hash, texts))
+		pg.items = append(pg.items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, 0, false, err
+		return rowPage[T]{}, err
 	}
-	return items, cursors, total, more, nil
+	return pg, nil
 }
 
 // translate maps a database error of a search to an errcode error.
 func (s *Spec) translate(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "22") {
-		return errcode.NewEntity(s.entity, errcode.Search, errcode.InvalidInput).Wrap(err)
-	}
-	return postgres.TranslateError(err, s.entity, errcode.Search)
+	return postgres.TranslateSearchError(err, s.entity)
 }

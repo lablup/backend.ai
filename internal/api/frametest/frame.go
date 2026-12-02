@@ -63,45 +63,14 @@ func (m *Memory) Get(_ context.Context, id FrameID) (Frame, error) {
 	return Frame{}, errcode.NewEntity(FrameKind{}.Type(), errcode.Read, errcode.NotFound).WithMsg("no such frame")
 }
 
-// Search returns one page. The cursor form follows the order of the ids.
+// Search returns one page.
 func (m *Memory) Search(_ context.Context, page query.Page) (query.Result[Frame], error) {
-	start, end := 0, len(m.frames)
-	if page.Mode() == query.ModeOffset {
-		start = min(page.EffectiveOffset(), end)
-		end = min(start+page.EffectiveLimit(), end)
-	} else {
-		if page.After != nil {
-			id, err := query.DecodeCursor(*page.After)
-			if err != nil {
-				return query.Result[Frame]{}, err
-			}
-			start = sort.Search(len(m.frames), func(i int) bool { return m.frames[i].ID.UUID().String() > id.String() })
-		}
-		if page.Before != nil {
-			id, err := query.DecodeCursor(*page.Before)
-			if err != nil {
-				return query.Result[Frame]{}, err
-			}
-			end = sort.Search(len(m.frames), func(i int) bool { return m.frames[i].ID.UUID().String() >= id.String() })
-		}
-		start = min(start, end)
-		switch {
-		case page.Last != nil:
-			start = max(start, end-*page.Last)
-		default:
-			end = min(end, start+page.EffectiveLimit())
-		}
-	}
-	items := append([]Frame(nil), m.frames[start:end]...)
-	res := query.Result[Frame]{
-		Items:       items,
+	start := min(page.EffectiveOffset(), len(m.frames))
+	end := min(start+page.EffectiveLimit(), len(m.frames))
+	return query.Result[Frame]{
+		Items:       append([]Frame(nil), m.frames[start:end]...),
 		Total:       len(m.frames),
 		HasNext:     end < len(m.frames),
 		HasPrevious: start > 0,
-	}
-	if len(items) > 0 {
-		res.StartCursor = query.EncodeCursor(items[0].ID.UUID())
-		res.EndCursor = query.EncodeCursor(items[len(items)-1].ID.UUID())
-	}
-	return res, nil
+	}, nil
 }

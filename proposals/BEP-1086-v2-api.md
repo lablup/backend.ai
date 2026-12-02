@@ -78,8 +78,8 @@ api is generated from the schema source in `api/graphql/` and `api/openapi/`, wh
 | Point | Go behavior |
 |---|---|
 | Empty scope list | Rejected (same as Python). A read without scope is the admin operation only |
-| Cursor format and order | Not compatible with Python. URL-safe base64 without padding (`RawURLEncoding`) of `cursor:v2:` + JSON (order key hash, text of the order key values, id last). A cursor made for another order is rejected |
-| offset default and total | Same as Python. limit 10, mixing the two modes is an error, total is computed in the same query |
+| Page mode | Offset only (`limit`, `offset`). No cursor; an entity that needs one gets a separate operation next to search, defined by that entity's issue with the names in the table of `operations.md` |
+| offset default and totalCount | Same as Python. limit 10, totalCount is computed in the same query |
 | GQL that ignored page arguments | `vfsStorages` and `objectStorages` follow the arguments and become work items of the WebUI epic |
 | Source of membership scope | Graph EXISTS over `entity_memberships`. `association_groups_users` is not read |
 

@@ -9,50 +9,16 @@ components:
       title: OrderDirection
       type: string
     PageInput:
-      description: The page arguments of a search. Give the offset form (limit, offset) or the cursor form (first, after, last, before); mixing the two is a 400. With no argument the page is limit 10, offset 0.
+      description: The page arguments of a search. With no argument the page is limit 10, offset 0.
       properties:
-        after:
-          description: The cursor to continue after.
-          type: string
-        before:
-          description: The cursor to continue before.
-          type: string
-        first:
-          description: The number of rows after the cursor.
-          minimum: 0
-          type: integer
-        last:
-          description: The number of rows before the cursor.
-          minimum: 0
-          type: integer
         limit:
-          description: The number of rows of the offset form.
+          description: The number of rows of the page.
           minimum: 0
           type: integer
         offset:
-          description: The number of rows to skip in the offset form.
+          description: The number of rows to skip.
           minimum: 0
           type: integer
-      type: object
-    PageResult:
-      description: The page fields of a search result. A result schema adds `items` with allOf.
-      properties:
-        endCursor:
-          description: The cursor of the last row of the page.
-          type: string
-        hasNextPage:
-          type: boolean
-        hasPreviousPage:
-          type: boolean
-        startCursor:
-          description: The cursor of the first row of the page.
-          type: string
-        totalCount:
-          description: The number of rows that match the filter.
-          type: integer
-      required:
-        - totalCount
-        - hasNextPage
       type: object
     Problem:
       description: The body of an error response (application/problem+json).

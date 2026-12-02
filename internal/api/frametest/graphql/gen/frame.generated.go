@@ -68,80 +68,48 @@ func (ec *executionContext) fieldContext_Frame_name(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Frame", field, false, false, "String")
 }
 
-func (ec *executionContext) _FrameConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *FrameConnection) (ret graphql.Marshaler) {
+func (ec *executionContext) _FramePage_nodes(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameConnection_pageInfo(ctx, field)
+			return ec.fieldContext_FramePage_nodes(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PageInfo, nil
+			return obj.Nodes, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *PageInfo) graphql.Marshaler {
-			return ec.marshalNPageInfo2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐPageInfo(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*Frame) graphql.Marshaler {
+			return ec.marshalNFrame2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_FrameConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_FramePage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
-		Object:     "FrameConnection",
+		Object:     "FramePage",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_PageInfo(ctx, field)
+			return ec.childFields_Frame(ctx, field)
 		},
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _FrameConnection_edges(ctx context.Context, field graphql.CollectedField, obj *FrameConnection) (ret graphql.Marshaler) {
+func (ec *executionContext) _FramePage_totalCount(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameConnection_edges(ctx, field)
+			return ec.fieldContext_FramePage_totalCount(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Edges, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*FrameEdge) graphql.Marshaler {
-			return ec.marshalNFrameEdge2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameEdgeᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_FrameConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "FrameConnection",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_FrameEdge(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _FrameConnection_count(ctx context.Context, field graphql.CollectedField, obj *FrameConnection) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameConnection_count(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Count, nil
+			return obj.TotalCount, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -151,63 +119,8 @@ func (ec *executionContext) _FrameConnection_count(ctx context.Context, field gr
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_FrameConnection_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("FrameConnection", field, false, false, "Int")
-}
-
-func (ec *executionContext) _FrameEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *FrameEdge) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameEdge_cursor(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Cursor, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_FrameEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("FrameEdge", field, false, false, "String")
-}
-
-func (ec *executionContext) _FrameEdge_node(ctx context.Context, field graphql.CollectedField, obj *FrameEdge) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameEdge_node(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Node, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *Frame) graphql.Marshaler {
-			return ec.marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_FrameEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "FrameEdge",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Frame(ctx, field)
-		},
-	}
-	return fc, nil
+func (ec *executionContext) fieldContext_FramePage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FramePage", field, false, false, "Int")
 }
 
 // endregion **************************** field.gotpl *****************************
@@ -260,67 +173,24 @@ func (ec *executionContext) _Frame(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
-var frameConnectionImplementors = []string{"FrameConnection"}
+var framePageImplementors = []string{"FramePage"}
 
-func (ec *executionContext) _FrameConnection(ctx context.Context, sel ast.SelectionSet, obj *FrameConnection) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, frameConnectionImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("FrameConnection")
-		case "pageInfo":
-			out.Values[i] = ec._FrameConnection_pageInfo(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "edges":
-			out.Values[i] = ec._FrameConnection_edges(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "count":
-			out.Values[i] = ec._FrameConnection_count(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var frameEdgeImplementors = []string{"FrameEdge"}
-
-func (ec *executionContext) _FrameEdge(ctx context.Context, sel ast.SelectionSet, obj *FrameEdge) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, frameEdgeImplementors)
+func (ec *executionContext) _FramePage(ctx context.Context, sel ast.SelectionSet, obj *FramePage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, framePageImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := graphql.NewDeferredGroup(ctx)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("FrameEdge")
-		case "cursor":
-			out.Values[i] = ec._FrameEdge_cursor(ctx, field, obj)
+			out.Values[i] = graphql.MarshalString("FramePage")
+		case "nodes":
+			out.Values[i] = ec._FramePage_nodes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "node":
-			out.Values[i] = ec._FrameEdge_node(ctx, field, obj)
+		case "totalCount":
+			out.Values[i] = ec._FramePage_totalCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -345,19 +215,11 @@ func (ec *executionContext) _FrameEdge(ctx context.Context, sel ast.SelectionSet
 
 // region    ***************************** type.gotpl *****************************
 
-func (ec *executionContext) marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx context.Context, sel ast.SelectionSet, v *Frame) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "Frame!")
-		return graphql.Null
-	}
-	return ec._Frame(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNFrameEdge2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*FrameEdge) graphql.Marshaler {
+func (ec *executionContext) marshalNFrame2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameᚄ(ctx context.Context, sel ast.SelectionSet, v []*Frame) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
-		return ec.marshalNFrameEdge2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameEdge(ctx, sel, v[i])
+		return ec.marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -369,12 +231,12 @@ func (ec *executionContext) marshalNFrameEdge2ᚕᚖgithubᚗcomᚋlablupᚋback
 	return ret
 }
 
-func (ec *executionContext) marshalNFrameEdge2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameEdge(ctx context.Context, sel ast.SelectionSet, v *FrameEdge) graphql.Marshaler {
+func (ec *executionContext) marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx context.Context, sel ast.SelectionSet, v *Frame) graphql.Marshaler {
 	if v == nil {
-		graphql.AddInvalidNullError(ctx, "FrameEdge!")
+		graphql.AddInvalidNullError(ctx, "Frame!")
 		return graphql.Null
 	}
-	return ec._FrameEdge(ctx, sel, v)
+	return ec._Frame(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx context.Context, sel ast.SelectionSet, v *Frame) graphql.Marshaler {
@@ -384,11 +246,11 @@ func (ec *executionContext) marshalOFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗa
 	return ec._Frame(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalOFrameConnection2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameConnection(ctx context.Context, sel ast.SelectionSet, v *FrameConnection) graphql.Marshaler {
+func (ec *executionContext) marshalOFramePage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePage(ctx context.Context, sel ast.SelectionSet, v *FramePage) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
-	return ec._FrameConnection(ctx, sel, v)
+	return ec._FramePage(ctx, sel, v)
 }
 
 // endregion ***************************** type.gotpl *****************************

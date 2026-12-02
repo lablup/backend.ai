@@ -36,22 +36,22 @@ func CheckOrderIndexes[F comparable](t testing.TB, pool *pgxpool.Pool, s *search
 			if err != nil {
 				t.Fatalf("order by %s: %v", f.name, err)
 			}
-			sql, args, err := s.Statement(search.Query{
+			stmt, err := s.Statement(search.Query{
 				Order:   order,
 				Columns: []schema.Column{s.IDColumn()},
 			})
 			if err != nil {
 				t.Fatalf("order by %s: %v", f.name, err)
 			}
-			if node := seqScan(t, pool, sql, args); node != "" {
-				t.Errorf("order by %s direction %d has a Seq Scan on %s:\n%s", f.name, dir, node, sql)
+			if node := seqScan(t, pool, stmt); node != "" {
+				t.Errorf("order by %s direction %d has a Seq Scan on %s:\n%s", f.name, dir, node, stmt.SQL)
 			}
 		}
 	}
 }
 
-// seqScan returns the relation of the first Seq Scan in the plan of sql, or "".
-func seqScan(t testing.TB, pool *pgxpool.Pool, sql string, args []any) string {
+// seqScan returns the relation of the first Seq Scan in the plan of stmt, or "".
+func seqScan(t testing.TB, pool *pgxpool.Pool, stmt search.Statement) string {
 	t.Helper()
 	ctx := t.Context()
 	tx, err := pool.Begin(ctx)
@@ -63,8 +63,8 @@ func seqScan(t testing.TB, pool *pgxpool.Pool, sql string, args []any) string {
 		t.Fatal(err)
 	}
 	var raw []byte
-	if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+sql, args...).Scan(&raw); err != nil {
-		t.Fatalf("explain: %v\n%s", err, sql)
+	if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&raw); err != nil {
+		t.Fatalf("explain: %v\n%s", err, stmt.SQL)
 	}
 	var plans []struct{ Plan planNode }
 	if err := json.Unmarshal(raw, &plans); err != nil {

@@ -16,18 +16,6 @@ type Node interface {
 	GetID() string
 }
 
-// Information to aid in pagination.
-type PageInfo struct {
-	// When paginating forwards, are there more items?
-	HasNextPage bool `json:"hasNextPage"`
-	// When paginating backwards, are there more items?
-	HasPreviousPage bool `json:"hasPreviousPage"`
-	// When paginating backwards, the cursor to continue.
-	StartCursor *string `json:"startCursor,omitempty"`
-	// When paginating forwards, the cursor to continue.
-	EndCursor *string `json:"endCursor,omitempty"`
-}
-
 type Query struct {
 }
 

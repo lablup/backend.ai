@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -46,4 +47,14 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err
+}
+
+// TranslateSearchError is TranslateError for a search: a data exception (SQLSTATE class
+// 22, such as an invalid text representation) is InvalidInput.
+func TranslateSearchError(err error, owner entity.Type) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "22") {
+		return errcode.NewEntity(owner, errcode.Search, errcode.InvalidInput).Wrap(err)
+	}
+	return TranslateError(err, owner, errcode.Search)
 }

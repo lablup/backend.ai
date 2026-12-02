@@ -21,6 +21,4 @@ type Result[T any] struct {
 	Total       int
 	HasNext     bool
 	HasPrevious bool
-	StartCursor string
-	EndCursor   string
 }

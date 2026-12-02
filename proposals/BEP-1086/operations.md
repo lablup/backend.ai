@@ -28,16 +28,25 @@ A single-entity operation targets an entity by id, so it takes no scope. An upda
 
 ![Two kinds of search and pagination](search.svg)
 
-search is of two kinds, admin and scoped, and the input is filter, order and pagination. pagination takes one of cursor and offset and mixing them is an error, and with no arguments it is limit 10, offset 0. A soft deleted row is left out of the list by default and is included by the deletion condition of the filter, and get returns a soft deleted row as well.
+search is of two kinds, admin and scoped, and the input is filter, order and pagination. pagination takes the offset mode only (`limit`, `offset`), and with no arguments it is limit 10, offset 0. A soft deleted row is left out of the list by default and is included by the deletion condition of the filter, and get returns a soft deleted row as well.
 
 | Item | Rule |
 |---|---|
 | admin search | `POST /v2/<entity>/search`. superadmin, no scope |
 | scoped search | `POST /v2/<entity>/scoped/search`. scope required (the scope section of BEP-1086) |
-| cursor | `first`, `after`, `last`, `before`. The order is fixed to the cursor key of the entity |
-| offset | `limit`, `offset`. The requested order applies |
-| Result | `items`, `totalCount`, `hasNextPage` |
-| GQL | `admin`, `scoped` and `my` prefixes. The arguments of both modes are accepted |
+| offset | `limit`, `offset`. The requested order applies. A nullable order column puts NULL last |
+| Result | `nodes`, `totalCount` |
+| GQL | `admin`, `scoped` and `my` prefixes. The arguments `limit` and `offset` are accepted |
+
+Names of offset and cursor search (cursor search is not implemented)
+
+| Layer | offset (default, every entity) | cursor (only entities that need it) |
+|---|---|---|
+| REST | `POST /v2/<entity>/search`, `.../scoped/search` | `POST /v2/<entity>/search/cursor`, `.../scoped/search/cursor` |
+| GQL field | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
+| Arguments | `limit`, `offset` | `first`, `after` in GQL, `limit`, `after` in REST |
+| Response | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (the Relay Cursor Connections spec) |
+| Service, Store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### Deletion lifecycle request and response
 

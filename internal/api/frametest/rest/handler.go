@@ -43,7 +43,7 @@ func (h *Handler) GetFrame(ctx context.Context, req gen.GetFrameRequestObject) (
 func (h *Handler) SearchFrames(ctx context.Context, req gen.SearchFramesRequestObject) (gen.SearchFramesResponseObject, error) {
 	var args pageinput.Args
 	if b := req.Body; b != nil {
-		args = pageinput.Args{Limit: b.Limit, Offset: b.Offset, First: b.First, After: b.After, Last: b.Last, Before: b.Before}
+		args = pageinput.Args{Limit: b.Limit, Offset: b.Offset}
 	}
 	page, err := args.Page()
 	if err != nil {
@@ -53,17 +53,9 @@ func (h *Handler) SearchFrames(ctx context.Context, req gen.SearchFramesRequestO
 	if err != nil {
 		return nil, err
 	}
-	out := gen.FrameSearchResult{
-		Items:           make([]gen.Frame, 0, len(res.Items)),
-		TotalCount:      res.Total,
-		HasNextPage:     res.HasNext,
-		HasPreviousPage: &res.HasPrevious,
-	}
+	out := gen.FramePage{Nodes: make([]gen.Frame, 0, len(res.Items)), TotalCount: res.Total}
 	for _, f := range res.Items {
-		out.Items = append(out.Items, gen.Frame{Id: f.ID.UUID(), Name: f.Name})
-	}
-	if res.StartCursor != "" {
-		out.StartCursor, out.EndCursor = &res.StartCursor, &res.EndCursor
+		out.Nodes = append(out.Nodes, gen.Frame{Id: f.ID.UUID(), Name: f.Name})
 	}
 	return gen.SearchFrames200JSONResponse(out), nil
 }
