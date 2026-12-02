@@ -1,0 +1,386 @@
+components:
+  schemas:
+    AdminSearchVFolderAutoMountsInput:
+      description: Input for searching every vfolder auto-mount (superadmin).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderAutoMountOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchVFolderAutoMountsInput
+      type: object
+    CreateVFolderAutoMountInput:
+      description: |-
+        Input for auto-mounting a vfolder into every session created in a project or by a user.
+
+        The vfolder must belong to that project, or to that user's personal project.
+      properties:
+        mount_destination:
+          description: Path in the session container the vfolder is mounted at.
+          minLength: 1
+          title: Mount Destination
+          type: string
+        mount_permission:
+          $ref: '#/components/schemas/MountPermission'
+          description: Permission the vfolder is mounted with.
+        scope:
+          $ref: '#/components/schemas/VFolderAutoMountScopeRef'
+          description: The project or the user the vfolder is auto-mounted for.
+        subpath:
+          default: .
+          description: Path inside the vfolder that is mounted.
+          title: Subpath
+          type: string
+        vfolder_id:
+          description: ID of the vfolder to auto-mount.
+          format: uuid
+          title: Vfolder Id
+          type: string
+      required:
+        - scope
+        - vfolder_id
+        - mount_destination
+        - mount_permission
+      title: CreateVFolderAutoMountInput
+      type: object
+    ScopedSearchVFolderAutoMountsInput:
+      description: Input for searching vfolder auto-mounts within scopes.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/VFolderAutoMountFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/VFolderAutoMountOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/VFolderAutoMountScope'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchVFolderAutoMountsInput
+      type: object
+    UpdateVFolderAutoMountInput:
+      description: |-
+        Input for changing where and how an auto-mounted vfolder is mounted.
+
+        At least one of the three fields must be given a value; a null leaves the field unchanged.
+      properties:
+        id:
+          description: ID of the auto-mount to update.
+          format: uuid
+          title: Id
+          type: string
+        mount_destination:
+          anyOf:
+            - minLength: 1
+              type: string
+            - type: "null"
+          description: New path in the session container. Omit to leave unchanged.
+          title: Mount Destination
+        mount_permission:
+          anyOf:
+            - $ref: '#/components/schemas/MountPermission'
+            - type: "null"
+          description: New mount permission. Omit to leave unchanged.
+          title: Mount Permission
+        subpath:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: New path inside the vfolder. Omit to leave unchanged.
+          title: Subpath
+      required:
+        - id
+      title: UpdateVFolderAutoMountInput
+      type: object
+    VFolderAutoMountOrder:
+      description: Order specification for vfolder auto-mounts.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/VFolderAutoMountOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: VFolderAutoMountOrder
+      type: object
+    VFolderAutoMountOrderField:
+      description: Fields available for ordering vfolder auto-mounts.
+      enum:
+        - mount_destination
+        - created_at
+        - updated_at
+        - deleted_at
+      title: VFolderAutoMountOrderField
+      type: string
+    VFolderAutoMountScope:
+      description: Scope for the scoped vfolder auto-mount query; the items are OR'd.
+      properties:
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose auto-mounts are being read. A personal project included.
+          title: Project
+        user:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Users whose own auto-mounts are being read; those of a personal project are not.
+          title: User
+        vfolder:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: VFolders whose auto-mounts are being read, in every scope they are set on.
+          title: Vfolder
+      title: VFolderAutoMountScope
+      type: object
+    VFolderAutoMountScopeRef:
+      description: The one project or user an auto-mount is set on.
+      properties:
+        scope_id:
+          description: ID of the project or the user.
+          format: uuid
+          title: Scope Id
+          type: string
+        scope_type:
+          $ref: '#/components/schemas/VFolderAutoMountScopeType'
+          description: Kind of the scope.
+      required:
+        - scope_type
+        - scope_id
+      title: VFolderAutoMountScopeRef
+      type: object
+paths:
+  /v2/vfolder-auto-mounts:
+    post:
+      description: |
+        Auto-mount a vfolder of a project or a user into every session created in that
+        project or by that user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolder-auto-mounts.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVFolderAutoMountInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolder-auto-mounts
+  /v2/vfolder-auto-mounts/{vfolder_auto_mount_id}:
+    patch:
+      description: |
+        Change an auto-mount's destination, subpath or permission.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolder-auto-mounts.update
+      parameters:
+        - in: path
+          name: vfolder_auto_mount_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVFolderAutoMountInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolder-auto-mounts
+  /v2/vfolder-auto-mounts/{vfolder_auto_mount_id}/delete:
+    post:
+      description: |
+        Mark an auto-mount deleted.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolder-auto-mounts.delete
+      parameters:
+        - in: path
+          name: vfolder_auto_mount_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolder-auto-mounts
+  /v2/vfolder-auto-mounts/scoped/search:
+    post:
+      description: |
+        Search the auto-mounts of the named projects and users, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/vfolder-auto-mounts.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchVFolderAutoMountsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolder-auto-mounts
+  /v2/vfolder-auto-mounts/search:
+    post:
+      description: |
+        Search the auto-mounts of every project and user (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/vfolder-auto-mounts.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchVFolderAutoMountsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/vfolder-auto-mounts

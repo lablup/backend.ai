@@ -1,0 +1,924 @@
+components:
+  schemas:
+    BulkUpsertDomainFairShareWeightInput:
+      description: Input for bulk upserting domain fair share weights.
+      properties:
+        inputs:
+          description: List of domain weights to upsert.
+          items:
+            $ref: '#/components/schemas/DomainWeightEntryInput'
+          title: Inputs
+          type: array
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+      required:
+        - resource_group_name
+        - inputs
+      title: BulkUpsertDomainFairShareWeightInput
+      type: object
+    BulkUpsertProjectFairShareWeightInput:
+      description: Input for bulk upserting project fair share weights.
+      properties:
+        inputs:
+          description: List of project weights to upsert.
+          items:
+            $ref: '#/components/schemas/ProjectWeightEntryInput'
+          title: Inputs
+          type: array
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+      required:
+        - resource_group_name
+        - inputs
+      title: BulkUpsertProjectFairShareWeightInput
+      type: object
+    BulkUpsertUserFairShareWeightInput:
+      description: Input for bulk upserting user fair share weights.
+      properties:
+        inputs:
+          description: List of user weights to upsert.
+          items:
+            $ref: '#/components/schemas/UserWeightEntryInput'
+          title: Inputs
+          type: array
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+      required:
+        - resource_group_name
+        - inputs
+      title: BulkUpsertUserFairShareWeightInput
+      type: object
+    DomainFairShareFilter:
+      description: Filter for domain fair share queries.
+      properties:
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by domain name
+        resource_group:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by scaling group
+      title: DomainFairShareFilter
+      type: object
+    DomainFairShareOrder:
+      description: Order specification for domain fair share queries.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: desc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/DomainFairShareOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: DomainFairShareOrder
+      type: object
+    DomainFairShareOrderField:
+      enum:
+        - fair_share_factor
+        - domain_name
+        - created_at
+      title: DomainFairShareOrderField
+      type: string
+    DomainWeightEntryInput:
+      description: Single domain weight entry for bulk upsert.
+      properties:
+        domain_name:
+          description: Domain name
+          title: Domain Name
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          description: Fair share weight (null for default)
+          title: Weight
+      required:
+        - domain_name
+        - weight
+      title: DomainWeightEntryInput
+      type: object
+    GetDomainFairShareInput:
+      description: Input for getting a single domain fair share.
+      properties:
+        domain_name:
+          description: Domain name
+          title: Domain Name
+          type: string
+        resource_group:
+          description: Scaling group name
+          title: Resource Group
+          type: string
+      required:
+        - resource_group
+        - domain_name
+      title: GetDomainFairShareInput
+      type: object
+    GetProjectFairShareInput:
+      description: Input for getting a single project fair share.
+      properties:
+        project_id:
+          description: Project ID
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group:
+          description: Scaling group name
+          title: Resource Group
+          type: string
+      required:
+        - resource_group
+        - project_id
+      title: GetProjectFairShareInput
+      type: object
+    GetUserFairShareInput:
+      description: Input for getting a single user fair share.
+      properties:
+        project_id:
+          description: Project ID
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group:
+          description: Scaling group name
+          title: Resource Group
+          type: string
+        user_uuid:
+          description: User UUID
+          format: uuid
+          title: User Uuid
+          type: string
+      required:
+        - resource_group
+        - project_id
+        - user_uuid
+      title: GetUserFairShareInput
+      type: object
+    ProjectFairShareFilter:
+      description: Filter for project fair share queries.
+      properties:
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by domain name
+        project_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by project ID
+        resource_group:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by scaling group
+      title: ProjectFairShareFilter
+      type: object
+    ProjectFairShareOrder:
+      description: Order specification for project fair share queries.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: desc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/ProjectFairShareOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: ProjectFairShareOrder
+      type: object
+    ProjectFairShareOrderField:
+      enum:
+        - fair_share_factor
+        - created_at
+      title: ProjectFairShareOrderField
+      type: string
+    ProjectWeightEntryInput:
+      description: Single project weight entry for bulk upsert.
+      properties:
+        domain_name:
+          description: Domain name for context
+          title: Domain Name
+          type: string
+        project_id:
+          description: Project ID
+          format: uuid
+          title: Project Id
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          description: Fair share weight (null for default)
+          title: Weight
+      required:
+        - project_id
+        - domain_name
+        - weight
+      title: ProjectWeightEntryInput
+      type: object
+    SearchDomainFairSharesInput:
+      description: Input for searching domain fair shares.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/DomainFairShareFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - maximum: 1000
+              minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: max results'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: pagination offset'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/DomainFairShareOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: SearchDomainFairSharesInput
+      type: object
+    SearchProjectFairSharesInput:
+      description: Input for searching project fair shares.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ProjectFairShareFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - maximum: 1000
+              minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: max results'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: pagination offset'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ProjectFairShareOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: SearchProjectFairSharesInput
+      type: object
+    SearchUserFairSharesInput:
+      description: Input for searching user fair shares.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/UserFairShareFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - maximum: 1000
+              minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: max results'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: pagination offset'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UserFairShareOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: SearchUserFairSharesInput
+      type: object
+    UpsertDomainFairShareWeightInput:
+      description: Input for upserting domain fair share weight.
+      properties:
+        domain_name:
+          description: Name of the domain to update weight for.
+          title: Domain Name
+          type: string
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          default: null
+          description: Priority weight multiplier. Higher weight = higher priority. Set to null to use resource group's default_weight.
+          title: Weight
+      required:
+        - resource_group_name
+        - domain_name
+      title: UpsertDomainFairShareWeightInput
+      type: object
+    UpsertProjectFairShareWeightInput:
+      description: Input for upserting project fair share weight.
+      properties:
+        domain_name:
+          description: Name of the domain the project belongs to.
+          title: Domain Name
+          type: string
+        project_id:
+          description: UUID of the project to update weight for.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          default: null
+          description: Priority weight multiplier. Higher weight = higher priority. Set to null to use resource group's default_weight.
+          title: Weight
+      required:
+        - resource_group_name
+        - project_id
+        - domain_name
+      title: UpsertProjectFairShareWeightInput
+      type: object
+    UpsertUserFairShareWeightInput:
+      description: Input for upserting user fair share weight.
+      properties:
+        domain_name:
+          description: Name of the domain the user belongs to.
+          title: Domain Name
+          type: string
+        project_id:
+          description: Project ID.
+          format: uuid
+          title: Project Id
+          type: string
+        resource_group_name:
+          description: Scaling group name.
+          title: Resource Group Name
+          type: string
+        user_uuid:
+          description: User UUID.
+          format: uuid
+          title: User Uuid
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          default: null
+          description: Priority weight multiplier. Higher weight = higher priority. Set to null to use resource group's default_weight.
+          title: Weight
+      required:
+        - resource_group_name
+        - user_uuid
+        - project_id
+        - domain_name
+      title: UpsertUserFairShareWeightInput
+      type: object
+    UserFairShareFilter:
+      description: Filter for user fair share queries.
+      properties:
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by domain name
+        project_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by project ID
+        resource_group:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by scaling group
+        user_uuid:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by user UUID
+      title: UserFairShareFilter
+      type: object
+    UserFairShareOrder:
+      description: Order specification for user fair share queries.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: desc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/UserFairShareOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: UserFairShareOrder
+      type: object
+    UserFairShareOrderField:
+      enum:
+        - fair_share_factor
+        - created_at
+      title: UserFairShareOrderField
+      type: string
+    UserWeightEntryInput:
+      description: Single user weight entry for bulk upsert.
+      properties:
+        domain_name:
+          description: Domain name for context
+          title: Domain Name
+          type: string
+        project_id:
+          description: Project ID
+          format: uuid
+          title: Project Id
+          type: string
+        user_uuid:
+          description: User UUID
+          format: uuid
+          title: User Uuid
+          type: string
+        weight:
+          anyOf:
+            - type: number
+            - type: string
+            - type: "null"
+          description: Fair share weight (null for default)
+          title: Weight
+      required:
+        - user_uuid
+        - project_id
+        - domain_name
+        - weight
+      title: UserWeightEntryInput
+      type: object
+paths:
+  /v2/fair-share/domains/atomic-bulk-upsert:
+    post:
+      description: |
+        Upsert several domain fair share weights in one transaction.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.atomic_bulk_upsert_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertDomainFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/domains/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/fair-share/domains/atomic-bulk-upsert`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_bulk_upsert_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertDomainFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/domains/get:
+    post:
+      description: |
+        Get a single domain fair share record.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_get_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetDomainFairShareInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/domains/search:
+    post:
+      description: |
+        Search domain fair shares with filters and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_search_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDomainFairSharesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/domains/upsert:
+    post:
+      description: |
+        Upsert a domain fair share weight.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.upsert_domain
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertDomainFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/projects/atomic-bulk-upsert:
+    post:
+      description: |
+        Upsert several project fair share weights in one transaction.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.atomic_bulk_upsert_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertProjectFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/projects/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/fair-share/projects/atomic-bulk-upsert`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_bulk_upsert_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertProjectFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/projects/get:
+    post:
+      description: |
+        Get a single project fair share record.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_get_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetProjectFairShareInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/projects/search:
+    post:
+      description: |
+        Search project fair shares with filters and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_search_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchProjectFairSharesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/projects/upsert:
+    post:
+      description: |
+        Upsert a project fair share weight.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.upsert_project
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertProjectFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/users/atomic-bulk-upsert:
+    post:
+      description: |
+        Upsert several user fair share weights in one transaction.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.atomic_bulk_upsert_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertUserFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/users/bulk-upsert:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/fair-share/users/atomic-bulk-upsert`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_bulk_upsert_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkUpsertUserFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/users/get:
+    post:
+      description: |
+        Get a single user fair share record.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_get_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetUserFairShareInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/users/search:
+    post:
+      description: |
+        Search user fair shares with filters and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/fair-share.admin_search_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchUserFairSharesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share
+  /v2/fair-share/users/upsert:
+    post:
+      description: |
+        Upsert a user fair share weight.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/fair-share.upsert_user
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertUserFairShareWeightInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/fair-share

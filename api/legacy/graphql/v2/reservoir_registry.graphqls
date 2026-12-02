@@ -1,0 +1,261 @@
+"""
+Added in 25.14.0. 
+"""
+input CreateReservoirRegistryInput {
+  name: String!
+  endpoint: String!
+  accessKey: String!
+  secretKey: String!
+  apiVersion: String!
+}
+
+"""
+Added in 25.14.0. Payload for creating a reservoir registry.
+"""
+type CreateReservoirRegistryPayload {
+  """
+  Created Reservoir registry
+  """
+  reservoir: ReservoirRegistry!
+}
+
+"""
+Added in 25.14.0. 
+"""
+input DeleteReservoirRegistryInput {
+  id: ID!
+}
+
+"""
+Added in 25.14.0. Payload for deleting a reservoir registry.
+"""
+type DeleteReservoirRegistryPayload {
+  """
+  ID of the deleted Reservoir registry
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.10.0. Input for purging several Reservoir registries, each answered for separately.
+"""
+input PartialBulkPurgeReservoirRegistriesInput {
+  """
+  IDs of the registries to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk Reservoir registry purge: the registries purged and the ones that failed.
+"""
+type PartialBulkPurgeReservoirRegistriesPayload {
+  """
+  The registries purged.
+  """
+  successes: [PurgeReservoirRegistryPayload!]!
+  """
+  The registries not purged, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several Reservoir registries, each answered for separately.
+"""
+input PartialBulkUpdateReservoirRegistriesInput {
+  """
+  The registries to update, each with its fields.
+  """
+  items: [PartialBulkUpdateReservoirRegistryItemInput!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk Reservoir registry update: the registries updated and the ones that failed.
+"""
+type PartialBulkUpdateReservoirRegistriesPayload {
+  """
+  The registries updated, as they now stand.
+  """
+  successes: [ReservoirRegistry!]!
+  """
+  The registries not updated, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One Reservoir registry of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateReservoirRegistryItemInput {
+  """
+  ID of the registry to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the registry.
+  """
+  input: UpdateReservoirRegistryBodyInput!
+}
+
+"""
+Added in 26.10.0. Payload for purging a Reservoir registry.
+"""
+type PurgeReservoirRegistryPayload {
+  """
+  Added in 26.10.0. Global ID of the purged Reservoir registry.
+  """
+  purgedId: ID!
+  """
+  ID of the purged Reservoir registry.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged Reservoir registry.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 25.14.0. Reservoir registry node.
+"""
+type ReservoirRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the reservoir registry.
+  """
+  entityId: UUID!
+  name: String!
+  endpoint: String!
+  accessKey: String!
+  """
+  Secret key for authentication. Masked unless the caller is a superadmin.
+  """
+  secretKey: String!
+  apiVersion: String!
+  """
+  The remote artifact registries of this entity.
+  """
+  remoteArtifactRegistries: ArtifactRegistryMetaConnection
+}
+
+"""
+Added in 25.14.0. Relay-style connection for paginated reservoir registry queries.
+"""
+type ReservoirRegistryConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ReservoirRegistryEdge!]!
+  """
+  The count of this entity.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ReservoirRegistryEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ReservoirRegistry!
+}
+
+"""
+Added in 26.10.0. Fields to update on a Reservoir registry.
+"""
+input UpdateReservoirRegistryBodyInput {
+  """
+  New registry name.
+  """
+  name: String
+  """
+  New endpoint URL.
+  """
+  endpoint: String
+  """
+  New access key.
+  """
+  accessKey: String
+  """
+  New secret key.
+  """
+  secretKey: String
+  """
+  New API version.
+  """
+  apiVersion: String
+}
+
+"""
+Added in 25.14.0. 
+"""
+input UpdateReservoirRegistryInput {
+  id: ID!
+  name: String
+  endpoint: String
+  accessKey: String
+  secretKey: String
+  apiVersion: String
+}
+
+"""
+Added in 25.14.0. Payload for updating a reservoir registry.
+"""
+type UpdateReservoirRegistryPayload {
+  """
+  Updated Reservoir registry
+  """
+  reservoir: ReservoirRegistry!
+}
+
+extend type Mutation {
+  """
+  Added in 25.14.0. Create reservoir registry.
+  """
+  createReservoirRegistry(input: CreateReservoirRegistryInput!): CreateReservoirRegistryPayload
+  """
+  Added in 25.14.0. Update reservoir registry.
+  """
+  updateReservoirRegistry(input: UpdateReservoirRegistryInput!): UpdateReservoirRegistryPayload
+  """
+  Added in 25.14.0. Delete reservoir registry.
+  """
+  deleteReservoirRegistry(input: DeleteReservoirRegistryInput!): DeleteReservoirRegistryPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeReservoirRegistry`.")
+  """
+  Added in 26.10.0. Permanently delete a Reservoir registry.
+  """
+  purgeReservoirRegistry(id: UUID!): PurgeReservoirRegistryPayload!
+  """
+  Added in 26.10.0. Update several Reservoir registries, answering for each one.
+  """
+  partialBulkUpdateReservoirRegistries(input: PartialBulkUpdateReservoirRegistriesInput!): PartialBulkUpdateReservoirRegistriesPayload!
+  """
+  Added in 26.10.0. Permanently delete several Reservoir registries, answering for each one.
+  """
+  partialBulkPurgeReservoirRegistries(input: PartialBulkPurgeReservoirRegistriesInput!): PartialBulkPurgeReservoirRegistriesPayload!
+}
+
+extend type Query {
+  """
+  Added in 25.14.0. Get a reservoir registry by ID
+  """
+  reservoirRegistry(id: ID!): ReservoirRegistry
+  """
+  Added in 25.14.0. List all reservoir registries
+  """
+  reservoirRegistries(before: String = null, after: String = null, first: Int = null, last: Int = null, offset: Int = null, limit: Int = null): ReservoirRegistryConnection
+}

@@ -1,0 +1,1122 @@
+"""
+Added in 26.9.0. Failure detail for a single vfolder in a bulk soft-deletion.
+"""
+type BulkDeleteVFolderV2Error {
+  """
+  UUID of the vfolder that failed to be soft-deleted.
+  """
+  vfolderId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.2. Input for soft-deleting multiple virtual folders.
+"""
+input BulkDeleteVFoldersV2Input {
+  """
+  List of VFolder UUIDs to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.4.2. Payload for bulk virtual folder soft-deletion.
+"""
+type BulkDeleteVFoldersV2Payload {
+  """
+  Added in 26.9.0. The vfolders that were soft-deleted, in the order they were requested. A soft-deleted vfolder is still addressable, so it is returned whole. Together with `failed` this answers for every requested vfolder exactly once.
+  """
+  items: [VFolder!]!
+  """
+  Added in 26.4.2. Number of virtual folders successfully soft-deleted. Deprecated since 26.9.0.
+  """
+  deletedCount: Int! @deprecated(reason: "Use the length of items.")
+  """
+  Added in 26.9.0. List of errors for vfolders that failed to be soft-deleted.
+  """
+  failed: [BulkDeleteVFolderV2Error!]!
+}
+
+"""
+Added in 26.4.4. Failure detail for a single vfolder in a bulk purge.
+"""
+type BulkPurgeVFolderV2Error {
+  """
+  UUID of the vfolder that failed to purge.
+  """
+  vfolderId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.2. Input for permanently purging multiple virtual folders.
+"""
+input BulkPurgeVFoldersV2Input {
+  """
+  List of VFolder UUIDs to purge.
+  """
+  ids: [UUID!]!
+  """
+  Added in 26.4.4. Optional behavior flags applied to every vfolder in the batch. Defaults to all-false when omitted.
+  """
+  options: PurgeVFolderOptionsInput
+}
+
+"""
+Added in 26.4.2. Payload for bulk virtual folder purge.
+"""
+type BulkPurgeVFoldersV2Payload {
+  """
+  Added in 26.9.0. UUIDs of the vfolders that were purged, in the order they were requested. Together with `failed` this answers for every requested vfolder exactly once.
+  """
+  successes: [UUID!]!
+  """
+  Added in 26.4.2. Number of virtual folders successfully purged. Deprecated since 26.9.0.
+  """
+  purgedCount: Int! @deprecated(reason: "Use the length of successes.")
+  """
+  Added in 26.4.4. List of errors for vfolders that failed to purge.
+  """
+  failed: [BulkPurgeVFolderV2Error!]!
+}
+
+"""
+Added in 26.4.2. Input for cloning a virtual folder.
+"""
+input CloneVFolderV2Input {
+  """
+  Name for the cloned vfolder.
+  """
+  name: String!
+  """
+  Project ID for the cloned vfolder. If omitted, cloned as user-owned.
+  """
+  projectId: UUID = null
+  """
+  Target storage host for the clone.
+  """
+  host: String = null
+}
+
+"""
+Added in 26.4.2. Payload returned after cloning a virtual folder.
+"""
+type CloneVFolderV2Payload {
+  """
+  The cloned virtual folder.
+  """
+  vfolder: VFolder!
+  """
+  Background task ID for the clone operation.
+  """
+  bgtaskId: String!
+}
+
+"""
+Added in 26.4.4. Scope-agnostic body for vfolder creation. The owning scope is supplied as a separate mutation argument.
+"""
+input CreateVFolderInScopeInput {
+  """
+  VFolder name.
+  """
+  name: String!
+  """
+  Storage host for the vfolder.
+  """
+  host: String = null
+  """
+  Usage mode of the vfolder.
+  """
+  usageMode: VFolderUsageMode! = GENERAL
+  """
+  Default mount permission of the vfolder. The folder type's default when omitted.
+  """
+  permission: VFolderMountPermission = null
+  """
+  Whether the vfolder is cloneable.
+  """
+  cloneable: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Input for creating a new virtual folder.
+"""
+input CreateVFolderV2Input {
+  """
+  VFolder name.
+  """
+  name: String!
+  """
+  Project ID for project-owned vfolder.
+  """
+  projectId: UUID = null
+  """
+  Storage host for the vfolder.
+  """
+  host: String = null
+  """
+  Usage mode of the vfolder (general, model, data).
+  """
+  usageMode: String! = "general"
+  """
+  Default permission of the vfolder (ro, rw, wd). The folder type's default when omitted.
+  """
+  permission: String = null
+  """
+  Whether the vfolder is cloneable.
+  """
+  cloneable: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Payload returned after creating a virtual folder.
+"""
+type CreateVFolderV2Payload {
+  """
+  The created virtual folder.
+  """
+  vfolder: VFolder!
+}
+
+"""
+Added in 26.4.2. Input for deleting files inside a virtual folder.
+"""
+input DeleteFilesV2Input {
+  """
+  List of file paths to delete.
+  """
+  files: [String!]!
+  """
+  Whether to delete directories recursively.
+  """
+  recursive: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Payload returned after deleting files in a virtual folder.
+"""
+type DeleteFilesV2Payload {
+  """
+  Background task ID for the deletion operation.
+  """
+  bgtaskId: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after soft-deleting a virtual folder.
+"""
+type DeleteVFolderV2Payload {
+  """
+  ID of the deleted virtual folder.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `vfolder`.")
+  """
+  Added in 26.10.0. The soft-deleted virtual folder.
+  """
+  vfolder: VFolder!
+}
+
+"""
+Added in 26.4.2. Input for deploying a model VFolder as a new deployment.
+"""
+input DeployVFolderV2Input {
+  """
+  Target project UUID for the deployment.
+  """
+  projectId: UUID!
+  """
+  Deployment revision preset UUID.
+  """
+  revisionPresetId: UUID!
+  """
+  Resource group name.
+  """
+  resourceGroup: String!
+  """
+  Number of replicas.
+  """
+  desiredReplicaCount: Int! = 1
+  """
+  Override open_to_public. Defaults to the preset value, then False.
+  """
+  openToPublic: Boolean = null
+  """
+  Override replica_count. Defaults to the preset value, then desired_replica_count.
+  """
+  replicaCount: Int = null
+  """
+  Override revision_history_limit. Defaults to the preset value, then 10.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  Override deployment strategy. Defaults to the preset value, then none.
+  """
+  deploymentStrategy: PresetDeploymentStrategyInput = null
+}
+
+"""
+Added in 26.4.2. Payload for deploying a model VFolder.
+"""
+type DeployVFolderV2Payload {
+  """
+  ID of the created deployment.
+  """
+  deploymentId: UUID!
+  """
+  Name of the created deployment.
+  """
+  deploymentName: String!
+}
+
+"""
+Added in 25.19.0. An extra virtual folder mount attached to a model revision.
+"""
+type ExtraVFolderMountInfo {
+  """
+  The vfolder of this entity.
+  """
+  vfolder: VirtualFolderNode
+  vfolderId: ID!
+  """
+  Mount destination path inside the container.
+  """
+  mountDestination: String
+  """
+  Added in 26.4.4. The concrete permission snapshot fixed at revision-write time; later vfolder permission changes do not retroactively affect it.
+  """
+  mountPerm: MountPermission!
+  """
+  Added in 26.4.4. Subpath within the vfolder. ``null`` means the vfolder root.
+  """
+  subpath: String
+}
+
+"""
+Added in 25.19.0. 
+"""
+input ExtraVFolderMountInput {
+  vfolderId: ID!
+  mountDestination: String
+  """
+  Added in 26.4.4. Subpath within the vfolder. ``null`` (default) mounts the vfolder root.
+  """
+  subpath: String = null
+}
+
+"""
+Added in 26.4.2. Input for listing files in a virtual folder.
+"""
+input ListFilesV2Input {
+  """
+  Directory path to list files from.
+  """
+  path: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after listing files in a virtual folder.
+"""
+type ListFilesV2Payload {
+  """
+  List of file entries.
+  """
+  items: [VFolderFileEntryV2!]!
+}
+
+"""
+Added in 26.4.2. Input for creating directories inside a virtual folder.
+"""
+input MkdirV2Input {
+  """
+  Directory path(s) to create.
+  """
+  path: [String!]!
+  """
+  Create parent directories if needed.
+  """
+  parents: Boolean! = true
+  """
+  Do not raise error if directory exists.
+  """
+  existOk: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Payload returned after creating directories in a virtual folder.
+"""
+type MkdirV2Payload {
+  """
+  List of created directory paths.
+  """
+  results: [String!]!
+}
+
+"""
+Added in 26.4.2. Input for moving a file inside a virtual folder.
+"""
+input MoveFileV2Input {
+  """
+  Source file path.
+  """
+  src: String!
+  """
+  Destination file path.
+  """
+  dst: String!
+}
+
+"""
+Added in 26.4.2. Payload returned after moving a file in a virtual folder.
+"""
+type MoveFileV2Payload {
+  """
+  Source path that was moved.
+  """
+  src: String!
+  """
+  Destination path.
+  """
+  dst: String!
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several vfolders, each answered for separately.
+"""
+input PartialBulkDeleteVFoldersInput {
+  """
+  IDs of the vfolders to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted vfolders, each answered for separately.
+"""
+input PartialBulkRestoreVFoldersInput {
+  """
+  IDs of the vfolders to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One vfolder of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateVFolderItemInput {
+  """
+  ID of the vfolder to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the vfolder.
+  """
+  input: UpdateVFolderV2Input!
+}
+
+"""
+Added in 26.10.0. Input for updating several vfolders, each answered for separately.
+"""
+input PartialBulkUpdateVFoldersInput {
+  """
+  The vfolders to update, each with its fields.
+  """
+  items: [PartialBulkUpdateVFolderItemInput!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk vfolder operation: the vfolders processed and the ones that failed.
+"""
+type PartialBulkVFoldersPayload {
+  """
+  The vfolders processed, as they now stand.
+  """
+  successes: [VFolder!]!
+  """
+  The vfolders not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.4.4. Optional behavior flags for vfolder purge operations.
+"""
+input PurgeVFolderOptionsInput {
+  """
+  If true, also delete model card record(s) referencing the vfolder. If false, the request is rejected when any model card still references it.
+  """
+  cascadeModelCard: Boolean! = false
+  """
+  Added in 26.8.0. If true, bypass the in-use guards and purge the vfolder even when it is mounted by a live session, referenced by an active model-service endpoint, or not in a purgable status. Irreversible — use with caution. If false (default), the request is rejected in those cases.
+  """
+  force: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Payload returned after permanently purging a virtual folder.
+"""
+type PurgeVFolderV2Payload {
+  """
+  ID of the purged virtual folder.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `vfolder`.")
+  """
+  Added in 26.10.0. The virtual folder being purged.
+  """
+  vfolder: VFolder!
+}
+
+"""
+Added in 26.4.4. Payload returned after restoring a virtual folder from trash.
+"""
+type RestoreVFolderPayload {
+  """
+  ID of the restored virtual folder.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.9.0. Input for setting the mount level one user gets on a virtual folder.
+"""
+input SetVFolderMountPolicyInput {
+  """
+  User the mount level is set for.
+  """
+  userId: UUID!
+  """
+  Mount level: NONE, READ_ONLY or READ_WRITE. RW_DELETE is stored as READ_WRITE.
+  """
+  permission: VFolderMountPermission!
+}
+
+"""
+Added in 26.9.0. Payload returned after setting a mount policy.
+"""
+type SetVFolderMountPolicyPayload {
+  """
+  The mount level now set.
+  """
+  policy: VFolderMountPolicy!
+}
+
+"""
+Added in 26.9.0. Input for taking back the mount level one user was given on a virtual folder.
+"""
+input UnsetVFolderMountPolicyInput {
+  """
+  User whose mount level is taken back.
+  """
+  userId: UUID!
+}
+
+"""
+Added in 26.9.0. Payload returned after unsetting a mount policy.
+"""
+type UnsetVFolderMountPolicyPayload {
+  """
+  ID of the virtual folder.
+  """
+  vfolderId: UUID!
+  """
+  User whose mount level was taken back.
+  """
+  userId: UUID!
+  """
+  Whether a row was removed.
+  """
+  removed: Boolean!
+}
+
+"""
+Added in 26.10.0. Input for updating a virtual folder. Only provided fields are updated.
+"""
+input UpdateVFolderV2Input {
+  """
+  New vfolder name.
+  """
+  name: String
+  """
+  New cloneable setting.
+  """
+  cloneable: Boolean
+  """
+  New default mount permission.
+  """
+  permission: VFolderMountPermission
+}
+
+"""
+Added in 26.10.0. Payload returned after updating a virtual folder.
+"""
+type UpdateVFolderV2Payload {
+  """
+  The updated virtual folder.
+  """
+  vfolder: VFolder!
+}
+
+"""
+Added in 26.4.2. Virtual folder entity with structured field groups. Provides comprehensive vfolder information organized into logical categories: metadata (descriptive), permission (access control), and usage (storage statistics). Owner and creator are resolved as Node references.
+"""
+type VFolder implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the vfolder.
+  """
+  entityId: UUID!
+  """
+  Current operation status. READY, CREATING, CLONING, DELETE_PENDING, DELETE_ONGOING, DELETE_COMPLETE, or DELETE_ERROR.
+  """
+  status: VFolderOperationStatus!
+  """
+  Storage host where the virtual folder is physically located.
+  """
+  host: String!
+  """
+  Descriptive metadata including name, usage mode, quota scope, timestamps, and clone eligibility.
+  """
+  metadata: VFolderMetadataInfo!
+  """
+  Access control including the folder's default mount permission level and ownership type.
+  """
+  accessControl: VFolderAccessControlInfo!
+  """
+  Ownership context including scalar IDs (userId, projectId, creatorEmail) and full node resolvers (user, project, creator).
+  """
+  ownership: VFolderOwnershipInfo!
+  """
+  Path for unmanaged virtual folders.
+  """
+  unmanagedPath: String
+  """
+  Added in 26.4.4. Quota limits (maxSize, maxFiles) configured for the folder.
+  """
+  quota: VFolderQuotaInfo!
+  """
+  Added in 26.4.4. Usage statistics (numFiles, usedBytes) measured on demand through the storage proxy when this field is selected. This is a very slow operation: every selection makes a round-trip to the storage proxy, and the measurement cost depends on the storage backend (e.g., a full directory walk on vfs). Select only when needed. Null for unmanaged vfolders.
+  """
+  usage: VFolderUsageInfo
+  """
+  Added in 26.4.4. Model cards backed by this vfolder. Deprecated since 26.9.0. Use a model card search narrowed by `usedBy: { vfolder }`.
+  """
+  modelCards(filter: ModelCardV2Filter = null, orderBy: [ModelCardV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ModelCardV2Connection @deprecated(reason: "Deprecated since 26.9.0. Use a model card search narrowed by `usedBy: { vfolder }`.")
+  """
+  Added in 26.9.0. The labels on this vfolder.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): EntityLabelConnection
+  """
+  Added in 26.9.0. The permission bits the current user holds on this vfolder. On a folder shared to them, capped by the share's `EntityShare.permissions`. Separate from the mount level (`mountPermission`).
+  """
+  permissions: [PermissionBit!]!
+  """
+  Added in 26.10.0. The level the current user mounts this vfolder at: NONE without read access, READ_WRITE on a personal folder they own, otherwise their own mount policy or the folder's default (`accessControl.permission`).
+  """
+  mountPermission: VFolderMountPermission
+  """
+  Added in 26.10.0. The auto-mounts set on this vfolder, in every project or user they are set on.
+  """
+  vfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderAutoMountConnection
+}
+
+"""
+Added in 26.4.2. Access control information for a virtual folder. Includes the folder's default mount permission level (read-only, read-write, read-write-delete) and ownership type (user or project).
+"""
+type VFolderAccessControlInfo {
+  """
+  The folder's default mount permission level: READ_ONLY (ro), READ_WRITE (rw), or RW_DELETE (wd). Applies to a shared user without their own `vfolderMountPolicies` entry. The level the current user mounts at is `VFolder.mountPermission`.
+  """
+  permission: VFolderMountPermission!
+  """
+  Ownership type: USER (personal folder) or GROUP (project-shared folder).
+  """
+  ownershipType: VFolderOwnershipType!
+}
+
+"""
+Added in 26.4.2. Paginated connection for virtual folder records. Provides relay-style cursor-based pagination for efficient traversal of vfolder data. Use 'edges' to access individual records with cursor information, or 'nodes' for direct data access.
+"""
+type VFolderConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [VFolderEdge!]!
+  """
+  Total number of virtual folder records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type VFolderEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: VFolder!
+}
+
+"""
+Added in 26.4.2. A file or directory entry inside a virtual folder.
+"""
+type VFolderFileEntryV2 {
+  """
+  File or directory name.
+  """
+  name: String!
+  """
+  Entry type (FILE, DIRECTORY, SYMLINK).
+  """
+  type: String!
+  """
+  File size in bytes.
+  """
+  size: Int!
+  """
+  POSIX file permission mode.
+  """
+  mode: Int!
+  """
+  Creation timestamp.
+  """
+  createdAt: String!
+  """
+  Last modification timestamp.
+  """
+  updatedAt: String!
+}
+
+"""
+Added in 26.4.2. Filter input for querying virtual folders. Supports filtering by name, host, status, usage mode, and creation time. Multiple filters can be combined using AND, OR, and NOT logical operators.
+"""
+input VFolderFilter {
+  name: StringFilter = null
+  host: StringFilter = null
+  status: VFolderOperationStatusFilter = null
+  usageMode: VFolderUsageModeFilter = null
+  cloneable: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  """
+  Added in 26.10.0. Filter by vfolder ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.10.0. Select vfolders by the auto-mounts set on them.
+  """
+  autoMounts: VFolderAutoMountNestedFilter = null
+  AND: [VFolderFilter!] = null
+  OR: [VFolderFilter!] = null
+  NOT: [VFolderFilter!] = null
+}
+
+"""
+Added in 26.4.2. Descriptive metadata for a virtual folder. Includes the folder name, usage mode, quota scope, timestamps, and clone eligibility.
+"""
+type VFolderMetadataInfo {
+  """
+  Display name of the virtual folder.
+  """
+  name: String!
+  """
+  Usage mode: GENERAL (normal), MODEL (shared models), or DATA (shared datasets).
+  """
+  usageMode: VFolderUsageMode!
+  """
+  Quota scope identifier that governs storage limits for this folder.
+  """
+  quotaScopeId: String
+  """
+  Timestamp when the virtual folder was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the most recent access. Null if never accessed after creation.
+  """
+  lastUsed: DateTime
+  """
+  Whether this virtual folder can be cloned by other users.
+  """
+  cloneable: Boolean!
+}
+
+"""
+Added in 26.9.0. The mount levels set on a virtual folder, one row per user.
+"""
+type VFolderMountPoliciesPayload {
+  """
+  One row per user.
+  """
+  items: [VFolderMountPolicy!]!
+}
+
+"""
+Added in 26.9.0. The mount level one user gets on a virtual folder.
+"""
+type VFolderMountPolicy {
+  """
+  Mount policy row ID.
+  """
+  id: UUID!
+  """
+  ID of the virtual folder.
+  """
+  vfolderId: UUID!
+  """
+  User the mount level is set for.
+  """
+  userId: UUID!
+  """
+  Mount level: NONE, RO or RW.
+  """
+  permission: VFolderMountPermission!
+  """
+  When the row was first set.
+  """
+  createdAt: DateTime!
+  """
+  When the level was last replaced.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 26.4.2. Operation status of a virtual folder.
+"""
+enum VFolderOperationStatus {
+  READY
+  CREATING
+  CLONING
+  DELETE_PENDING
+  DELETE_ONGOING
+  DELETE_COMPLETE
+  DELETE_ERROR
+}
+
+"""
+Added in 26.4.2. Filter for VFolder operation status enum fields. Supports in and not_in operations.
+"""
+input VFolderOperationStatusFilter {
+  equals: VFolderOperationStatus = null
+  """
+  The in field.
+  """
+  in: [VFolderOperationStatus!] = null
+  """
+  Excludes exact status match.
+  """
+  notEquals: VFolderOperationStatus = null
+  """
+  Exclude statuses not in this list.
+  """
+  notIn: [VFolderOperationStatus!] = null
+}
+
+"""
+Added in 26.4.2. Specifies ordering for virtual folder query results. Combine field selection with direction to sort results. Default direction is DESC (descending).
+"""
+input VFolderOrderBy {
+  field: VFolderOrderField! = CREATED_AT
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering virtual folder query results. NAME: Order by folder name alphabetically. CREATED_AT: Order by creation timestamp. STATUS: Order by operation status. USAGE_MODE: Order by usage mode. HOST: Order by storage host.
+"""
+enum VFolderOrderField {
+  NAME
+  CREATED_AT
+  STATUS
+  USAGE_MODE
+  HOST
+}
+
+"""
+Added in 26.4.2. Ownership context for a virtual folder. Provides both scalar IDs (userId, projectId, creatorEmail) for lightweight access and full node resolvers (user, project, creator) for detailed entity information.
+"""
+type VFolderOwnershipInfo {
+  """
+  The user who owns this virtual folder. Null for project-owned folders.
+  """
+  user: UserV2
+  """
+  The project that owns this virtual folder. Null for user-owned folders.
+  """
+  project: ProjectV2
+  """
+  The user who originally created this virtual folder.
+  """
+  creator: UserV2
+  """
+  UUID of the user who owns this virtual folder. Null for project-owned folders.
+  """
+  userId: UUID
+  """
+  UUID of the project that owns this virtual folder. Null for user-owned folders.
+  """
+  projectId: UUID
+  """
+  UUID of the user who originally created this virtual folder.
+  """
+  creatorId: UUID
+  """
+  Email of the user who originally created this virtual folder.
+  """
+  creatorEmail: String
+}
+
+"""
+Added in 26.4.2. Ownership type of a virtual folder (USER or GROUP).
+"""
+enum VFolderOwnershipType {
+  USER
+  GROUP
+}
+
+"""
+Added in 26.4.4. Quota limits configured for a virtual folder.
+"""
+type VFolderQuotaInfo {
+  """
+  Capacity quota limit in bytes with human-readable display. Null if unlimited.
+  """
+  maxSize: BinarySizeInfo
+  """
+  File-count quota for the folder.
+  """
+  maxFiles: Int!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped vfolder query. Each list is OR'd internally and across lists, and every scope named is authorized before the read runs.
+"""
+input VFolderScope {
+  """
+  Domains whose vfolders are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Projects whose vfolders are being read.
+  """
+  project: [UUIDScope!] = null
+  """
+  Users whose vfolders are being read.
+  """
+  user: [UUIDScope!] = null
+}
+
+"""
+Added in 26.9.0. Uses narrowing a vfolder query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only vfolders the caller can read are returned, even when a listed entity is tied to others.
+"""
+input VFolderUsage {
+  """
+  Entities whose use of the vfolder narrows the read.
+  """
+  usedBy: VFolderUsedBy = null
+}
+
+"""
+Added in 26.4.4. Usage statistics for a virtual folder, measured live through the storage proxy.
+"""
+type VFolderUsageInfo {
+  """
+  Number of files currently stored in the folder, measured live through the storage proxy.
+  """
+  numFiles: Int!
+  """
+  Current used capacity in bytes with human-readable display, measured live through the storage proxy.
+  """
+  usedBytes: BinarySizeInfo!
+}
+
+"""
+Added in 26.4.2. Usage mode of a virtual folder (GENERAL, MODEL, DATA).
+"""
+enum VFolderUsageMode {
+  GENERAL
+  MODEL
+  DATA
+}
+
+"""
+Added in 26.4.2. Filter for VFolder usage mode enum fields. Supports in and not_in operations.
+"""
+input VFolderUsageModeFilter {
+  equals: VFolderUsageMode = null
+  """
+  The in field.
+  """
+  in: [VFolderUsageMode!] = null
+  """
+  Excludes exact usage mode match.
+  """
+  notEquals: VFolderUsageMode = null
+  """
+  Exclude usage modes not in this list.
+  """
+  notIn: [VFolderUsageMode!] = null
+}
+
+"""
+Added in 26.9.0. Entities whose use of a vfolder narrows the read.
+"""
+input VFolderUsedBy {
+  """
+  Deployments whose live replica groups use the vfolder as the model of their current revision.
+  """
+  deployment: [UUID!] = null
+  """
+  Model cards built on the vfolder.
+  """
+  modelCard: [UUID!] = null
+  """
+  Added in 26.10.0. Sessions whose kernel groups mount the vfolder.
+  """
+  session: [UUID!] = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new virtual folder.
+  """
+  createVfolderV2(input: CreateVFolderV2Input!): CreateVFolderV2Payload
+  """
+  Added in 26.4.4. Create a virtual folder owned by the specified project. Requires project-scoped CREATE permission.
+  """
+  createVFolderInProject(projectId: UUID!, input: CreateVFolderInScopeInput!): CreateVFolderV2Payload
+  """
+  Added in 26.4.2. Soft-delete a virtual folder (move to trash).
+  """
+  deleteVfolderV2(vfolderId: UUID!): DeleteVFolderV2Payload
+  """
+  Added in 26.4.2. Permanently purge a virtual folder.
+  """
+  purgeVfolderV2(vfolderId: UUID!, options: PurgeVFolderOptionsInput = null): PurgeVFolderV2Payload
+  """
+  Added in 26.4.4. Restore a trashed virtual folder. RBAC enforced via scope chain.
+  """
+  restoreVFolder(vfolderId: UUID!): RestoreVFolderPayload
+  """
+  Added in 26.10.0. Update a virtual folder. Only provided fields will be updated.
+  """
+  updateVfolderV2(vfolderId: UUID!, input: UpdateVFolderV2Input!): UpdateVFolderV2Payload!
+  """
+  Added in 26.10.0. Update several virtual folders, answering for each one.
+  """
+  partialBulkUpdateVfoldersV2(input: PartialBulkUpdateVFoldersInput!): PartialBulkVFoldersPayload!
+  """
+  Added in 26.10.0. Soft-delete several virtual folders, answering for each one.
+  """
+  partialBulkDeleteVfoldersV2(input: PartialBulkDeleteVFoldersInput!): PartialBulkVFoldersPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted virtual folders, answering for each one.
+  """
+  partialBulkRestoreVfoldersV2(input: PartialBulkRestoreVFoldersInput!): PartialBulkVFoldersPayload!
+  """
+  Added in 26.9.0. Set the mount level one user gets on a virtual folder. Requires UPDATE on the folder; a requester who reaches the folder through a share may not hand out more than they mount at.
+  """
+  setVFolderMountPolicy(vfolderId: UUID!, input: SetVFolderMountPolicyInput!): SetVFolderMountPolicyPayload
+  """
+  Added in 26.9.0. Take back the mount level one user was given on a virtual folder.
+  """
+  unsetVFolderMountPolicy(vfolderId: UUID!, input: UnsetVFolderMountPolicyInput!): UnsetVFolderMountPolicyPayload
+  """
+  Added in 26.4.2. Deploy a deployment directly from a model VFolder.
+  """
+  deployVfolderV2(vfolderId: UUID!, input: DeployVFolderV2Input!): DeployVFolderV2Payload
+  """
+  Added in 26.4.2. Soft-delete multiple virtual folders.
+  """
+  bulkDeleteVfoldersV2(input: BulkDeleteVFoldersV2Input!): BulkDeleteVFoldersV2Payload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkDeleteVfoldersV2`.")
+  """
+  Added in 26.4.2. Permanently purge multiple virtual folders.
+  """
+  bulkPurgeVfoldersV2(input: BulkPurgeVFoldersV2Input!): BulkPurgeVFoldersV2Payload
+  """
+  Added in 26.4.2. Clone a virtual folder.
+  """
+  cloneVfolderV2(vfolderId: UUID!, input: CloneVFolderV2Input!): CloneVFolderV2Payload
+  """
+  Added in 26.4.2. List files in a virtual folder.
+  """
+  vfolderListFilesV2(vfolderId: UUID!, input: ListFilesV2Input!): ListFilesV2Payload
+  """
+  Added in 26.4.2. Create directories inside a virtual folder.
+  """
+  vfolderMkdirV2(vfolderId: UUID!, input: MkdirV2Input!): MkdirV2Payload
+  """
+  Added in 26.4.2. Move a file within a virtual folder.
+  """
+  vfolderMoveFileV2(vfolderId: UUID!, input: MoveFileV2Input!): MoveFileV2Payload
+  """
+  Added in 26.4.2. Delete files inside a virtual folder.
+  """
+  vfolderDeleteFilesV2(vfolderId: UUID!, input: DeleteFilesV2Input!): DeleteFilesV2Payload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Search all virtual folders (superadmin only).
+  """
+  adminVfoldersV2(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+    """
+    usage: VFolderUsage = null
+  filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderConnection
+  """
+  Added in 26.4.2. Get a single virtual folder by ID.
+  """
+  vfolderV2(vfolderId: UUID!): VFolder
+  """
+  Added in 26.4.2. List virtual folders within a specific project.
+  """
+  projectVfolders(projectId: UUID!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+    """
+    usage: VFolderUsage = null
+  filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderConnection
+  """
+  Added in 26.9.0. Page through the virtual folders the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedVFoldersV2(scope: VFolderScope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+    """
+    usage: VFolderUsage = null
+  filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderConnection
+  """
+  Added in 26.9.0. The mount levels set on a virtual folder, one row per user.
+  """
+  vfolderMountPolicies(vfolderId: UUID!): VFolderMountPoliciesPayload
+  """
+  Added in 26.4.2. Search virtual folders accessible to the current user with pagination and filtering.
+  """
+  myVfolders(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; vfolders the caller cannot read are left out.
+    """
+    usage: VFolderUsage = null
+  filter: VFolderFilter = null, orderBy: [VFolderOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderConnection
+}

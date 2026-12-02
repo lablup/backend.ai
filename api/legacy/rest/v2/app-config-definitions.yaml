@@ -1,0 +1,274 @@
+components:
+  schemas:
+    AppConfigDefinitionFilter:
+      description: Filter for app config definition search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigDefinitionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigDefinitionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigDefinitionFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        config_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by config name.
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation datetime.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by definition ID.
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by last update datetime.
+      title: AppConfigDefinitionFilter
+      type: object
+    AppConfigDefinitionOrder:
+      description: Order specifier for app config definition search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/AppConfigDefinitionOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: AppConfigDefinitionOrder
+      type: object
+    AppConfigDefinitionOrderField:
+      enum:
+        - config_name
+        - created_at
+        - updated_at
+      title: AppConfigDefinitionOrderField
+      type: string
+    CreateAppConfigDefinitionInput:
+      description: Input for registering a new app config definition.
+      properties:
+        config_name:
+          description: Unique config name to register (e.g. 'theme', 'menu').
+          maxLength: 128
+          minLength: 1
+          title: Config Name
+          type: string
+      required:
+        - config_name
+      title: CreateAppConfigDefinitionInput
+      type: object
+    PartialBulkPurgeAppConfigDefinitionsInput:
+      description: Input for purging several app config definitions, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the app config definitions to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeAppConfigDefinitionsInput
+      type: object
+    SearchAppConfigDefinitionsInput:
+      description: Input for paginated app config definition search.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AppConfigDefinitionFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: maximum number of results.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: number of results to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigDefinitionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifiers, applied in sequence.
+          title: Order
+      title: SearchAppConfigDefinitionsInput
+      type: object
+paths:
+  /v2/app-config-definitions/:
+    post:
+      description: |
+        Register a new app config definition (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-definitions.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppConfigDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-definitions
+  /v2/app-config-definitions/{app_config_definition_id}:
+    delete:
+      description: |
+        Purge an app config definition by id, with the allow-list entries and fragments
+        under it.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-definitions.purge
+      parameters:
+        - in: path
+          name: app_config_definition_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-definitions
+    get:
+      description: |
+        Get an app config definition by id (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-definitions.admin_get
+      parameters:
+        - in: path
+          name: app_config_definition_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-definitions
+  /v2/app-config-definitions/partial-bulk-purge:
+    post:
+      description: |
+        Purge several app config definitions, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config-definitions.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeAppConfigDefinitionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-definitions
+  /v2/app-config-definitions/search:
+    post:
+      description: |
+        Search app config definitions with pagination (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-definitions.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchAppConfigDefinitionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-definitions

@@ -1,0 +1,16 @@
+DeploymentOptionsInput:
+  description: Per-deployment (or per-resource-group default) options payload.
+  properties:
+    agent_selection_policy:
+      anyOf:
+        - $ref: '#/components/schemas/AgentSelectionPolicyEnum'
+        - type: "null"
+      default: null
+      description: How the designated agents are enforced. `null` keeps the stored policy.
+    handler_options:
+      $ref: '#/components/schemas/DeploymentHandlerOptionsInput'
+      description: Handler-keyed scheduler policy (timeout + retry).
+  required:
+    - handler_options
+  title: DeploymentOptionsInput
+  type: object

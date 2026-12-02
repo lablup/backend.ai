@@ -1,0 +1,16 @@
+MetricLabelEntry:
+  description: A key-value label entry for executing a query definition.
+  properties:
+    key:
+      description: Label key
+      title: Key
+      type: string
+    value:
+      description: Label value
+      title: Value
+      type: string
+  required:
+    - key
+    - value
+  title: MetricLabelEntry
+  type: object

@@ -1,0 +1,35 @@
+PermissionBitFilter:
+  description: Filter for a permission-bit column over ``PermissionBitDTO``.
+  properties:
+    equals:
+      anyOf:
+        - $ref: '#/components/schemas/PermissionBitDTO'
+        - type: "null"
+      default: null
+      description: Exact match.
+    in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/PermissionBitDTO'
+          type: array
+        - type: "null"
+      default: null
+      description: Match any of the provided values.
+      title: In
+    not_equals:
+      anyOf:
+        - $ref: '#/components/schemas/PermissionBitDTO'
+        - type: "null"
+      default: null
+      description: Exclude an exact match.
+    not_in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/PermissionBitDTO'
+          type: array
+        - type: "null"
+      default: null
+      description: Exclude any of the provided values.
+      title: Not In
+  title: PermissionBitFilter
+  type: object

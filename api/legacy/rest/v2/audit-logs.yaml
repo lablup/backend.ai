@@ -1,0 +1,456 @@
+components:
+  schemas:
+    AdminSearchAuditLogsInput:
+      description: Input for searching audit logs (admin, no scope).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: AdminSearchAuditLogsInput
+      type: object
+    AuditLogActionKind:
+      description: Shape of the action that wrote an audit log entry.
+      enum:
+        - single_entity
+        - bulk
+        - scope
+        - relation
+        - membership
+        - global
+        - lookup
+      title: AuditLogActionKind
+      type: string
+    AuditLogActionKindFilter:
+      description: Filter for audit log action kind.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogActionKind'
+            - type: "null"
+          default: null
+          description: Exact action kind match
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogActionKind'
+              type: array
+            - type: "null"
+          default: null
+          description: Action kind is in list
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogActionKind'
+            - type: "null"
+          default: null
+          description: Excludes exact action kind match
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogActionKind'
+              type: array
+            - type: "null"
+          default: null
+          description: Action kind is not in list
+          title: Not In
+      title: AuditLogActionKindFilter
+      type: object
+    AuditLogFilter:
+      description: Filter for audit logs.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: All conditions must match
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: None of the conditions must match
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: At least one condition must match
+          title: Or
+        acted_as:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Acted-as (effective/acting user UUID) filter
+        action_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by the id of the action run that wrote the log.
+        action_kind:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogActionKindFilter'
+            - type: "null"
+          default: null
+          description: Action kind filter
+        action_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Action name filter
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter logs by created_at datetime
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          deprecated: true
+          description: Entity ID filter. Deprecated since 26.10.0; use `target_entity_id`, which matches the id as a UUID.
+        entity_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Entity type filter
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by audit log ID.
+        lookup_key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Lookup key filter
+        lookup_kind:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Lookup kind filter
+        operation:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Operation filter
+        status:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogStatusFilter'
+            - type: "null"
+          default: null
+          description: Status filter
+        target_entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Entity ID filter.
+        triggered_by:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Triggered-by filter
+      title: AuditLogFilter
+      type: object
+    AuditLogOrder:
+      description: Ordering specification for audit logs.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          $ref: '#/components/schemas/AuditLogOrderField'
+      required:
+        - field
+      title: AuditLogOrder
+      type: object
+    AuditLogOrderField:
+      description: Fields available for ordering audit logs.
+      enum:
+        - created_at
+        - entity_type
+        - operation
+        - status
+        - action_name
+        - action_kind
+      title: AuditLogOrderField
+      type: string
+    AuditLogScopeFilter:
+      description: Filter for the scopes of an audit log.
+      properties:
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by audit log scope entry ID
+        scope_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Scope ID filter
+        scope_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Scope type filter
+      title: AuditLogScopeFilter
+      type: object
+    AuditLogScopeOrder:
+      description: Ordering specification for the scopes of an audit log.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/AuditLogScopeOrderField'
+      required:
+        - field
+      title: AuditLogScopeOrder
+      type: object
+    AuditLogScopeOrderField:
+      description: Fields available for ordering the scopes of an audit log.
+      enum:
+        - scope_type
+        - scope_id
+      title: AuditLogScopeOrderField
+      type: string
+    AuditLogStatus:
+      description: Status of an audit log entry.
+      enum:
+        - success
+        - error
+        - unknown
+        - running
+        - denied
+      title: AuditLogStatus
+      type: string
+    AuditLogStatusFilter:
+      description: Filter for audit log status.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogStatus'
+            - type: "null"
+          default: null
+          description: Exact status match
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogStatus'
+              type: array
+            - type: "null"
+          default: null
+          description: Status is in list
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogStatus'
+            - type: "null"
+          default: null
+          description: Excludes exact status match
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogStatus'
+              type: array
+            - type: "null"
+          default: null
+          description: Status is not in list
+          title: Not In
+      title: AuditLogStatusFilter
+      type: object
+    SearchAuditLogScopesInput:
+      description: Input for searching the scopes of one audit log.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AuditLogScopeFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AuditLogScopeOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: SearchAuditLogScopesInput
+      type: object
+paths:
+  /v2/audit-logs/{audit_log_id}/scopes/search:
+    post:
+      description: |
+        Search the scopes one audit log recorded.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/audit-logs.search_audit_log_scopes
+      parameters:
+        - in: path
+          name: audit_log_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchAuditLogScopesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/audit-logs
+  /v2/audit-logs/search:
+    post:
+      description: |
+        Search audit logs with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/audit-logs.admin_search_audit_logs
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAuditLogsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/audit-logs

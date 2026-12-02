@@ -1,0 +1,184 @@
+"""
+Added in 25.16.0. An access token for model deployment.
+"""
+type AccessToken implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the access token.
+  """
+  fieldId: UUID!
+  """
+  The access token.
+  """
+  token: String!
+  """
+  The creation timestamp of the access token.
+  """
+  createdAt: DateTime!
+  """
+  The expiration timestamp of the access token.
+  """
+  expiresAt: DateTime
+}
+
+"""
+Added in 25.16.0. Connection for access tokens.
+"""
+type AccessTokenConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [AccessTokenEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type AccessTokenEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AccessToken!
+}
+
+"""
+Added in 25.16.0. 
+"""
+input AccessTokenFilter {
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by access token ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [AccessTokenFilter!] = null
+  OR: [AccessTokenFilter!] = null
+  NOT: [AccessTokenFilter!] = null
+}
+
+"""
+Added in 25.16.0. 
+"""
+input AccessTokenOrderBy {
+  field: AccessTokenOrderField!
+  direction: OrderDirection! = DESC
+}
+
+enum AccessTokenOrderField {
+  CREATED_AT
+  FIELD_ID
+  EXPIRES_AT
+}
+
+"""
+Added in 25.16.0. Input for creating an access token for a model deployment.
+"""
+input CreateAccessTokenInput {
+  """
+  The ID of the model deployment for which the access token is created.
+  """
+  modelDeploymentId: ID!
+  """
+  The expiration timestamp of the access token. Required — callers must decide the token lifetime themselves.
+  """
+  expiresAt: DateTime!
+}
+
+"""
+Added in 25.16.0. Payload for creating an access token.
+"""
+type CreateAccessTokenPayload {
+  """
+  Created access token
+  """
+  accessToken: AccessToken!
+}
+
+"""
+Added in 26.4.4. Input for deleting an access token.
+"""
+input DeleteAccessTokenInput {
+  """
+  The ID of the access token to delete.
+  """
+  id: ID!
+}
+
+"""
+Added in 26.4.4. Payload for deleting an access token.
+"""
+type DeleteAccessTokenPayload {
+  """
+  ID of the deleted access token
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk access token operation: the tokens processed and the ones that failed.
+"""
+type PartialBulkAccessTokensPayload {
+  """
+  The tokens processed, as they stood before removal.
+  """
+  successes: [AccessToken!]!
+  """
+  The tokens not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for permanently removing several access tokens, each answered for separately.
+"""
+input PartialBulkPurgeAccessTokensInput {
+  """
+  IDs of the access tokens to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Payload for access token purge.
+"""
+type PurgeAccessTokenPayload {
+  """
+  Global ID of the purged access token.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged access token.
+  """
+  fieldId: UUID!
+}
+
+extend type Mutation {
+  """
+  Added in 25.16.0. Create access token.
+  """
+  createAccessToken(input: CreateAccessTokenInput!): CreateAccessTokenPayload
+  """
+  Added in 26.4.4. Delete access token.
+  """
+  deleteAccessToken(input: DeleteAccessTokenInput!): DeleteAccessTokenPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeAccessToken`.")
+  """
+  Added in 26.10.0. Permanently remove an access token.
+  """
+  purgeAccessToken(id: UUID!): PurgeAccessTokenPayload!
+  """
+  Added in 26.10.0. Permanently remove several access tokens, answering for each one.
+  """
+  partialBulkPurgeAccessTokens(input: PartialBulkPurgeAccessTokensInput!): PartialBulkAccessTokensPayload!
+}

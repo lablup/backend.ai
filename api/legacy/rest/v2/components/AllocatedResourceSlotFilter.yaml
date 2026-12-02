@@ -1,0 +1,38 @@
+AllocatedResourceSlotFilter:
+  description: Filter conditions for allocated resource slot search.
+  properties:
+    AND:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/AllocatedResourceSlotFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: Logical AND of multiple filter conditions.
+      title: And
+    NOT:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/AllocatedResourceSlotFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: Logical NOT of filter conditions.
+      title: Not
+    OR:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/AllocatedResourceSlotFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: Logical OR of multiple filter conditions.
+      title: Or
+    slot_name:
+      anyOf:
+        - $ref: '#/components/schemas/StringFilter'
+        - type: "null"
+      default: null
+      description: Filter by slot name.
+  title: AllocatedResourceSlotFilter
+  type: object

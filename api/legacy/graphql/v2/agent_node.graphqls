@@ -1,0 +1,6 @@
+extend type AgentNode implements Node @key(fields: "id") {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+}

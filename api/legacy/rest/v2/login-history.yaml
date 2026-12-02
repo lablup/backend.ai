@@ -1,0 +1,305 @@
+components:
+  schemas:
+    AdminSearchLoginHistoryInput:
+      description: Input for searching login history (admin).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/LoginHistoryFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginHistoryOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: AdminSearchLoginHistoryInput
+      type: object
+    LoginAttemptResult:
+      description: Result of a login attempt.
+      enum:
+        - success
+        - failed_invalid_credentials
+        - failed_user_inactive
+        - failed_blocked
+        - failed_password_expired
+        - failed_rejected_by_hook
+        - failed_session_already_exists
+        - logout
+        - revoked_by_admin
+        - revoked_by_user
+        - evicted
+        - expired
+      title: LoginAttemptResult
+      type: string
+    LoginHistoryFilter:
+      description: Filter for login history.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginHistoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: All conditions must match
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginHistoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: None of the conditions must match
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginHistoryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: At least one condition must match
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter history by created_at datetime
+        domain_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Domain name filter
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by login history ID.
+        result:
+          anyOf:
+            - $ref: '#/components/schemas/LoginHistoryResultFilter'
+            - type: "null"
+          default: null
+          description: Login attempt result filter
+      title: LoginHistoryFilter
+      type: object
+    LoginHistoryOrder:
+      description: Ordering specification for login history.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: DESC
+        field:
+          $ref: '#/components/schemas/LoginHistoryOrderField'
+      required:
+        - field
+      title: LoginHistoryOrder
+      type: object
+    LoginHistoryOrderField:
+      description: Fields available for ordering login history.
+      enum:
+        - created_at
+        - result
+        - domain_name
+      title: LoginHistoryOrderField
+      type: string
+    LoginHistoryResultFilter:
+      description: Filter for login attempt result.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/LoginAttemptResult'
+            - type: "null"
+          default: null
+          description: Exact result match
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginAttemptResult'
+              type: array
+            - type: "null"
+          default: null
+          description: Result is in list
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/LoginAttemptResult'
+            - type: "null"
+          default: null
+          description: Excludes exact result match
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginAttemptResult'
+              type: array
+            - type: "null"
+          default: null
+          description: Result is not in list
+          title: Not In
+      title: LoginHistoryResultFilter
+      type: object
+    MySearchLoginHistoryInput:
+      description: Input for searching login history (current user).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/LoginHistoryFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page size
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Offset-based page offset
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginHistoryOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Sort order
+          title: Order
+      title: MySearchLoginHistoryInput
+      type: object
+paths:
+  /v2/login-history/my/search:
+    post:
+      description: |
+        Search login history of the current user.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-history.my_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchLoginHistoryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-history
+  /v2/login-history/search:
+    post:
+      description: |
+        Search login history with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/login-history.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchLoginHistoryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-history

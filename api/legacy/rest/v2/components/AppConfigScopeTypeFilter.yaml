@@ -1,0 +1,35 @@
+AppConfigScopeTypeFilter:
+  description: Filter for the scope_type enum field.
+  properties:
+    equals:
+      anyOf:
+        - $ref: '#/components/schemas/AppConfigScopeType'
+        - type: "null"
+      default: null
+      description: Exact scope type match.
+    in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/AppConfigScopeType'
+          type: array
+        - type: "null"
+      default: null
+      description: Match any of the provided scope types.
+      title: In
+    not_equals:
+      anyOf:
+        - $ref: '#/components/schemas/AppConfigScopeType'
+        - type: "null"
+      default: null
+      description: Exclude exact scope type match.
+    not_in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/AppConfigScopeType'
+          type: array
+        - type: "null"
+      default: null
+      description: Exclude any of the provided scope types.
+      title: Not In
+  title: AppConfigScopeTypeFilter
+  type: object

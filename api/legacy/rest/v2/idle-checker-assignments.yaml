@@ -1,0 +1,476 @@
+components:
+  schemas:
+    CreateIdleCheckerAssignmentInput:
+      properties:
+        enabled:
+          default: true
+          description: Whether the assignment participates in idle checking.
+          title: Enabled
+          type: boolean
+        idle_checker_id:
+          description: Idle checker to bind.
+          format: uuid
+          title: Idle Checker Id
+          type: string
+        scope:
+          $ref: '#/components/schemas/IdleCheckerScopeRefDTO'
+          description: Scope the checker is bound to.
+      required:
+        - scope
+        - idle_checker_id
+      title: CreateIdleCheckerAssignmentInput
+      type: object
+    IdleCheckerAssignmentFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerAssignmentFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          title: Enabled
+        idle_checker_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        scope_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+        scope_type:
+          anyOf:
+            - $ref: '#/components/schemas/ScopeTypeFilter'
+            - type: "null"
+          default: null
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+      title: IdleCheckerAssignmentFilter
+      type: object
+    IdleCheckerAssignmentOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+        field:
+          $ref: '#/components/schemas/IdleCheckerAssignmentOrderField'
+      required:
+        - field
+      title: IdleCheckerAssignmentOrder
+      type: object
+    IdleCheckerAssignmentOrderField:
+      enum:
+        - scope_type
+        - enabled
+        - created_at
+        - updated_at
+      title: IdleCheckerAssignmentOrderField
+      type: string
+    IdleCheckerAssignmentScopeDTO:
+      description: |-
+        Scope for the scoped idle checker assignment query.
+
+        All items are OR'd. Raises an error if the item list is empty.
+      properties:
+        items:
+          description: Scope-tagged items (OR across all items).
+          items:
+            $ref: '#/components/schemas/IdleCheckerScopeRefDTO'
+          minItems: 1
+          title: Items
+          type: array
+      required:
+        - items
+      title: IdleCheckerAssignmentScopeDTO
+      type: object
+    IdleCheckerScopeRefDTO:
+      description: A typed (scope_type, scope_id) pair referencing one scope.
+      properties:
+        scope_id:
+          description: Scope identifier, interpreted according to the scope type.
+          format: uuid
+          title: Scope Id
+          type: string
+        scope_type:
+          $ref: '#/components/schemas/IdleCheckerScopeTypeDTO'
+          description: Kind of the scope.
+      required:
+        - scope_type
+        - scope_id
+      title: IdleCheckerScopeRefDTO
+      type: object
+    IdleCheckerScopeTypeDTO:
+      enum:
+        - domain
+        - project
+        - resource_group
+        - user
+      title: IdleCheckerScopeTypeDTO
+      type: string
+    NonEmptyList_NewType_:
+      items:
+        format: uuid
+        type: string
+      minItems: 1
+      type: array
+    NonEmptyList_UpdateIdleCheckerAssignmentInput_:
+      items:
+        $ref: '#/components/schemas/UpdateIdleCheckerAssignmentInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeIdleCheckerAssignmentsInput:
+      description: Input for purging several idle checker assignments, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_NewType_'
+          description: IDs of the idle checker assignments to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeIdleCheckerAssignmentsInput
+      type: object
+    PartialBulkUpdateIdleCheckerAssignmentsInput:
+      description: Input for updating several idle checker assignments, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateIdleCheckerAssignmentInput_'
+          description: The assignments to update, each with its new enabled state.
+      required:
+        - items
+      title: PartialBulkUpdateIdleCheckerAssignmentsInput
+      type: object
+    ScopeTypeFilter:
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerScopeTypeDTO'
+            - type: "null"
+          default: null
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerScopeTypeDTO'
+              type: array
+            - type: "null"
+          default: null
+          title: In
+      title: ScopeTypeFilter
+      type: object
+    ScopedSearchIdleCheckerAssignmentsInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerAssignmentFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerAssignmentOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+        scope:
+          $ref: '#/components/schemas/IdleCheckerAssignmentScopeDTO'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchIdleCheckerAssignmentsInput
+      type: object
+    SearchIdleCheckerAssignmentsInput:
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/IdleCheckerAssignmentFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/IdleCheckerAssignmentOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchIdleCheckerAssignmentsInput
+      type: object
+    UpdateIdleCheckerAssignmentInput:
+      properties:
+        enabled:
+          description: New enabled state.
+          title: Enabled
+          type: boolean
+        id:
+          description: Idle checker assignment ID to update.
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+        - enabled
+      title: UpdateIdleCheckerAssignmentInput
+      type: object
+paths:
+  /v2/idle-checker-assignments/:
+    post:
+      description: |
+        Bind a global idle checker to a scope (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checker-assignments.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdleCheckerAssignmentInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+  /v2/idle-checker-assignments/{idle_checker_assignment_id}:
+    delete:
+      description: |
+        Permanently remove an idle checker assignment by id.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/idle-checker-assignments.purge
+      parameters:
+        - in: path
+          name: idle_checker_assignment_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+    patch:
+      description: |
+        Update an idle checker assignment's enabled state by id.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/idle-checker-assignments.update
+      parameters:
+        - in: path
+          name: idle_checker_assignment_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIdleCheckerAssignmentInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+  /v2/idle-checker-assignments/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several idle checker assignments, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/idle-checker-assignments.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeIdleCheckerAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+  /v2/idle-checker-assignments/partial-bulk-update:
+    post:
+      description: |
+        Update several idle checker assignments' enabled state, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/idle-checker-assignments.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateIdleCheckerAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+  /v2/idle-checker-assignments/scoped/search:
+    post:
+      description: |
+        Search idle checker assignments within the given scopes (per-item RBAC).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/idle-checker-assignments.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchIdleCheckerAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments
+  /v2/idle-checker-assignments/search:
+    post:
+      description: |
+        Search idle checker assignments across all scopes (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/idle-checker-assignments.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIdleCheckerAssignmentsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/idle-checker-assignments

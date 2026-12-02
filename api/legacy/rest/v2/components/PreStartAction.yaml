@@ -1,0 +1,21 @@
+PreStartAction:
+  additionalProperties: true
+  properties:
+    action:
+      description: The name of the pre-start action to execute.
+      examples:
+        - action_name
+      title: Action
+      type: string
+    args:
+      additionalProperties: true
+      description: Arguments for the pre-start action.
+      examples:
+        - arg1: value1
+          arg2: value2
+      title: Args
+      type: object
+  required:
+    - action
+  title: PreStartAction
+  type: object

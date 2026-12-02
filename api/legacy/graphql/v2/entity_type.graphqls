@@ -1,0 +1,34 @@
+"""
+Added in 26.9.0. One entity type the manager has operations wired for. An entity type is declared where its operations are wired, not as a fixed enum, so this is what a request may name.
+"""
+type EntityType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  The entity type, as a request names it.
+  """
+  name: String!
+}
+
+"""
+Added in 26.4.4. Entity reference parametrized by RBAC element type.
+"""
+input EntityTypeScope {
+  """
+  Type of the entity.
+  """
+  entityType: String!
+  """
+  ID of the entity.
+  """
+  entityId: String!
+}
+
+extend type Query {
+  """
+  Added in 26.9.0. Every entity type the manager has operations wired for, in name order. What a field taking an entity type may be given is what this lists.
+  """
+  entityTypes: [EntityType!]!
+}

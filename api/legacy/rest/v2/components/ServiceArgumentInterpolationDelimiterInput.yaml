@@ -1,0 +1,17 @@
+ServiceArgumentInterpolationDelimiterInput:
+  properties:
+    end:
+      description: Closing delimiter, e.g. `}}`.
+      minLength: 1
+      title: End
+      type: string
+    start:
+      description: Opening delimiter, e.g. `{{`.
+      minLength: 1
+      title: Start
+      type: string
+  required:
+    - start
+    - end
+  title: ServiceArgumentInterpolationDelimiterInput
+  type: object

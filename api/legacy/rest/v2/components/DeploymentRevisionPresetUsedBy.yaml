@@ -1,0 +1,15 @@
+DeploymentRevisionPresetUsedBy:
+  description: Entities whose use of the preset narrows the result.
+  properties:
+    deployment:
+      anyOf:
+        - items:
+            format: uuid
+            type: string
+          type: array
+        - type: "null"
+      default: null
+      description: Deployments whose revisions name the preset
+      title: Deployment
+  title: DeploymentRevisionPresetUsedBy
+  type: object

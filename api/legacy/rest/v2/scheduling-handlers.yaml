@@ -1,0 +1,17 @@
+paths:
+  /v2/scheduling-handlers:
+    get:
+      description: |
+        List all registered deployment scheduling handlers (admin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/scheduling-handlers.admin_list
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/scheduling-handlers

@@ -1,0 +1,280 @@
+"""
+Added in 26.4.2. Input for creating a new login client type.
+"""
+input CreateLoginClientTypeInput {
+  """
+  Unique login client type name.
+  """
+  name: String!
+  """
+  Optional description shown to administrators.
+  """
+  description: String = null
+}
+
+"""
+Added in 26.4.2. Payload for login client type creation.
+"""
+type CreateLoginClientTypePayload {
+  """
+  The created login client type.
+  """
+  loginClientType: LoginClientType!
+}
+
+"""
+Added in 26.4.2. Payload for login client type deletion.
+"""
+type DeleteLoginClientTypePayload {
+  """
+  UUID of the deleted login client type.
+  """
+  id: String!
+}
+
+"""
+Added in 26.4.2. A registered login client type that the auth flow can attribute sessions to.
+"""
+type LoginClientType implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the login client type.
+  """
+  entityId: UUID!
+  """
+  Unique login client type name (e.g. 'core', 'webui').
+  """
+  name: String!
+  """
+  Optional administrator-facing description.
+  """
+  description: String
+}
+
+"""
+Added in 26.4.2. Paginated connection for login client type records.
+"""
+type LoginClientTypeConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [LoginClientTypeEdge!]!
+  """
+  Total number of login client type records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type LoginClientTypeEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: LoginClientType!
+}
+
+"""
+Added in 26.4.2. Filter input for querying login client types.
+"""
+input LoginClientTypeFilter {
+  """
+  Filter by name.
+  """
+  name: StringFilter = null
+  """
+  Filter by description.
+  """
+  description: StringFilter = null
+  """
+  Filter by creation datetime.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Filter by last modification datetime.
+  """
+  modifiedAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by login client type ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [LoginClientTypeFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [LoginClientTypeFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [LoginClientTypeFilter!] = null
+}
+
+"""
+Added in 26.4.2. Specifies ordering for login client type results.
+"""
+input LoginClientTypeOrderBy {
+  """
+  The field to order by.
+  """
+  field: LoginClientTypeOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering login client type results.
+"""
+enum LoginClientTypeOrderField {
+  NAME
+  CREATED_AT
+  MODIFIED_AT
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk login client type operation: the login client types processed and the ones that failed.
+"""
+type PartialBulkLoginClientTypesPayload {
+  """
+  The login client types processed, as they were left.
+  """
+  successes: [LoginClientType!]!
+  """
+  The login client types not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several login client types, each answered for separately.
+"""
+input PartialBulkPurgeLoginClientTypesInput {
+  """
+  IDs of the login client types to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. One login client type of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateLoginClientTypeItemInput {
+  """
+  ID of the login client type to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the login client type.
+  """
+  input: UpdateLoginClientTypeInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several login client types, each answered for separately.
+"""
+input PartialBulkUpdateLoginClientTypesInput {
+  """
+  The login client types to update, each with its fields.
+  """
+  items: [PartialBulkUpdateLoginClientTypeItemInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for login client type purge.
+"""
+type PurgeLoginClientTypePayload {
+  """
+  Added in 26.10.0. Global ID of the purged login client type.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged login client type.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged login client type.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Input for updating a login client type. Both fields are optional for partial update.
+"""
+input UpdateLoginClientTypeInput {
+  """
+  Updated name.
+  """
+  name: String
+  """
+  Updated description. Pass null to clear, omit to leave unchanged.
+  """
+  description: String
+}
+
+"""
+Added in 26.4.2. Payload for login client type update.
+"""
+type UpdateLoginClientTypePayload {
+  """
+  The updated login client type.
+  """
+  loginClientType: LoginClientType!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new login client type (super admin only).
+  """
+  adminCreateLoginClientType(input: CreateLoginClientTypeInput!): CreateLoginClientTypePayload
+  """
+  Added in 26.4.2. Update a login client type (super admin only).
+  """
+  adminUpdateLoginClientType(id: UUID!, input: UpdateLoginClientTypeInput!): UpdateLoginClientTypePayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateLoginClientType`.")
+  """
+  Added in 26.4.2. Delete a login client type (super admin only).
+  """
+  adminDeleteLoginClientType(id: UUID!): DeleteLoginClientTypePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeLoginClientType`.")
+  """
+  Added in 26.10.0. Update a login client type. Only provided fields will be updated.
+  """
+  updateLoginClientType(id: UUID!, input: UpdateLoginClientTypeInput!): UpdateLoginClientTypePayload!
+  """
+  Added in 26.10.0. Permanently remove a login client type.
+  """
+  purgeLoginClientType(id: UUID!): PurgeLoginClientTypePayload!
+  """
+  Added in 26.10.0. Update several login client types, answering for each one.
+  """
+  partialBulkUpdateLoginClientTypes(input: PartialBulkUpdateLoginClientTypesInput!): PartialBulkLoginClientTypesPayload!
+  """
+  Added in 26.10.0. Permanently remove several login client types, answering for each one.
+  """
+  partialBulkPurgeLoginClientTypes(input: PartialBulkPurgeLoginClientTypesInput!): PartialBulkLoginClientTypesPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a single login client type by id.
+  """
+  loginClientType(id: UUID!): LoginClientType
+  """
+  Added in 26.4.2. Search login client types with filtering, ordering, and pagination.
+  """
+  loginClientTypes(filter: LoginClientTypeFilter = null, orderBy: [LoginClientTypeOrderBy!] = null, limit: Int = null, offset: Int = null): LoginClientTypeConnection
+}

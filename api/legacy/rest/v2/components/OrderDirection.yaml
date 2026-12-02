@@ -1,0 +1,7 @@
+OrderDirection:
+  description: Order direction for sorting.
+  enum:
+    - asc
+    - desc
+  title: OrderDirection
+  type: string

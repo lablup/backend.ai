@@ -1,0 +1,11 @@
+DeploymentRevisionPresetOrder:
+  properties:
+    direction:
+      $ref: '#/components/schemas/OrderDirection'
+      default: ASC
+    field:
+      $ref: '#/components/schemas/DeploymentRevisionPresetOrderField'
+  required:
+    - field
+  title: DeploymentRevisionPresetOrder
+  type: object

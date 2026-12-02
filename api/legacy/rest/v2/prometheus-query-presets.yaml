@@ -1,0 +1,614 @@
+components:
+  schemas:
+    CreateQueryDefinitionInput:
+      description: Input for creating a prometheus query definition.
+      properties:
+        category_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Category ID
+          title: Category Id
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Human-readable description
+          title: Description
+        metric_name:
+          description: Prometheus metric name
+          title: Metric Name
+          type: string
+        name:
+          description: Human-readable name
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        options:
+          $ref: '#/components/schemas/CreateQueryDefinitionOptionsInput'
+          description: Query definition options
+        query_template:
+          description: PromQL template with placeholders (${{labels}}, ${{window}}, ${{group_by}})
+          title: Query Template
+          type: string
+        rank:
+          default: 0
+          description: Sort rank (lower = higher priority)
+          minimum: 0
+          title: Rank
+          type: integer
+        time_window:
+          anyOf:
+            - pattern: ^(?:\d+(?:ms|s|m|h|d|w|y))+$
+              type: string
+            - type: "null"
+          default: null
+          description: Default time window (e.g. '5m', '1h')
+          title: Time Window
+      required:
+        - name
+        - metric_name
+        - query_template
+        - options
+      title: CreateQueryDefinitionInput
+      type: object
+    CreateQueryDefinitionOptionsInput:
+      description: Options for a new prometheus query definition.
+      properties:
+        filter_labels:
+          description: Allowed filter label keys
+          items:
+            type: string
+          title: Filter Labels
+          type: array
+        group_labels:
+          description: Allowed group-by label keys
+          items:
+            type: string
+          title: Group Labels
+          type: array
+      required:
+        - filter_labels
+        - group_labels
+      title: CreateQueryDefinitionOptionsInput
+      type: object
+    DeleteQueryDefinitionInput:
+      description: Input for deleting a prometheus query definition.
+      properties:
+        id:
+          description: Query definition ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteQueryDefinitionInput
+      type: object
+    ExecuteQueryDefinitionInput:
+      description: Input for executing a prometheus query definition.
+      properties:
+        options:
+          $ref: '#/components/schemas/ExecuteQueryDefinitionOptionsInput'
+          description: Execution options (filter and group labels)
+        time_range:
+          anyOf:
+            - $ref: '#/components/schemas/QueryTimeRangeInputDTO'
+            - type: "null"
+          default: null
+          description: Time range for the query; if omitted, executes an instant query at the current time
+        time_window:
+          anyOf:
+            - pattern: ^(?:\d+(?:ms|s|m|h|d|w|y))+$
+              type: string
+            - type: "null"
+          default: null
+          description: Time window override (e.g. '5m', '1h')
+          title: Time Window
+      title: ExecuteQueryDefinitionInput
+      type: object
+    ExecuteQueryDefinitionOptionsInput:
+      description: Execution options for a prometheus query definition.
+      properties:
+        filter_labels:
+          description: Filter labels as key-value pairs
+          items:
+            $ref: '#/components/schemas/MetricLabelEntry'
+          title: Filter Labels
+          type: array
+        group_labels:
+          description: Group-by labels
+          items:
+            type: string
+          title: Group Labels
+          type: array
+      title: ExecuteQueryDefinitionOptionsInput
+      type: object
+    ModifyQueryDefinitionInput:
+      description: |-
+        Input for modifying a prometheus query definition.
+
+        Every field defaults to ``Unset``; only fields the caller sends are updated.
+      properties:
+        category_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          description: Updated category ID. Omit to leave unchanged; null clears.
+          title: Category Id
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        metric_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated Prometheus metric name. Omit to leave unchanged.
+          title: Metric Name
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated human-readable name. Omit to leave unchanged.
+          title: Name
+        options:
+          anyOf:
+            - $ref: '#/components/schemas/ModifyQueryDefinitionOptionsInput'
+            - type: "null"
+          description: Updated query definition options. Omit to leave unchanged.
+          title: Options
+        query_template:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated PromQL template with placeholders (${{labels}}, ${{window}}, ${{group_by}}). Omit to leave unchanged.
+          title: Query Template
+        rank:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          description: Updated sort rank. Omit to leave unchanged.
+          title: Rank
+        time_window:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated default time window. Omit to leave unchanged; null clears.
+          title: Time Window
+      title: ModifyQueryDefinitionInput
+      type: object
+    ModifyQueryDefinitionOptionsInput:
+      description: |-
+        Options for modifying a prometheus query definition.
+
+        Each field is optional — only provided fields are updated.
+      properties:
+        filter_labels:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          description: Allowed filter label keys. Omit to leave unchanged.
+          title: Filter Labels
+        group_labels:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          description: Allowed group-by label keys. Omit to leave unchanged.
+          title: Group Labels
+      title: ModifyQueryDefinitionOptionsInput
+      type: object
+    NonEmptyList_PartialBulkUpdateQueryDefinitionItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateQueryDefinitionItemInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeQueryDefinitionsInput:
+      description: Input for purging several query definitions, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the query definitions to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeQueryDefinitionsInput
+      type: object
+    PartialBulkUpdateQueryDefinitionItemInput:
+      description: One query definition of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the query definition to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/ModifyQueryDefinitionInput'
+          description: Fields to update on the query definition.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateQueryDefinitionItemInput
+      type: object
+    PartialBulkUpdateQueryDefinitionsInput:
+      description: Input for updating several query definitions, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateQueryDefinitionItemInput_'
+          description: The query definitions to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateQueryDefinitionsInput
+      type: object
+    PreviewQueryDefinitionInput:
+      description: Input for previewing a prometheus query template before saving (admin only).
+      properties:
+        query_template:
+          description: PromQL template to validate
+          title: Query Template
+          type: string
+      required:
+        - query_template
+      title: PreviewQueryDefinitionInput
+      type: object
+    QueryDefinitionFilter:
+      description: Filter for prometheus query definition search.
+      properties:
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name
+      title: QueryDefinitionFilter
+      type: object
+    QueryDefinitionOrder:
+      description: Order specification for prometheus query definitions.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: asc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/QueryDefinitionOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: QueryDefinitionOrder
+      type: object
+    QueryDefinitionOrderField:
+      description: Fields available for ordering prometheus query definitions.
+      enum:
+        - name
+        - created_at
+        - updated_at
+      title: QueryDefinitionOrderField
+      type: string
+    QueryTimeRangeInputDTO:
+      description: Input for a Prometheus query time range.
+      properties:
+        end:
+          description: End of the time range.
+          format: date-time
+          title: End
+          type: string
+        start:
+          description: Start of the time range.
+          format: date-time
+          title: Start
+          type: string
+        step:
+          description: Query resolution step (e.g., '60s').
+          title: Step
+          type: string
+      required:
+        - start
+        - end
+        - step
+      title: QueryTimeRangeInputDTO
+      type: object
+    SearchQueryDefinitionsInput:
+      description: |-
+        Input for searching prometheus query definitions with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/QueryDefinitionFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - maximum: 1000
+              minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum items to return
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/QueryDefinitionOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications
+          title: Order
+      title: SearchQueryDefinitionsInput
+      type: object
+paths:
+  /v2/prometheus-query-presets:
+    post:
+      description: |
+        Create a new prometheus query definition.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/prometheus-query-presets.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQueryDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/{preset_id}:
+    delete:
+      description: |
+        Permanently remove a query definition.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.purge
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+    get:
+      description: |
+        Get a single query definition by ID.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.get
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+    patch:
+      description: |
+        Update an existing query definition.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.update
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModifyQueryDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/{preset_id}/execute:
+    post:
+      description: |
+        Execute a prometheus query definition.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.execute
+      parameters:
+        - in: path
+          name: preset_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteQueryDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/prometheus-query-presets/{preset_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/prometheus-query-presets.delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteQueryDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several query definitions, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeQueryDefinitionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/partial-bulk-update:
+    post:
+      description: |
+        Update several query definitions, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateQueryDefinitionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/preview:
+    post:
+      description: |
+        Preview a prometheus query template before saving (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/prometheus-query-presets.admin_preview
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewQueryDefinitionInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets
+  /v2/prometheus-query-presets/search:
+    post:
+      description: |
+        Search prometheus query presets.
+
+        Available to any authenticated user since presets are a shared
+        catalog of metric query templates.
+
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/prometheus-query-presets.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchQueryDefinitionsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/prometheus-query-presets

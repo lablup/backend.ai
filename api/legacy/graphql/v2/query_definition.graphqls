@@ -1,0 +1,490 @@
+"""
+Added in 26.3.0. Input for creating a new query definition.
+"""
+input CreateQueryDefinitionInput {
+  """
+  Human-readable identifier (must be unique).
+  """
+  name: String!
+  """
+  Human-readable description.
+  """
+  description: String = null
+  """
+  Sort rank.
+  """
+  rank: Int! = 0
+  """
+  Category UUID.
+  """
+  categoryId: UUID = null
+  """
+  Prometheus metric name.
+  """
+  metricName: String!
+  """
+  PromQL template with placeholders (${{labels}}, ${{window}}, ${{group_by}}).
+  """
+  queryTemplate: String!
+  """
+  Default time window.
+  """
+  timeWindow: String = null
+  """
+  Query definition options including filter and group labels.
+  """
+  options: QueryDefinitionOptionsInput!
+}
+
+"""
+Added in 26.3.0. Payload returned after creating a query definition.
+"""
+type CreateQueryDefinitionPayload {
+  """
+  Created query definition.
+  """
+  preset: QueryDefinition!
+}
+
+"""
+Added in 26.3.0. Payload returned after deleting a query definition.
+"""
+type DeleteQueryDefinitionPayload {
+  """
+  Deleted query definition ID.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.3.0. Options for executing a query definition.
+"""
+input ExecuteQueryDefinitionOptionsInput {
+  """
+  Label key-value pairs to filter by.
+  """
+  filterLabels: [MetricLabelEntryInput!] = null
+  """
+  Label keys to group results by.
+  """
+  groupLabels: [String!] = null
+}
+
+"""
+Added in 26.3.0. Input for modifying an existing query definition.
+"""
+input ModifyQueryDefinitionInput {
+  """
+  New name.
+  """
+  name: String
+  """
+  New description.
+  """
+  description: String
+  """
+  New sort rank.
+  """
+  rank: Int
+  """
+  New category UUID.
+  """
+  categoryId: UUID
+  """
+  New metric name.
+  """
+  metricName: String
+  """
+  New PromQL template.
+  """
+  queryTemplate: String
+  """
+  New default time window.
+  """
+  timeWindow: String
+  """
+  New query definition options.
+  """
+  options: ModifyQueryDefinitionOptionsInput
+}
+
+"""
+Added in 26.3.0. Options for modifying an existing query definition.
+"""
+input ModifyQueryDefinitionOptionsInput {
+  """
+  Allowed filter label keys.
+  """
+  filterLabels: [String!]
+  """
+  Allowed group-by label keys.
+  """
+  groupLabels: [String!]
+}
+
+"""
+Added in 26.3.0. Payload returned after modifying a query definition.
+"""
+type ModifyQueryDefinitionPayload {
+  """
+  Updated query definition.
+  """
+  preset: QueryDefinition!
+}
+
+"""
+Added in 26.10.0. Input for purging several query definitions, each answered for separately.
+"""
+input PartialBulkPurgeQueryDefinitionsInput {
+  """
+  IDs of the query definitions to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk query definition operation: the query definitions processed and the ones that failed.
+"""
+type PartialBulkQueryDefinitionsPayload {
+  """
+  The query definitions processed, as they now stand.
+  """
+  successes: [QueryDefinition!]!
+  """
+  The query definitions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One query definition of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateQueryDefinitionItemInput {
+  """
+  ID of the query definition to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the query definition.
+  """
+  input: ModifyQueryDefinitionInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several query definitions, each answered for separately.
+"""
+input PartialBulkUpdateQueryDefinitionsInput {
+  """
+  The query definitions to update, each with its fields.
+  """
+  items: [PartialBulkUpdateQueryDefinitionItemInput!]!
+}
+
+"""
+Added in 26.4.4. Input for previewing a prometheus query template (admin only).
+"""
+input PreviewQueryDefinitionInput {
+  """
+  PromQL template to validate.
+  """
+  queryTemplate: String!
+}
+
+"""
+Added in 26.10.0. Payload for query definition purge.
+"""
+type PurgeQueryDefinitionPayload {
+  """
+  Global ID of the purged query definition.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged query definition.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.3.0. Prometheus query definition entity implementing Relay Node pattern.
+"""
+type QueryDefinition implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the query preset.
+  """
+  entityId: UUID!
+  """
+  Human-readable query definition identifier.
+  """
+  name: String!
+  """
+  Human-readable description.
+  """
+  description: String
+  """
+  Sort rank (lower = higher priority).
+  """
+  rank: Int!
+  """
+  Category UUID.
+  """
+  categoryId: UUID
+  """
+  Prometheus metric name.
+  """
+  metricName: String!
+  """
+  PromQL template with placeholders.
+  """
+  queryTemplate: String!
+  """
+  Default time window. Falls back to server config if null.
+  """
+  timeWindow: String
+  """
+  Query definition options including filter and group labels.
+  """
+  options: QueryDefinitionOptions!
+  """
+  Creation timestamp.
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 26.4.3. Resolved category entity.
+  """
+  category: QueryPresetCategory
+}
+
+"""
+Added in 26.3.0. Paginated connection for query definition records.
+"""
+type QueryDefinitionConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [QueryDefinitionEdge!]!
+  """
+  Total number of query definition records matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type QueryDefinitionEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: QueryDefinition!
+}
+
+"""
+Added in 26.3.0. Result from executing a query definition.
+"""
+type QueryDefinitionExecuteResult {
+  """
+  Prometheus response status.
+  """
+  status: String!
+  """
+  Result type (e.g., matrix).
+  """
+  resultType: String!
+  """
+  Metric result entries.
+  """
+  result: [QueryDefinitionMetricResult!]!
+}
+
+"""
+Added in 26.3.0. Filter input for querying query definitions.
+"""
+input QueryDefinitionFilter {
+  """
+  Filter by name.
+  """
+  name: StringFilter = null
+  """
+  Added in 26.4.4. Filter by category ID.
+  """
+  categoryId: UUIDFilter = null
+  """
+  Added in 26.10.0. Filter by query definition ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.4.4. Combine multiple filters with AND logic. All conditions must match.
+  """
+  AND: [QueryDefinitionFilter!] = null
+  """
+  Added in 26.4.4. Combine multiple filters with OR logic. At least one condition must match.
+  """
+  OR: [QueryDefinitionFilter!] = null
+  """
+  Added in 26.4.4. Negate the specified filters. Records matching these conditions will be excluded.
+  """
+  NOT: [QueryDefinitionFilter!] = null
+}
+
+"""
+Added in 26.3.0. Single metric result from Prometheus query.
+"""
+type QueryDefinitionMetricResult {
+  """
+  Metric labels as key-value entries.
+  """
+  metric: [MetricLabelEntry!]!
+  """
+  Time-series values.
+  """
+  values: [QueryDefinitionMetricResultValue!]!
+}
+
+"""
+Added in 26.3.0. Single timestamp-value pair from Prometheus.
+"""
+type QueryDefinitionMetricResultValue {
+  """
+  Unix timestamp of the data point
+  """
+  timestamp: Float!
+  """
+  Metric value as a string to preserve precision
+  """
+  value: String!
+}
+
+"""
+Added in 26.3.0. Options for query definition label governance.
+"""
+type QueryDefinitionOptions {
+  """
+  Allowed filter label keys
+  """
+  filterLabels: [String!]!
+  """
+  Allowed group-by label keys
+  """
+  groupLabels: [String!]!
+}
+
+"""
+Added in 26.3.0. Options for query definition labels.
+"""
+input QueryDefinitionOptionsInput {
+  """
+  Allowed filter label keys.
+  """
+  filterLabels: [String!]!
+  """
+  Allowed group-by label keys.
+  """
+  groupLabels: [String!]!
+}
+
+"""
+Added in 26.3.0. Specifies ordering for query definition results.
+"""
+input QueryDefinitionOrderBy {
+  """
+  The field to order by.
+  """
+  field: QueryDefinitionOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering query definition results.
+"""
+enum QueryDefinitionOrderField {
+  CREATED_AT
+  UPDATED_AT
+  NAME
+}
+
+"""
+Added in 26.3.0. Time range for Prometheus query.
+"""
+input QueryTimeRangeInput {
+  """
+  Start of the time range.
+  """
+  start: DateTime!
+  """
+  End of the time range.
+  """
+  end: DateTime!
+  """
+  Query resolution step (e.g., '60s').
+  """
+  step: String!
+}
+
+extend type Mutation {
+  """
+  Added in 26.3.0. Create a new query definition (admin only)
+  """
+  adminCreatePrometheusQueryPreset(input: CreateQueryDefinitionInput!): CreateQueryDefinitionPayload
+  """
+  Added in 26.3.0. Modify an existing query definition (admin only).
+  """
+  adminModifyPrometheusQueryPreset(id: ID!, input: ModifyQueryDefinitionInput!): ModifyQueryDefinitionPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updatePrometheusQueryPreset`.")
+  """
+  Added in 26.3.0. Delete a query definition (admin only)
+  """
+  adminDeletePrometheusQueryPreset(id: ID!): DeleteQueryDefinitionPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgePrometheusQueryPreset`.")
+  """
+  Added in 26.10.0. Update a query definition. Only provided fields will be updated.
+  """
+  updatePrometheusQueryPreset(id: UUID!, input: ModifyQueryDefinitionInput!): ModifyQueryDefinitionPayload!
+  """
+  Added in 26.10.0. Permanently remove a query definition.
+  """
+  purgePrometheusQueryPreset(id: UUID!): PurgeQueryDefinitionPayload!
+  """
+  Added in 26.10.0. Update several query definitions, answering for each one.
+  """
+  partialBulkUpdatePrometheusQueryPresets(input: PartialBulkUpdateQueryDefinitionsInput!): PartialBulkQueryDefinitionsPayload!
+  """
+  Added in 26.10.0. Permanently remove several query definitions, answering for each one.
+  """
+  partialBulkPurgePrometheusQueryPresets(input: PartialBulkPurgeQueryDefinitionsInput!): PartialBulkQueryDefinitionsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Get a single prometheus query preset by ID. Available to any authenticated user since presets are a shared catalog of metric query templates.
+  """
+  prometheusQueryPreset(id: ID!): QueryDefinition
+  """
+  Added in 26.4.2. List prometheus query presets with filtering and pagination. Available to any authenticated user since presets are a shared catalog of metric query templates.
+  """
+  prometheusQueryPresets(filter: QueryDefinitionFilter = null, orderBy: [QueryDefinitionOrderBy!] = null, limit: Int = null, offset: Int = null): QueryDefinitionConnection
+  """
+  Added in 26.4.2. Execute a prometheus query preset by ID and return the result. Available to any authenticated user; the underlying preset query is the same regardless of who runs it.
+  """
+  prometheusQueryPresetResult(id: ID!, timeRange: QueryTimeRangeInput = null, options: ExecuteQueryDefinitionOptionsInput = null, timeWindow: String = null): QueryDefinitionExecuteResult
+  """
+  Added in 26.4.4. Preview a prometheus query template before saving it as a preset (admin only).
+  """
+  adminPreviewPrometheusQueryPreset(input: PreviewQueryDefinitionInput!): QueryDefinitionExecuteResult
+}

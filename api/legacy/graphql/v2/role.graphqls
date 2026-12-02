@@ -1,0 +1,631 @@
+"""
+Added in 26.3.0. Input for assigning a role to a user
+"""
+input AssignRoleInput {
+  userId: UUID!
+  roleId: UUID!
+  projectId: UUID
+}
+
+"""
+Added in 26.3.0. Error information for a failed user in bulk role assignment.
+"""
+type BulkAssignRoleError {
+  """
+  UUID of the user that failed.
+  """
+  userId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.3.0. Input for bulk assigning a role to multiple users
+"""
+input BulkAssignRoleInput {
+  roleId: UUID!
+  userIds: [UUID!]!
+  projectId: UUID
+}
+
+"""
+Added in 26.3.0. Payload for bulk role assignment mutation.
+"""
+type BulkAssignRolePayload {
+  """
+  List of successfully created role assignments.
+  """
+  assigned: [RoleAssignment!]!
+  """
+  Users already holding the role, whose assignments are left as they stand. Every other refusal raises.
+  """
+  failed: [BulkAssignRoleError!]!
+}
+
+"""
+Added in 26.3.0. Error information for a failed user in bulk role revocation.
+"""
+type BulkRevokeRoleError {
+  """
+  UUID of the user that failed.
+  """
+  userId: UUID!
+  """
+  Error message describing the failure.
+  """
+  message: String!
+}
+
+"""
+Added in 26.3.0. Input for bulk revoking a role from multiple users
+"""
+input BulkRevokeRoleInput {
+  roleId: UUID!
+  userIds: [UUID!]!
+}
+
+"""
+Added in 26.3.0. Payload for bulk role revocation mutation.
+"""
+type BulkRevokeRolePayload {
+  """
+  List of successfully revoked role assignments.
+  """
+  revoked: [RoleAssignment!]!
+  """
+  List of errors for users that failed to be revoked.
+  """
+  failed: [BulkRevokeRoleError!]!
+}
+
+"""
+Added in 26.3.0. Input for creating a role
+"""
+input CreateRoleInput {
+  name: String!
+  description: String = null
+  """
+  Deprecated and ignored: a created role is always custom.
+  """
+  source: RoleSource = null@deprecated(reason: "Deprecated since 26.9.0. Ignored: a created role is always custom.")
+  """
+  Added in 26.4.4. When true, the role is automatically granted to a user when the user is added to a scope this role is registered in.
+  """
+  autoAssign: Boolean! = false
+  """
+  Added in 26.9.0. The scope the role belongs to.
+  """
+  scope: ScopeInput = null
+  """
+  Deprecated: use `scope`. Accepts exactly one entry.
+  """
+  scopes: [ScopeInput!] = null@deprecated(reason: "Deprecated since 26.9.0. Use `scope`.")
+}
+
+"""
+Added in 26.3.0. Input for soft-deleting a role
+"""
+input DeleteRoleInput {
+  id: UUID!
+}
+
+"""
+Added in 26.3.0. Payload for delete role mutation.
+"""
+type DeleteRolePayload {
+  """
+  ID of the deleted role.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `role`.")
+  """
+  Added in 26.10.0. The soft-deleted role.
+  """
+  role: Role!
+}
+
+"""
+Added in 26.10.0. Input for soft-deleting several roles, each answered for separately.
+"""
+input PartialBulkDeleteRolesInput {
+  """
+  IDs of the roles to soft-delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for permanently removing several roles, each answered for separately.
+"""
+input PartialBulkPurgeRolesInput {
+  """
+  IDs of the roles to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft-deleted roles, each answered for separately.
+"""
+input PartialBulkRestoreRolesInput {
+  """
+  IDs of the roles to restore.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk role operation: the roles processed and the ones that failed.
+"""
+type PartialBulkRolesPayload {
+  """
+  The roles processed, as they now stand.
+  """
+  successes: [Role!]!
+  """
+  The roles not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One role of a partial bulk update and the fields to update on it.
+"""
+input PartialBulkUpdateRoleItemInput {
+  """
+  ID of the role to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the role.
+  """
+  input: UpdateRoleInput!
+}
+
+"""
+Added in 26.10.0. Input for updating several roles, each answered for separately.
+"""
+input PartialBulkUpdateRolesInput {
+  """
+  The roles to update, each with its fields.
+  """
+  items: [PartialBulkUpdateRoleItemInput!]!
+}
+
+"""
+Added in 26.3.0. Input for purging a role
+"""
+input PurgeRoleInput {
+  id: UUID!
+}
+
+"""
+Added in 26.3.0. Payload for purge role mutation.
+"""
+type PurgeRolePayload {
+  """
+  Added in 26.10.0. Global ID of the purged role.
+  """
+  purgedId: ID!
+  """
+  ID of the purged role.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged role.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.10.0. Payload for restore role mutation.
+"""
+type RestoreRolePayload {
+  """
+  ID of the restored role.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `role`.")
+  """
+  Added in 26.10.0. The restored role.
+  """
+  role: Role!
+}
+
+"""
+Added in 26.3.0. Input for revoking a role from a user
+"""
+input RevokeRoleInput {
+  userId: UUID!
+  roleId: UUID!
+}
+
+"""
+Added in 26.3.0. RBAC role.
+"""
+type Role implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the role.
+  """
+  entityId: UUID!
+  name: String!
+  description: String
+  source: RoleSource!
+  status: RoleStatus!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  deletedAt: DateTime
+  """
+  Added in 26.4.4. When true, the role is automatically granted to a user when the user is added to a scope this role is registered in.
+  """
+  autoAssign: Boolean!
+  """
+  Added in 26.9.0. Type of the scope the role belongs to.
+  """
+  scopeType: String!
+  """
+  Added in 26.9.0. ID of the scope the role belongs to.
+  """
+  scopeId: UUID!
+  """
+  Added in 26.9.0. ID of the role preset the role was instantiated from. Null when the role was not created from a preset or the preset has been purged.
+  """
+  rolePresetId: UUID
+  """
+  Added in 26.9.0. The scope the role belongs to.
+  """
+  scope: EntityNode
+  """
+  Added in 26.9.0. The role preset the role was instantiated from. Null when the role was not created from a preset or the preset has been purged.
+  """
+  rolePreset: RolePreset
+  """
+  Added in 26.3.0. Permissions associated with this role.
+  """
+  permissions(filter: PermissionFilter = null, orderBy: [PermissionOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): PermissionConnection
+  """
+  Added in 26.3.0. Users assigned to this role, as assignment rows. Deprecated since 26.9.0. Use `usersV2`.
+  """
+  users(filter: RoleAssignmentFilter = null, orderBy: [RoleAssignmentOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleAssignmentConnection @deprecated(reason: "Deprecated since 26.9.0. Use `usersV2`, which answers with the users themselves.")
+  """
+  Added in 26.9.0. Users holding this role.
+  """
+  usersV2(filter: UserV2Filter = null, orderBy: [UserV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): UserV2Connection
+  """
+  Added in 26.4.2. Scopes this role is registered in. Deprecated since 26.9.0. Use `scope`.
+  """
+  scopes(filter: EntityFilter = null, orderBy: [EntityOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): EntityConnection @deprecated(reason: "Deprecated since 26.9.0. Use `scope`. A role belongs to one scope, so this connection holds that one scope and ignores `filter` and `order_by`.")
+}
+
+"""
+Added in 26.3.0. Role connection.
+"""
+type RoleConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RoleEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RoleEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: Role!
+}
+
+"""
+Added in 26.3.0. Filter for roles
+"""
+input RoleFilter {
+  name: StringFilter = null
+  source: RoleSourceFilter = null
+  status: RoleStatusFilter = null
+  """
+  Filter roles by the users holding them.
+  """
+  assignedUser: RoleUserNestedFilter = null@deprecated(reason: "Deprecated since 26.9.0. A filter reaching the rows that join a role to a user cannot check whether the caller may read that user. Search roles within that user's scope instead.")
+  mappedScope: RoleMappedScopeNestedFilter = null
+  """
+  Added in 26.9.0. Filter by conditions on the role's permission entries.
+  """
+  permissions: RolePermissionNestedFilter = null
+  """
+  Added in 26.10.0. Filter by role ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.10.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  AND: [RoleFilter!] = null
+  OR: [RoleFilter!] = null
+  NOT: [RoleFilter!] = null
+}
+
+"""
+Added in 26.8.0. Filter roles by the scope they are mapped (registered) to.
+"""
+input RoleMappedScopeNestedFilter {
+  scopeType: StringFilter = null
+  scopeId: UUIDFilter = null
+  AND: [RoleMappedScopeNestedFilter!] = null
+  OR: [RoleMappedScopeNestedFilter!] = null
+  NOT: [RoleMappedScopeNestedFilter!] = null
+}
+
+"""
+Added in 26.3.0. Order by specification for roles
+"""
+input RoleOrderBy {
+  field: RoleOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Role ordering field
+"""
+enum RoleOrderField {
+  NAME
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.3.0. Role definition source
+"""
+enum RoleSource {
+  SYSTEM
+  CUSTOM
+}
+
+"""
+Added in 26.3.0. Filter for role source with equality and membership operators.
+"""
+input RoleSourceFilter {
+  """
+  Matches roles with this exact source.
+  """
+  equals: RoleSource = null
+  """
+  Matches roles whose source is in this list.
+  """
+  in: [RoleSource!] = null
+  """
+  Excludes roles with this exact source.
+  """
+  notEquals: RoleSource = null
+  """
+  Excludes roles whose source is in this list.
+  """
+  notIn: [RoleSource!] = null
+}
+
+"""
+Added in 26.3.0. Role status
+"""
+enum RoleStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+}
+
+"""
+Added in 26.3.0. Filter for role status with equality and membership operators.
+"""
+input RoleStatusFilter {
+  """
+  Matches roles with this exact status.
+  """
+  equals: RoleStatus = null
+  """
+  Matches roles whose status is in this list.
+  """
+  in: [RoleStatus!] = null
+  """
+  Excludes roles with this exact status.
+  """
+  notEquals: RoleStatus = null
+  """
+  Excludes roles whose status is in this list.
+  """
+  notIn: [RoleStatus!] = null
+}
+
+"""
+Added in 26.9.0. Uses narrowing a role query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only roles the caller can read are returned, even when a listed entity is tied to others.
+"""
+input RoleUsage {
+  """
+  Entities the role uses, whose ids narrow the read.
+  """
+  uses: RoleUses = null
+}
+
+"""
+Added in 26.4.4. Filter roles by their user assignments.
+"""
+input RoleUserNestedFilter {
+  userId: UUIDFilter = null
+  AND: [RoleUserNestedFilter!] = null
+  OR: [RoleUserNestedFilter!] = null
+  NOT: [RoleUserNestedFilter!] = null
+}
+
+"""
+Added in 26.9.0. Entities a role uses, whose ids narrow the read.
+"""
+input RoleUses {
+  """
+  Role presets the roles were instantiated from.
+  """
+  rolePreset: [UUID!] = null
+}
+
+"""
+Added in 26.4.2. Scope reference for associating an entity with a scope.
+"""
+input ScopeInput {
+  scopeType: String!
+  scopeId: String!
+}
+
+"""
+Added in 26.3.0. Input for updating a role
+"""
+input UpdateRoleInput {
+  """
+  ID of the role to update. Required by `adminUpdateRole`.
+  """
+  id: UUID @deprecated(reason: "Deprecated since 26.10.0. Pass the role ID as the `id` argument of `updateRole`.")
+  name: String
+  description: String
+  """
+  DELETED is handled as `deleteRole`, ACTIVE on a deleted role as `restoreRole`; other values are ignored.
+  """
+  status: RoleStatus @deprecated(reason: "Deprecated since 26.10.0. Use `deleteRole` or `restoreRole`.")
+  """
+  Added in 26.4.4. Updated value for the `auto_assign` flag. When true, the role is automatically granted to a user when the user is added to a scope this role is registered in.
+  """
+  autoAssign: Boolean
+}
+
+"""
+Added in 26.2.0. User role determining access permissions. USER: Standard user with basic permissions. ADMIN: Domain administrator with elevated permissions. SUPERADMIN: System-wide administrator with full access. MONITOR: Read-only access for monitoring purposes.
+"""
+enum UserRoleV2 {
+  USER
+  ADMIN
+  SUPERADMIN
+  MONITOR
+}
+
+"""
+Added in 26.2.0. Filter for UserRoleV2 enum fields. Supports equals, in, not_equals, and not_in operations.
+"""
+input UserRoleV2EnumFilter {
+  equals: UserRoleV2 = null
+  """
+  The in  field.
+  """
+  in: [UserRoleV2!] = null
+  notEquals: UserRoleV2 = null
+  notIn: [UserRoleV2!] = null
+}
+
+extend type Mutation {
+  """
+  Added in 26.3.0. Create a new role (admin only).
+  """
+  adminCreateRole(input: CreateRoleInput!): Role
+  """
+  Added in 26.3.0. Update an existing role (admin only).
+  """
+  adminUpdateRole(input: UpdateRoleInput!): Role @deprecated(reason: "Deprecated since 26.10.0. Use `updateRole`.")
+  """
+  Added in 26.3.0. Soft-delete a role (admin only).
+  """
+  adminDeleteRole(input: DeleteRoleInput!): DeleteRolePayload @deprecated(reason: "Deprecated since 26.10.0. Use `deleteRole`.")
+  """
+  Added in 26.3.0. Permanently remove a role (admin only).
+  """
+  adminPurgeRole(input: PurgeRoleInput!): PurgeRolePayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeRole`.")
+  """
+  Added in 26.3.0. Bulk assign a role to multiple users (admin only).
+  """
+  adminBulkAssignRole(input: BulkAssignRoleInput!): BulkAssignRolePayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkAssignRoles`.")
+  """
+  Added in 26.3.0. Bulk revoke a role from multiple users (admin only).
+  """
+  adminBulkRevokeRole(input: BulkRevokeRoleInput!): BulkRevokeRolePayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkRevokeRoles`.")
+  """
+  Added in 26.10.0. Update a role. Only provided fields will be updated.
+  """
+  updateRole(id: UUID!, input: UpdateRoleInput!): Role!
+  """
+  Added in 26.10.0. Soft-delete a role.
+  """
+  deleteRole(id: UUID!): DeleteRolePayload!
+  """
+  Added in 26.10.0. Restore a soft-deleted role.
+  """
+  restoreRole(id: UUID!): RestoreRolePayload!
+  """
+  Added in 26.10.0. Permanently remove a role.
+  """
+  purgeRole(id: UUID!): PurgeRolePayload!
+  """
+  Added in 26.10.0. Update several roles, answering for each one.
+  """
+  partialBulkUpdateRoles(input: PartialBulkUpdateRolesInput!): PartialBulkRolesPayload!
+  """
+  Added in 26.10.0. Soft-delete several roles, answering for each one.
+  """
+  partialBulkDeleteRoles(input: PartialBulkDeleteRolesInput!): PartialBulkRolesPayload!
+  """
+  Added in 26.10.0. Restore several soft-deleted roles, answering for each one.
+  """
+  partialBulkRestoreRoles(input: PartialBulkRestoreRolesInput!): PartialBulkRolesPayload!
+  """
+  Added in 26.10.0. Permanently remove several roles, answering for each one.
+  """
+  partialBulkPurgeRoles(input: PartialBulkPurgeRolesInput!): PartialBulkRolesPayload!
+  """
+  Added in 26.10.0. Assign a role to several users, answering for each one.
+  """
+  partialBulkAssignRoles(input: BulkAssignRoleInput!): BulkAssignRolePayload!
+  """
+  Added in 26.10.0. Revoke a role from several users, answering for each one.
+  """
+  partialBulkRevokeRoles(input: BulkRevokeRoleInput!): BulkRevokeRolePayload!
+}
+
+extend type Query {
+  """
+  Added in 26.3.0. Get a single role by ID (admin only).
+  """
+  adminRole(id: UUID!): Role
+  """
+  Added in 26.3.0. List roles with filtering and pagination (admin only).
+  """
+  adminRoles(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; roles the caller cannot read are left out.
+    """
+    usage: RoleUsage = null
+  filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleConnection
+  """
+  Added in 26.9.0. List the roles the current authenticated user holds.
+  """
+  myRolesV2(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; roles the caller cannot read are left out.
+    """
+    usage: RoleUsage = null
+  filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleConnection
+  """
+  Added in 26.4.2. List roles registered in a project scope.
+  """
+  projectRoles(projectId: UUID!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; roles the caller cannot read are left out.
+    """
+    usage: RoleUsage = null
+  filter: RoleFilter = null, orderBy: [RoleOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RoleConnection
+}

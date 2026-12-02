@@ -1,0 +1,34 @@
+EntityLabelNestedFilter:
+  description: |-
+    The `labels` field of a labelable entity's filter.
+
+    Each relation matches one label at a time. To require two different labels, combine
+    two of these with the entity filter's own `AND`.
+  properties:
+    every:
+      anyOf:
+        - $ref: '#/components/schemas/EntityLabelFilter'
+        - type: "null"
+      default: null
+      description: Every related row matches; true when there is none.
+    exists:
+      anyOf:
+        - type: boolean
+        - type: "null"
+      default: null
+      description: True for a row that has at least one related row, false for one that has none. Asks nothing about what the related rows hold.
+      title: Exists
+    none:
+      anyOf:
+        - $ref: '#/components/schemas/EntityLabelFilter'
+        - type: "null"
+      default: null
+      description: No related row matches.
+    some:
+      anyOf:
+        - $ref: '#/components/schemas/EntityLabelFilter'
+        - type: "null"
+      default: null
+      description: At least one related row matches.
+  title: EntityLabelNestedFilter
+  type: object

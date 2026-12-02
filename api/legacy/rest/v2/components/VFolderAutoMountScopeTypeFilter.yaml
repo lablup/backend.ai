@@ -1,0 +1,35 @@
+VFolderAutoMountScopeTypeFilter:
+  description: Filter for the kind of scope an auto-mount is set on.
+  properties:
+    equals:
+      anyOf:
+        - $ref: '#/components/schemas/VFolderAutoMountScopeType'
+        - type: "null"
+      default: null
+      description: Exact match.
+    in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/VFolderAutoMountScopeType'
+          type: array
+        - type: "null"
+      default: null
+      description: Match any of the provided values.
+      title: In
+    not_equals:
+      anyOf:
+        - $ref: '#/components/schemas/VFolderAutoMountScopeType'
+        - type: "null"
+      default: null
+      description: Exclude an exact match.
+    not_in:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/VFolderAutoMountScopeType'
+          type: array
+        - type: "null"
+      default: null
+      description: Exclude any of the provided values.
+      title: Not In
+  title: VFolderAutoMountScopeTypeFilter
+  type: object

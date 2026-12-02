@@ -1,0 +1,17 @@
+paths:
+  /v2/entity-types:
+    get:
+      description: |
+        List every entity type a request may name.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/entity-types.list_entity_types
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/entity-types

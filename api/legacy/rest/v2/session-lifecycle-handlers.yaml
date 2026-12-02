@@ -1,0 +1,17 @@
+paths:
+  /v2/session-lifecycle-handlers:
+    get:
+      description: |
+        List all registered session lifecycle handlers (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/session-lifecycle-handlers.admin_list
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/session-lifecycle-handlers

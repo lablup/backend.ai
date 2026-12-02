@@ -1,0 +1,90 @@
+"""
+Added in 26.3.0. Per-slot resource capacity and usage entry for an agent.
+Represents one row from the agent_resources table.
+"""
+type AgentResourceSlot implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the agent resource.
+  """
+  fieldId: UUID!
+  """
+  Resource slot identifier (e.g., 'cpu', 'mem', 'cuda.device').
+  """
+  slotName: String!
+  """
+  Total hardware resource capacity for this slot on the agent.
+  """
+  capacity: Decimal!
+  """
+  Added in 26.10.0. Amount reserved by scheduling for this slot.
+  """
+  reserved: Decimal!
+  """
+  Added in 26.10.0. Amount reserved in advance by preemption plans.
+  """
+  prereserved: Decimal!
+  """
+  Amount of this slot currently consumed by running and scheduled sessions.
+  """
+  used: Decimal!
+}
+
+"""
+An edge in a connection.
+"""
+type AgentResourceSlotEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AgentResourceSlot!
+}
+
+"""
+Added in 26.3.0. Filter criteria for querying agent resource slots.
+"""
+input AgentResourceSlotFilter {
+  slotName: StringFilter = null
+  agentId: StringFilter = null
+  """
+  Added in 26.10.0. Filter by reserved amount.
+  """
+  reserved: DecimalFilter = null
+  """
+  Added in 26.10.0. Filter by pre-reserved amount.
+  """
+  prereserved: DecimalFilter = null
+  """
+  Added in 26.10.0. Filter by agent resource slot ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [AgentResourceSlotFilter!] = null
+  OR: [AgentResourceSlotFilter!] = null
+  NOT: [AgentResourceSlotFilter!] = null
+}
+
+"""
+Added in 26.3.0. Ordering specification for agent resource slots.
+"""
+input AgentResourceSlotOrderBy {
+  field: AgentResourceSlotOrderField!
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering agent resource slots.
+"""
+enum AgentResourceSlotOrderField {
+  SLOT_NAME
+  CAPACITY
+  RESERVED
+  PRERESERVED
+  USED
+}

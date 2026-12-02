@@ -1,0 +1,180 @@
+"""
+Added in 25.14.0. A specific version/revision of an artifact containing the actual file data. Artifact revisions progress through different statuses: SCANNED (discovered in external registry, metadata only), PULLING (currently downloading from external source), PULLED (downloaded to temporary storage), AVAILABLE (ready for use by users). Contains version information, file size, README content, and timestamps. Most HuggingFace models only have a 'main' revision.
+"""
+type ArtifactRevision implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the artifact revision.
+  """
+  fieldId: UUID!
+  status: ArtifactStatus!
+  """
+  Added in 25.15.0. Remote synchronization status of the artifact revision.
+  """
+  remoteStatus: ArtifactRemoteStatus
+  version: String!
+  readme: String
+  size: ByteSize
+  createdAt: DateTime
+  updatedAt: DateTime
+  """
+  Added in 25.17.0. Digest at the time of import. None for models that have not been imported.
+  """
+  digest: String
+  """
+  Added in 25.17.0. Verification result containing malware scan results from all verifiers. None if not yet verified.
+  """
+  verificationResult: ArtifactVerificationResult
+  """
+  The artifact of this entity.
+  """
+  artifact: Artifact
+}
+
+"""
+Added in 25.14.0. Paginated connection for artifact revisions with total count information. Used for relay-style pagination with cursor-based navigation.
+"""
+type ArtifactRevisionConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [ArtifactRevisionEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type ArtifactRevisionEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: ArtifactRevision!
+}
+
+"""
+Added in 25.14.0. Filter options for artifact revisions based on status, version, artifact ID, and file size.
+
+Supports logical operations (AND, OR, NOT) for complex filtering scenarios.
+"""
+input ArtifactRevisionFilter {
+  status: ArtifactRevisionStatusFilter = null
+  """
+  Added in 25.16.0. Filter by remote synchronization status.
+  """
+  remoteStatus: ArtifactRevisionRemoteStatusFilter = null
+  version: StringFilter = null
+  """
+  The artifact id field.
+  """
+  artifactId: UUIDFilter = null
+  size: IntFilter = null
+  """
+  Added in 26.10.0. Filter by artifact revision ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [ArtifactRevisionFilter!] = null
+  OR: [ArtifactRevisionFilter!] = null
+  NOT: [ArtifactRevisionFilter!] = null
+}
+
+"""
+Added in 25.14.0. Represents a background task for importing an artifact revision. Contains the task ID for monitoring progress and the associated artifact revision being imported from external registries.
+"""
+type ArtifactRevisionImportTask {
+  """
+  Background task ID.
+  """
+  taskId: ID
+  """
+  Artifact revision data.
+  """
+  artifactRevision: ArtifactRevision!
+}
+
+"""
+Added in 24.09.0. Specifies the field and direction for ordering artifact revisions in queries.
+"""
+input ArtifactRevisionOrderBy {
+  field: ArtifactRevisionOrderField!
+  direction: OrderDirection! = ASC
+}
+
+enum ArtifactRevisionOrderField {
+  VERSION
+  SIZE
+  CREATED_AT
+  UPDATED_AT
+  STATUS
+}
+
+"""
+Added in 25.16.0. 
+"""
+input ArtifactRevisionRemoteStatusFilter {
+  """
+  The in  field.
+  """
+  in: [ArtifactRemoteStatus!] = null
+  equals: ArtifactRemoteStatus = null
+}
+
+"""
+Added in 24.09.0. Filter for artifact revision status. Supports exact match or inclusion in a list of statuses.
+"""
+input ArtifactRevisionStatusFilter {
+  """
+  The in  field.
+  """
+  in: [ArtifactStatus!] = null
+  equals: ArtifactStatus = null
+}
+
+"""
+Added in 24.09.0. Input for cleaning up stored artifact revision data.
+
+Removes downloaded files from storage and transitions the artifact revision
+back to SCANNED status, freeing up storage space.
+"""
+input CleanupArtifactRevisionsInput {
+  artifactRevisionIds: [ID!]!
+}
+
+"""
+Added in 25.14.0. Response payload for artifact revision cleanup operations. Contains the cleaned artifact revisions that have had their stored data removed, transitioning them back to SCANNED status to free storage space.
+"""
+type CleanupArtifactRevisionsPayload {
+  """
+  Cleaned up artifact revisions.
+  """
+  artifactRevisions: ArtifactRevisionConnection!
+}
+
+extend type Mutation {
+  """
+  Added in 25.14.0. Clean up stored artifact revision data to free storage space. Removes the downloaded files for the specified artifact revisions and transitions them back to SCANNED status. The metadata remains, allowing the artifacts to be re-imported later if needed. Use this operation to manage storage usage by removing unused artifacts
+  """
+  cleanupArtifactRevisions(input: CleanupArtifactRevisionsInput!): CleanupArtifactRevisionsPayload
+}
+
+extend type Query {
+  """
+  Added in 25.14.0. Retrieve a specific artifact revision by its ID. Returns detailed information about the revision including its status, version, file size, and README content.
+  """
+  artifactRevision(id: ID!): ArtifactRevision
+  """
+  Added in 25.14.0. Query artifact revisions with optional filtering, ordering, and pagination. Returns specific versions/revisions of artifacts. Each revision represents a specific version of an artifact with its own status, file data, and metadata. Use filters to find revisions by status, version, or artifact ID. Supports cursor-based pagination for efficient browsing.
+  """
+  artifactRevisions(filter: ArtifactRevisionFilter = null, orderBy: [ArtifactRevisionOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ArtifactRevisionConnection
+}

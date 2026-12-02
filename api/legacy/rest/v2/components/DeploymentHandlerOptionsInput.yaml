@@ -1,0 +1,20 @@
+DeploymentHandlerOptionsInput:
+  description: |-
+    Handler-keyed scheduler policy for deployments.
+
+    ``default`` is the fallback applied to any handler not listed in
+    ``by_handler``; field-level ``null`` within either layer means
+    "fall back to global defaults" (unbounded timeout, global retry
+    fallback).
+  properties:
+    by_handler:
+      description: Per-handler overrides. Duplicate handler_name entries are rejected by the server.
+      items:
+        $ref: '#/components/schemas/HandlerOptionsEntryInput'
+      title: By Handler
+      type: array
+    default:
+      $ref: '#/components/schemas/HandlerOptionsInput'
+      description: Fallback per-handler policy.
+  title: DeploymentHandlerOptionsInput
+  type: object

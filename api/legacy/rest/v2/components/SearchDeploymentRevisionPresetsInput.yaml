@@ -1,0 +1,63 @@
+SearchDeploymentRevisionPresetsInput:
+  properties:
+    after:
+      anyOf:
+        - type: string
+        - type: "null"
+      default: null
+      title: After
+    before:
+      anyOf:
+        - type: string
+        - type: "null"
+      default: null
+      title: Before
+    filter:
+      anyOf:
+        - $ref: '#/components/schemas/DeploymentRevisionPresetFilter'
+        - type: "null"
+      default: null
+    first:
+      anyOf:
+        - minimum: 1
+          type: integer
+        - type: "null"
+      default: null
+      title: First
+    last:
+      anyOf:
+        - minimum: 1
+          type: integer
+        - type: "null"
+      default: null
+      title: Last
+    limit:
+      anyOf:
+        - minimum: 1
+          type: integer
+        - type: "null"
+      default: null
+      title: Limit
+    offset:
+      anyOf:
+        - minimum: 0
+          type: integer
+        - type: "null"
+      default: null
+      title: Offset
+    order:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/DeploymentRevisionPresetOrder'
+          type: array
+        - type: "null"
+      default: null
+      title: Order
+    usage:
+      anyOf:
+        - $ref: '#/components/schemas/DeploymentRevisionPresetUsage'
+        - type: "null"
+      default: null
+      description: Uses narrowing the result. Each listed entity must be readable by the caller.
+  title: SearchDeploymentRevisionPresetsInput
+  type: object

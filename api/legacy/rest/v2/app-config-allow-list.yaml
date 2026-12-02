@@ -1,0 +1,286 @@
+components:
+  schemas:
+    AppConfigAllowListFilter:
+      description: Filter for app config allow-list search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigAllowListFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigAllowListFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigAllowListFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        config_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by config name.
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation datetime.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by allow-list entry ID.
+        scope_type:
+          anyOf:
+            - $ref: '#/components/schemas/AppConfigScopeTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by scope type.
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by last update datetime.
+      title: AppConfigAllowListFilter
+      type: object
+    AppConfigAllowListOrder:
+      description: Order specifier for app config allow-list search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/AppConfigAllowListOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: AppConfigAllowListOrder
+      type: object
+    AppConfigAllowListOrderField:
+      enum:
+        - config_name
+        - scope_type
+        - rank
+        - created_at
+        - updated_at
+      title: AppConfigAllowListOrderField
+      type: string
+    CreateAppConfigAllowListInput:
+      description: Input for registering a new app config allow-list entry.
+      properties:
+        config_name:
+          description: Registered config name to gate (FK to app_config_definitions).
+          maxLength: 128
+          minLength: 1
+          title: Config Name
+          type: string
+        rank:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Merge rank applied to fragments under this entry (low to high; higher wins). Defaults to the scope type's default rank (public=100, domain=200, user=300).
+          title: Rank
+        scope_type:
+          $ref: '#/components/schemas/AppConfigScopeType'
+          description: Scope at which fragments may be written (public | domain | user).
+      required:
+        - config_name
+        - scope_type
+      title: CreateAppConfigAllowListInput
+      type: object
+    SearchAppConfigAllowListInput:
+      description: Input for paginated app config allow-list search.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-forward start cursor.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor-backward end cursor.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AppConfigAllowListFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-forward page size.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Cursor-backward page size.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: maximum number of results.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: number of results to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AppConfigAllowListOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifiers, applied in sequence.
+          title: Order
+      title: SearchAppConfigAllowListInput
+      type: object
+paths:
+  /v2/app-config-allow-list/:
+    post:
+      description: |
+        Register a new app config allow-list entry (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-allow-list.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppConfigAllowListInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-list
+  /v2/app-config-allow-list/{app_config_allow_list_id}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/app-config-allow-lists/{app_config_allow_list_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-allow-list.admin_purge
+      parameters:
+        - in: path
+          name: app_config_allow_list_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-list
+    get:
+      description: |
+        Get an app config allow-list entry by id (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-allow-list.admin_get
+      parameters:
+        - in: path
+          name: app_config_allow_list_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-list
+    patch:
+      description: |
+        Deprecated. Use `PATCH /v2/app-config-allow-lists/{app_config_allow_list_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-allow-list.admin_update
+      parameters:
+        - in: path
+          name: app_config_allow_list_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAppConfigAllowListInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-list
+  /v2/app-config-allow-list/search:
+    post:
+      description: |
+        Search app config allow-list entries with pagination (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/app-config-allow-list.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchAppConfigAllowListInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config-allow-list

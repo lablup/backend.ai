@@ -1,0 +1,67 @@
+components:
+  schemas:
+    MyGetAppConfigsInput:
+      description: Input for the acting user's merged AppConfigs; the scope comes from the session.
+      properties:
+        config_names:
+          description: Config names to get the merged view for.
+          items:
+            type: string
+          minItems: 1
+          title: Config Names
+          type: array
+      required:
+        - config_names
+      title: MyGetAppConfigsInput
+      type: object
+    PublicGetAppConfigsInput:
+      description: Input for the anonymous, pre-login read, where only public fragments contribute.
+      properties:
+        config_names:
+          description: Config names to get the merged public view for.
+          items:
+            type: string
+          minItems: 1
+          title: Config Names
+          type: array
+      required:
+        - config_names
+      title: PublicGetAppConfigsInput
+      type: object
+paths:
+  /v2/app-config/my/get:
+    post:
+      description: |
+        Get the acting user's merged AppConfigs (auth required).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/app-config.my_get_app_configs
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyGetAppConfigsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/app-config
+  /v2/app-config/public/get:
+    post:
+      description: Get merged AppConfigs from public fragments only (anonymous).
+      operationId: v2/app-config.public_get_app_configs
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicGetAppConfigsInput'
+      responses:
+        "200":
+          description: Successful response
+      tags:
+        - v2/app-config

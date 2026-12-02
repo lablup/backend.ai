@@ -1,0 +1,1061 @@
+components:
+  schemas:
+    CreateNotificationChannelInput:
+      description: Input for creating a notification channel.
+      properties:
+        channel_type:
+          $ref: '#/components/schemas/NotificationChannelTypeDTO'
+          description: Channel type
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Channel description
+          title: Description
+        enabled:
+          default: true
+          description: Whether the channel is enabled
+          title: Enabled
+          type: boolean
+        name:
+          description: Channel name
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        spec:
+          $ref: '#/components/schemas/NotificationChannelSpecInputDTO'
+          description: Channel specification
+      required:
+        - name
+        - channel_type
+        - spec
+      title: CreateNotificationChannelInput
+      type: object
+    CreateNotificationRuleInput:
+      description: Input for creating a notification rule.
+      properties:
+        channel_id:
+          description: ID of the channel to use
+          format: uuid
+          title: Channel Id
+          type: string
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Rule description
+          title: Description
+        enabled:
+          default: true
+          description: Whether the rule is enabled
+          title: Enabled
+          type: boolean
+        message_template:
+          description: Jinja2 template for notification message (max 64KB)
+          maxLength: 65536
+          title: Message Template
+          type: string
+        name:
+          description: Rule name
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        rule_type:
+          $ref: '#/components/schemas/NotificationRuleTypeDTO'
+          description: Rule type
+      required:
+        - name
+        - rule_type
+        - channel_id
+        - message_template
+      title: CreateNotificationRuleInput
+      type: object
+    DeleteNotificationChannelInput:
+      description: Input for deleting a notification channel.
+      properties:
+        id:
+          description: Channel ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteNotificationChannelInput
+      type: object
+    DeleteNotificationRuleInput:
+      description: Input for deleting a notification rule.
+      properties:
+        id:
+          description: Rule ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteNotificationRuleInput
+      type: object
+    EmailMessageInputDTO:
+      description: Input for email message settings.
+      properties:
+        from_email:
+          description: Sender email address.
+          title: From Email
+          type: string
+        subject_template:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Email subject template.
+          title: Subject Template
+        to_emails:
+          description: Recipient email addresses.
+          items:
+            type: string
+          title: To Emails
+          type: array
+      required:
+        - from_email
+        - to_emails
+      title: EmailMessageInputDTO
+      type: object
+    EmailSpecInputDTO:
+      description: Input for email channel specification.
+      properties:
+        auth:
+          anyOf:
+            - $ref: '#/components/schemas/SMTPAuthInputDTO'
+            - type: "null"
+          default: null
+          description: SMTP authentication.
+        message:
+          $ref: '#/components/schemas/EmailMessageInputDTO'
+          description: Email message settings.
+        smtp:
+          $ref: '#/components/schemas/SMTPConnectionInputDTO'
+          description: SMTP connection settings.
+      required:
+        - smtp
+        - message
+      title: EmailSpecInputDTO
+      type: object
+    NonEmptyList_PartialBulkUpdateNotificationChannelItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateNotificationChannelItemInput'
+      minItems: 1
+      type: array
+    NonEmptyList_PartialBulkUpdateNotificationRuleItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateNotificationRuleItemInput'
+      minItems: 1
+      type: array
+    NotificationChannelFilter:
+      description: Filter for notification channels.
+      properties:
+        channel_types:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NotificationChannelType'
+              type: array
+            - type: "null"
+          default: null
+          description: Filter by channel types
+          title: Channel Types
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by enabled status
+          title: Enabled
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name
+      title: NotificationChannelFilter
+      type: object
+    NotificationChannelOrder:
+      description: Order specification for notification channels.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: asc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/NotificationChannelOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: NotificationChannelOrder
+      type: object
+    NotificationChannelOrderField:
+      description: Fields available for ordering notification channels.
+      enum:
+        - name
+        - created_at
+        - updated_at
+      title: NotificationChannelOrderField
+      type: string
+    NotificationChannelSpecInputDTO:
+      description: Input for notification channel specification. Exactly one of webhook or email must be set.
+      properties:
+        email:
+          anyOf:
+            - $ref: '#/components/schemas/EmailSpecInputDTO'
+            - type: "null"
+          default: null
+          description: Email specification.
+        webhook:
+          anyOf:
+            - $ref: '#/components/schemas/WebhookSpecInputDTO'
+            - type: "null"
+          default: null
+          description: Webhook specification.
+      title: NotificationChannelSpecInputDTO
+      type: object
+    NotificationChannelType:
+      description: Notification channel types.
+      enum:
+        - webhook
+        - email
+      title: NotificationChannelType
+      type: string
+    NotificationChannelTypeDTO:
+      description: Notification channel type enum for DTO layer.
+      enum:
+        - webhook
+        - email
+      title: NotificationChannelTypeDTO
+      type: string
+    NotificationRuleFilter:
+      description: Filter for notification rules.
+      properties:
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by enabled status
+          title: Enabled
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name
+        rule_types:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NotificationRuleType'
+              type: array
+            - type: "null"
+          default: null
+          description: Filter by rule types
+          title: Rule Types
+      title: NotificationRuleFilter
+      type: object
+    NotificationRuleOrder:
+      description: Order specification for notification rules.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: asc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/NotificationRuleOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: NotificationRuleOrder
+      type: object
+    NotificationRuleOrderField:
+      description: Fields available for ordering notification rules.
+      enum:
+        - name
+        - created_at
+        - updated_at
+      title: NotificationRuleOrderField
+      type: string
+    NotificationRuleType:
+      description: Types of notification rules that can be created.
+      enum:
+        - session.started
+        - session.terminated
+        - artifact.download.completed
+        - endpoint.lifecycle.changed
+      title: NotificationRuleType
+      type: string
+    NotificationRuleTypeDTO:
+      description: Notification rule type enum for DTO layer.
+      enum:
+        - session.started
+        - session.terminated
+        - artifact.download.completed
+        - endpoint.lifecycle.changed
+      title: NotificationRuleTypeDTO
+      type: string
+    PartialBulkPurgeNotificationChannelsInput:
+      description: Input for purging several notification channels, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the channels to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeNotificationChannelsInput
+      type: object
+    PartialBulkPurgeNotificationRulesInput:
+      description: Input for purging several notification rules, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the rules to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeNotificationRulesInput
+      type: object
+    PartialBulkUpdateNotificationChannelItemInput:
+      description: One notification channel of a partial bulk update and the fields to update on it.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated channel description. Omit to leave unchanged; null clears.
+          title: Description
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated enabled status
+          title: Enabled
+        id:
+          description: ID of the channel to update.
+          format: uuid
+          title: Id
+          type: string
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated channel name
+          title: Name
+        spec:
+          anyOf:
+            - $ref: '#/components/schemas/NotificationChannelSpecInputDTO'
+            - type: "null"
+          description: Updated channel specification
+          title: Spec
+      required:
+        - id
+      title: PartialBulkUpdateNotificationChannelItemInput
+      type: object
+    PartialBulkUpdateNotificationChannelsInput:
+      description: Input for updating several notification channels, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateNotificationChannelItemInput_'
+          description: The channels to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateNotificationChannelsInput
+      type: object
+    PartialBulkUpdateNotificationRuleItemInput:
+      description: One notification rule of a partial bulk update and the fields to update on it.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated rule description. Omit to leave unchanged; null clears.
+          title: Description
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated enabled status
+          title: Enabled
+        id:
+          description: ID of the rule to update.
+          format: uuid
+          title: Id
+          type: string
+        message_template:
+          anyOf:
+            - maxLength: 65536
+              type: string
+            - type: "null"
+          description: Updated message template (max 64KB)
+          title: Message Template
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated rule name
+          title: Name
+      required:
+        - id
+      title: PartialBulkUpdateNotificationRuleItemInput
+      type: object
+    PartialBulkUpdateNotificationRulesInput:
+      description: Input for updating several notification rules, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateNotificationRuleItemInput_'
+          description: The rules to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateNotificationRulesInput
+      type: object
+    SMTPAuthInputDTO:
+      description: Input for SMTP authentication credentials.
+      properties:
+        password:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: SMTP password.
+          title: Password
+        username:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: SMTP username.
+          title: Username
+      title: SMTPAuthInputDTO
+      type: object
+    SMTPConnectionInputDTO:
+      description: Input for SMTP server connection settings.
+      properties:
+        host:
+          description: SMTP host.
+          title: Host
+          type: string
+        port:
+          description: SMTP port.
+          title: Port
+          type: integer
+        timeout:
+          default: 30
+          description: Connection timeout in seconds.
+          title: Timeout
+          type: integer
+        use_tls:
+          default: true
+          description: Use TLS.
+          title: Use Tls
+          type: boolean
+      required:
+        - host
+        - port
+      title: SMTPConnectionInputDTO
+      type: object
+    SearchNotificationChannelsInput:
+      description: Input for searching notification channels with filter, order, and pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/NotificationChannelFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NotificationChannelOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchNotificationChannelsInput
+      type: object
+    SearchNotificationRulesInput:
+      description: Input for searching notification rules with filter, order, and pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/NotificationRuleFilter'
+            - type: "null"
+          default: null
+        first:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: First
+        last:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Last
+        limit:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Limit
+        offset:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/NotificationRuleOrder'
+              type: array
+            - type: "null"
+          default: null
+          title: Order
+      title: SearchNotificationRulesInput
+      type: object
+    UpdateNotificationChannelInput:
+      description: Input for updating a notification channel.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated channel description. Omit to leave unchanged; null clears.
+          title: Description
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated enabled status
+          title: Enabled
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated channel name
+          title: Name
+        spec:
+          anyOf:
+            - $ref: '#/components/schemas/NotificationChannelSpecInputDTO'
+            - type: "null"
+          description: Updated channel specification
+          title: Spec
+      title: UpdateNotificationChannelInput
+      type: object
+    UpdateNotificationRuleInput:
+      description: Input for updating a notification rule.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated rule description. Omit to leave unchanged; null clears.
+          title: Description
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Updated enabled status
+          title: Enabled
+        message_template:
+          anyOf:
+            - maxLength: 65536
+              type: string
+            - type: "null"
+          description: Updated message template (max 64KB)
+          title: Message Template
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated rule name
+          title: Name
+      title: UpdateNotificationRuleInput
+      type: object
+    ValidateNotificationChannelInput:
+      description: Input for validating a notification channel by sending a test message.
+      properties:
+        id:
+          description: Channel ID to validate
+          format: uuid
+          title: Id
+          type: string
+        test_message:
+          description: Test message to send through the channel (max 5KB)
+          maxLength: 5000
+          title: Test Message
+          type: string
+      required:
+        - id
+        - test_message
+      title: ValidateNotificationChannelInput
+      type: object
+    ValidateNotificationRuleInput:
+      description: Input for validating a notification rule by rendering its message template.
+      properties:
+        id:
+          description: Rule ID to validate
+          format: uuid
+          title: Id
+          type: string
+        notification_data:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Test notification data to use in template rendering
+          title: Notification Data
+      required:
+        - id
+      title: ValidateNotificationRuleInput
+      type: object
+    WebhookSpecInputDTO:
+      description: Input for webhook channel specification.
+      properties:
+        url:
+          description: Webhook URL.
+          title: Url
+          type: string
+      required:
+        - url
+      title: WebhookSpecInputDTO
+      type: object
+paths:
+  /v2/notifications/channels:
+    post:
+      description: |
+        Create a new notification channel.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.create_channel
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationChannelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/{channel_id}:
+    delete:
+      description: |
+        Permanently remove a notification channel.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.purge_channel
+      parameters:
+        - in: path
+          name: channel_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+    get:
+      description: |
+        Retrieve a single notification channel by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.get_channel
+      parameters:
+        - in: path
+          name: channel_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+    patch:
+      description: |
+        Update an existing notification channel.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.update_channel
+      parameters:
+        - in: path
+          name: channel_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationChannelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/notifications/channels/{channel_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.delete_channel
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteNotificationChannelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several notification channels, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.partial_bulk_purge_channels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeNotificationChannelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/partial-bulk-update:
+    post:
+      description: |
+        Update several notification channels, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.partial_bulk_update_channels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateNotificationChannelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/search:
+    post:
+      description: |
+        Search notification channels with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.search_channels
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchNotificationChannelsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/channels/validate:
+    post:
+      description: |
+        Validate a notification channel by sending a test message.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.validate_channel
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateNotificationChannelInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules:
+    post:
+      description: |
+        Create a new notification rule.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.create_rule
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationRuleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/{rule_id}:
+    delete:
+      description: |
+        Permanently remove a notification rule.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.purge_rule
+      parameters:
+        - in: path
+          name: rule_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+    get:
+      description: |
+        Retrieve a single notification rule by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.get_rule
+      parameters:
+        - in: path
+          name: rule_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+    patch:
+      description: |
+        Update an existing notification rule.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.update_rule
+      parameters:
+        - in: path
+          name: rule_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationRuleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/notifications/rules/{rule_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.delete_rule
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteNotificationRuleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several notification rules, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.partial_bulk_purge_rules
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeNotificationRulesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/partial-bulk-update:
+    post:
+      description: |
+        Update several notification rules, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/notifications.partial_bulk_update_rules
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateNotificationRulesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/search:
+    post:
+      description: |
+        Search notification rules with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.search_rules
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchNotificationRulesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications
+  /v2/notifications/rules/validate:
+    post:
+      description: |
+        Validate a notification rule by rendering its template with test data.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/notifications.validate_rule
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateNotificationRuleInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/notifications

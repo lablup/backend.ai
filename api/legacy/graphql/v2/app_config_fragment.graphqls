@@ -1,0 +1,331 @@
+"""
+Added in 26.8.0. One config document written at a single scope, merged by rank at resolve time.
+"""
+type AppConfigFragment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the app config fragment.
+  """
+  entityId: UUID!
+  """
+  Config name the fragment belongs to.
+  """
+  configName: String!
+  """
+  Scope the fragment is written at (public | domain | user).
+  """
+  scopeType: AppConfigScopeType!
+  """
+  Scope identifier: the domain id or user id; null for public scope.
+  """
+  scopeId: UUID
+  """
+  The fragment's JSON config document.
+  """
+  config: JSON!
+  """
+  Creation timestamp (UTC).
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp (UTC).
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 26.8.0. Paginated connection for app config fragments.
+"""
+type AppConfigFragmentConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [AppConfigFragmentEdge!]!
+  """
+  Total number of app config fragments matching the query criteria.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type AppConfigFragmentEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: AppConfigFragment!
+}
+
+"""
+Added in 26.8.0. Filter input for querying app config fragments.
+"""
+input AppConfigFragmentFilter {
+  """
+  Filter by config name.
+  """
+  configName: StringFilter = null
+  """
+  Filter by scope type.
+  """
+  scopeType: AppConfigFragmentScopeTypeFilter = null
+  """
+  Filter by creation datetime.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Filter by last update datetime.
+  """
+  updatedAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by fragment ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Match all of the given sub-filters.
+  """
+  AND: [AppConfigFragmentFilter!] = null
+  """
+  Match any of the given sub-filters.
+  """
+  OR: [AppConfigFragmentFilter!] = null
+  """
+  Negate the given sub-filters.
+  """
+  NOT: [AppConfigFragmentFilter!] = null
+}
+
+"""
+Added in 26.8.0. Specifies ordering for app config fragment results.
+"""
+input AppConfigFragmentOrderBy {
+  """
+  The field to order by.
+  """
+  field: AppConfigFragmentOrderField!
+  """
+  Sort direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.8.0. Fields available for ordering app config fragment results.
+"""
+enum AppConfigFragmentOrderField {
+  CONFIG_NAME
+  SCOPE_TYPE
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.8.0. Filter input for the fragment scope_type enum field.
+"""
+input AppConfigFragmentScopeTypeFilter {
+  """
+  Exact scope type match.
+  """
+  equals: AppConfigScopeType = null
+  """
+  Match any of the provided scope types.
+  """
+  in: [AppConfigScopeType!] = null
+  """
+  Exclude exact scope type match.
+  """
+  notEquals: AppConfigScopeType = null
+  """
+  Exclude any of the provided scope types.
+  """
+  notIn: [AppConfigScopeType!] = null
+}
+
+"""
+Added in 26.9.0. One failed item of a partial bulk fragment upsert, named by its config name — the batch shares one scope, and a rejected insert never had a fragment id.
+"""
+type AppConfigFragmentUpsertError {
+  """
+  Config name of the item that failed.
+  """
+  configName: String!
+  """
+  Reason the item failed.
+  """
+  message: String!
+}
+
+"""
+Added in 26.9.0. One (config_name, config) pair to upsert at the request's scope.
+"""
+input AppConfigFragmentUpsertItem {
+  """
+  Registered config name.
+  """
+  configName: String!
+  """
+  The fragment's JSON config document.
+  """
+  config: JSON!
+}
+
+"""
+Added in 26.8.0. One app config scope: its kind, and its owner id for the kinds that have one.
+"""
+input AppConfigScopeRef {
+  """
+  Scope the fragments are written at (public | domain | user).
+  """
+  scopeType: AppConfigScopeType!
+  """
+  Scope identifier: the domain id or user id; null for public scope.
+  """
+  scopeId: UUID = null
+}
+
+"""
+Added in 26.10.0. Payload for an all-or-nothing upsert of many fragments at one scope.
+"""
+type AtomicBulkUpsertAppConfigFragmentsPayload {
+  """
+  The upserted app config fragments.
+  """
+  items: [AppConfigFragment!]!
+}
+
+"""
+Added in 26.9.0. Upsert many fragments at the current user's own user scope.
+"""
+input MyUpsertAppConfigFragmentsInput {
+  """
+  The (config_name, config) pairs to upsert.
+  """
+  items: [AppConfigFragmentUpsertItem!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk fragment operation: the fragments processed and the ones that failed.
+"""
+type PartialBulkAppConfigFragmentsPayload {
+  """
+  The fragments processed, as they stood when processed.
+  """
+  successes: [AppConfigFragment!]!
+  """
+  The fragments not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several fragments, each answered for separately.
+"""
+input PartialBulkPurgeAppConfigFragmentsInput {
+  """
+  IDs of the fragments to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Payload for app config fragment purge.
+"""
+type PurgeAppConfigFragmentPayload {
+  """
+  Added in 26.10.0. Global ID of the purged app config fragment.
+  """
+  purgedId: ID!
+  """
+  Id of the purged app config fragment.
+  """
+  id: UUID! @deprecated(reason: "Deprecated since 26.10.0. Use `purgedId` or `entityId`.")
+  """
+  Added in 26.10.0. UUID of the purged app config fragment.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.9.0. Upsert many fragments at one scope; the scope is named once for all items.
+"""
+input ScopedUpsertAppConfigFragmentsInput {
+  """
+  Scope the fragments are written at.
+  """
+  scope: AppConfigScopeRef!
+  """
+  The (config_name, config) pairs to upsert.
+  """
+  items: [AppConfigFragmentUpsertItem!]!
+}
+
+"""
+Added in 26.9.0. Partial-success payload for a bulk fragment upsert (not in effect yet: still all-or-nothing).
+"""
+type UpsertAppConfigFragmentsPayload {
+  """
+  The upserted app config fragments.
+  """
+  items: [AppConfigFragment!]!
+  """
+  Per-item failures, each naming the config name it targeted.
+  """
+  failed: [AppConfigFragmentUpsertError!]!
+}
+
+extend type Mutation {
+  """
+  Added in 26.9.0. Upsert many app config fragments at one scope (insert, or replace config on conflict), with per-item partial success (not in effect yet: still all-or-nothing).
+  """
+  scopedUpsertAppConfigFragments(input: ScopedUpsertAppConfigFragmentsInput!): UpsertAppConfigFragmentsPayload! @deprecated(reason: "Deprecated since 26.10.0. Use `scopedAtomicBulkUpsertAppConfigFragments`.")
+  """
+  Added in 26.9.0. Upsert many app config fragments at the current user's own user scope, with per-item partial success (not in effect yet: still all-or-nothing).
+  """
+  myUpsertAppConfigFragments(input: MyUpsertAppConfigFragmentsInput!): UpsertAppConfigFragmentsPayload! @deprecated(reason: "Deprecated since 26.10.0. Use `myAtomicBulkUpsertAppConfigFragments`.")
+  """
+  Added in 26.10.0. Upsert many app config fragments at one scope (insert, or replace config on conflict), all or none.
+  """
+  scopedAtomicBulkUpsertAppConfigFragments(input: ScopedUpsertAppConfigFragmentsInput!): AtomicBulkUpsertAppConfigFragmentsPayload!
+  """
+  Added in 26.10.0. Upsert many app config fragments at the current user's own user scope, all or none.
+  """
+  myAtomicBulkUpsertAppConfigFragments(input: MyUpsertAppConfigFragmentsInput!): AtomicBulkUpsertAppConfigFragmentsPayload!
+  """
+  Added in 26.10.0. Purge an app config fragment by id.
+  """
+  purgeAppConfigFragment(id: UUID!): PurgeAppConfigFragmentPayload!
+  """
+  Added in 26.10.0. Purge several app config fragments, answering for each one.
+  """
+  partialBulkPurgeAppConfigFragments(input: PartialBulkPurgeAppConfigFragmentsInput!): PartialBulkAppConfigFragmentsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.8.0. Get a single app config fragment by id.
+  """
+  appConfigFragment(id: UUID!): AppConfigFragment
+  """
+  Added in 26.8.0. Search app config fragments across every scope with filtering, ordering, and pagination (super admin only).
+  """
+  adminAppConfigFragments(filter: AppConfigFragmentFilter = null, orderBy: [AppConfigFragmentOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): AppConfigFragmentConnection
+  """
+  Added in 26.8.0. Read the fragments written at one scope for the given config names — the current values, to inspect before editing them. Answered position by position, null where the scope holds no fragment for that name.
+  """
+  scopedAppConfigFragmentsByNames(scope: AppConfigScopeRef!, configNames: [String!]!): [AppConfigFragment]!
+  """
+  Added in 26.8.0. Read the current user's own user-scope fragments for the given config names, position by position, null where the scope holds no fragment for that name.
+  """
+  myAppConfigFragmentsByNames(configNames: [String!]!): [AppConfigFragment]!
+}

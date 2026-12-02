@@ -1,0 +1,631 @@
+components:
+  schemas:
+    AdminSearchArtifactsInput:
+      description: |-
+        Input for searching artifacts with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ArtifactOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchArtifactsInput
+      type: object
+    ArtifactAvailability:
+      description: Availability of an artifact.
+      enum:
+        - ALIVE
+        - DELETED
+      title: ArtifactAvailability
+      type: string
+    ArtifactAvailabilityFilter:
+      description: Filter for artifact availability enum fields.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactAvailability'
+            - type: "null"
+          default: null
+          description: Exact match for availability.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ArtifactAvailability'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided availability values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactAvailability'
+            - type: "null"
+          default: null
+          description: Exclude exact availability match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ArtifactAvailability'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided availability values.
+          title: Not In
+      title: ArtifactAvailabilityFilter
+      type: object
+    ArtifactFilter:
+      description: Filter conditions for artifact search.
+      properties:
+        availability:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactAvailabilityFilter'
+            - type: "null"
+          default: null
+          description: Filter by artifact availability.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by artifact ID.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by artifact name.
+        type:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by artifact type.
+      title: ArtifactFilter
+      type: object
+    ArtifactOrder:
+      description: Order specification for artifact search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ArtifactOrderField'
+          description: 'Field to order by. `SIZE` is deprecated since 26.9.0: it is not used for ordering and is removed in the next release.'
+      required:
+        - field
+      title: ArtifactOrder
+      type: object
+    ArtifactOrderField:
+      description: |-
+        Fields available for ordering artifacts.
+
+        ``SIZE`` is deprecated since 26.9.0: a size belongs to a revision rather than the
+        artifact, so the value is not used for ordering. It is removed in the next release.
+      enum:
+        - NAME
+        - TYPE
+        - SIZE
+        - SCANNED_AT
+        - UPDATED_AT
+      title: ArtifactOrderField
+      type: string
+    ArtifactType:
+      description: Type of artifact.
+      enum:
+        - MODEL
+        - PACKAGE
+        - IMAGE
+      title: ArtifactType
+      type: string
+    ArtifactTypeFilter:
+      description: Filter for artifact type enum fields.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactType'
+            - type: "null"
+          default: null
+          description: Exact match for artifact type.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ArtifactType'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided types.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/ArtifactType'
+            - type: "null"
+          default: null
+          description: Exclude exact type match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ArtifactType'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided types.
+          title: Not In
+      title: ArtifactTypeFilter
+      type: object
+    DeleteArtifactsInput:
+      description: Input for deleting multiple artifacts by ID.
+      properties:
+        artifact_ids:
+          description: List of artifact IDs to delete.
+          items:
+            format: uuid
+            type: string
+          title: Artifact Ids
+          type: array
+      required:
+        - artifact_ids
+      title: DeleteArtifactsInput
+      type: object
+    NonEmptyList_PartialBulkUpdateArtifactItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateArtifactItemInput'
+      minItems: 1
+      type: array
+    PartialBulkDeleteArtifactsInput:
+      description: Input for soft-deleting several artifacts, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the artifacts to soft-delete.
+      required:
+        - ids
+      title: PartialBulkDeleteArtifactsInput
+      type: object
+    PartialBulkRestoreArtifactsInput:
+      description: Input for restoring several soft-deleted artifacts, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the artifacts to restore.
+      required:
+        - ids
+      title: PartialBulkRestoreArtifactsInput
+      type: object
+    PartialBulkUpdateArtifactItemInput:
+      description: One artifact of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the artifact to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateArtifactInput'
+          description: Fields to update on the artifact.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateArtifactItemInput
+      type: object
+    PartialBulkUpdateArtifactsInput:
+      description: Input for updating several artifacts, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateArtifactItemInput_'
+          description: The artifacts to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateArtifactsInput
+      type: object
+    RestoreArtifactsInput:
+      description: Input for restoring previously deleted artifacts.
+      properties:
+        artifact_ids:
+          description: List of artifact IDs to restore.
+          items:
+            format: uuid
+            type: string
+          title: Artifact Ids
+          type: array
+      required:
+        - artifact_ids
+      title: RestoreArtifactsInput
+      type: object
+    UpdateArtifactInput:
+      description: Input for updating artifact metadata.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        readonly:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          description: Whether the artifact should be readonly. Omit to leave unchanged.
+          title: Readonly
+      title: UpdateArtifactInput
+      type: object
+paths:
+  /v2/artifacts/{artifact_id}:
+    get:
+      description: |
+        Get a single artifact by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.get
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+    patch:
+      description: |
+        Update artifact metadata.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.update
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateArtifactInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/{artifact_id}/delete:
+    post:
+      description: |
+        Soft-delete an artifact.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.delete
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/{artifact_id}/restore:
+    post:
+      description: |
+        Restore a soft-deleted artifact.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.restore
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/delete:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/artifacts/partial-bulk-delete`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.delete_artifacts
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/partial-bulk-delete:
+    post:
+      description: |
+        Soft-delete several artifacts, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.partial_bulk_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/partial-bulk-restore:
+    post:
+      description: |
+        Restore several soft-deleted artifacts, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.partial_bulk_restore
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/partial-bulk-update:
+    post:
+      description: |
+        Update several artifacts, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/artifacts.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/restore:
+    post:
+      description: |
+        Deprecated. Use `POST /v2/artifacts/partial-bulk-restore`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.restore_artifacts
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/revisions/{revision_id}:
+    get:
+      description: |
+        Get a single artifact revision by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.get_revision
+      parameters:
+        - in: path
+          name: revision_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/revisions/{revision_id}/approve:
+    post:
+      description: |
+        Approve an artifact revision.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.approve_revision
+      parameters:
+        - in: path
+          name: revision_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/revisions/{revision_id}/cancel-import:
+    post:
+      description: |
+        Cancel an in-progress artifact import.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.cancel_import
+      parameters:
+        - in: path
+          name: revision_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/revisions/{revision_id}/cleanup:
+    post:
+      description: |
+        Clean up stored artifact revision data.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.cleanup_revision
+      parameters:
+        - in: path
+          name: revision_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/revisions/{revision_id}/reject:
+    post:
+      description: |
+        Reject an artifact revision.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.reject_revision
+      parameters:
+        - in: path
+          name: revision_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts
+  /v2/artifacts/search:
+    post:
+      description: |
+        Search artifacts with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/artifacts.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchArtifactsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/artifacts

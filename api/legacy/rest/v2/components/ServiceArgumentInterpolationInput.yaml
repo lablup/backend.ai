@@ -1,0 +1,13 @@
+ServiceArgumentInterpolationInput:
+  properties:
+    delimiters:
+      description: Delimiters that mark the variables to fill in the service arguments.
+      items:
+        $ref: '#/components/schemas/ServiceArgumentInterpolationDelimiterInput'
+      minItems: 1
+      title: Delimiters
+      type: array
+  required:
+    - delimiters
+  title: ServiceArgumentInterpolationInput
+  type: object

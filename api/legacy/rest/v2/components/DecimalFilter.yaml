@@ -1,0 +1,53 @@
+DecimalFilter:
+  description: Filter for decimal fields supporting equality and comparison operations.
+  properties:
+    equals:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Exact decimal match
+      title: Equals
+    greater_than:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Greater than this decimal
+      title: Greater Than
+    greater_than_or_equal:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Greater than or equal to this decimal
+      title: Greater Than Or Equal
+    less_than:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Less than this decimal
+      title: Less Than
+    less_than_or_equal:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Less than or equal to this decimal
+      title: Less Than Or Equal
+    not_equals:
+      anyOf:
+        - type: number
+        - type: string
+        - type: "null"
+      default: null
+      description: Not equal to this decimal
+      title: Not Equals
+  title: DecimalFilter
+  type: object

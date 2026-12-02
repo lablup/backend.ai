@@ -1,0 +1,168 @@
+"""
+Added in 26.4.2. Filter criteria for querying login sessions.
+"""
+input LoginSessionFilter {
+  userId: UUIDFilter = null
+  status: LoginSessionStatusFilter = null
+  """
+  Filter by the access key associated with the session.
+  """
+  accessKey: StringFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `userId`.")
+  createdAt: DateTimeFilter = null
+  lastAccessedAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by login session ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [LoginSessionFilter!] = null
+  OR: [LoginSessionFilter!] = null
+  NOT: [LoginSessionFilter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for login sessions.
+"""
+input LoginSessionOrderBy {
+  field: LoginSessionOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering login sessions.
+"""
+enum LoginSessionOrderField {
+  CREATED_AT
+  STATUS
+  LAST_ACCESSED_AT
+}
+
+"""
+Added in 26.4.2. Status of a login session.
+"""
+enum LoginSessionStatus {
+  ACTIVE
+  INVALIDATED
+  REVOKED
+}
+
+"""
+Added in 26.4.2. Filter for login session status field.
+"""
+input LoginSessionStatusFilter {
+  equals: LoginSessionStatus = null
+  """
+  The in field.
+  """
+  in: [LoginSessionStatus!] = null
+  """
+  Excludes exact status match.
+  """
+  notEquals: LoginSessionStatus = null
+  notIn: [LoginSessionStatus!] = null
+}
+
+"""
+Added in 26.4.2. Represents a login session entry tracking user authentication sessions.
+"""
+type LoginSessionV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the login session.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user who owns the session.
+  """
+  userId: UUID!
+  """
+  Access key associated with the session.
+  """
+  accessKey: String! @deprecated(reason: "Deprecated since 26.10.0. Use `userId`.")
+  """
+  Current status of the login session.
+  """
+  status: LoginSessionStatus!
+  """
+  Timestamp when the session was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp when the session was last accessed.
+  """
+  lastAccessedAt: DateTime
+  """
+  Timestamp when the session was invalidated.
+  """
+  invalidatedAt: DateTime
+  """
+  Added in 26.4.3. The user who owns this login session.
+  """
+  user: UserV2
+}
+
+"""
+Added in 26.4.2. Connection type for paginated login session results.
+"""
+type LoginSessionV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [LoginSessionV2Edge!]!
+  """
+  Total number of login sessions matching the query.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type LoginSessionV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: LoginSessionV2!
+}
+
+"""
+Added in 26.4.2. Payload returned after revoking a login session.
+"""
+type RevokeLoginSessionPayload {
+  """
+  Whether the revocation was successful
+  """
+  success: Boolean!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Revoke a login session. (admin only)
+  """
+  adminRevokeLoginSession(sessionId: UUID!): RevokeLoginSessionPayload
+  """
+  Added in 26.4.2. Revoke a login session owned by the current user.
+  """
+  myRevokeLoginSession(sessionId: UUID!): RevokeLoginSessionPayload
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Query login sessions with pagination and filtering. (admin only)
+  """
+  adminLoginSessionsV2(filter: LoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): LoginSessionV2Connection
+  """
+  Added in 26.4.2. Query login sessions of the current user with pagination and filtering.
+  """
+  myLoginSessionsV2(filter: LoginSessionFilter = null, orderBy: [LoginSessionOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): LoginSessionV2Connection
+}

@@ -1,0 +1,167 @@
+"""
+Added in 26.4.2. Create model card payload.
+"""
+type CreateModelCardPayload {
+  """
+  The created model card.
+  """
+  modelCard: ModelCardV2!
+}
+
+"""
+Added in 26.4.2. Delete model card payload.
+"""
+type DeleteModelCardPayload {
+  """
+  ID of the deleted model card.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.4.2. Scope for querying available presets that satisfy a model card's resource requirements.
+"""
+input ModelCardAvailablePresetsScope {
+  """
+  Model card UUID to check resource requirements against.
+  """
+  modelCardId: UUID!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped model card query. Each list is OR'd internally, and every scope named is authorized before the read runs.
+"""
+input ModelCardScope {
+  """
+  Added in 26.9.0. Domains whose model cards are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Projects whose model cards are being read.
+  """
+  project: [UUIDScope!] = null
+  """
+  Added in 26.9.0. Users whose model cards are being read.
+  """
+  user: [UUIDScope!] = null
+}
+
+"""
+Added in 26.9.0. Uses narrowing a model card query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only model cards the caller can read are returned, even when a listed entity is tied to others.
+"""
+input ModelCardUsage {
+  """
+  Entities the model card uses, whose ids narrow the read.
+  """
+  uses: ModelCardUses = null
+}
+
+"""
+Added in 26.9.0. Entities a model card uses, whose ids narrow the read.
+"""
+input ModelCardUses {
+  """
+  VFolders the model card is built on.
+  """
+  vfolder: [UUID!] = null
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk model card operation: the model cards processed and the ones that failed.
+"""
+type PartialBulkModelCardsPayload {
+  """
+  The model cards processed, as they now stand.
+  """
+  successes: [ModelCardV2!]!
+  """
+  The model cards not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several model cards, each answered for separately.
+"""
+input PartialBulkPurgeModelCardsInput {
+  """
+  IDs of the model cards to purge.
+  """
+  ids: [UUID!]!
+  """
+  Options for the purge.
+  """
+  options: DeleteModelCardV2Options = null
+}
+
+"""
+Added in 26.10.0. Input for updating several model cards, each answered for separately.
+"""
+input PartialBulkUpdateModelCardsInput {
+  """
+  The model cards to update, each with its ID and fields.
+  """
+  items: [UpdateModelCardV2Input!]!
+}
+
+"""
+Added in 26.10.0. Payload for model card purge.
+"""
+type PurgeModelCardPayload {
+  """
+  Global ID of the purged model card.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged model card.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Update model card payload.
+"""
+type UpdateModelCardPayload {
+  """
+  The updated model card.
+  """
+  modelCard: ModelCardV2!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a model card (admin only).
+  """
+  adminCreateModelCardV2(input: CreateModelCardV2Input!): CreateModelCardPayload
+  """
+  Added in 26.4.2. Update a model card (admin only).
+  """
+  adminUpdateModelCardV2(input: UpdateModelCardV2Input!): UpdateModelCardPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateModelCardV2`.")
+  """
+  Added in 26.4.2. Delete a model card (admin only).
+  """
+  adminDeleteModelCardV2(id: UUID!, options: DeleteModelCardV2Options = null): DeleteModelCardPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeModelCardV2`.")
+  """
+  Added in 26.10.0. Update a model card. Only provided fields will be updated.
+  """
+  updateModelCardV2(input: UpdateModelCardV2Input!): UpdateModelCardPayload!
+  """
+  Added in 26.10.0. Purge a model card. The options decide whether its vfolder is moved to the trash.
+  """
+  purgeModelCardV2(id: UUID!, options: DeleteModelCardV2Options = null): PurgeModelCardPayload!
+  """
+  Added in 26.10.0. Update several model cards, answering for each one.
+  """
+  partialBulkUpdateModelCardsV2(input: PartialBulkUpdateModelCardsInput!): PartialBulkModelCardsPayload!
+  """
+  Added in 26.10.0. Purge several model cards, answering for each one.
+  """
+  partialBulkPurgeModelCardsV2(input: PartialBulkPurgeModelCardsInput!): PartialBulkModelCardsPayload!
+}
+
+extend type ModelCard implements Node @key(fields: "id") {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+}

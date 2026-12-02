@@ -1,0 +1,66 @@
+EntityLabelFilter:
+  description: |-
+    Filter over label rows.
+
+    One instance matches a single label at a time, so `key` and `value` given together
+    constrain the same label rather than two different ones.
+  properties:
+    AND:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/EntityLabelFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: All conditions must match
+      title: And
+    NOT:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/EntityLabelFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: None of the conditions must match
+      title: Not
+    OR:
+      anyOf:
+        - items:
+            $ref: '#/components/schemas/EntityLabelFilter'
+          type: array
+        - type: "null"
+      default: null
+      description: At least one condition must match
+      title: Or
+    entity_id:
+      anyOf:
+        - $ref: '#/components/schemas/UUIDFilter'
+        - type: "null"
+      default: null
+      description: ID of the labeled entity
+    entity_type:
+      anyOf:
+        - $ref: '#/components/schemas/StringFilter'
+        - type: "null"
+      default: null
+      description: Type of the labeled entity
+    field_id:
+      anyOf:
+        - $ref: '#/components/schemas/UUIDFilter'
+        - type: "null"
+      default: null
+      description: Added in 26.10.0. Filter by label ID
+    key:
+      anyOf:
+        - $ref: '#/components/schemas/StringFilter'
+        - type: "null"
+      default: null
+      description: Label key filter
+    value:
+      anyOf:
+        - $ref: '#/components/schemas/StringFilter'
+        - type: "null"
+      default: null
+      description: Label value filter
+  title: EntityLabelFilter
+  type: object

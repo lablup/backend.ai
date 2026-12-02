@@ -1,0 +1,155 @@
+"""
+Added in 26.4.2. Result of a login attempt.
+"""
+enum LoginAttemptResult {
+  SUCCESS
+  FAILED_INVALID_CREDENTIALS
+  FAILED_USER_INACTIVE
+  FAILED_BLOCKED
+  FAILED_PASSWORD_EXPIRED
+  FAILED_REJECTED_BY_HOOK
+  FAILED_SESSION_ALREADY_EXISTS
+  LOGOUT
+  REVOKED_BY_ADMIN
+  REVOKED_BY_USER
+  EVICTED
+  EXPIRED
+}
+
+"""
+Added in 26.4.2. Filter criteria for querying login history.
+"""
+input LoginHistoryFilter {
+  domainName: StringFilter = null
+  result: LoginHistoryResultFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by login history ID.
+  """
+  fieldId: UUIDFilter = null
+  AND: [LoginHistoryFilter!] = null
+  OR: [LoginHistoryFilter!] = null
+  NOT: [LoginHistoryFilter!] = null
+}
+
+"""
+Added in 26.4.2. Ordering specification for login history.
+"""
+input LoginHistoryOrderBy {
+  field: LoginHistoryOrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.4.2. Fields available for ordering login history.
+"""
+enum LoginHistoryOrderField {
+  CREATED_AT
+  RESULT
+  DOMAIN_NAME
+}
+
+"""
+Added in 26.4.2. Filter for login attempt result field.
+"""
+input LoginHistoryResultFilter {
+  equals: LoginAttemptResult = null
+  """
+  The in field.
+  """
+  in: [LoginAttemptResult!] = null
+  """
+  Excludes exact result match.
+  """
+  notEquals: LoginAttemptResult = null
+  notIn: [LoginAttemptResult!] = null
+}
+
+"""
+Added in 26.4.2. Represents a login history entry tracking user authentication attempts.
+"""
+type LoginHistoryV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the login history record.
+  """
+  fieldId: UUID!
+  """
+  UUID of the user who attempted to log in.
+  """
+  userId: UUID!
+  """
+  Domain name of the user at the time of the attempt.
+  """
+  domainName: String!
+  """
+  Result of the login attempt.
+  """
+  result: LoginAttemptResult!
+  """
+  Detailed reason for the login failure.
+  """
+  failReason: String
+  """
+  Added in 26.9.0. IP address of the request that produced this entry, masked per the client IP masking policy. Null when the policy records none, or when the address was unavailable or unusable.
+  """
+  clientIp: String
+  """
+  Timestamp when the login attempt occurred.
+  """
+  createdAt: DateTime!
+  """
+  Added in 26.4.3. The user who attempted to log in.
+  """
+  user: UserV2
+  """
+  Added in 26.4.3. The domain at the time of the login attempt.
+  """
+  domain: DomainV2
+}
+
+"""
+Added in 26.4.2. Connection type for paginated login history results.
+"""
+type LoginHistoryV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [LoginHistoryV2Edge!]!
+  """
+  Total number of login history entries matching the query.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type LoginHistoryV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: LoginHistoryV2!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Query login history with pagination and filtering. (admin only)
+  """
+  adminLoginHistoryV2(filter: LoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): LoginHistoryV2Connection
+  """
+  Added in 26.4.2. Query login history of the current user with pagination and filtering.
+  """
+  myLoginHistoryV2(filter: LoginHistoryFilter = null, orderBy: [LoginHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): LoginHistoryV2Connection
+}

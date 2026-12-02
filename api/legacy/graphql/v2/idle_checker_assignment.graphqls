@@ -1,0 +1,285 @@
+"""
+Added in 26.8.0. Binds a global idle checker to a single scope. Requires permission on the given scope (subject to RBAC).
+"""
+input CreateIdleCheckerAssignmentInput {
+  """
+  Scope the checker is bound to.
+  """
+  scope: IdleCheckerScopeRef!
+  """
+  Idle checker to bind.
+  """
+  idleCheckerId: UUID!
+  """
+  Whether the assignment participates in idle checking.
+  """
+  enabled: Boolean! = true
+}
+
+"""
+Added in 26.8.0. Returns the created idle checker assignment. The node contains the server-assigned identifier and timestamps.
+"""
+type CreateIdleCheckerAssignmentPayload {
+  """
+  Created idle checker assignment.
+  """
+  idleCheckerAssignment: IdleCheckerAssignment!
+}
+
+"""
+Added in 26.8.0. Represents one association between a scope and a reusable idle checker. The scope and checker are the assignment's immutable identity; the enabled flag controls whether the association participates.
+"""
+type IdleCheckerAssignment implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Kind of the bound scope.
+  """
+  scopeType: IdleCheckerScopeType!
+  """
+  Scope identifier, interpreted according to the scope type.
+  """
+  scopeId: UUID!
+  """
+  ID of the bound idle checker.
+  """
+  idleCheckerId: UUID!
+  """
+  Whether the assignment participates in idle checking.
+  """
+  enabled: Boolean!
+  """
+  Creation timestamp.
+  """
+  createdAt: DateTime!
+  """
+  Last update timestamp.
+  """
+  updatedAt: DateTime!
+  """
+  The bound idle checker definition.
+  """
+  idleChecker: IdleChecker!
+}
+
+"""
+Added in 26.8.0. Provides a paginated collection of idle checker assignments. The count reports all records matching the supplied filter.
+"""
+type IdleCheckerAssignmentConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [IdleCheckerAssignmentEdge!]!
+  """
+  Total number of matching idle checker assignments.
+  """
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type IdleCheckerAssignmentEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: IdleCheckerAssignment!
+}
+
+"""
+Added in 26.8.0. Defines criteria for searching idle checker assignments. Nested logical fields can combine or negate multiple criteria.
+"""
+input IdleCheckerAssignmentFilter {
+  """
+  Scope type filter.
+  """
+  scopeType: IdleCheckerScopeTypeFilter = null
+  """
+  Scope identifier filter.
+  """
+  scopeId: UUIDFilter = null
+  """
+  Bound idle checker ID filter.
+  """
+  idleCheckerId: UUIDFilter = null
+  """
+  Filter by the enabled flag.
+  """
+  enabled: Boolean = null
+  """
+  Creation timestamp filter.
+  """
+  createdAt: DateTimeFilter = null
+  """
+  Update timestamp filter.
+  """
+  updatedAt: DateTimeFilter = null
+  """
+  Match all nested filters.
+  """
+  AND: [IdleCheckerAssignmentFilter!] = null
+  """
+  Match any nested filter.
+  """
+  OR: [IdleCheckerAssignmentFilter!] = null
+  """
+  Negate nested filters.
+  """
+  NOT: [IdleCheckerAssignmentFilter!] = null
+}
+
+"""
+Added in 26.8.0. Defines one ordering rule for an idle checker assignment search. Multiple rules are applied in the order they are supplied.
+"""
+input IdleCheckerAssignmentOrderBy {
+  """
+  Order field.
+  """
+  field: IdleCheckerAssignmentOrderField!
+  """
+  Order direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.8.0. Lists fields that can determine idle checker assignment result order. Each field is paired with an ascending or descending direction.
+"""
+enum IdleCheckerAssignmentOrderField {
+  SCOPE_TYPE
+  ENABLED
+  CREATED_AT
+  UPDATED_AT
+}
+
+"""
+Added in 26.8.0. Scope for the scoped idle checker assignment query. All items are OR'd; the item list must not be empty.
+"""
+input IdleCheckerAssignmentScope {
+  """
+  Scope-tagged items (OR across all items).
+  """
+  items: [IdleCheckerScopeRef!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk idle checker assignment operation: the assignments processed and the ones that failed.
+"""
+type PartialBulkIdleCheckerAssignmentsPayload {
+  """
+  The assignments processed, as they stood when processed.
+  """
+  successes: [IdleCheckerAssignment!]!
+  """
+  The assignments not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for purging several idle checker assignments, each answered for separately.
+"""
+input PartialBulkPurgeIdleCheckerAssignmentsInput {
+  """
+  IDs of the idle checker assignments to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several idle checker assignments, each answered for separately.
+"""
+input PartialBulkUpdateIdleCheckerAssignmentsInput {
+  """
+  The assignments to update, each with its new enabled state.
+  """
+  items: [UpdateIdleCheckerAssignmentInput!]!
+}
+
+"""
+Added in 26.8.0. Identifies the idle checker assignment to purge.
+"""
+input PurgeIdleCheckerAssignmentInput {
+  """
+  Idle checker assignment ID to purge.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.8.0. Confirms that an idle checker assignment was permanently removed. The returned identifier refers to the deleted assignment.
+"""
+type PurgeIdleCheckerAssignmentPayload {
+  """
+  Purged idle checker assignment ID.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.8.0. Updates an idle checker assignment's enabled state. The bound scope and checker are immutable; rebind by purging and recreating.
+"""
+input UpdateIdleCheckerAssignmentInput {
+  """
+  Idle checker assignment ID to update.
+  """
+  id: UUID!
+  """
+  New enabled state.
+  """
+  enabled: Boolean!
+}
+
+"""
+Added in 26.8.0. Returns the idle checker assignment after an update is applied. The node reflects the complete persisted state, including unchanged fields.
+"""
+type UpdateIdleCheckerAssignmentPayload {
+  """
+  Updated idle checker assignment.
+  """
+  idleCheckerAssignment: IdleCheckerAssignment!
+}
+
+extend type Mutation {
+  """
+  Added in 26.8.0. Binds a global idle checker to a scope (super admin only).
+  """
+  adminCreateIdleCheckerAssignment(input: CreateIdleCheckerAssignmentInput!): CreateIdleCheckerAssignmentPayload!
+  """
+  Added in 26.8.0. Updates an idle checker assignment's enabled state. Requires permission on the assignment's scope (subject to RBAC).
+  """
+  updateIdleCheckerAssignment(input: UpdateIdleCheckerAssignmentInput!): UpdateIdleCheckerAssignmentPayload!
+  """
+  Added in 26.8.0. Permanently removes an idle checker assignment. Requires permission on the assignment's scope (subject to RBAC).
+  """
+  purgeIdleCheckerAssignment(input: PurgeIdleCheckerAssignmentInput!): PurgeIdleCheckerAssignmentPayload!
+  """
+  Added in 26.10.0. Updates several idle checker assignments' enabled state, answering for each one. Each item requires permission on its assignment's scope (subject to RBAC).
+  """
+  partialBulkUpdateIdleCheckerAssignments(input: PartialBulkUpdateIdleCheckerAssignmentsInput!): PartialBulkIdleCheckerAssignmentsPayload!
+  """
+  Added in 26.10.0. Permanently removes several idle checker assignments, answering for each one. Each item requires permission on its assignment's scope (subject to RBAC).
+  """
+  partialBulkPurgeIdleCheckerAssignments(input: PartialBulkPurgeIdleCheckerAssignmentsInput!): PartialBulkIdleCheckerAssignmentsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.8.0. Searches idle checker assignments across all scopes with filtering, ordering, and pagination (super admin only).
+  """
+  adminIdleCheckerAssignments(filter: IdleCheckerAssignmentFilter = null, orderBy: [IdleCheckerAssignmentOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): IdleCheckerAssignmentConnection!
+  """
+  Added in 26.8.0. Searches idle checker assignments within the given scopes. All scope items are OR'd, at least one item is required, and each item requires permission on that scope (subject to RBAC).
+  """
+  scopedIdleCheckerAssignments(scope: IdleCheckerAssignmentScope!, filter: IdleCheckerAssignmentFilter = null, orderBy: [IdleCheckerAssignmentOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): IdleCheckerAssignmentConnection!
+}

@@ -1,0 +1,383 @@
+components:
+  schemas:
+    CreateLoginClientTypeInput:
+      description: Input for creating a new login client type.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Optional free-text description shown to administrators.
+          title: Description
+        name:
+          description: Unique login client type name (e.g. 'core', 'webui').
+          maxLength: 64
+          minLength: 1
+          title: Name
+          type: string
+      required:
+        - name
+      title: CreateLoginClientTypeInput
+      type: object
+    LoginClientTypeFilter:
+      description: Filter criteria for login client type search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginClientTypeFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginClientTypeFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginClientTypeFilter'
+              type: array
+            - type: "null"
+          default: null
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by creation datetime.
+        description:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by description.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by login client type ID.
+        modified_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by last modification datetime.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by name.
+      title: LoginClientTypeFilter
+      type: object
+    LoginClientTypeOrder:
+      description: Single ordering criterion for login client type search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction.
+        field:
+          $ref: '#/components/schemas/LoginClientTypeOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: LoginClientTypeOrder
+      type: object
+    LoginClientTypeOrderField:
+      description: Fields available for ordering login client types.
+      enum:
+        - name
+        - created_at
+        - modified_at
+      title: LoginClientTypeOrderField
+      type: string
+    NonEmptyList_PartialBulkUpdateLoginClientTypeItemInput_:
+      items:
+        $ref: '#/components/schemas/PartialBulkUpdateLoginClientTypeItemInput'
+      minItems: 1
+      type: array
+    PartialBulkPurgeLoginClientTypesInput:
+      description: Input for purging several login client types, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the login client types to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeLoginClientTypesInput
+      type: object
+    PartialBulkUpdateLoginClientTypeItemInput:
+      description: One login client type of a partial bulk update and the fields to update on it.
+      properties:
+        id:
+          description: ID of the login client type to update.
+          format: uuid
+          title: Id
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateLoginClientTypeInput'
+          description: Fields to update on the login client type.
+      required:
+        - id
+        - input
+      title: PartialBulkUpdateLoginClientTypeItemInput
+      type: object
+    PartialBulkUpdateLoginClientTypesInput:
+      description: Input for updating several login client types, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_PartialBulkUpdateLoginClientTypeItemInput_'
+          description: The login client types to update, each with its fields.
+      required:
+        - items
+      title: PartialBulkUpdateLoginClientTypesInput
+      type: object
+    SearchLoginClientTypesInput:
+      description: Input for paginated login client type search.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/LoginClientTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: maximum number of results.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: number of results to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/LoginClientTypeOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Ordering criteria.
+          title: Order
+      title: SearchLoginClientTypesInput
+      type: object
+    UpdateLoginClientTypeInput:
+      description: |-
+        Input for updating a login client type.
+
+        Every field defaults to UNSET (no change). ``description`` accepts ``null`` to clear.
+      properties:
+        description:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated description. Omit to leave unchanged; null clears.
+          title: Description
+        name:
+          anyOf:
+            - maxLength: 64
+              minLength: 1
+              type: string
+            - type: "null"
+          description: Updated name. Omit to leave unchanged.
+          title: Name
+      title: UpdateLoginClientTypeInput
+      type: object
+paths:
+  /v2/login-client-types/:
+    post:
+      description: |
+        Create a new login client type (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/login-client-types.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLoginClientTypeInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+  /v2/login-client-types/{login_client_type_id}:
+    delete:
+      description: |
+        Permanently remove a login client type.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.purge
+      parameters:
+        - in: path
+          name: login_client_type_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+    get:
+      description: |
+        Get a login client type by id (authenticated users).
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.get
+      parameters:
+        - in: path
+          name: login_client_type_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+    patch:
+      description: |
+        Update a login client type.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.update
+      parameters:
+        - in: path
+          name: login_client_type_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLoginClientTypeInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+  /v2/login-client-types/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several login client types, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeLoginClientTypesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+  /v2/login-client-types/partial-bulk-update:
+    post:
+      description: |
+        Update several login client types, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateLoginClientTypesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types
+  /v2/login-client-types/search:
+    post:
+      description: |
+        Search login client types with filter/order/pagination.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/login-client-types.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchLoginClientTypesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/login-client-types

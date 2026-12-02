@@ -1,0 +1,407 @@
+components:
+  schemas:
+    AdminSearchObjectStoragesInput:
+      description: Input for admin-scoped paginated object storage search.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: start cursor (exclusive)'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor-based: end cursor (exclusive)'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ObjectStorageFilter'
+            - type: "null"
+          default: null
+          description: Filter criteria.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items after cursor'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor-based: number of items before cursor'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: maximum number of results.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset-based: number of results to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ObjectStorageOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Ordering criteria.
+          title: Order
+      title: AdminSearchObjectStoragesInput
+      type: object
+    CreateObjectStorageInput:
+      description: Input for creating an object storage.
+      properties:
+        access_key:
+          description: Access key for authentication
+          title: Access Key
+          type: string
+        endpoint:
+          description: Endpoint URL of the object storage
+          title: Endpoint
+          type: string
+        host:
+          description: Host address of the object storage
+          title: Host
+          type: string
+        name:
+          description: Object storage name
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        region:
+          description: Region of the object storage
+          title: Region
+          type: string
+        secret_key:
+          description: Secret key for authentication
+          title: Secret Key
+          type: string
+      required:
+        - name
+        - host
+        - access_key
+        - secret_key
+        - endpoint
+        - region
+      title: CreateObjectStorageInput
+      type: object
+    DeleteObjectStorageInput:
+      description: Input for deleting an object storage.
+      properties:
+        id:
+          description: Object storage ID to delete
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteObjectStorageInput
+      type: object
+    NonEmptyList_UpdateObjectStorageInput_:
+      items:
+        $ref: '#/components/schemas/UpdateObjectStorageInput'
+      minItems: 1
+      type: array
+    ObjectStorageFilter:
+      description: Filter criteria for object storage search.
+      properties:
+        host:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by storage host.
+        name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by storage name.
+      title: ObjectStorageFilter
+      type: object
+    ObjectStorageOrder:
+      description: Single ordering criterion for object storage search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Sort direction.
+        field:
+          $ref: '#/components/schemas/ObjectStorageOrderField'
+          description: 'Field to order by. `CREATED_AT` is deprecated since 26.9.0: it is not used for ordering and is removed in the next release.'
+      required:
+        - field
+      title: ObjectStorageOrder
+      type: object
+    ObjectStorageOrderField:
+      description: |-
+        Fields available for ordering object storages.
+
+        ``CREATED_AT`` is deprecated since 26.9.0: the table has no such column, so the
+        value is not used for ordering. It is removed in the next release.
+      enum:
+        - name
+        - host
+        - region
+        - created_at
+      title: ObjectStorageOrderField
+      type: string
+    PartialBulkPurgeObjectStoragesInput:
+      description: Input for permanently purging several object storages, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the object storages to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeObjectStoragesInput
+      type: object
+    PartialBulkUpdateObjectStoragesInput:
+      description: Input for updating several object storages, each answered for separately.
+      properties:
+        items:
+          $ref: '#/components/schemas/NonEmptyList_UpdateObjectStorageInput_'
+          description: The object storages to update, each with its ID and fields.
+      required:
+        - items
+      title: PartialBulkUpdateObjectStoragesInput
+      type: object
+    UpdateObjectStorageInput:
+      description: Input for updating an object storage.
+      properties:
+        access_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated access key. Omit to leave unchanged.
+          title: Access Key
+        endpoint:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated endpoint URL. Omit to leave unchanged.
+          title: Endpoint
+        host:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated host address. Omit to leave unchanged.
+          title: Host
+        id:
+          description: Object storage ID to update
+          format: uuid
+          title: Id
+          type: string
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated name of the object storage. Omit to leave unchanged.
+          title: Name
+        region:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated region. Omit to leave unchanged; null clears.
+          title: Region
+        secret_key:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: Updated secret key. Omit to leave unchanged.
+          title: Secret Key
+      required:
+        - id
+      title: UpdateObjectStorageInput
+      type: object
+paths:
+  /v2/object-storages:
+    post:
+      description: |
+        Create a new object storage.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/object-storages.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateObjectStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+  /v2/object-storages/{storage_id}:
+    delete:
+      description: |
+        Permanently remove an object storage.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/object-storages.purge
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+    get:
+      description: |
+        Get a single object storage by ID.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/object-storages.get
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+    patch:
+      description: |
+        Update an existing object storage. The path ID wins over the ID in the body.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/object-storages.update
+      parameters:
+        - in: path
+          name: storage_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateObjectStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+  /v2/object-storages/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/object-storages/{storage_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/object-storages.delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteObjectStorageInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+  /v2/object-storages/partial-bulk-purge:
+    post:
+      description: |
+        Permanently remove several object storages, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/object-storages.partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeObjectStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+  /v2/object-storages/partial-bulk-update:
+    post:
+      description: |
+        Update several object storages, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/object-storages.partial_bulk_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateObjectStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages
+  /v2/object-storages/search:
+    post:
+      description: |
+        Search object storages with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/object-storages.search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchObjectStoragesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/object-storages

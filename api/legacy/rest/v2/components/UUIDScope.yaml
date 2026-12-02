@@ -1,0 +1,16 @@
+UUIDScope:
+  description: |-
+    Single-UUID scope item wrapper.
+
+    A thin wrapper around a UUID used as a scope item. The wrapper exists so
+    that scope-input lists stay structurally uniform with other scope item
+    types and leave room for per-item metadata in the future.
+  properties:
+    value:
+      format: uuid
+      title: Value
+      type: string
+  required:
+    - value
+  title: UUIDScope
+  type: object

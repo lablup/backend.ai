@@ -1,0 +1,934 @@
+"""
+Added in 26.4.2. Create deployment revision preset input.
+"""
+input CreateDeploymentRevisionPresetInput {
+  """
+  Runtime variant ID.
+  """
+  runtimeVariantId: UUID!
+  """
+  Preset name.
+  """
+  name: String!
+  """
+  Default open_to_public for deployments created from this preset.
+  """
+  openToPublic: Boolean = null
+  """
+  Default replica count for deployments created from this preset.
+  """
+  replicaCount: Int!
+  """
+  Default revision history limit for deployments created from this preset.
+  """
+  revisionHistoryLimit: Int = null
+  """
+  Default deployment strategy for deployments created from this preset.
+  """
+  deploymentStrategy: PresetDeploymentStrategyInput!
+  """
+  Added in 26.4.4. Container image to run the inference server.
+  """
+  imageId: UUID!
+  """
+  Added in 26.4.4. Detailed explanation of when and why to use this preset configuration.
+  """
+  description: String = null
+  """
+  Added in 26.4.4. Parsed model definition specifying health checks, ports, and service configuration for the inference endpoint. Optional; name/model_path may be omitted to inherit merge-chain defaults.
+  """
+  modelDefinition: PresetModelDefinitionInput = null
+  """
+  Added in 26.4.4. Resource slot allocations (e.g. cpu, mem, cuda.device).
+  """
+  resourceSlots: [ResourceSlotEntryInput!] = null
+  """
+  Added in 26.4.4. Additional resource options such as shared memory (shmem) size.
+  """
+  resourceOpts: [ResourceOptsEntryInput!] = null
+  """
+  Added in 26.4.4. Deployment topology mode (single-node or multi-node).
+  """
+  clusterMode: ClusterMode!
+  """
+  Added in 26.4.4. Number of worker nodes in the cluster.
+  """
+  clusterSize: Int!
+  """
+  Added in 26.4.4. Command to start the inference server process inside the container.
+  """
+  startupCommand: String = null
+  """
+  Added in 26.4.4. Script executed before the main process starts (e.g. to download model weights).
+  """
+  bootstrapScript: String = null
+  """
+  Added in 26.4.4. Environment variables injected into the inference container.
+  """
+  environ: [EnvironEntryInput!] = null
+  """
+  Added in 26.4.4. Runtime variant preset values applied when using this deployment preset.
+  """
+  presetValues: [RuntimeVariantPresetValueEntryInput!] = null
+}
+
+"""
+Added in 26.4.2. Create deployment revision preset payload.
+"""
+type CreateDeploymentRevisionPresetPayload {
+  """
+  The created preset.
+  """
+  preset: DeploymentRevisionPreset!
+}
+
+"""
+Added in 26.4.2. Delete deployment revision preset payload.
+"""
+type DeleteDeploymentRevisionPresetPayload {
+  """
+  ID of the deleted preset.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.4.2. A reusable deployment configuration template. Users select a preset when deploying a model to automatically populate resource allocation, execution settings, and runtime-specific parameters. Each preset is designed for a specific runtime variant and captures the full configuration needed to launch an inference service.
+"""
+type DeploymentRevisionPreset implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the deployment revision preset.
+  """
+  entityId: UUID!
+  """
+  The runtime variant this preset is designed for (e.g., vLLM, SGLang).
+  """
+  runtimeVariantId: UUID!
+  """
+  Display name of this deployment configuration template.
+  """
+  name: String!
+  """
+  Detailed explanation of when and why to use this preset configuration.
+  """
+  description: String
+  """
+  Display ordering among presets of the same runtime variant, with lower values shown first.
+  """
+  rank: Int!
+  """
+  Cluster topology settings defining single-node or multi-node deployment.
+  """
+  cluster: PresetClusterSpec!
+  """
+  Compute resource allocation including CPU, memory, and accelerators.
+  """
+  resource: PresetResourceAllocation!
+  """
+  Container execution configuration including image, startup command, and environment.
+  """
+  execution: PresetExecutionSpec!
+  """
+  Deployment-level default values (open_to_public, replica_count, revision_history_limit, deployment_strategy) provided by this preset.
+  """
+  deploymentDefaults: PresetDeploymentDefaults!
+  """
+  Parsed model definition specifying health checks, ports, and service configuration for the inference endpoint.
+  """
+  modelDefinition: PresetModelDefinition
+  """
+  List of runtime variant preset values applied when using this deployment preset to auto-configure runtime parameters.
+  """
+  presetValues: [RuntimeVariantPresetValueEntry!]!
+  """
+  Timestamp when this deployment preset was created.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the last modification to this deployment preset.
+  """
+  updatedAt: DateTime
+  """
+  Added in 26.4.3. The runtime variant this preset is designed for.
+  """
+  runtimeVariant: RuntimeVariant
+  """
+  Added in 26.4.4. The container image used to run the inference server. None when the preset does not specify an image.
+  """
+  image: ImageV2
+  """
+  Added in 26.4.2. Resource slot allocations for this preset.
+  """
+  resourceSlots(filter: AllocatedResourceSlotFilter = null, orderBy: [AllocatedResourceSlotOrderBy!] = null): [AllocatedResourceSlot!]
+}
+
+"""
+Added in 26.4.2. Paginated list of deployment revision presets.
+"""
+type DeploymentRevisionPresetConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [DeploymentRevisionPresetEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type DeploymentRevisionPresetEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: DeploymentRevisionPreset!
+}
+
+"""
+Added in 26.4.2. A single environment variable key-value pair injected into the inference container when a deployment revision preset is applied.
+"""
+type DeploymentRevisionPresetEnvironEntry {
+  """
+  The environment variable name (e.g., CUDA_VISIBLE_DEVICES, HF_HOME).
+  """
+  key: String!
+  """
+  The value assigned to the environment variable.
+  """
+  value: String!
+}
+
+"""
+Added in 26.4.2. Filter for deployment revision presets.
+"""
+input DeploymentRevisionPresetFilter {
+  """
+  Added in 26.4.4. Filter by preset ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by preset ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Name filter.
+  """
+  name: StringFilter = null
+  """
+  Variant ID filter.
+  """
+  runtimeVariantId: UUIDFilter = null
+  """
+  Added in 26.10.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [DeploymentRevisionPresetFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [DeploymentRevisionPresetFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [DeploymentRevisionPresetFilter!] = null
+}
+
+"""
+Added in 26.4.2. Order specification for deployment revision presets.
+"""
+input DeploymentRevisionPresetOrderBy {
+  """
+  Field to order by.
+  """
+  field: DeploymentRevisionPresetOrderField!
+  """
+  ASC or DESC.
+  """
+  direction: String! = "ASC"
+}
+
+"""
+Added in 26.4.2. Order fields for deployment revision presets.
+"""
+enum DeploymentRevisionPresetOrderField {
+  NAME
+  RANK
+  CREATED_AT
+}
+
+"""
+Added in 26.9.0. Uses narrowing a deployment preset query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only presets the caller can read are returned, even when a listed entity is tied to others.
+"""
+input DeploymentRevisionPresetUsage {
+  """
+  Entities whose use of the preset narrows the read.
+  """
+  usedBy: DeploymentRevisionPresetUsedBy = null
+}
+
+"""
+Added in 26.9.0. Entities whose use of a deployment preset narrows the read.
+"""
+input DeploymentRevisionPresetUsedBy {
+  """
+  Deployments whose revisions name the preset.
+  """
+  deployment: [UUID!] = null
+}
+
+"""
+Added in 26.4.4. A single environment variable entry with key and value.
+"""
+input EnvironEntryInput {
+  """
+  Environment variable key (e.g., 'CUDA_VISIBLE_DEVICES').
+  """
+  key: String!
+  """
+  Environment variable value.
+  """
+  value: String!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk preset operation: the presets processed and the ones that failed.
+"""
+type PartialBulkDeploymentRevisionPresetsPayload {
+  """
+  The presets processed.
+  """
+  successes: [DeploymentRevisionPreset!]!
+  """
+  The presets not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for permanently removing several presets, each answered for separately.
+"""
+input PartialBulkPurgeDeploymentRevisionPresetsInput {
+  """
+  IDs of the presets to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several presets, each answered for separately.
+"""
+input PartialBulkUpdateDeploymentRevisionPresetsInput {
+  """
+  The presets to update, each naming its preset by `id`.
+  """
+  items: [UpdateDeploymentRevisionPresetInput!]!
+}
+
+"""
+Added in 26.4.2. Cluster topology settings for the deployment, defining whether the inference workload runs on a single node or is distributed across multiple nodes.
+"""
+type PresetClusterSpec {
+  """
+  Deployment topology mode: 'single-node' runs on one node, 'multi-node' distributes across multiple nodes.
+  """
+  clusterMode: String!
+  """
+  Number of worker nodes in the cluster. For single-node mode, this is typically 1.
+  """
+  clusterSize: Int!
+}
+
+"""
+Added in 26.4.2. Deployment-level defaults stored on the preset. Any null field means the preset does not specify a default and callers should fall back to user input or the system default.
+"""
+type PresetDeploymentDefaults {
+  """
+  Default open_to_public for deployments created from this preset.
+  """
+  openToPublic: Boolean
+  """
+  Default replica count for deployments created from this preset.
+  """
+  replicaCount: Int
+  """
+  Default revision history limit for deployments created from this preset.
+  """
+  revisionHistoryLimit: Int
+  """
+  Default deployment strategy type (ROLLING or BLUE_GREEN).
+  """
+  deploymentStrategy: DeploymentStrategyType
+  """
+  Strategy-specific configuration (rolling or blue-green).
+  """
+  deploymentStrategySpec: JSON
+}
+
+"""
+Added in 26.4.2. Container execution configuration for the deployment, including the inference server image, startup commands, and environment variables.
+"""
+type PresetExecutionSpec {
+  """
+  UUID of the container image used to run the inference server.
+  """
+  imageId: UUID
+  """
+  Command to start the inference server process inside the container.
+  """
+  startupCommand: String
+  """
+  Script executed before the main process starts, used for setup tasks like downloading model weights.
+  """
+  bootstrapScript: String
+  """
+  Environment variables injected into the inference container.
+  """
+  environ: [DeploymentRevisionPresetEnvironEntry!]!
+}
+
+"""
+Added in 26.9.0. Configuration for a single model stored in a preset model definition.
+"""
+type PresetModelConfig {
+  """
+  Name of the model. Null when the preset omits it to inherit the runtime variant baseline's name at revision resolution.
+  """
+  name: String
+  """
+  Path to the model file. Null when the preset omits it to inherit the model mount destination at revision resolution.
+  """
+  modelPath: String
+  """
+  Configuration for the model service.
+  """
+  service: PresetModelServiceConfig
+  """
+  Metadata about the model.
+  """
+  metadata: ModelMetadata
+}
+
+"""
+Added in 26.9.0. Configuration for a single model within a preset model definition.
+"""
+input PresetModelConfigInput {
+  """
+  Name of the model. Omit to inherit the runtime variant baseline's name.
+  """
+  name: String = null
+  """
+  Path to the model file. Omit to inherit the model mount destination.
+  """
+  modelPath: String = null
+  """
+  Configuration for the model service.
+  """
+  service: PresetModelServiceConfigInput!
+  """
+  Metadata about the model.
+  """
+  metadata: PresetModelMetadataInput = null
+}
+
+"""
+Added in 26.9.0. Model definition stored in a preset; sparse fields inherit merge-chain defaults at revision resolution.
+"""
+type PresetModelDefinition {
+  """
+  List of models in the model definition.
+  """
+  models: [PresetModelConfig!]!
+}
+
+"""
+Added in 26.4.4. Model definition for a preset. Each model requires a service block; name/model_path may be omitted to inherit merge-chain defaults.
+"""
+input PresetModelDefinitionInput {
+  """
+  List of models in the model definition. Must contain at least one model.
+  """
+  models: [PresetModelConfigInput!]!
+}
+
+"""
+Added in 26.4.4. Strict health check configuration for a preset model service.
+"""
+input PresetModelHealthCheckInput {
+  """
+  Whether the route should be health-checked. When false the route activates immediately and the remaining fields are ignored.
+  """
+  enable: Boolean! = false
+  """
+  Interval in seconds between health checks.
+  """
+  interval: Float! = 10
+  """
+  Path to check for health status.
+  """
+  path: String! = "/health"
+  """
+  Maximum number of retries for health check.
+  """
+  maxRetries: Int! = 10
+  """
+  Maximum time in seconds to wait for a health check response.
+  """
+  maxWaitTime: Float! = 15
+  """
+  Expected HTTP status code for a healthy response.
+  """
+  expectedStatusCode: Int! = 200
+  """
+  Initial delay in seconds before the first health check.
+  """
+  initialDelay: Float! = 1800
+}
+
+"""
+Added in 26.4.4. Strict metadata describing a preset model entry.
+"""
+input PresetModelMetadataInput {
+  """
+  Author of the model.
+  """
+  author: String = null
+  """
+  Title of the model.
+  """
+  title: String = null
+  """
+  Version of the model.
+  """
+  version: String = null
+  """
+  Creation date of the model.
+  """
+  created: String = null
+  """
+  Last modified date of the model.
+  """
+  lastModified: String = null
+  """
+  Description of the model.
+  """
+  description: String = null
+  """
+  Task type of the model.
+  """
+  task: String = null
+  """
+  Category of the model.
+  """
+  category: String = null
+  """
+  Architecture of the model.
+  """
+  architecture: String = null
+  """
+  Frameworks used by the model.
+  """
+  framework: [String!] = null
+  """
+  Labels for the model.
+  """
+  label: [String!] = null
+  """
+  License of the model.
+  """
+  license: String = null
+  """
+  Minimum resource requirements for the model.
+  """
+  minResource: JSON = null
+}
+
+"""
+Added in 26.9.0. Service configuration for a model entry stored in a preset.
+"""
+type PresetModelServiceConfig {
+  """
+  List of pre-start actions to execute before starting the model service.
+  """
+  preStartActions: [PreStartAction!]!
+  """
+  Single-string command to start the model service.
+  """
+  command: String
+  """
+  Command to start the model service.
+  """
+  startCommand: [String!] @deprecated(reason: "Use `command` instead.")
+  """
+  Shell used to run the command. If set, the kernel runs `[shell, '-c', command]`; null or empty disables shell wrapping.
+  """
+  shell: String
+  """
+  Port number for the model service. Null when the preset omits it to inherit the runtime variant baseline's port at revision resolution.
+  """
+  port: Int
+  """
+  Health check configuration for the model service.
+  """
+  healthCheck: ModelHealthCheck
+}
+
+"""
+Added in 26.9.0. Service configuration for a preset model entry.
+"""
+input PresetModelServiceConfigInput {
+  """
+  Pre-start actions to execute before starting the model service. Provide an empty list when no pre-start actions are needed.
+  """
+  preStartActions: [PreStartActionInput!]!
+  """
+  Added in 26.7.0. Single-string command to start the model service.
+  """
+  command: String = null
+  """
+  Deprecated since 26.7.0. Command to start the model service. Do not set together with `command`; when both are set, `command` takes precedence and this field is ignored.
+  """
+  startCommand: [String!] = null@deprecated(reason: "Use `command` instead.")
+  """
+  Shell used to run the command. If set, the kernel runs `[shell, '-c', command]`; null or empty disables shell wrapping.
+  """
+  shell: String = "/bin/bash"
+  """
+  Port number for the model service. Must be greater than 1. Omit to inherit the runtime variant baseline's port.
+  """
+  port: Int = null
+  """
+  Health check configuration for the model service.
+  """
+  healthCheck: PresetModelHealthCheckInput = null
+}
+
+"""
+Added in 26.4.2. Compute resource allocation for the deployment, specifying CPU, memory, and accelerator requirements along with additional resource options.
+"""
+type PresetResourceAllocation {
+  """
+  Additional resource options such as shared memory (shmem) size.
+  """
+  resourceOpts: [ResourceOptsEntry!]!
+}
+
+"""
+Added in 26.10.0. Payload for deployment revision preset purge.
+"""
+type PurgeDeploymentRevisionPresetPayload {
+  """
+  Global ID of the purged deployment revision preset.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged deployment revision preset.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Update deployment revision preset input.
+"""
+input UpdateDeploymentRevisionPresetInput {
+  """
+  Preset ID.
+  """
+  id: UUID!
+  """
+  Added in 26.4.4. New runtime variant for the preset. Omit to leave unchanged.
+  """
+  runtimeVariantId: UUID
+  """
+  New name.
+  """
+  name: String
+  """
+  New description.
+  """
+  description: String
+  """
+  New rank.
+  """
+  rank: Int
+  """
+  Default open_to_public for deployments created from this preset. Set to null to clear.
+  """
+  openToPublic: Boolean
+  """
+  Default replica count for deployments created from this preset. Set to null to clear.
+  """
+  replicaCount: Int
+  """
+  Default revision history limit for deployments created from this preset. Set to null to clear.
+  """
+  revisionHistoryLimit: Int
+  """
+  Default deployment strategy for deployments created from this preset. Set to null to clear.
+  """
+  deploymentStrategy: PresetDeploymentStrategyInput
+  """
+  Added in 26.4.4. Container image for the inference server. Set to null to clear.
+  """
+  imageId: UUID
+  """
+  Added in 26.9.0. Model definition patch. Set to null to clear the whole model definition.
+  """
+  modelDefinition: UpdatePresetModelDefinitionInput
+  """
+  Added in 26.4.4. Container startup command. Set to null to clear.
+  """
+  startupCommand: String
+  """
+  Added in 26.4.4. Bootstrap script run before the main process. Set to null to clear.
+  """
+  bootstrapScript: String
+  """
+  Added in 26.4.4. Replace resource slot allocations. Omit to leave unchanged.
+  """
+  resourceSlots: [ResourceSlotEntryInput!]
+  """
+  Added in 26.4.4. Replace additional resource options. Omit to leave unchanged.
+  """
+  resourceOpts: [ResourceOptsEntryInput!]
+  """
+  Added in 26.4.4. New cluster topology mode. Omit to leave unchanged.
+  """
+  clusterMode: ClusterMode
+  """
+  Added in 26.4.4. New cluster size. Omit to leave unchanged.
+  """
+  clusterSize: Int
+  """
+  Added in 26.4.4. Replace environment variables. Omit to leave unchanged.
+  """
+  environ: [EnvironEntryInput!]
+  """
+  Added in 26.4.4. Replace runtime variant preset values. Omit to leave unchanged.
+  """
+  presetValues: [RuntimeVariantPresetValueEntryInput!]
+}
+
+"""
+Added in 26.4.2. Update deployment revision preset payload.
+"""
+type UpdateDeploymentRevisionPresetPayload {
+  """
+  The updated preset.
+  """
+  preset: DeploymentRevisionPreset!
+}
+
+"""
+Added in 26.9.0. Patch for a single preset model entry. Omit a field to keep its current stored value.
+"""
+input UpdatePresetModelConfigInput {
+  """
+  Name of the model. Omit to keep the current value.
+  """
+  name: String
+  """
+  Path to the model file. Omit to keep the current value.
+  """
+  modelPath: String
+  """
+  Configuration for the model service. Omit to keep the current value.
+  """
+  service: UpdatePresetModelServiceConfigInput
+  """
+  Metadata about the model. Omit to keep the current value.
+  """
+  metadata: UpdatePresetModelMetadataInput
+}
+
+"""
+Added in 26.9.0. Patch for a preset's model definition. Omit `models` to keep the current model entry.
+"""
+input UpdatePresetModelDefinitionInput {
+  """
+  Patch for the model definition's single model entry. Omit to keep the current model entry.
+  """
+  models: [UpdatePresetModelConfigInput!]
+}
+
+"""
+Added in 26.9.0. Patch for a preset model's health check. Omit a field to keep its current stored value.
+"""
+input UpdatePresetModelHealthCheckInput {
+  """
+  Whether the route should be health-checked. When false the route activates immediately and the remaining fields are ignored. Omit to keep the current value.
+  """
+  enable: Boolean
+  """
+  Interval in seconds between health checks. Omit to keep the current value.
+  """
+  interval: Float
+  """
+  Path to check for health status. Omit to keep the current value.
+  """
+  path: String
+  """
+  Maximum number of retries for health check. Omit to keep the current value.
+  """
+  maxRetries: Int
+  """
+  Maximum time in seconds to wait for a health check response. Omit to keep the current value.
+  """
+  maxWaitTime: Float
+  """
+  Expected HTTP status code for a healthy response. Omit to keep the current value.
+  """
+  expectedStatusCode: Int
+  """
+  Initial delay in seconds before the first health check. Omit to keep the current value.
+  """
+  initialDelay: Float
+}
+
+"""
+Added in 26.9.0. Patch for a preset model's metadata. Omit a field to keep its current stored value.
+"""
+input UpdatePresetModelMetadataInput {
+  """
+  Author of the model. Omit to keep the current value.
+  """
+  author: String
+  """
+  Title of the model. Omit to keep the current value.
+  """
+  title: String
+  """
+  Version of the model. Omit to keep the current value.
+  """
+  version: String
+  """
+  Creation date of the model. Omit to keep the current value.
+  """
+  created: String
+  """
+  Description of the model. Omit to keep the current value.
+  """
+  description: String
+  """
+  Task type of the model. Omit to keep the current value.
+  """
+  task: String
+  """
+  Category of the model. Omit to keep the current value.
+  """
+  category: String
+  """
+  Architecture of the model. Omit to keep the current value.
+  """
+  architecture: String
+  """
+  Frameworks used by the model. Omit to keep the current value.
+  """
+  framework: [String!]
+  """
+  Labels for the model. Omit to keep the current value.
+  """
+  label: [String!]
+  """
+  License of the model. Omit to keep the current value.
+  """
+  license: String
+  """
+  Minimum resource requirements for the model. Omit to keep the current value.
+  """
+  minResource: JSON
+}
+
+"""
+Added in 26.9.0. Patch for a preset model's service config. Omit a field to keep its current stored value.
+"""
+input UpdatePresetModelServiceConfigInput {
+  """
+  Pre-start actions to execute before starting the model service. Omit to keep the current list; provide the full replacement list to change it.
+  """
+  preStartActions: [PreStartActionInput!]
+  """
+  Single-string command to start the model service. Omit to keep the current value.
+  """
+  command: String
+  """
+  Deprecated. Command to start the model service. Use `command` instead. Omit to keep the current value.
+  """
+  startCommand: [String!] @deprecated(reason: "Use `command` instead.")
+  """
+  Shell used to run the command. If set, the kernel runs `[shell, '-c', command]`; null or empty disables shell wrapping. Omit to keep the current value.
+  """
+  shell: String
+  """
+  Port number for the model service. Must be greater than 1. Omit to keep the current value.
+  """
+  port: Int
+  """
+  Health check configuration for the model service. Omit to keep the current value.
+  """
+  healthCheck: UpdatePresetModelHealthCheckInput
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a deployment revision preset (admin only).
+  """
+  adminCreateDeploymentRevisionPreset(input: CreateDeploymentRevisionPresetInput!): CreateDeploymentRevisionPresetPayload
+  """
+  Added in 26.4.2. Update a deployment revision preset (admin only).
+  """
+  adminUpdateDeploymentRevisionPreset(input: UpdateDeploymentRevisionPresetInput!): UpdateDeploymentRevisionPresetPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateDeploymentRevisionPreset`.")
+  """
+  Added in 26.4.2. Delete a deployment revision preset (admin only).
+  """
+  adminDeleteDeploymentRevisionPreset(id: UUID!): DeleteDeploymentRevisionPresetPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeDeploymentRevisionPreset`.")
+  """
+  Added in 26.10.0. Update a deployment revision preset. Only provided fields will be updated.
+  """
+  updateDeploymentRevisionPreset(input: UpdateDeploymentRevisionPresetInput!): UpdateDeploymentRevisionPresetPayload!
+  """
+  Added in 26.10.0. Permanently remove a deployment revision preset.
+  """
+  purgeDeploymentRevisionPreset(id: UUID!): PurgeDeploymentRevisionPresetPayload!
+  """
+  Added in 26.10.0. Update several deployment revision presets, answering for each one.
+  """
+  partialBulkUpdateDeploymentRevisionPresets(input: PartialBulkUpdateDeploymentRevisionPresetsInput!): PartialBulkDeploymentRevisionPresetsPayload!
+  """
+  Added in 26.10.0. Permanently remove several deployment revision presets, answering for each one.
+  """
+  partialBulkPurgeDeploymentRevisionPresets(input: PartialBulkPurgeDeploymentRevisionPresetsInput!): PartialBulkDeploymentRevisionPresetsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Search deployment revision presets.
+  """
+  deploymentRevisionPresets(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller.
+    """
+    usage: DeploymentRevisionPresetUsage = null
+  filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetConnection
+  """
+  Added in 26.4.2. Get a single deployment revision preset by ID.
+  """
+  deploymentRevisionPreset(id: UUID!): DeploymentRevisionPreset
+  """
+  Added in 26.4.2. Search deployment revision presets that satisfy a model card's minimum resource requirements.
+  """
+  modelCardAvailablePresets(scope: ModelCardAvailablePresetsScope!, filter: DeploymentRevisionPresetFilter = null, orderBy: [DeploymentRevisionPresetOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DeploymentRevisionPresetConnection
+}

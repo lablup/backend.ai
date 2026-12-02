@@ -1,0 +1,634 @@
+components:
+  schemas:
+    AdminSearchContainerRegistriesInput:
+      description: |-
+        Input for searching container registries with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchContainerRegistriesInput
+      type: object
+    AllowedGroupsInput:
+      description: Input for specifying allowed group membership changes.
+      properties:
+        add:
+          description: List of group IDs or names to add to the allowed groups.
+          items:
+            type: string
+          title: Add
+          type: array
+        remove:
+          description: List of group IDs or names to remove from the allowed groups.
+          items:
+            type: string
+          title: Remove
+          type: array
+      title: AllowedGroupsInput
+      type: object
+    ContainerRegistryFilter:
+      description: Filter conditions for container registry search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match all of the given sub-filters.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Negate the given sub-filters.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the given sub-filters.
+          title: Or
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by container registry ID.
+        is_global:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Filter by global accessibility.
+          title: Is Global
+        registry_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by registry name.
+        type:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by registry type.
+      title: ContainerRegistryFilter
+      type: object
+    ContainerRegistryOrder:
+      description: Order specification for container registry search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ContainerRegistryOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ContainerRegistryOrder
+      type: object
+    ContainerRegistryOrderField:
+      description: Fields available for ordering container registries.
+      enum:
+        - registry_name
+        - url
+        - type
+        - is_global
+      title: ContainerRegistryOrderField
+      type: string
+    ContainerRegistryScope:
+      description: Scope for the scoped container registry query. Every item of every list is OR'd.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose related container registries are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Projects whose related container registries are being read
+          title: Project
+      title: ContainerRegistryScope
+      type: object
+    ContainerRegistryType:
+      enum:
+        - docker
+        - harbor
+        - harbor2
+        - github
+        - gitlab
+        - ecr
+        - ecr-public
+        - local
+        - ocp
+      title: ContainerRegistryType
+      type: string
+    ContainerRegistryTypeFilter:
+      description: |-
+        Filter for container registry type enum fields.
+
+        Supports equals, in, not_equals, and not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryType'
+            - type: "null"
+          default: null
+          description: Exact match for registry type.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryType'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided types.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryType'
+            - type: "null"
+          default: null
+          description: Exclude exact type match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryType'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided types.
+          title: Not In
+      title: ContainerRegistryTypeFilter
+      type: object
+    CreateContainerRegistryInput:
+      description: Input for creating a new container registry.
+      properties:
+        allowed_groups:
+          anyOf:
+            - $ref: '#/components/schemas/AllowedGroupsInput'
+            - type: "null"
+          default: null
+          description: Group membership changes to apply on creation.
+        extra:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Extra metadata or configuration for the registry.
+          title: Extra
+        is_global:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Whether the registry is accessible globally.
+          title: Is Global
+        password:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Password for authenticating with the registry.
+          title: Password
+        project:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Project or namespace within the registry.
+          title: Project
+        registry_name:
+          description: Unique name identifying the container registry.
+          title: Registry Name
+          type: string
+        ssl_verify:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Whether to verify SSL certificates when connecting.
+          title: Ssl Verify
+        type:
+          $ref: '#/components/schemas/ContainerRegistryType'
+          description: Type of the container registry.
+        url:
+          description: URL of the container registry.
+          title: Url
+          type: string
+        username:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Username for authenticating with the registry.
+          title: Username
+      required:
+        - url
+        - registry_name
+        - type
+      title: CreateContainerRegistryInput
+      type: object
+    DeleteContainerRegistryInput:
+      description: Input for deleting a container registry.
+      properties:
+        id:
+          description: Unique identifier of the registry to delete.
+          format: uuid
+          title: Id
+          type: string
+      required:
+        - id
+      title: DeleteContainerRegistryInput
+      type: object
+    PartialBulkPurgeContainerRegistriesInput:
+      description: Input for purging several container registries, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the container registries to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeContainerRegistriesInput
+      type: object
+    ScopedSearchContainerRegistriesInput:
+      description: Input for searching the container registries the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ContainerRegistryOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/ContainerRegistryScope'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchContainerRegistriesInput
+      type: object
+    UpdateContainerRegistryInput:
+      description: Input for updating an existing container registry. All fields are optional; None means no change.
+      properties:
+        allowed_groups:
+          anyOf:
+            - $ref: '#/components/schemas/AllowedGroupsInput'
+            - type: "null"
+          default: null
+          description: Group membership changes to apply on update.
+        extra:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: "null"
+          default: null
+          description: Updated extra metadata or configuration.
+          title: Extra
+        id:
+          description: Unique identifier of the registry to update.
+          format: uuid
+          title: Id
+          type: string
+        is_global:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Updated global accessibility setting.
+          title: Is Global
+        password:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated password for authenticating with the registry.
+          title: Password
+        project:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated project or namespace within the registry.
+          title: Project
+        registry_name:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated unique name of the container registry.
+          title: Registry Name
+        ssl_verify:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Updated SSL verification setting.
+          title: Ssl Verify
+        type:
+          anyOf:
+            - $ref: '#/components/schemas/ContainerRegistryType'
+            - type: "null"
+          default: null
+          description: Updated type of the container registry.
+        url:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated URL of the container registry.
+          title: Url
+        username:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Updated username for authenticating with the registry.
+          title: Username
+      required:
+        - id
+      title: UpdateContainerRegistryInput
+      type: object
+paths:
+  /v2/container-registries:
+    patch:
+      description: |
+        Update an existing container registry (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_update
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateContainerRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+    post:
+      description: |
+        Create a new container registry (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContainerRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+  /v2/container-registries/{registry_id}:
+    delete:
+      description: |
+        Purge a container registry (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_purge
+      parameters:
+        - in: path
+          name: registry_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+  /v2/container-registries/delete:
+    post:
+      description: |
+        Deprecated. Use `DELETE /v2/container-registries/{registry_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_delete
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteContainerRegistryInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+  /v2/container-registries/partial-bulk-purge:
+    post:
+      description: |
+        Purge several container registries (superadmin only), answering for each one.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_partial_bulk_purge
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeContainerRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+  /v2/container-registries/scoped/search:
+    post:
+      description: |
+        Search the container registries the named domains are related to, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/container-registries.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchContainerRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries
+  /v2/container-registries/search:
+    post:
+      description: |
+        Search container registries with admin scope.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/container-registries.admin_search_container_registries
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchContainerRegistriesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/container-registries

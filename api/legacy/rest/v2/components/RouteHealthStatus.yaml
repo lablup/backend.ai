@@ -1,0 +1,9 @@
+RouteHealthStatus:
+  description: Health check status of a route.
+  enum:
+    - not_checked
+    - healthy
+    - unhealthy
+    - degraded
+  title: RouteHealthStatus
+  type: string

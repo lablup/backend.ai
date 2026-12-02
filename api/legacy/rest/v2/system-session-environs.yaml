@@ -1,0 +1,565 @@
+components:
+  schemas:
+    AdminSearchSystemSessionEnvironsInput:
+      description: Input for searching every system session environ row (superadmin).
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchSystemSessionEnvironsInput
+      type: object
+    CreateSystemSessionEnvironInput:
+      description: Input for binding a value source to an environment variable name at one scope.
+      properties:
+        key:
+          description: The environment variable name the value is injected under.
+          maxLength: 256
+          pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+          title: Key
+          type: string
+        scope_id:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: The id of the domain or the project. Left out for public.
+          title: Scope Id
+        scope_type:
+          $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+          description: Whether the row applies to every session, a domain's or a project's.
+        value_source:
+          description: Which value of the starting session is injected, as a value source name the value source query lists.
+          title: Value Source
+          type: string
+      required:
+        - key
+        - value_source
+        - scope_type
+      title: CreateSystemSessionEnvironInput
+      type: object
+    ScopedSearchSystemSessionEnvironsInput:
+      description: Input for searching the system session environ rows the named scopes reach.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: after cursor.'
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: before cursor.'
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: number of items.'
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Cursor pagination: last N items.'
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: maximum items.'
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: 'Offset pagination: number to skip.'
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/SystemSessionEnvironScope'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchSystemSessionEnvironsInput
+      type: object
+    SystemSessionEnvironFilter:
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical AND of multiple filter conditions.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical NOT of filter conditions.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical OR of multiple filter conditions.
+          title: Or
+        created_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by when the row was created.
+        deleted_at:
+          anyOf:
+            - $ref: '#/components/schemas/NullableDateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by when the row was soft-deleted.
+        entity_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the row's id.
+        key:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by the environment variable name.
+        scope_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by the id of the public entity, the domain or the project.
+        scope_type:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironScopeTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter by the kind of scope the row is bound to.
+        updated_at:
+          anyOf:
+            - $ref: '#/components/schemas/DateTimeFilter'
+            - type: "null"
+          default: null
+          description: Filter by when the row was last changed.
+        value_source:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironValueSourceFilter'
+            - type: "null"
+          default: null
+          description: Filter by which value of the starting session is injected.
+      title: SystemSessionEnvironFilter
+      type: object
+    SystemSessionEnvironOrder:
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/SystemSessionEnvironOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: SystemSessionEnvironOrder
+      type: object
+    SystemSessionEnvironOrderField:
+      enum:
+        - key
+        - value_source
+        - scope_type
+        - created_at
+        - updated_at
+        - deleted_at
+      title: SystemSessionEnvironOrderField
+      type: string
+    SystemSessionEnvironScope:
+      description: |-
+        Scope for the scoped system session environ query.
+
+        Each list is OR'd internally and across lists. Raises an error if every field is empty.
+      properties:
+        domain:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Domains whose rows are being read
+          title: Domain
+        project:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Projects whose rows are being read
+          title: Project
+        public:
+          default: false
+          description: Include the rows registered in public
+          title: Public
+          type: boolean
+      title: SystemSessionEnvironScope
+      type: object
+    SystemSessionEnvironScopeType:
+      enum:
+        - public
+        - domain
+        - project
+      title: SystemSessionEnvironScopeType
+      type: string
+    SystemSessionEnvironScopeTypeFilter:
+      description: Filter for whether a row applies to every session, a domain's or a project's.
+      properties:
+        equals:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+            - type: "null"
+          default: null
+          description: Exact match.
+        in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+        not_in:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/SystemSessionEnvironScopeType'
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: SystemSessionEnvironScopeTypeFilter
+      type: object
+    SystemSessionEnvironValueSourceFilter:
+      description: |-
+        Filter by value source name. The names are strings so that a new value source does not
+        change the schema.
+      properties:
+        equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exact match.
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Match any of the provided values.
+          title: In
+        not_equals:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Exclude an exact match.
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: Exclude any of the provided values.
+          title: Not In
+      title: SystemSessionEnvironValueSourceFilter
+      type: object
+    UpdateSystemSessionEnvironInput:
+      description: Input for changing a system session environ row's key.
+      properties:
+        key:
+          anyOf:
+            - maxLength: 256
+              pattern: ^[A-Za-z_][A-Za-z0-9_]*$
+              type: string
+            - type: "null"
+          description: New environment variable name. Omit to leave unchanged.
+          title: Key
+      title: UpdateSystemSessionEnvironInput
+      type: object
+paths:
+  /v2/system-session-environs:
+    post:
+      description: |
+        Bind a value source to an environment variable name at one scope.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.create
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSystemSessionEnvironInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/{environ_id}:
+    patch:
+      description: |
+        Change a system session environ row's key.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.update
+      parameters:
+        - in: path
+          name: environ_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSystemSessionEnvironInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/{environ_id}/delete:
+    post:
+      description: |
+        Soft-delete a system session environ row.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.delete
+      parameters:
+        - in: path
+          name: environ_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/{environ_id}/purge:
+    post:
+      description: |
+        Remove a system session environ row for good, soft-deleted or not.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.purge
+      parameters:
+        - in: path
+          name: environ_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/{environ_id}/restore:
+    post:
+      description: |
+        Restore a soft-deleted system session environ row.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.restore
+      parameters:
+        - in: path
+          name: environ_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/scoped/search:
+    post:
+      description: |
+        Search the system session environ rows the named scopes reach.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.scoped_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchSystemSessionEnvironsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/search:
+    post:
+      description: |
+        Search every system session environ row, at every scope (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/system-session-environs.admin_search
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchSystemSessionEnvironsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs
+  /v2/system-session-environs/value-sources:
+    get:
+      description: |
+        List every value source a system session environ row can carry.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/system-session-environs.list_value_sources
+      parameters: []
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/system-session-environs

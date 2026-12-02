@@ -1,0 +1,6 @@
+NonEmptyList_UUID_:
+  items:
+    format: uuid
+    type: string
+  minItems: 1
+  type: array

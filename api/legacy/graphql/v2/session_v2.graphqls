@@ -1,0 +1,1493 @@
+"""
+Added in 26.8.0. How to clean up sessions that conflict with an agent's resource-group change.
+"""
+enum ConflictingSessionCleanupPolicy {
+  TERMINATE
+  RESCHEDULE
+}
+
+"""
+Added in 26.4.2. Input for creating a file download session.
+"""
+input CreateDownloadSessionV2Input {
+  """
+  File path to download.
+  """
+  path: String!
+  """
+  Whether to archive the file for download.
+  """
+  archive: Boolean! = false
+}
+
+"""
+Added in 26.4.2. Payload returned after creating a download session.
+"""
+type CreateDownloadSessionV2Payload {
+  """
+  Download session token.
+  """
+  token: String!
+  """
+  Download URL.
+  """
+  url: String!
+}
+
+"""
+Added in 26.4.2. Session types allowed for user-initiated creation.
+"""
+enum CreateSessionType {
+  INTERACTIVE
+  BATCH
+}
+
+"""
+Added in 26.4.2. Input for creating a file upload session.
+"""
+input CreateUploadSessionV2Input {
+  """
+  File path to upload to.
+  """
+  path: String!
+  """
+  File size in bytes.
+  """
+  size: Int!
+}
+
+"""
+Added in 26.4.2. Payload returned after creating an upload session.
+"""
+type CreateUploadSessionV2Payload {
+  """
+  Upload session token.
+  """
+  token: String!
+  """
+  Upload URL.
+  """
+  url: String!
+}
+
+"""
+Added in 26.4.4. A single (handler_name, options) entry response for session handler options.
+"""
+type DefaultSessionHandlerOptionsEntryInfo {
+  """
+  Phase timeout in seconds; `null` means unbounded for this entry.
+  """
+  timeoutSec: Int
+  """
+  Per-phase retry budget; `null` means the retry limit is disabled (`give_up` never fires for this handler).
+  """
+  maxRetryCount: Int
+  """
+  Handler identifier matching `SessionLifecycleHandler.name()`.
+  """
+  handlerName: String!
+}
+
+"""
+Added in 26.4.4. A single (handler_name, options) entry for session handler options.
+"""
+input DefaultSessionHandlerOptionsEntryInput {
+  handlerName: String!
+  timeoutSec: Int = null
+  maxRetryCount: Int = null
+}
+
+"""
+Added in 26.4.4. Per-handler scheduler policy snapshot for session handler options.
+"""
+type DefaultSessionHandlerOptionsInfo {
+  """
+  Phase timeout in seconds; `null` means unbounded for this entry.
+  """
+  timeoutSec: Int
+  """
+  Per-phase retry budget; `null` means the retry limit is disabled (`give_up` never fires for this handler).
+  """
+  maxRetryCount: Int
+}
+
+"""
+Added in 26.4.4. Per-handler scheduler policy fields for session handler options.
+"""
+input DefaultSessionHandlerOptionsInput {
+  timeoutSec: Int = null
+  maxRetryCount: Int = null
+}
+
+"""
+Added in 26.4.4. Session handler-options policy response.
+"""
+type DefaultSessionHandlerOptionsPolicyInfo {
+  """
+  Fallback per-handler policy applied to handlers not listed in `by_handler`.
+  """
+  default: DefaultSessionHandlerOptionsInfo!
+  """
+  Per-handler overrides.
+  """
+  byHandler: [DefaultSessionHandlerOptionsEntryInfo!]!
+}
+
+"""
+Added in 26.4.4. Session handler-options input (timeout + retry, handler-keyed).
+"""
+input DefaultSessionHandlerOptionsPolicyInput {
+  default: DefaultSessionHandlerOptionsInput = null
+  byHandler: [DefaultSessionHandlerOptionsEntryInput!] = null
+}
+
+"""
+Added in 26.4.4. Baseline kernel execution spec response.
+"""
+type DefaultSessionKernelExecutionSpecInfo {
+  """
+  Added in 26.10.0. The container image of this execution spec.
+  """
+  imageV2: ImageV2
+  """
+  Container image identifier, or `null` if not resolved.
+  """
+  imageId: String
+  """
+  Quantitative resource request entries.
+  """
+  resources: [ResourceSlotEntry!]
+  """
+  Qualitative resource hints.
+  """
+  resourceOpts: DefaultSessionResourceOptsInfo
+  """
+  Command executed after kernel bootstrap.
+  """
+  startupCommand: String
+  """
+  Shell script executed before `startup_command`.
+  """
+  bootstrapScript: String
+  """
+  Earliest start time for the kernel.
+  """
+  startsAt: DateTime
+  """
+  Soft deadline for BATCH-session user payload.
+  """
+  batchTimeoutSec: Int
+}
+
+"""
+Added in 26.4.4. Baseline kernel execution spec input used as the resource-group default.
+"""
+input DefaultSessionKernelExecutionSpecInput {
+  imageId: String = null
+  resources: [ResourceSlotEntryInput!] = null
+  resourceOpts: DefaultSessionResourceOptsInput = null
+  startupCommand: String = null
+  bootstrapScript: String = null
+  startsAt: DateTime = null
+  batchTimeoutSec: Int = null
+}
+
+"""
+Added in 26.4.4. Resource-group default session options response.
+"""
+type DefaultSessionOptionsInfo {
+  """
+  Default scheduling priority.
+  """
+  priority: Int!
+  """
+  Default preemption flag.
+  """
+  isPreemptible: Boolean!
+  """
+  Default cluster mode.
+  """
+  clusterMode: String!
+  """
+  Resource-group fallback `failure_policy`; applied to each kernel group whose `failure_policy` and the session's `default_failure_policy` are both unset.
+  """
+  defaultFailurePolicy: SessionFailurePolicy!
+  """
+  Baseline kernel execution spec. `null` if the resource group does not pre-configure one.
+  """
+  defaultKernelExecutionSpec: DefaultSessionKernelExecutionSpecInfo
+  """
+  Default handler-keyed scheduler policy (timeout + retry).
+  """
+  handlerOptions: DefaultSessionHandlerOptionsPolicyInfo!
+  """
+  Default agent selection policy.
+  """
+  agentSelectionPolicy: SessionAgentSelectionPolicy!
+  """
+  Added in 26.10.0. Default variable syntax of the service arguments, frozen onto new sessions.
+  """
+  interpolation: ServiceArgumentInterpolation!
+}
+
+"""
+Added in 26.4.4. Resource-group default session options input payload.
+"""
+input DefaultSessionOptionsInput {
+  priority: Int = null
+  isPreemptible: Boolean = null
+  clusterMode: String = null
+  defaultFailurePolicy: SessionFailurePolicy = null
+  defaultKernelExecutionSpec: DefaultSessionKernelExecutionSpecInput = null
+  handlerOptions: DefaultSessionHandlerOptionsPolicyInput = null
+  agentSelectionPolicy: SessionAgentSelectionPolicy = null
+  """
+  Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`.
+  """
+  interpolation: ServiceArgumentInterpolationInput = null
+}
+
+"""
+Added in 26.4.4. Qualitative resource hints response.
+"""
+type DefaultSessionResourceOptsInfo {
+  """
+  Shared-memory size as a human-readable string (e.g. '64m'). `null` means 'use the runtime default'.
+  """
+  shmem: String
+}
+
+"""
+Added in 26.4.4. Qualitative resource hints for session-level defaults (shared memory, ...).
+"""
+input DefaultSessionResourceOptsInput {
+  shmem: BinarySizeInput = null
+}
+
+"""
+Added in 26.4.2. Input for creating a new compute session.
+"""
+input EnqueueSessionInput {
+  """
+  Session name.
+  """
+  sessionName: String!
+  """
+  Session type.
+  """
+  sessionType: CreateSessionType!
+  """
+  Image UUID.
+  """
+  imageId: ID!
+  """
+  Resource slot allocations.
+  """
+  resourceEntries: [SessionResourceSlotEntryInput!]!
+  """
+  Deprecated since 26.8.0. Use resource_group_id instead. Resource group name.
+  """
+  resourceGroup: String = null@deprecated(reason: "Use resource_group_id instead.")
+  """
+  Added in 26.8.0. Resource group UUID. Auto-selected if omitted.
+  """
+  resourceGroupId: ID = null
+  """
+  Additional resource options.
+  """
+  resourceOpts: SessionResourceOptsInput = null
+  """
+  Cluster mode.
+  """
+  clusterMode: SessionClusterMode! = SINGLE_NODE
+  """
+  Number of containers.
+  """
+  clusterSize: Int! = 1
+  """
+  Virtual folder mounts.
+  """
+  mounts: [SessionMountItemInput!] = null
+  """
+  Environment variables.
+  """
+  environ: JSON = null
+  """
+  Ports to pre-open.
+  """
+  preopenPorts: [Int!] = null
+  """
+  Bootstrap script.
+  """
+  bootstrapScript: String = null
+  """
+  Added in 26.9.0. Scheduling tier (0-100).
+  """
+  tier: Int = null
+  """
+  Scheduling tier (0-100).
+  """
+  priority: Int = null@deprecated(reason: "Deprecated since 26.9.0. Renamed to `tier`; the value and its meaning are unchanged.")
+  """
+  Scope-local preemption priority among the requester's own sessions.
+  """
+  jobPriority: Int! = 0
+  """
+  Whether preemptible.
+  """
+  isPreemptible: Boolean! = true
+  """
+  Dependent session IDs.
+  """
+  dependencies: [ID!] = null
+  """
+  Designated agent IDs.
+  """
+  agentList: [String!] = null
+  """
+  Added in 26.8.0. How agent_list is enforced. null inherits the resource group default.
+  """
+  agentSelectionPolicy: SessionAgentSelectionPolicy = null
+  """
+  Network UUID to attach.
+  """
+  attachNetwork: ID = null
+  """
+  Added in 26.10.0. Session group UUID the session joins. The group must belong to the session's owner and project.
+  """
+  sessionGroupId: ID = null
+  """
+  Added in 26.10.0. Variable syntax of the service arguments, fixed for the session. Omit to use the resource group's `defaultSessionOptions`.
+  """
+  interpolation: ServiceArgumentInterpolationInput = null
+  """
+  User-defined tag.
+  """
+  tag: String = null
+  """
+  Webhook URL.
+  """
+  callbackUrl: String = null
+  """
+  Batch configuration.
+  """
+  batch: SessionBatchConfigInput = null
+  """
+  Project UUID.
+  """
+  projectId: ID = null
+}
+
+"""
+Added in 26.4.2. Payload returned after creating a session.
+"""
+type EnqueueSessionPayload {
+  """
+  Created session details.
+  """
+  session: SessionV2!
+}
+
+"""
+Added in 26.9.0. Why one pair could not be excluded from idle checks.
+"""
+type ExcludeSessionIdleChecksFailureInfo {
+  """
+  Idle checker of the pair the failure applies to.
+  """
+  checkerId: ID!
+  """
+  Session of the pair the failure applies to.
+  """
+  sessionId: ID!
+  """
+  Why the pair was not excluded.
+  """
+  message: String!
+}
+
+"""
+Added in 26.9.0. Input for excluding session pairs from idle checks.
+"""
+input ExcludeSessionIdleChecksInput {
+  """
+  Checker-session pairs to exclude.
+  """
+  targets: [SessionIdleCheckTargetInput!]!
+}
+
+"""
+Added in 26.9.0. Payload returned after excluding session pairs from idle checks.
+"""
+type ExcludeSessionIdleChecksPayload {
+  """
+  Pairs successfully excluded.
+  """
+  items: [SessionIdleCheckTargetInfo!]!
+  """
+  Pairs that could not be excluded.
+  """
+  failed: [ExcludeSessionIdleChecksFailureInfo!]!
+}
+
+"""
+Added in 26.9.0. Why one pair could not be included into idle checks.
+"""
+type IncludeSessionIdleChecksFailureInfo {
+  """
+  Idle checker of the pair the failure applies to.
+  """
+  checkerId: ID!
+  """
+  Session of the pair the failure applies to.
+  """
+  sessionId: ID!
+  """
+  Why the pair was not included.
+  """
+  message: String!
+}
+
+"""
+Added in 26.9.0. Input for including session pairs into idle checks.
+"""
+input IncludeSessionIdleChecksInput {
+  """
+  Checker-session pairs to include; checks start from the initial grace period.
+  """
+  targets: [SessionIdleCheckTargetInput!]!
+}
+
+"""
+Added in 26.9.0. Payload returned after including session pairs into idle checks.
+"""
+type IncludeSessionIdleChecksPayload {
+  """
+  Pairs successfully included.
+  """
+  items: [SessionIdleCheckTargetInfo!]!
+  """
+  Pairs that could not be included.
+  """
+  failed: [IncludeSessionIdleChecksFailureInfo!]!
+}
+
+"""
+Added in 26.10.0. Input for terminating several sessions, each answered for separately.
+"""
+input PartialBulkTerminateSessionsInput {
+  """
+  IDs of the sessions to terminate.
+  """
+  ids: [UUID!]!
+  """
+  Force-terminate without waiting for cleanup.
+  """
+  forced: Boolean! = false
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk session termination: the sessions processed, each with the state it ended in, and the ones that failed.
+"""
+type PartialBulkTerminateSessionsPayload {
+  """
+  The sessions processed, each with the state it ended in.
+  """
+  successes: [SessionTerminationInfo!]!
+  """
+  The sessions not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.4.2. Scope for session operations within a specific project.
+"""
+input ProjectSessionV2Scope {
+  """
+  Project UUID to scope the session operation.
+  """
+  projectId: UUID!
+}
+
+"""
+Added in 25.15.0. Scheduling event broadcast payload.
+"""
+type SchedulingBroadcastEventPayload {
+  """
+  The session ID associated with the replica. This can be null right after replica creation.
+  """
+  session: ComputeSessionNode
+  """
+  UUID of the session being scheduled.
+  """
+  sessionId: ID!
+  """
+  Status transition that occurred during session scheduling.
+  """
+  statusTransition: SchedulingStatus!
+  """
+  Human-readable reason for this status transition.
+  """
+  reason: String!
+}
+
+"""
+Added in 24.3.0. Status of session scheduling transitions
+"""
+enum SchedulingStatus {
+  PENDING
+  SCHEDULED
+  PREPARING
+  PULLING
+  PREPARED
+  CREATING
+  RUNNING
+  TERMINATING
+  TERMINATED
+  CANCELLED
+  ERROR
+}
+
+"""
+Added in 26.10.0. Variable syntax of the service arguments, fixed per session.
+"""
+type ServiceArgumentInterpolation {
+  """
+  Delimiters that mark the variables to fill in the service arguments.
+  """
+  delimiters: [ServiceArgumentInterpolationDelimiter!]!
+}
+
+"""
+Added in 26.10.0. A pair of delimiters that marks a variable in the service arguments.
+"""
+type ServiceArgumentInterpolationDelimiter {
+  """
+  Opening delimiter.
+  """
+  start: String!
+  """
+  Closing delimiter.
+  """
+  end: String!
+}
+
+"""
+Added in 26.10.0. A pair of delimiters that marks a variable in the service arguments.
+"""
+input ServiceArgumentInterpolationDelimiterInput {
+  """
+  Opening delimiter, e.g. `{{`.
+  """
+  start: String!
+  """
+  Closing delimiter, e.g. `}}`.
+  """
+  end: String!
+}
+
+"""
+Added in 26.10.0. Variable syntax of the service arguments, fixed per session.
+"""
+input ServiceArgumentInterpolationInput {
+  """
+  Delimiters that mark the variables to fill in the service arguments.
+  """
+  delimiters: [ServiceArgumentInterpolationDelimiterInput!]!
+}
+
+"""
+Added in 26.4.4. Scheduling constraint applied to designated agents for a session.
+"""
+enum SessionAgentSelectionPolicy {
+  STRICT
+  PREFERRED
+}
+
+"""
+Added in 26.4.2. Batch session specific configuration.
+"""
+input SessionBatchConfigInput {
+  """
+  Shell command to execute.
+  """
+  startupCommand: String!
+  """
+  Scheduled start time (ISO 8601).
+  """
+  startsAt: String = null
+  """
+  Execution timeout in seconds.
+  """
+  batchTimeout: Int = null
+}
+
+"""
+Added in 26.4.2. Cluster networking modes for session creation.
+"""
+enum SessionClusterMode {
+  SINGLE_NODE
+  MULTI_NODE
+}
+
+"""
+Added in 26.4.4. Policy for how a kernel group's startup failures affect the owning session.
+"""
+enum SessionFailurePolicy {
+  STRICT
+  BOOT_ALL
+  TOLERANT
+}
+
+"""
+Added in 26.9.0. One (checker, session) pair an idle-check exclusion or inclusion applied to.
+"""
+type SessionIdleCheckTargetInfo {
+  """
+  Idle checker UUID of the pair.
+  """
+  checkerId: ID!
+  """
+  Session UUID of the pair.
+  """
+  sessionId: ID!
+}
+
+"""
+Added in 26.9.0. One (checker, session) pair targeted by an idle-check exclusion or inclusion.
+"""
+input SessionIdleCheckTargetInput {
+  """
+  Idle checker UUID of the pair.
+  """
+  checkerId: ID!
+  """
+  Session UUID of the pair.
+  """
+  sessionId: ID!
+}
+
+"""
+Added in 26.10.0. Metadata for a single registered session lifecycle handler. Surfaces the ``name`` accepted in ``DefaultSessionOptionsInfo.handlerOptions.byHandler``.
+"""
+type SessionLifecycleHandlerNode {
+  """
+  Handler key accepted in the session options' handler_options.by_handler.
+  """
+  name: String!
+  """
+  One-line description of what the handler does.
+  """
+  description: String!
+}
+
+"""
+Added in 26.4.2. A virtual folder mount specification.
+"""
+input SessionMountItemInput {
+  """
+  Virtual folder UUID.
+  """
+  vfolderId: ID!
+  """
+  Custom mount path.
+  """
+  mountPath: String = null
+  """
+  Mount permission ('rw' or 'ro').
+  """
+  permission: String = null
+  """
+  Added in 26.4.4. Subpath within the vfolder to mount. Null mounts the vfolder root.
+  """
+  subpath: String = null
+}
+
+"""
+Added in 26.4.2. Additional resource options for session creation.
+"""
+input SessionResourceOptsInput {
+  """
+  Shared memory size (e.g., '1g').
+  """
+  shmem: BinarySizeInput = null
+}
+
+"""
+Added in 26.4.2. A single resource slot allocation entry.
+"""
+input SessionResourceSlotEntryInput {
+  """
+  Resource type identifier.
+  """
+  resourceType: String!
+  """
+  Quantity as a decimal string.
+  """
+  quantity: String!
+}
+
+"""
+Added in 24.09.0. Scope for session scheduling history query
+"""
+input SessionScope {
+  """
+  Session ID to get history for
+  """
+  sessionId: UUID!
+}
+
+"""
+Added in 26.9.0. Scope for the scoped session query. Each list is OR'd internally and across lists, and every scope named is authorized before the read runs.
+"""
+input SessionSearchScope {
+  """
+  Domains whose sessions are being read.
+  """
+  domain: [UUIDScope!] = null
+  """
+  Projects whose sessions are being read.
+  """
+  project: [UUIDScope!] = null
+  """
+  Users whose sessions are being read.
+  """
+  user: [UUIDScope!] = null
+}
+
+"""
+Added in 26.10.0. What a termination request did to one session.
+"""
+type SessionTerminationInfo {
+  """
+  ID of the session.
+  """
+  id: UUID!
+  """
+  State the session ended in: cancelled, terminating, force-terminated, or skipped.
+  """
+  status: SessionTerminationStatus!
+}
+
+"""
+Added in 26.10.0. What a termination request did to one session.
+"""
+enum SessionTerminationStatus {
+  CANCELLED
+  TERMINATING
+  FORCE_TERMINATED
+  SKIPPED
+}
+
+enum SessionTypes {
+  INTERACTIVE
+  BATCH
+  INFERENCE
+  SYSTEM
+}
+
+"""
+Added in 26.9.0. Uses narrowing a session query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only sessions the caller can read are returned, even when a listed entity is tied to others.
+"""
+input SessionUsage {
+  """
+  Entities whose use of the session narrows the read.
+  """
+  usedBy: SessionUsedBy = null
+  """
+  Entities the session uses, whose ids narrow the read.
+  """
+  uses: SessionUses = null
+}
+
+"""
+Added in 26.9.0. Entities whose use of a session narrows the read.
+"""
+input SessionUsedBy {
+  """
+  Deployments whose route rows the session serves as a replica.
+  """
+  deployment: [UUID!] = null
+}
+
+"""
+Added in 26.9.0. Entities a session uses, whose ids narrow the read.
+"""
+input SessionUses {
+  """
+  Images the session's kernels run.
+  """
+  image: [UUID!] = null
+  """
+  Agents running a kernel of the session.
+  """
+  agent: [UUID!] = null
+  """
+  Resource groups the session runs in.
+  """
+  resourceGroup: [UUID!] = null
+  """
+  Added in 26.10.0. Vfolders the session's kernel groups mount.
+  """
+  vfolder: [UUID!] = null
+}
+
+"""
+Added in 26.3.0. Represents a compute session in Backend.AI.
+"""
+type SessionV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the session.
+  """
+  entityId: UUID!
+  """
+  UUIDs of the images used by this session. Multiple images are possible in multi-kernel (cluster) sessions.
+  """
+  imageIds: [ID!]
+  domainName: String!
+  userId: ID
+  projectId: ID!
+  """
+  Added in 26.4.4. UUID of the model deployment replica served by this session.
+  """
+  replicaId: ID
+  """
+  Metadata including domain, project, and user information.
+  """
+  metadata: SessionV2MetadataInfo!
+  """
+  Resource allocation and cluster information.
+  """
+  resource: SessionV2ResourceInfo!
+  """
+  Lifecycle status and timestamps.
+  """
+  lifecycle: SessionV2LifecycleInfo!
+  """
+  Runtime execution configuration.
+  """
+  runtime: SessionV2RuntimeInfo!
+  """
+  Network configuration.
+  """
+  network: SessionV2NetworkInfo!
+  """
+  Added in 26.3.0. The domain this session belongs to.
+  """
+  domain: DomainV2
+  """
+  Added in 26.3.0. The user who owns this session.
+  """
+  user: UserV2
+  """
+  Added in 26.3.0. The project this session belongs to.
+  """
+  project: ProjectV2
+  """
+  Added in 26.3.0. The resource group this session is assigned to.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Added in 26.4.3. The images used by this session. Multiple images are possible in multi-kernel (cluster) sessions.
+  """
+  images: ImageV2Connection
+  """
+  Added in 26.3.0. The kernels belonging to this session.
+  """
+  kernels: KernelV2Connection
+  """
+  Added in 26.10.0. The main kernel group of this session.
+  """
+  mainKernelGroup: KernelGroup
+  """
+  Added in 26.10.0. The kernel groups of this session, one per role.
+  """
+  kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelGroupConnection
+  """
+  Added in 26.4.4. The model deployment replica served by this session: a single replica instance of a model deployment that runs in this compute session and serves inference requests. Null for non-inference sessions.
+  """
+  replica: ModelReplica
+  """
+  Added in 26.10.0. The session group whose placement policy this session follows. Null when the session belongs to no group or to a group a deployment's replica group holds.
+  """
+  sessionGroup: SessionGroup
+  """
+  Added in 26.8.0. Resource allocation (requested / used / allocated) computed on-demand from the resource_allocations table. Unlike the deprecated eager `resource.allocation`, `allocated` here persists after the session is freed or terminated (for statistics and billing).
+  """
+  resourceAllocation: ResourceAllocation!
+  """
+  Added in 26.9.0. The labels on this session.
+  """
+  entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): EntityLabelConnection
+}
+
+"""
+Added in 26.3.0. Connection type for paginated session results.
+"""
+type SessionV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [SessionV2Edge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type SessionV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: SessionV2!
+}
+
+"""
+Added in 26.3.0. Filter criteria for querying sessions.
+"""
+input SessionV2Filter {
+  """
+  Filter by session ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `entityId`.")
+  """
+  Added in 26.10.0. Filter by session ID.
+  """
+  entityId: UUIDFilter = null
+  status: SessionV2StatusFilter = null
+  name: StringFilter = null
+  domainName: StringFilter = null
+  projectId: UUIDFilter = null
+  userUuid: UUIDFilter = null
+  """
+  Added in 26.9.0. Select entities by the labels on them.
+  """
+  labels: EntityLabelNestedFilter = null
+  """
+  Added in 26.9.0. Filter by the id the creating request carried.
+  """
+  creationId: StringFilter = null
+  """
+  Added in 26.9.0. Filter by session type.
+  """
+  sessionType: SessionV2TypeFilter = null
+  """
+  Added in 26.9.0. Filter by the scheduling tier of the pending queue.
+  """
+  tier: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the scheduling tier of the pending queue.
+  """
+  priority: IntFilter = null@deprecated(reason: "Deprecated since 26.9.0. Renamed to `tier`; the value and its meaning are unchanged.")
+  """
+  Added in 26.9.0. Filter by the preemption priority among the owner's sessions.
+  """
+  jobPriority: IntFilter = null
+  """
+  Added in 26.9.0. Filter by whether the session may be preempted.
+  """
+  isPreemptible: Boolean = null
+  """
+  Added in 26.9.0. Filter by the number of kernels in the session.
+  """
+  clusterSize: IntFilter = null
+  """
+  Added in 26.9.0. Filter by the resource group the session runs in.
+  """
+  resourceGroupName: StringFilter = null
+  """
+  Added in 26.9.0. Filter by the access key the session was created with.
+  """
+  accessKey: StringFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `userUuid`.")
+  """
+  Added in 26.9.0. Filter by the user-supplied tag.
+  """
+  tag: StringFilter = null
+  """
+  Added in 26.9.0. Filter by whether the session uses the host network.
+  """
+  useHostNetwork: Boolean = null
+  """
+  Added in 26.9.0. Filter by the batch execution timeout in seconds.
+  """
+  batchTimeout: IntFilter = null
+  """
+  Added in 26.9.0. Filter by when the session started running.
+  """
+  startsAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by when the session terminated.
+  """
+  terminatedAt: DateTimeFilter = null
+  """
+  Added in 26.9.0. Filter by the session result.
+  """
+  result: SessionV2ResultFilter = null
+  """
+  Added in 26.9.0. Filter by the inter-container network type.
+  """
+  networkType: SessionV2NetworkTypeFilter = null
+  """
+  Added in 26.9.0. Filter by the network reference the session uses.
+  """
+  networkId: StringFilter = null
+  """
+  Added in 26.9.0. Filter by the deployment replica the session serves.
+  """
+  replicaId: UUIDFilter = null
+  """
+  Added in 26.10.0. Filter by the session group the session belongs to.
+  """
+  sessionGroupId: UUIDFilter = null
+  """
+  Added in 26.10.0. Filter by the reserved start time requested at creation.
+  """
+  requestedStartsAt: DateTimeFilter = null
+  """
+  Added in 26.10.0. Filter by the environ rows of the session's kernel groups.
+  """
+  kernelGroupEnviron: KernelGroupEnvironNestedFilter = null
+  """
+  Added in 26.10.0. Filter by the resource slot rows of the session's kernel groups.
+  """
+  kernelGroupResourceSlots: KernelGroupResourceSlotNestedFilter = null
+  AND: [SessionV2Filter!] = null
+  OR: [SessionV2Filter!] = null
+  NOT: [SessionV2Filter!] = null
+}
+
+"""
+Added in 26.3.0. Lifecycle status and timestamps for a session.
+"""
+type SessionV2LifecycleInfo {
+  """
+  Current status of the session.
+  """
+  status: SessionV2Status!
+  """
+  Result of the session execution (success, failure, etc.).
+  """
+  result: SessionV2Result!
+  """
+  Timestamp when the session was created.
+  """
+  createdAt: DateTime
+  """
+  Timestamp when the session was terminated. Null if still active.
+  """
+  terminatedAt: DateTime
+  """
+  When the session started running. Null until it reaches RUNNING.
+  """
+  startsAt: DateTime
+  """
+  Added in 26.10.0. Reserved start time requested at creation. The scheduler honors it only for batch sessions.
+  """
+  requestedStartsAt: DateTime
+  """
+  Batch execution timeout in seconds. Applicable to batch sessions.
+  """
+  batchTimeout: Int
+}
+
+"""
+Added in 26.3.0. Metadata information for a session.
+"""
+type SessionV2MetadataInfo {
+  """
+  Server-generated unique token for tracking session creation.
+  """
+  creationId: String!
+  """
+  Human-readable name of the session.
+  """
+  name: String!
+  """
+  Type of the session (interactive, batch, inference).
+  """
+  sessionType: SessionV2Type!
+  """
+  Access key used to create this session.
+  """
+  accessKey: String! @deprecated(reason: "Deprecated since 26.10.0. Use `user` on the session.")
+  """
+  Cluster mode for distributed sessions (single-node, multi-node).
+  """
+  clusterMode: ClusterMode!
+  """
+  Number of nodes in the cluster.
+  """
+  clusterSize: Int!
+  """
+  Added in 26.9.0. Scheduling tier of the session.
+  """
+  tier: Int!
+  """
+  Scheduling tier of the session.
+  """
+  priority: Int! @deprecated(reason: "Deprecated since 26.9.0. Renamed to `tier`; the value and its meaning are unchanged.")
+  """
+  Added in 26.8.0. Preemption priority among the owner's own sessions. A pending session may reclaim another session's resources only when both belong to the same user and the other session's value is strictly lower, so equal values never preempt each other; among the eligible sessions the lowest value is reclaimed first. Independent of `priority`, which orders the pending queue and takes no part in this comparison.
+  """
+  jobPriority: Int!
+  """
+  Whether this session is eligible for preemption by higher-priority sessions.
+  """
+  isPreemptible: Boolean!
+  """
+  Optional user-provided tag for the session.
+  """
+  tag: String
+}
+
+"""
+Added in 26.3.0. Network configuration for a session.
+"""
+type SessionV2NetworkInfo {
+  """
+  Whether the session uses the host network directly.
+  """
+  useHostNetwork: Boolean!
+  """
+  Type of network used by the session.
+  """
+  networkType: String
+  """
+  ID of the network if applicable.
+  """
+  networkId: String
+}
+
+"""
+Added in 26.9.0. Inter-container network type a session uses.
+"""
+enum SessionV2NetworkType {
+  VOLATILE
+  PERSISTENT
+  HOST
+}
+
+"""
+Added in 26.9.0. Filter for the session network type.
+"""
+input SessionV2NetworkTypeFilter {
+  """
+  Exact network type match.
+  """
+  equals: SessionV2NetworkType = null
+  """
+  Network types to match.
+  """
+  in: [SessionV2NetworkType!] = null
+  """
+  Excludes exact network type match.
+  """
+  notEquals: SessionV2NetworkType = null
+  """
+  Excludes network types in the list.
+  """
+  notIn: [SessionV2NetworkType!] = null
+}
+
+"""
+Added in 26.3.0. Ordering specification for sessions.
+"""
+input SessionV2OrderBy {
+  field: SessionV2OrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.3.0. Fields available for ordering sessions.
+"""
+enum SessionV2OrderField {
+  CREATED_AT
+  TERMINATED_AT
+  STATUS
+  ID
+  NAME
+  CREATION_ID
+  SESSION_TYPE
+  PRIORITY @deprecated(reason: "Deprecated since 26.9.0. Renamed to `tier`; the value and its meaning are unchanged.")
+  TIER
+  JOB_PRIORITY
+  IS_PREEMPTIBLE
+  CLUSTER_SIZE
+  RESOURCE_GROUP_NAME
+  DOMAIN_NAME
+  PROJECT_ID
+  USER_ID
+  ACCESS_KEY @deprecated(reason: "Deprecated since 26.10.0. Order by `USER_ID`.")
+  TAG
+  USE_HOST_NETWORK
+  BATCH_TIMEOUT
+  STARTS_AT
+  RESULT
+  NETWORK_TYPE
+  NETWORK_ID
+  REPLICA_ID
+  SESSION_GROUP_ID
+  REQUESTED_STARTS_AT
+}
+
+"""
+Added in 26.3.0. Resource allocation information for a session.
+"""
+type SessionV2ResourceInfo {
+  """
+  Resource allocation with requested and occupied slots.
+  """
+  allocation: ResourceAllocation!
+  """
+  The resource group (scaling group) this session is assigned to.
+  """
+  resourceGroupName: String
+  """
+  Added in 26.10.0. Placement group ID. Null if the session does not belong to a session group.
+  """
+  sessionGroupId: UUID
+  """
+  Added in 26.10.0. Agent IDs designated at session creation.
+  """
+  designatedAgentIds: [String!]
+}
+
+"""
+Added in 26.3.0. Result status of a session or kernel execution. Indicates the final outcome after the session/kernel has terminated. UNDEFINED: The session has not yet finished or its result is unknown. SUCCESS: The session completed normally without errors. FAILURE: The session terminated abnormally due to an error or user cancellation.
+"""
+enum SessionV2Result {
+  UNDEFINED
+  SUCCESS
+  FAILURE
+}
+
+"""
+Added in 26.9.0. Filter for the session result.
+"""
+input SessionV2ResultFilter {
+  """
+  Exact result match.
+  """
+  equals: SessionV2Result = null
+  """
+  Results to match.
+  """
+  in: [SessionV2Result!] = null
+  """
+  Excludes exact result match.
+  """
+  notEquals: SessionV2Result = null
+  """
+  Excludes results in the list.
+  """
+  notIn: [SessionV2Result!] = null
+}
+
+"""
+Added in 26.3.0. Runtime execution configuration for a session.
+"""
+type SessionV2RuntimeInfo {
+  """
+  Environment variables for the session.
+  """
+  environ: EnvironmentVariables
+  """
+  Bootstrap script to run before the main process.
+  """
+  bootstrapScript: String
+  """
+  Startup command to execute when the session starts.
+  """
+  startupCommand: String
+  """
+  URL to call back when the session completes (e.g., for batch sessions).
+  """
+  callbackUrl: String
+}
+
+"""
+Added in 26.3.0. Status of a session in its lifecycle.
+"""
+enum SessionV2Status {
+  PENDING
+  SCHEDULED
+  PREPARING
+  PREPARED
+  CREATING
+  RUNNING
+  DEPRIORITIZING
+  RESERVED
+  PREEMPTED
+  RESCHEDULING
+  TERMINATING
+  TERMINATED
+  CANCELLED
+}
+
+"""
+Added in 26.3.0. Filter for session status.
+"""
+input SessionV2StatusFilter {
+  equals: SessionV2Status = null
+  """
+  The in  field.
+  """
+  in: [SessionV2Status!] = null
+  """
+  Excludes exact status match.
+  """
+  notEquals: SessionV2Status = null
+  notIn: [SessionV2Status!] = null
+}
+
+"""
+Added in 26.3.0. Type of compute session.
+"""
+enum SessionV2Type {
+  INTERACTIVE
+  BATCH
+  INFERENCE
+  SYSTEM
+}
+
+"""
+Added in 26.9.0. Filter for the session type.
+"""
+input SessionV2TypeFilter {
+  """
+  Exact session type match.
+  """
+  equals: SessionV2Type = null
+  """
+  Session types to match.
+  """
+  in: [SessionV2Type!] = null
+  """
+  Excludes exact session type match.
+  """
+  notEquals: SessionV2Type = null
+  """
+  Excludes session types in the list.
+  """
+  notIn: [SessionV2Type!] = null
+}
+
+"""
+Added in 26.4.2. Payload returned after terminating sessions.
+"""
+type TerminateSessionsPayload {
+  """
+  Sessions cancelled from PENDING.
+  """
+  cancelled: [ID!]!
+  """
+  Sessions marked TERMINATING.
+  """
+  terminating: [ID!]!
+  """
+  Sessions force-terminated.
+  """
+  forceTerminated: [ID!]!
+  """
+  Sessions already terminated or not found.
+  """
+  skipped: [ID!]!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create an upload session for a virtual folder.
+  """
+  vfolderCreateUploadSessionV2(vfolderId: UUID!, input: CreateUploadSessionV2Input!): CreateUploadSessionV2Payload
+  """
+  Added in 26.4.2. Create a download session for a virtual folder.
+  """
+  vfolderCreateDownloadSessionV2(vfolderId: UUID!, input: CreateDownloadSessionV2Input!): CreateDownloadSessionV2Payload
+  """
+  Added in 26.4.2. Enqueue a new compute session.
+  """
+  enqueueSession(input: EnqueueSessionInput!): EnqueueSessionPayload
+  """
+  Added in 26.4.4. Terminate one or more sessions by ID. Per-session RBAC permission is enforced by the bulk validator; any denial fails the whole request.
+  """
+  terminateSessionsV2(sessionIds: [ID!]!, forced: Boolean! = false): TerminateSessionsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkTerminateSessionsV2`.")
+  """
+  Added in 26.10.0. Terminate several sessions, answering for each one.
+  """
+  partialBulkTerminateSessionsV2(input: PartialBulkTerminateSessionsInput!): PartialBulkTerminateSessionsPayload!
+  """
+  Added in 26.9.0. Exclude checker-session pairs from idle checks. Per-session RBAC permission is enforced by the bulk validator; any denial fails the whole request.
+  """
+  excludeSessionIdleChecks(input: ExcludeSessionIdleChecksInput!): ExcludeSessionIdleChecksPayload
+  """
+  Added in 26.9.0. Include checker-session pairs into idle checks, resetting them so checks start from the initial grace period. Per-session RBAC permission is enforced by the bulk validator; any denial fails the whole request.
+  """
+  includeSessionIdleChecks(input: IncludeSessionIdleChecksInput!): IncludeSessionIdleChecksPayload
+}
+
+extend type Query {
+  """
+  Added in 26.10.0. List all registered session lifecycle handlers (superadmin only). The returned ``name`` values are valid keys for ``DefaultSessionOptionsInfo.handlerOptions.byHandler``.
+  """
+  adminSessionLifecycleHandlers: [SessionLifecycleHandlerNode!]
+  """
+  Added in 26.3.0. Query sessions with pagination and filtering. (admin only)
+  """
+  adminSessionsV2(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+    """
+    usage: SessionUsage = null
+  filter: SessionV2Filter = null, orderBy: [SessionV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionV2Connection
+  """
+  Added in 26.4.2. List sessions within a specific project. Requires project membership or higher privileges.
+  """
+  projectSessionsV2(scope: ProjectSessionV2Scope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+    """
+    usage: SessionUsage = null
+  filter: SessionV2Filter = null, orderBy: [SessionV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionV2Connection
+  """
+  Added in 26.9.0. Page through the sessions the named scopes reach, combined with OR. Every scope is authorized before the read runs.
+  """
+  scopedSessionsV2(scope: SessionSearchScope!,
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+    """
+    usage: SessionUsage = null
+  filter: SessionV2Filter = null, orderBy: [SessionV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionV2Connection
+  """
+  Added in 26.10.0. Page through the sessions the current user owns.
+  """
+  mySessionsV2(
+    """
+    Uses narrowing the result. Each listed entity must be readable by the caller; sessions the caller cannot read are left out.
+    """
+    usage: SessionUsage = null
+  filter: SessionV2Filter = null, orderBy: [SessionV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionV2Connection
+  """
+  Added in 26.4.3. Query a single session by ID. Returns an error if not found.
+  """
+  sessionV2(id: UUID!): SessionV2
+}
+
+extend type Subscription {
+  """
+  Added in 25.15.0. Subscribe to real-time scheduling events for a specific session. Streams status transition events during the session lifecycle (PENDING → SCHEDULED → PREPARING → RUNNING → TERMINATED).
+  """
+  schedulingEventsBySession(sessionId: ID!): SchedulingBroadcastEventPayload!
+}

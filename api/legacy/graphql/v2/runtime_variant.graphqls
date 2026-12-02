@@ -1,0 +1,429 @@
+"""
+Added in 26.4.2. Input for creating a runtime variant.
+"""
+input CreateRuntimeVariantInput {
+  """
+  Unique short identifier for the runtime engine (e.g., 'vllm', 'sglang').
+  """
+  name: String!
+  """
+  Human-readable description of the runtime engine.
+  """
+  description: String = null
+}
+
+"""
+Added in 26.4.2. Payload for runtime variant creation.
+"""
+type CreateRuntimeVariantPayload {
+  """
+  The created runtime variant.
+  """
+  runtimeVariant: RuntimeVariant!
+}
+
+"""
+Added in 26.4.2. Payload for runtime variant deletion.
+"""
+type DeleteRuntimeVariantPayload {
+  """
+  ID of the deleted runtime variant.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.4.2. Input for deleting multiple runtime variants.
+"""
+input DeleteRuntimeVariantsInput {
+  """
+  List of runtime variant UUIDs to delete.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.4.2. Partial-success payload for a bulk runtime variant deletion.
+"""
+type DeleteRuntimeVariantsPayload {
+  """
+  Added in 26.9.0. Ids of successfully deleted runtime variants.
+  """
+  items: [UUID!]!
+  """
+  Added in 26.9.0. Per-item failures, each naming the runtime variant it targeted.
+  """
+  failed: [RuntimeVariantBulkFailureInfo!]!
+  """
+  Number of runtime variants successfully deleted.
+  """
+  deletedCount: Int!
+}
+
+"""
+Added in 26.10.0. Input for purging several runtime variants, each answered for separately.
+"""
+input PartialBulkPurgeRuntimeVariantsInput {
+  """
+  IDs of the runtime variants to purge.
+  """
+  ids: [UUID!]!
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk runtime variant operation: the runtime variants processed and the ones that failed.
+"""
+type PartialBulkRuntimeVariantsPayload {
+  """
+  The runtime variants processed, as they stood when processed.
+  """
+  successes: [RuntimeVariant!]!
+  """
+  The runtime variants not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. Input for updating several runtime variants, each answered for separately.
+"""
+input PartialBulkUpdateRuntimeVariantsInput {
+  """
+  The runtime variants to update, each with its fields.
+  """
+  items: [UpdateRuntimeVariantInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for runtime variant purge.
+"""
+type PurgeRuntimeVariantPayload {
+  """
+  Global ID of the purged runtime variant.
+  """
+  purgedId: ID!
+  """
+  UUID of the purged runtime variant.
+  """
+  entityId: UUID!
+}
+
+"""
+Added in 26.4.2. Represents an inference runtime engine definition (e.g., vLLM, SGLang, NIM, TGI). Previously hardcoded as an enum, runtime variants are now managed as dynamic database entities to allow administrators to register and configure new inference runtimes without code changes.
+"""
+type RuntimeVariant implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the runtime variant.
+  """
+  entityId: UUID!
+  """
+  Unique short identifier for the runtime engine (e.g., 'vllm', 'sglang', 'nim', 'tgi').
+  """
+  name: String!
+  """
+  Human-readable description explaining the runtime engine and its typical use cases.
+  """
+  description: String
+  """
+  Added in 26.8.0. Whether legacy model configuration files in the model vfolder participate in revision resolution.
+  """
+  readsVfolderConfigFiles: Boolean!
+  """
+  Added in 26.8.0. Model definition defaults stored for this runtime variant.
+  """
+  defaultModelDefinition: RuntimeVariantModelDefinition!
+  """
+  Timestamp when this runtime variant was registered.
+  """
+  createdAt: DateTime!
+  """
+  Timestamp of the last modification to this runtime variant.
+  """
+  updatedAt: DateTime
+}
+
+"""
+Added in 26.9.0. One failed item of a partial-success bulk runtime variant operation.
+"""
+type RuntimeVariantBulkFailureInfo {
+  """
+  Id of the runtime variant the failed item targeted.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
+}
+
+"""
+Added in 26.4.2. Paginated list of runtime variants.
+"""
+type RuntimeVariantConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [RuntimeVariantEdge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type RuntimeVariantEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: RuntimeVariant!
+}
+
+"""
+Added in 26.4.2. Filter for runtime variants.
+"""
+input RuntimeVariantFilter {
+  """
+  Name filter.
+  """
+  name: StringFilter = null
+  """
+  Added in 26.10.0. Filter by runtime variant ID.
+  """
+  entityId: UUIDFilter = null
+  """
+  Added in 26.7.0. Match all of the given sub-filters.
+  """
+  AND: [RuntimeVariantFilter!] = null
+  """
+  Added in 26.7.0. Match any of the given sub-filters.
+  """
+  OR: [RuntimeVariantFilter!] = null
+  """
+  Added in 26.7.0. Negate the given sub-filters.
+  """
+  NOT: [RuntimeVariantFilter!] = null
+}
+
+"""
+Added in 26.8.0. Default model configuration stored for a runtime variant.
+"""
+type RuntimeVariantModelConfig {
+  """
+  Default model name.
+  """
+  name: String
+  """
+  Default model path.
+  """
+  modelPath: String
+  """
+  Default model service configuration.
+  """
+  service: RuntimeVariantModelServiceConfig
+  """
+  Default model metadata.
+  """
+  metadata: ModelMetadata
+}
+
+"""
+Added in 26.8.0. Model definition defaults stored for a runtime variant.
+"""
+type RuntimeVariantModelDefinition {
+  """
+  Default model configurations supplied by the runtime variant.
+  """
+  models: [RuntimeVariantModelConfig!]
+}
+
+"""
+Added in 26.8.0. Default health-check settings stored for a runtime variant.
+"""
+type RuntimeVariantModelHealthCheck {
+  """
+  Whether health checks are enabled.
+  """
+  enable: Boolean
+  """
+  Health-check interval in seconds.
+  """
+  interval: Float
+  """
+  Health-check endpoint path.
+  """
+  path: String
+  """
+  Maximum number of retries.
+  """
+  maxRetries: Int
+  """
+  Maximum time to wait for a health check.
+  """
+  maxWaitTime: Float
+  """
+  Expected healthy HTTP status code.
+  """
+  expectedStatusCode: Int
+  """
+  Initial health-check grace period in seconds.
+  """
+  initialDelay: Float
+}
+
+"""
+Added in 26.8.0. Default model service configuration stored for a runtime variant.
+"""
+type RuntimeVariantModelServiceConfig {
+  """
+  Actions to run before starting the model service.
+  """
+  preStartActions: [PreStartAction!]
+  """
+  Command that starts the model service.
+  """
+  command: String
+  """
+  Shell used to run the command.
+  """
+  shell: String
+  """
+  Model service port.
+  """
+  port: Int
+  """
+  Default model service health-check settings.
+  """
+  healthCheck: RuntimeVariantModelHealthCheck
+}
+
+"""
+Added in 26.4.2. Order specification.
+"""
+input RuntimeVariantOrderBy {
+  """
+  Field to order by.
+  """
+  field: RuntimeVariantOrderField!
+  """
+  ASC or DESC.
+  """
+  direction: String! = "ASC"
+}
+
+"""
+Added in 26.4.2. Order fields for runtime variants.
+"""
+enum RuntimeVariantOrderField {
+  NAME
+  CREATED_AT
+}
+
+"""
+Added in 26.9.0. Uses narrowing a runtime variant query; every id is AND-ed. The caller must be able to read each listed entity, or the request is refused. Only runtime variants the caller can read are returned, even when a listed entity is tied to others.
+"""
+input RuntimeVariantUsage {
+  """
+  Entities whose use of the runtime variant narrows the read.
+  """
+  usedBy: RuntimeVariantUsedBy = null
+}
+
+"""
+Added in 26.9.0. Entities whose use of a runtime variant narrows the read.
+"""
+input RuntimeVariantUsedBy {
+  """
+  Deployments whose revisions name the runtime variant.
+  """
+  deployment: [UUID!] = null
+}
+
+"""
+Added in 26.4.2. Input for updating a runtime variant.
+"""
+input UpdateRuntimeVariantInput {
+  """
+  Runtime variant ID.
+  """
+  id: UUID!
+  """
+  New name.
+  """
+  name: String
+  """
+  New description. Set to null to clear.
+  """
+  description: String
+}
+
+"""
+Added in 26.4.2. Payload for runtime variant update.
+"""
+type UpdateRuntimeVariantPayload {
+  """
+  The updated runtime variant.
+  """
+  runtimeVariant: RuntimeVariant!
+}
+
+extend type Mutation {
+  """
+  Added in 26.4.2. Create a new runtime variant (superadmin only).
+  """
+  adminCreateRuntimeVariant(input: CreateRuntimeVariantInput!): CreateRuntimeVariantPayload
+  """
+  Added in 26.4.2. Update a runtime variant (superadmin only).
+  """
+  adminUpdateRuntimeVariant(input: UpdateRuntimeVariantInput!): UpdateRuntimeVariantPayload @deprecated(reason: "Deprecated since 26.10.0. Use `updateRuntimeVariant`.")
+  """
+  Added in 26.4.2. Delete a runtime variant (superadmin only).
+  """
+  adminDeleteRuntimeVariant(id: UUID!): DeleteRuntimeVariantPayload @deprecated(reason: "Deprecated since 26.10.0. Use `purgeRuntimeVariant`.")
+  """
+  Added in 26.4.2. Delete multiple runtime variants (superadmin only).
+  """
+  adminDeleteRuntimeVariants(input: DeleteRuntimeVariantsInput!): DeleteRuntimeVariantsPayload @deprecated(reason: "Deprecated since 26.10.0. Use `partialBulkPurgeRuntimeVariants`.")
+  """
+  Added in 26.10.0. Update a runtime variant. Only provided fields will be updated.
+  """
+  updateRuntimeVariant(input: UpdateRuntimeVariantInput!): UpdateRuntimeVariantPayload!
+  """
+  Added in 26.10.0. Purge a runtime variant with the presets in its catalog.
+  """
+  purgeRuntimeVariant(id: UUID!): PurgeRuntimeVariantPayload!
+  """
+  Added in 26.10.0. Update several runtime variants, answering for each one.
+  """
+  partialBulkUpdateRuntimeVariants(input: PartialBulkUpdateRuntimeVariantsInput!): PartialBulkRuntimeVariantsPayload!
+  """
+  Added in 26.10.0. Purge several runtime variants with their presets, answering for each one.
+  """
+  partialBulkPurgeRuntimeVariants(input: PartialBulkPurgeRuntimeVariantsInput!): PartialBulkRuntimeVariantsPayload!
+}
+
+extend type Query {
+  """
+  Added in 26.4.2. Search runtime variants.
+  """
+  runtimeVariants(
+    """
+    Added in 26.9.0. Uses narrowing the result. Each listed entity must be readable by the caller.
+    """
+    usage: RuntimeVariantUsage = null
+  filter: RuntimeVariantFilter = null, orderBy: [RuntimeVariantOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): RuntimeVariantConnection
+  """
+  Added in 26.4.2. Get a single runtime variant by ID.
+  """
+  runtimeVariant(id: UUID!): RuntimeVariant
+}

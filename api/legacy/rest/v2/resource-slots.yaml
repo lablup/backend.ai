@@ -1,0 +1,836 @@
+components:
+  schemas:
+    AdminSearchAgentResourcesInput:
+      description: |-
+        Input for searching agent resources with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AgentResourceFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentResourceOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchAgentResourcesInput
+      type: object
+    AdminSearchResourceAllocationsInput:
+      description: Input for searching resource allocations with filters, orders, and pagination.
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceAllocationFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceAllocationOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchResourceAllocationsInput
+      type: object
+    AdminSearchResourceSlotTypesInput:
+      description: |-
+        Input for searching resource slot types with filters, orders, and pagination.
+
+        Supports two pagination modes (mutually exclusive):
+        - Cursor-based: first/after (forward) or last/before (backward)
+        - Offset-based: limit/offset
+      properties:
+        after:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate forward from.
+          title: After
+        before:
+          anyOf:
+            - type: string
+            - type: "null"
+          default: null
+          description: Cursor to paginate backward from.
+          title: Before
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/ResourceSlotTypeFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        first:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the start.
+          title: First
+        last:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items from the end.
+          title: Last
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum number of items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceSlotTypeOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+      title: AdminSearchResourceSlotTypesInput
+      type: object
+    AgentResourceFilter:
+      description: Filter conditions for agent resource search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentResourceFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical AND of multiple filter conditions.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentResourceFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical NOT of filter conditions.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentResourceFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical OR of multiple filter conditions.
+          title: Or
+        agent_id:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by agent ID.
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by agent resource slot ID.
+        prereserved:
+          anyOf:
+            - $ref: '#/components/schemas/DecimalFilter'
+            - type: "null"
+          default: null
+          description: Filter by pre-reserved amount.
+        reserved:
+          anyOf:
+            - $ref: '#/components/schemas/DecimalFilter'
+            - type: "null"
+          default: null
+          description: Filter by reserved amount.
+        slot_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by slot name.
+      title: AgentResourceFilter
+      type: object
+    AgentResourceOrder:
+      description: Order specification for agent resource search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/AgentResourceOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: AgentResourceOrder
+      type: object
+    AgentResourceOrderField:
+      description: Fields available for ordering agent resource slots.
+      enum:
+        - agent_id
+        - slot_name
+        - capacity
+        - reserved
+        - prereserved
+        - used
+      title: AgentResourceOrderField
+      type: string
+    AgentResourceScope:
+      description: |-
+        Scope for the scoped agent resource query.
+
+        Each list is OR'd internally. Raises an error if every field is empty.
+      properties:
+        agent:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/UUIDScope'
+              type: array
+            - type: "null"
+          default: null
+          description: Agents whose slot rows are being read
+          title: Agent
+      title: AgentResourceScope
+      type: object
+    CreateResourceSlotTypeInput:
+      description: Input for registering a new resource slot type.
+      properties:
+        description:
+          default: ""
+          description: Longer description.
+          maxLength: 256
+          title: Description
+          type: string
+        display_icon:
+          default: ""
+          description: Icon identifier for UIs.
+          maxLength: 64
+          title: Display Icon
+          type: string
+        display_name:
+          default: ""
+          description: Human-readable name.
+          maxLength: 128
+          title: Display Name
+          type: string
+        display_unit:
+          default: ""
+          description: Unit label (e.g., 'GiB').
+          maxLength: 32
+          title: Display Unit
+          type: string
+        enabled:
+          default: true
+          description: Whether the scheduler considers this slot when placing sessions.
+          title: Enabled
+          type: boolean
+        number_format:
+          anyOf:
+            - $ref: '#/components/schemas/NumberFormatInput'
+            - type: "null"
+          default: null
+          description: Number formatting rules. Defaults to decimal, no rounding.
+        rank:
+          default: 0
+          description: Display ordering rank. Lower values appear first.
+          title: Rank
+          type: integer
+        required:
+          default: false
+          description: Whether a session request must name this slot.
+          title: Required
+          type: boolean
+        slot_name:
+          description: Unique slot name to register (e.g., 'cpu', 'mem', 'cuda.device').
+          maxLength: 64
+          minLength: 1
+          title: Slot Name
+          type: string
+        slot_type:
+          $ref: '#/components/schemas/SlotTypes'
+          description: Category of the slot type. The scheduler reads this back as a `SlotTypes` member for every enabled slot, so a value outside the enum is rejected here rather than breaking the catalog.
+      required:
+        - slot_name
+        - slot_type
+      title: CreateResourceSlotTypeInput
+      type: object
+    NumberFormatInput:
+      description: Number format configuration supplied when writing a resource slot type.
+      properties:
+        binary:
+          default: false
+          description: Whether to use binary (1024-based) or decimal (1000-based) prefixes.
+          title: Binary
+          type: boolean
+        round_length:
+          default: 0
+          description: Number of decimal places to round to when displaying values.
+          title: Round Length
+          type: integer
+      title: NumberFormatInput
+      type: object
+    PartialBulkPurgeResourceSlotTypesInput:
+      description: Input for purging several resource slot types, each answered for separately.
+      properties:
+        ids:
+          $ref: '#/components/schemas/NonEmptyList_UUID_'
+          description: IDs of the resource slot types to purge.
+      required:
+        - ids
+      title: PartialBulkPurgeResourceSlotTypesInput
+      type: object
+    ResourceAllocationFilter:
+      description: Filter conditions for resource allocation search.
+      properties:
+        AND:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceAllocationFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical AND of multiple filter conditions.
+          title: And
+        NOT:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceAllocationFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical NOT of filter conditions.
+          title: Not
+        OR:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/ResourceAllocationFilter'
+              type: array
+            - type: "null"
+          default: null
+          description: Logical OR of multiple filter conditions.
+          title: Or
+        field_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Added in 26.10.0. Filter by resource allocation ID.
+        kernel_id:
+          anyOf:
+            - $ref: '#/components/schemas/UUIDFilter'
+            - type: "null"
+          default: null
+          description: Filter by kernel ID.
+        slot_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by slot name.
+      title: ResourceAllocationFilter
+      type: object
+    ResourceAllocationOrder:
+      description: Order specification for resource allocation search.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: ASC
+          description: Order direction.
+        field:
+          $ref: '#/components/schemas/ResourceAllocationOrderField'
+          description: Field to order by.
+      required:
+        - field
+      title: ResourceAllocationOrder
+      type: object
+    ResourceAllocationOrderField:
+      description: Fields available for ordering resource allocations.
+      enum:
+        - kernel_id
+        - slot_name
+        - requested
+        - used
+      title: ResourceAllocationOrderField
+      type: string
+    ResourceSlotTypeFilter:
+      description: Filter conditions for resource slot types.
+      properties:
+        display_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by display name.
+        slot_name:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by slot name. Supports equals, contains, starts_with, ends_with, and their case-insensitive and negated variants.
+        slot_type:
+          anyOf:
+            - $ref: '#/components/schemas/StringFilter'
+            - type: "null"
+          default: null
+          description: Filter by slot type.
+      title: ResourceSlotTypeFilter
+      type: object
+    ResourceSlotTypeOrder:
+      description: Order specification for resource slot types.
+      properties:
+        direction:
+          $ref: '#/components/schemas/OrderDirection'
+          default: asc
+          description: Order direction
+        field:
+          $ref: '#/components/schemas/ResourceSlotTypeOrderField'
+          description: Field to order by
+      required:
+        - field
+      title: ResourceSlotTypeOrder
+      type: object
+    ResourceSlotTypeOrderField:
+      description: Fields available for ordering resource slot types.
+      enum:
+        - slot_name
+        - rank
+        - display_name
+      title: ResourceSlotTypeOrderField
+      type: string
+    ScopedSearchAgentResourcesInput:
+      description: Input for searching the slot rows the named agents carry.
+      properties:
+        filter:
+          anyOf:
+            - $ref: '#/components/schemas/AgentResourceFilter'
+            - type: "null"
+          default: null
+          description: Filter conditions.
+        limit:
+          anyOf:
+            - minimum: 1
+              type: integer
+            - type: "null"
+          default: null
+          description: Maximum items to return.
+          title: Limit
+        offset:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+          default: null
+          description: Number of items to skip.
+          title: Offset
+        order:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/AgentResourceOrder'
+              type: array
+            - type: "null"
+          default: null
+          description: Order specifications.
+          title: Order
+        scope:
+          $ref: '#/components/schemas/AgentResourceScope'
+          description: Scope (OR across all items).
+      required:
+        - scope
+      title: ScopedSearchAgentResourcesInput
+      type: object
+    SlotTypes:
+      enum:
+        - count
+        - bytes
+        - unique
+        - unified
+      title: SlotTypes
+      type: string
+    UpdateResourceSlotTypeInput:
+      description: |-
+        Input for updating a resource slot type.
+
+        ``slot_name`` names the target and is not itself updatable; neither is
+        ``slot_type``. Every other field left unset stays unchanged.
+      properties:
+        description:
+          anyOf:
+            - maxLength: 256
+              type: string
+            - type: "null"
+          default: null
+          description: Longer description.
+          title: Description
+        display_icon:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+          default: null
+          description: Icon identifier for UIs.
+          title: Display Icon
+        display_name:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+          default: null
+          description: Human-readable name.
+          title: Display Name
+        display_unit:
+          anyOf:
+            - maxLength: 32
+              type: string
+            - type: "null"
+          default: null
+          description: Unit label (e.g., 'GiB').
+          title: Display Unit
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Whether the scheduler considers this slot when placing sessions.
+          title: Enabled
+        number_format:
+          anyOf:
+            - $ref: '#/components/schemas/NumberFormatInput'
+            - type: "null"
+          default: null
+          description: Number formatting rules.
+        rank:
+          anyOf:
+            - type: integer
+            - type: "null"
+          default: null
+          description: Display ordering rank.
+          title: Rank
+        required:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          default: null
+          description: Whether a session request must name this slot.
+          title: Required
+        slot_name:
+          description: Slot name identifying the slot type to update.
+          title: Slot Name
+          type: string
+      required:
+        - slot_name
+      title: UpdateResourceSlotTypeInput
+      type: object
+paths:
+  /v2/resource-slots/agent-resources/scoped/search:
+    post:
+      description: |
+        Read the slot rows the named agents carry, combined with OR.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-slots.scoped_search_agent_resources
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchAgentResourcesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/agent-resources/search:
+    post:
+      description: |
+        Search agent resources with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-slots.search_agent_resources
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchAgentResourcesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/allocations/search:
+    post:
+      description: |
+        Search resource allocations with filters, orders, and pagination.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-slots.search_allocations
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourceAllocationsInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/slot-types:
+    post:
+      description: |
+        Register a new resource slot type (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-slots.admin_create_slot_type
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourceSlotTypeInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/slot-types/{slot_name}:
+    delete:
+      description: |
+        Deprecated. Use `DELETE /v2/resource-slots/slot-types/{slot_type_id}`.
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-slots.admin_purge_slot_type
+      parameters:
+        - in: path
+          name: slot_name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+    patch:
+      description: |
+        Update a resource slot type by slot name (superadmin only).
+
+        **Preconditions:**
+        * Superadmin privilege required.
+      operationId: v2/resource-slots.admin_update_slot_type
+      parameters:
+        - in: path
+          name: slot_name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResourceSlotTypeInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/slot-types/{slot_type_id}:
+    delete:
+      description: |
+        Remove a resource slot type, refusing while anything still references it.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-slots.purge_slot_type
+      parameters:
+        - in: path
+          name: slot_type_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/slot-types/partial-bulk-purge:
+    post:
+      description: |
+        Remove several resource slot types, answering for each one.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-slots.partial_bulk_purge_slot_types
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeResourceSlotTypesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots
+  /v2/resource-slots/slot-types/search:
+    post:
+      description: |
+        Search resource slot types with filters, orders, and pagination.
+
+        **Preconditions:**
+        * User privilege required.
+      operationId: v2/resource-slots.search_slot_types
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchResourceSlotTypesInput'
+      responses:
+        "200":
+          description: Successful response
+      security:
+        - TokenAuth: []
+      tags:
+        - v2/resource-slots

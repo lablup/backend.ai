@@ -1,0 +1,11 @@
+ResourceOptsInput:
+  description: Additional resource options.
+  properties:
+    shmem:
+      anyOf:
+        - $ref: '#/components/schemas/BinarySizeInput'
+        - type: "null"
+      default: null
+      description: Shared memory size (e.g., '1g').
+  title: ResourceOptsInput
+  type: object

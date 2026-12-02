@@ -1,0 +1,130 @@
+"""
+Added in 26.10.0. One environment variable requested on a kernel group.
+"""
+type KernelGroupEnviron implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  ID of the environ row.
+  """
+  fieldId: UUID!
+  """
+  ID of the kernel group the row belongs to.
+  """
+  kernelGroupId: UUID!
+  """
+  Variable name.
+  """
+  key: String!
+  """
+  Variable value.
+  """
+  value: String!
+}
+
+"""
+Added in 26.10.0. Paginated connection for kernel group environ rows.
+"""
+type KernelGroupEnvironConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection.
+  """
+  edges: [KernelGroupEnvironEdge!]!
+  """
+  Total number of environ rows matching the query.
+  """
+  count: Int!
+}
+
+"""
+Added in 26.10.0. One kernel group environ row within a connection.
+"""
+type KernelGroupEnvironEdge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KernelGroupEnviron!
+}
+
+"""
+Added in 26.10.0. Filter for kernel group environ rows.
+"""
+input KernelGroupEnvironFilter {
+  """
+  Filter by environ row ID.
+  """
+  fieldId: UUIDFilter = null
+  """
+  Filter by the kernel group the row belongs to.
+  """
+  kernelGroupId: UUIDFilter = null
+  """
+  Filter by variable name.
+  """
+  key: StringFilter = null
+  """
+  Match all nested filters.
+  """
+  AND: [KernelGroupEnvironFilter!] = null
+  """
+  Match any nested filter.
+  """
+  OR: [KernelGroupEnvironFilter!] = null
+  """
+  Negate nested filters.
+  """
+  NOT: [KernelGroupEnvironFilter!] = null
+}
+
+"""
+Added in 26.10.0. Filter sessions by conditions on the environ rows of their kernel groups.
+"""
+input KernelGroupEnvironNestedFilter {
+  """
+  Matches sessions with at least one environ row when true, and sessions with none when false. Says nothing about what the rows hold.
+  """
+  exists: Boolean = null
+  """
+  Matches sessions with at least one environ row satisfying all conditions.
+  """
+  some: KernelGroupEnvironFilter = null
+  """
+  Matches sessions where every environ row satisfies all conditions (also true when the session has none).
+  """
+  every: KernelGroupEnvironFilter = null
+  """
+  Matches sessions with no environ row satisfying all conditions.
+  """
+  none: KernelGroupEnvironFilter = null
+}
+
+"""
+Added in 26.10.0. One ordering rule for a kernel group environ search.
+"""
+input KernelGroupEnvironOrderBy {
+  """
+  Field to order by.
+  """
+  field: KernelGroupEnvironOrderField!
+  """
+  Order direction.
+  """
+  direction: OrderDirection! = ASC
+}
+
+"""
+Added in 26.10.0. Fields available for ordering kernel group environ rows.
+"""
+enum KernelGroupEnvironOrderField {
+  KEY
+}

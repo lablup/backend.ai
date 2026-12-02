@@ -1,0 +1,461 @@
+"""
+Added in 26.8.0. Per-kernel resource request for a compute-schedule. The image is optional when a resource-group default supplies it downstream.
+"""
+input ComputeScheduleKernelResourceInput {
+  imageId: ID = null
+  resources: [ResourceSlotEntryInput!] = null
+}
+
+"""
+Added in 26.8.0. Compute-schedule outcome for a single kernel. Results correspond positionally to the requested kernels.
+"""
+type ComputeScheduleKernelResult {
+  """
+  Resource slots resolved for this kernel after applying defaults.
+  """
+  requestedSlots: [ResourceSlotEntry!]!
+  """
+  Architecture resolved for this kernel.
+  """
+  requestedArchitecture: String!
+  """
+  Whether this kernel could be scheduled onto a target node.
+  """
+  success: Boolean!
+  """
+  What to change so the kernel would fit. Null when success is True.
+  """
+  reasonHint: UnschedulableReasonHint
+}
+
+"""
+Added in 26.8.0. Scope for kernel scheduling history query. All items are OR'd; raises an error if every field is empty.
+"""
+input KernelScope {
+  """
+  Kernel IDs to get history for. The scoped search is single-target for now, so exactly one item is accepted across all fields.
+  """
+  kernel: [UUIDScope!] = null
+  """
+  Session IDs to get the history of every owned kernel for. The scoped search is single-target for now, so exactly one item is accepted across all fields.
+  """
+  session: [UUIDScope!] = null
+}
+
+"""
+Added in 26.2.0. Represents a kernel (compute container) in Backend.AI.
+"""
+type KernelV2 implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Added in 26.9.0. UUID of the kernel.
+  """
+  fieldId: UUID!
+  """
+  The UUID of the image used by this kernel. Null if the image has been purged.
+  """
+  imageId: ID
+  """
+  Added in 26.10.0. ID of the kernel group this kernel belongs to.
+  """
+  kernelGroupId: UUID
+  """
+  Startup command executed when the kernel starts.
+  """
+  startupCommand: String
+  """
+  Information about the session this kernel belongs to.
+  """
+  sessionInfo: KernelV2SessionInfo!
+  """
+  User and ownership information.
+  """
+  userInfo: KernelV2UserInfo!
+  """
+  Network configuration and exposed ports.
+  """
+  network: KernelV2NetworkInfo!
+  """
+  Cluster configuration for distributed computing.
+  """
+  cluster: KernelV2ClusterInfo!
+  """
+  Resource allocation and agent information.
+  """
+  resource: KernelV2ResourceInfo!
+  """
+  Lifecycle status and timestamps.
+  """
+  lifecycle: KernelV2LifecycleInfo!
+  """
+  Added in 26.2.0. The agent running this kernel.
+  """
+  agent: AgentV2
+  """
+  Added in 26.4.3. The image used by this kernel.
+  """
+  image: ImageV2
+  """
+  Added in 26.10.0. The kernel group this kernel belongs to.
+  """
+  kernelGroup: KernelGroup
+  """
+  Added in 26.2.0. The user who owns this kernel.
+  """
+  user: UserV2
+  """
+  Added in 26.2.0. The project this kernel belongs to.
+  """
+  project: ProjectV2
+  """
+  Added in 26.2.0. The domain this kernel belongs to.
+  """
+  domain: DomainV2
+  """
+  Added in 26.2.0. The resource group this kernel is assigned to.
+  """
+  resourceGroup: ResourceGroup
+  """
+  Added in 26.8.0. Resource allocation (requested / used / allocated) computed on-demand from the resource_allocations table. Unlike the deprecated eager `resource.allocation`, `allocated` here persists after the kernel is freed or terminated (for statistics and billing).
+  """
+  resourceAllocation: ResourceAllocation!
+  """
+  Added in 26.3.0. The session this kernel belongs to.
+  """
+  session: SessionV2
+  """
+  Added in 26.3.0. Per-slot resource allocation for this kernel.
+  """
+  resourceAllocations(filter: KernelResourceAllocationFilter = null, orderBy: [KernelResourceAllocationOrderBy!] = null, first: Int = null, after: String = null, last: Int = null, before: String = null, limit: Int = null, offset: Int = null): ResourceAllocationConnection
+  """
+  Added in 26.8.0. Scheduling history of this kernel with pagination support.
+  """
+  schedulingHistories(filter: KernelSchedulingHistoryFilter = null, orderBy: [KernelSchedulingHistoryOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelSchedulingHistoryConnection
+}
+
+"""
+Added in 26.2.0. Cluster configuration for a kernel in distributed sessions.
+"""
+type KernelV2ClusterInfo {
+  """
+  The role of this kernel in the cluster (e.g., main, sub).
+  """
+  clusterRole: String!
+  """
+  The index of this kernel within the cluster (0-based).
+  """
+  clusterIdx: Int!
+  """
+  The local rank of this kernel for distributed computing.
+  """
+  localRank: Int!
+  """
+  The hostname assigned to this kernel within the cluster network.
+  """
+  clusterHostname: String!
+}
+
+"""
+Added in 26.2.0. Connection type for paginated kernel results.
+"""
+type KernelV2Connection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [KernelV2Edge!]!
+  count: Int!
+}
+
+"""
+An edge in a connection.
+"""
+type KernelV2Edge {
+  """
+  A cursor for use in pagination
+  """
+  cursor: String!
+  """
+  The item at the end of the edge
+  """
+  node: KernelV2!
+}
+
+"""
+Added in 26.2.0. Filter criteria for querying kernels.
+"""
+input KernelV2Filter {
+  """
+  Filter by kernel ID.
+  """
+  id: UUIDFilter = null@deprecated(reason: "Deprecated since 26.10.0. Use `fieldId`.")
+  """
+  Added in 26.10.0. Filter by kernel ID.
+  """
+  fieldId: UUIDFilter = null
+  status: KernelV2StatusFilter = null
+  sessionId: UUIDFilter = null
+  AND: [KernelV2Filter!] = null
+  OR: [KernelV2Filter!] = null
+  NOT: [KernelV2Filter!] = null
+}
+
+"""
+Added in 26.2.0. Lifecycle and status information for a kernel.
+"""
+type KernelV2LifecycleInfo {
+  """
+  Current status of the kernel (e.g., PENDING, RUNNING, TERMINATED). Indicates the kernel's position in its lifecycle.
+  """
+  status: KernelV2Status!
+  """
+  The result of the kernel execution (UNDEFINED, SUCCESS, FAILURE).
+  """
+  result: SessionV2Result!
+  """
+  Timestamp when the kernel was created.
+  """
+  createdAt: DateTime
+  """
+  Timestamp when the kernel was terminated. Null if still active.
+  """
+  terminatedAt: DateTime
+  """
+  Scheduled start time for the kernel, if applicable.
+  """
+  startsAt: DateTime
+}
+
+"""
+Added in 26.2.0. Network configuration for a kernel.
+"""
+type KernelV2NetworkInfo {
+  """
+  Collection of service ports exposed by this kernel.
+  """
+  servicePorts: ServicePorts
+  """
+  List of ports that are pre-opened for this kernel.
+  """
+  preopenPorts: [Int!]
+}
+
+"""
+Added in 26.2.0. Ordering specification for kernels.
+"""
+input KernelV2OrderBy {
+  field: KernelV2OrderField!
+  direction: OrderDirection! = DESC
+}
+
+"""
+Added in 26.2.0. Fields available for ordering kernels.
+"""
+enum KernelV2OrderField {
+  CREATED_AT
+  TERMINATED_AT
+  STATUS
+  CLUSTER_MODE
+  CLUSTER_HOSTNAME
+  CLUSTER_IDX
+}
+
+"""
+Added in 26.2.0. Resource allocation information for a kernel.
+"""
+type KernelV2ResourceInfo {
+  """
+  The ID of the agent running this kernel. Null if not yet assigned or hidden.
+  """
+  agentId: String
+  """
+  The resource group (scaling group) this kernel is assigned to.
+  """
+  resourceGroupName: String
+  """
+  The container ID on the agent. Null if container not yet created or hidden.
+  """
+  containerId: String
+  """
+  Resource allocation with requested and used slots.
+  """
+  allocation: ResourceAllocation!
+  """
+  The fractional resource shares occupied by this kernel.
+  """
+  shares: ResourceSlot!
+  """
+  Additional resource options and configurations for this kernel.
+  """
+  resourceOpts: ResourceOpts
+}
+
+"""
+Added in 26.2.0. Information about the session this kernel belongs to.
+"""
+type KernelV2SessionInfo {
+  """
+  The unique identifier of the session this kernel belongs to.
+  """
+  sessionId: UUID!
+  """
+  The creation ID used when creating the session.
+  """
+  creationId: String
+  """
+  The name of the session.
+  """
+  name: String
+  """
+  The type of session (INTERACTIVE, BATCH, INFERENCE, SYSTEM).
+  """
+  sessionType: SessionTypes!
+}
+
+"""
+Added in 26.2.0. Status of a kernel in its lifecycle.
+"""
+enum KernelV2Status {
+  PENDING
+  RESERVED
+  SCHEDULED
+  PREPARING
+  PREPARED
+  CREATING
+  RUNNING
+  TERMINATING
+  TERMINATED
+  CANCELLED
+}
+
+"""
+Added in 26.2.0. Filter for kernel status.
+"""
+input KernelV2StatusFilter {
+  equals: KernelV2Status = null
+  """
+  The in  field.
+  """
+  in: [KernelV2Status!] = null
+  """
+  Excludes exact status match.
+  """
+  notEquals: KernelV2Status = null
+  notIn: [KernelV2Status!] = null
+}
+
+"""
+Added in 26.2.0. User and ownership information for a kernel.
+"""
+type KernelV2UserInfo {
+  """
+  The UUID of the user who owns this kernel.
+  """
+  userId: UUID
+  """
+  The access key used to create this kernel.
+  """
+  accessKey: String @deprecated(reason: "Deprecated since 26.10.0. Use `userId`.")
+  """
+  The domain this kernel belongs to.
+  """
+  domainName: String
+  """
+  The group (project) ID this kernel belongs to.
+  """
+  groupId: UUID
+}
+
+"""
+Added in 26.3.0. Relay-style connection for per-slot kernel resource allocations.
+"""
+type ResourceAllocationConnection {
+  """
+  Pagination data for this connection
+  """
+  pageInfo: PageInfo!
+  """
+  Contains the nodes in this connection
+  """
+  edges: [KernelResourceAllocationEdge!]!
+  count: Int!
+}
+
+"""
+Added in 26.2.0. A single service port entry representing an exposed service. Contains port mapping and protocol information for accessing services.
+"""
+type ServicePortEntry {
+  """
+  Name of the service (e.g., 'jupyter', 'tensorboard', 'ssh').
+  """
+  name: String!
+  """
+  Protocol type for this service port (http, tcp, preopen, internal).
+  """
+  protocol: ServicePortProtocol!
+  """
+  Port numbers inside the container.
+  """
+  containerPorts: [Int!]!
+  """
+  Mapped port numbers on the host. May be null if not yet assigned.
+  """
+  hostPorts: [Int]!
+  """
+  Whether this port is used for inference endpoints.
+  """
+  isInference: Boolean!
+}
+
+"""
+Added in 26.2.0. Protocol type for service ports.
+"""
+enum ServicePortProtocol {
+  HTTP
+  TCP
+  PREOPEN
+  INTERNAL
+  VNC
+  RDP
+}
+
+"""
+Added in 26.2.0. A collection of exposed service ports. Each entry defines a service accessible through the compute session.
+"""
+type ServicePorts {
+  """
+  List of service port entries.
+  """
+  entries: [ServicePortEntry!]!
+}
+
+"""
+Added in 26.8.0. What the caller could change so an unschedulable kernel would fit. Present only when the kernel could not be scheduled.
+"""
+type UnschedulableReasonHint {
+  """
+  Subtract these slots to fit the best-fitting node.
+  """
+  requiredReduction: [ResourceSlotEntry!]
+}
+
+extend type Query {
+  """
+  Added in 26.2.0. Query a single kernel by ID.
+  """
+  kernelV2(id: UUID!): KernelV2
+  """
+  Added in 26.2.0. Query kernels with pagination and filtering. (admin only)
+  """
+  adminKernelsV2(filter: KernelV2Filter = null, orderBy: [KernelV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelV2Connection
+  """
+  Added in 26.2.0. Query kernels within a specific session.
+  """
+  sessionKernelsV2(scope: SessionScope!, filter: KernelV2Filter = null, orderBy: [KernelV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): KernelV2Connection
+}
