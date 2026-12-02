@@ -12,50 +12,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/sql/gen"
 )
 
 // maxRoleNameLength is the size of roles.name.
 const maxRoleNameLength = 64
 
-const selectPresetsSQL = `
-SELECT id, name, role_name_template, auto_assign
-FROM role_presets
-WHERE scope_type = $1
-  AND deleted_at IS NULL
-  AND (scope_id IS NULL OR scope_id = $2)
-ORDER BY created_at, id`
-
-const selectPresetPermissionsSQL = `
-SELECT entity_type, permission
-FROM role_permission_presets
-WHERE role_preset_id = $1
-ORDER BY entity_type, permission`
-
-const insertRoleSQL = `
-INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
-VALUES ($1, 'system', 'active', $2, $3, $4, $5)
-RETURNING id`
-
-const insertRolePermissionSQL = `
-INSERT INTO permissions (role_id, entity_type, permission)
-VALUES ($1, $2, $3)`
-
 // RoleTemplate holds the scope attributes a role name template can name. The id and
 // the type of the scope are those of the entity.
 type RoleTemplate struct {
 	ScopeName string
-}
-
-type preset struct {
-	id           uuid.UUID
-	name         string
-	nameTemplate *string
-	autoAssign   bool
-}
-
-type presetPermission struct {
-	entityType string
-	permission int16
 }
 
 // ProvisionPresetRoles creates the roles the active role presets of the entity type call
@@ -70,14 +36,10 @@ type presetPermission struct {
 // one that renders empty, falls back to `<type>-<first 8 characters of id>-role`. A name
 // is cut to 64 characters.
 func ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate) error {
-	rows, err := tx.Query(ctx, selectPresetsSQL, string(id.Type), id.UUID)
-	if err != nil {
-		return translate(err, id, errcode.Create, "list the role presets")
-	}
-	presets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (preset, error) {
-		var p preset
-		err := row.Scan(&p.id, &p.name, &p.nameTemplate, &p.autoAssign)
-		return p, err
+	q := sqlgen.New()
+	presets, err := q.SelectRolePresets(ctx, tx, sqlgen.SelectRolePresetsParams{
+		ScopeType: string(id.Type),
+		ScopeID:   uuid.NullUUID{UUID: id.UUID, Valid: true},
 	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "list the role presets")
@@ -90,23 +52,19 @@ func ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t
 	return nil
 }
 
-func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate, p preset) error {
-	rows, err := tx.Query(ctx, selectPresetPermissionsSQL, p.id)
+func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate, p sqlgen.SelectRolePresetsRow) error {
+	q := sqlgen.New()
+	perms, err := q.SelectRolePresetPermissions(ctx, tx, p.ID)
 	if err != nil {
 		return translate(err, id, errcode.Create, "list the preset permissions")
 	}
-	perms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (presetPermission, error) {
-		var pp presetPermission
-		err := row.Scan(&pp.entityType, &pp.permission)
-		return pp, err
+	roleID, err := q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
+		Name:         roleName(p, id, t),
+		AutoAssign:   p.AutoAssign,
+		RolePresetID: uuid.NullUUID{UUID: p.ID, Valid: true},
+		ScopeType:    string(id.Type),
+		ScopeID:      id.UUID,
 	})
-	if err != nil {
-		return translate(err, id, errcode.Create, "list the preset permissions")
-	}
-	var roleID uuid.UUID
-	err = tx.QueryRow(ctx, insertRoleSQL,
-		roleName(p, id, t), p.autoAssign, p.id, string(id.Type), id.UUID,
-	).Scan(&roleID)
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the role")
 	}
@@ -115,22 +73,25 @@ func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t Rol
 		return err
 	}
 	for _, pp := range perms {
-		if rbac.Permission(pp.permission) == rbac.PermissionNone {
+		if rbac.Permission(pp.Permission) == rbac.PermissionNone {
 			continue
 		}
-		if _, err := tx.Exec(ctx, insertRolePermissionSQL, roleID, pp.entityType, pp.permission); err != nil {
+		err := q.InsertRolePermission(ctx, tx, sqlgen.InsertRolePermissionParams{
+			RoleID: roleID, EntityType: pp.EntityType, Permission: pp.Permission,
+		})
+		if err != nil {
 			return translate(err, id, errcode.Create, "insert the role permission")
 		}
 	}
 	return nil
 }
 
-func roleName(p preset, id entity.RuntimeID, t RoleTemplate) string {
-	if p.nameTemplate == nil {
+func roleName(p sqlgen.SelectRolePresetsRow, id entity.RuntimeID, t RoleTemplate) string {
+	if !p.RoleNameTemplate.Valid {
 		suffix := "-" + shortID(id)
-		return truncate(p.name, maxRoleNameLength-len(suffix)) + suffix
+		return truncate(p.Name, maxRoleNameLength-len(suffix)) + suffix
 	}
-	if name, ok := renderTemplate(*p.nameTemplate, id, t); ok {
+	if name, ok := renderTemplate(p.RoleNameTemplate.String, id, t); ok {
 		return truncate(name, maxRoleNameLength)
 	}
 	return fmt.Sprintf("%s-%s-role", id.Type, shortID(id))

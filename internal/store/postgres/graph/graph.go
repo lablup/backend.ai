@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/postgres"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/sql/gen"
 )
 
 const (
@@ -23,73 +24,21 @@ const (
 	shareType entity.Type = "entity_share"
 )
 
-const insertNodeSQL = `
-INSERT INTO virtual_entities (entity_type, entity_id)
-VALUES ($1, $2)
-ON CONFLICT (entity_type, entity_id) DO NOTHING
-RETURNING id`
-
-const insertSelfMembershipSQL = `
-INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
-VALUES ($1, $1, false)
-ON CONFLICT DO NOTHING`
-
-const insertSelfBindingSQL = `
-INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
-VALUES ($1, $1, NULL)
-ON CONFLICT DO NOTHING`
-
-const selectNodesSQL = `
-SELECT entity_type, entity_id, id
-FROM virtual_entities
-WHERE (entity_type, entity_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))`
-
-const upsertScopeMembershipsSQL = `
-INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
-SELECT s, $1, false FROM unnest($2::uuid[]) AS s
-ON CONFLICT (virtual_entity_id, member_entity_id) DO UPDATE SET capped = false
-RETURNING id`
-
-const deleteMembershipCapsSQL = `
-DELETE FROM entity_membership_caps WHERE membership_id = ANY($1::uuid[])`
-
-const insertScopeBindingsSQL = `
-INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
-SELECT $1, s, NULL FROM unnest($2::uuid[]) AS s
-ON CONFLICT DO NOTHING`
-
-const selectScopedRolesSQL = `
-SELECT id FROM roles
-WHERE (scope_type, scope_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))`
-
-const selectRelatedSharesSQL = `
-SELECT id FROM entity_shares
-WHERE (target_entity_type, target_entity_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))
-   OR (recipient_entity_type, recipient_entity_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))`
-
-const deleteNodesSQL = `
-DELETE FROM virtual_entities
-WHERE (entity_type, entity_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))`
-
-const deleteLabelsSQL = `
-DELETE FROM entity_labels
-WHERE (entity_type, entity_id) IN (SELECT t, i FROM unnest($1::text[], $2::uuid[]) AS k(t, i))`
-
 // ProvisionGlobal puts the entity into the graph: its virtual entity, which owns and
 // governs itself. It does nothing when the entity already has a node.
 func ProvisionGlobal(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
-	var node uuid.UUID
-	err := tx.QueryRow(ctx, insertNodeSQL, string(id.Type), id.UUID).Scan(&node)
+	q := sqlgen.New()
+	node, err := q.InsertGraphNode(ctx, tx, sqlgen.InsertGraphNodeParams{EntityType: string(id.Type), EntityID: id.UUID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the node")
 	}
-	if _, err := tx.Exec(ctx, insertSelfMembershipSQL, node); err != nil {
+	if err := q.InsertGraphSelfOwn(ctx, tx, node); err != nil {
 		return translate(err, id, errcode.Create, "insert the self own")
 	}
-	if _, err := tx.Exec(ctx, insertSelfBindingSQL, node); err != nil {
+	if err := q.InsertGraphSelfGovern(ctx, tx, node); err != nil {
 		return translate(err, id, errcode.Create, "insert the self govern")
 	}
 	return nil
@@ -120,14 +69,19 @@ func createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes
 	for _, s := range scopes {
 		scopeNodes = append(scopeNodes, nodes[s])
 	}
-	memberships, err := collectUUIDs(ctx, tx, upsertScopeMembershipsSQL, entityNode, scopeNodes)
+	q := sqlgen.New()
+	memberships, err := q.UpsertScopeMemberships(ctx, tx, sqlgen.UpsertScopeMembershipsParams{
+		MemberNodeID: entityNode,
+		ScopeNodeIds: scopeNodes,
+	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "own")
 	}
-	if _, err := tx.Exec(ctx, deleteMembershipCapsSQL, memberships); err != nil {
+	if err := q.DeleteMembershipCaps(ctx, tx, memberships); err != nil {
 		return translate(err, id, errcode.Create, "clear the caps")
 	}
-	if _, err := tx.Exec(ctx, insertScopeBindingsSQL, entityNode, scopeNodes); err != nil {
+	err = q.InsertScopeBindings(ctx, tx, sqlgen.InsertScopeBindingsParams{NodeID: entityNode, ScopeNodeIds: scopeNodes})
+	if err != nil {
 		return translate(err, id, errcode.Create, "govern")
 	}
 	return nil
@@ -142,12 +96,16 @@ func Teardown(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
 	if err != nil {
 		return err
 	}
-	types, ids := splitKeys(keys)
-	if _, err := tx.Exec(ctx, deleteNodesSQL, types, ids); err != nil {
-		return translate(err, id, errcode.Purge, "delete the node")
+	q := sqlgen.New()
+	for _, k := range keys {
+		if err := q.DeleteGraphNode(ctx, tx, sqlgen.DeleteGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
+			return translate(err, id, errcode.Purge, "delete the node")
+		}
 	}
-	if _, err := tx.Exec(ctx, deleteLabelsSQL, types, ids); err != nil {
-		return translate(err, id, errcode.Purge, "delete the labels")
+	for _, k := range keys {
+		if err := q.DeleteGraphLabels(ctx, tx, sqlgen.DeleteGraphLabelsParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
+			return translate(err, id, errcode.Purge, "delete the labels")
+		}
 	}
 	return nil
 }
@@ -155,27 +113,29 @@ func Teardown(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
 // cascadedKeys returns id and the roles and shares that deleting its node takes by
 // foreign key, transitively.
 func cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) ([]entity.RuntimeID, error) {
+	q := sqlgen.New()
 	seen := map[entity.RuntimeID]struct{}{id: {}}
 	all := []entity.RuntimeID{id}
 	frontier := []entity.RuntimeID{id}
 	for len(frontier) > 0 {
-		types, ids := splitKeys(frontier)
-		roles, err := collectUUIDs(ctx, tx, selectScopedRolesSQL, types, ids)
-		if err != nil {
-			return nil, translate(err, id, errcode.Purge, "list the roles")
-		}
-		shares, err := collectUUIDs(ctx, tx, selectRelatedSharesSQL, types, ids)
-		if err != nil {
-			return nil, translate(err, id, errcode.Purge, "list the shares")
+		var candidates []entity.RuntimeID
+		for _, k := range frontier {
+			roles, err := q.SelectScopedRoleIDs(ctx, tx, sqlgen.SelectScopedRoleIDsParams{ScopeType: string(k.Type), ScopeID: k.UUID})
+			if err != nil {
+				return nil, translate(err, id, errcode.Purge, "list the roles")
+			}
+			shares, err := q.SelectRelatedShareIDs(ctx, tx, sqlgen.SelectRelatedShareIDsParams{EntityType: string(k.Type), EntityID: k.UUID})
+			if err != nil {
+				return nil, translate(err, id, errcode.Purge, "list the shares")
+			}
+			for _, u := range roles {
+				candidates = append(candidates, entity.RuntimeID{Type: roleType, UUID: u})
+			}
+			for _, u := range shares {
+				candidates = append(candidates, entity.RuntimeID{Type: shareType, UUID: u})
+			}
 		}
 		frontier = nil
-		candidates := make([]entity.RuntimeID, 0, len(roles)+len(shares))
-		for _, u := range roles {
-			candidates = append(candidates, entity.RuntimeID{Type: roleType, UUID: u})
-		}
-		for _, u := range shares {
-			candidates = append(candidates, entity.RuntimeID{Type: shareType, UUID: u})
-		}
 		for _, c := range candidates {
 			if _, ok := seen[c]; ok {
 				continue
@@ -188,43 +148,22 @@ func cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) ([]entity
 	return all, nil
 }
 
-func collectUUIDs(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-}
-
 // nodeIDs resolves the node of every entity. It never creates one: an entity without a
 // node fails with errcode NotFound naming each of them.
 func nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID) (map[entity.RuntimeID]uuid.UUID, error) {
-	types, ids := splitKeys(keys)
-	rows, err := tx.Query(ctx, selectNodesSQL, types, ids)
-	if err != nil {
-		return nil, translate(err, keys[0], errcode.Create, "resolve the nodes")
-	}
-	defer rows.Close()
+	q := sqlgen.New()
 	nodes := make(map[entity.RuntimeID]uuid.UUID, len(keys))
-	for rows.Next() {
-		var (
-			t    string
-			id   uuid.UUID
-			node uuid.UUID
-		)
-		if err := rows.Scan(&t, &id, &node); err != nil {
-			return nil, fmt.Errorf("scan a node: %w", err)
-		}
-		nodes[entity.RuntimeID{Type: entity.Type(t), UUID: id}] = node
-	}
-	if err := rows.Err(); err != nil {
-		return nil, translate(err, keys[0], errcode.Create, "resolve the nodes")
-	}
 	var missing []string
 	for _, k := range keys {
-		if _, ok := nodes[k]; !ok {
+		node, err := q.SelectGraphNode(ctx, tx, sqlgen.SelectGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID})
+		if errors.Is(err, pgx.ErrNoRows) {
 			missing = append(missing, fmt.Sprintf("%s:%s", k.Type, k.UUID))
+			continue
 		}
+		if err != nil {
+			return nil, translate(err, k, errcode.Create, "resolve the node")
+		}
+		nodes[k] = node
 	}
 	if len(missing) > 0 {
 		return nil, errcode.NewSystem(errDomain, errcode.Create, errcode.NotFound).
@@ -235,16 +174,6 @@ func nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID) (map[entit
 
 func translate(err error, id entity.RuntimeID, op errcode.Operation, what string) error {
 	return postgres.TranslateError(fmt.Errorf("%s of %s %s: %w", what, id.Type, id.UUID, err), id.Type, op)
-}
-
-func splitKeys(keys []entity.RuntimeID) ([]string, []uuid.UUID) {
-	types := make([]string, len(keys))
-	ids := make([]uuid.UUID, len(keys))
-	for i, k := range keys {
-		types[i] = string(k.Type)
-		ids[i] = k.UUID
-	}
-	return types, ids
 }
 
 // uniqueIDs returns ids without duplicates, in the order of first appearance.
