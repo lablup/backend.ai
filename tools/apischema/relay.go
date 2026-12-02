@@ -13,11 +13,14 @@ import (
 // carry: the types served by the graphene subgraph. It is not split.
 const gqlGrapheneSchema = "api/legacy/graphql/schema.graphql"
 
-// federationDirectiveNames are the federation directives. relay-compiler does
+// isFederationDirective reports a federation directive. relay-compiler does
 // not know them, so the relay schema leaves them out.
-var federationDirectiveNames = map[string]bool{
-	"link": true, "key": true, "shareable": true, "override": true, "external": true,
-	"requires": true, "provides": true, "extends": true, "inaccessible": true, "tag": true,
+func isFederationDirective(name string) bool {
+	switch name {
+	case "link", "key", "shareable", "override", "external", "requires", "provides", "extends", "inaccessible", "tag":
+		return true
+	}
+	return false
 }
 
 // isFederationName reports a type or field that only federation uses.
@@ -32,7 +35,7 @@ func isFederationName(name string) bool {
 func stripDirectives(list ast.DirectiveList) ast.DirectiveList {
 	var out ast.DirectiveList
 	for _, d := range list {
-		if !federationDirectiveNames[d.Name] {
+		if !isFederationDirective(d.Name) {
 			out = append(out, d)
 		}
 	}
@@ -157,7 +160,7 @@ func composeRelay(root string) (*ast.SchemaDocument, error) {
 	seen := map[string]bool{}
 	for _, l := range layers {
 		for _, d := range l.Directives {
-			if federationDirectiveNames[d.Name] || seen[d.Name] {
+			if isFederationDirective(d.Name) || seen[d.Name] {
 				continue
 			}
 			seen[d.Name] = true
