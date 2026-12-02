@@ -7,8 +7,14 @@ from collections.abc import AsyncGenerator
 from strawberry import ID, Info
 from strawberry.relay import PageInfo
 
+from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.dto.manager.v2.deployment.request import SearchReplicasInput
+from ai.backend.common.events.event_types.schedule.broadcast import (
+    ReplicaStatusChangedBroadcastEvent,
+)
+from ai.backend.common.events.hub.propagators.bypass import AsyncBypassPropagator
+from ai.backend.common.events.types import EventDomain
 from ai.backend.manager.api.gql.base import encode_cursor, resolve_field_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -24,7 +30,6 @@ from ai.backend.manager.api.gql.deployment.types.replica import (
     ReplicaStatusChangedPayload,
 )
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
-from ai.backend.manager.errors.api import NotImplementedAPI
 
 # Query resolvers
 
@@ -95,8 +100,29 @@ async def replica(id: ID, info: Info[StrawberryGQLContext]) -> ModelReplica | No
 )
 async def replica_status_changed(
     revision_id: ID,
+    info: Info[StrawberryGQLContext],
 ) -> AsyncGenerator[ReplicaStatusChangedPayload]:
-    """Subscribe to replica status changes."""
-    # TODO: Implement actual subscription logic using pub/sub system
-    raise NotImplementedAPI("Subscription not implemented")
-    yield  # type: ignore[unreachable]  # Makes this an async generator
+    """Subscribe to status changes of the replicas of a revision.
+
+    Requires the caller to be able to read the revision.
+    """
+    revision_uuid = resolve_field_id(revision_id, DeploymentRevisionID)
+    # Reading a revision's replicas is reading the revision, so the same
+    # entity read answers whether this caller may subscribe at all.
+    await info.context.adapters.deployment.get_revision(revision_uuid)
+
+    event_hub = info.context.event_hub
+    propagator = AsyncBypassPropagator()
+    try:
+        event_hub.register_event_propagator(
+            propagator, aliases=[(EventDomain.MODEL_ROUTE, str(revision_uuid))]
+        )
+        async for event in propagator.receive():
+            if not isinstance(event, ReplicaStatusChangedBroadcastEvent):
+                continue
+            node = await info.context.adapters.deployment.get_replica(event.replica_id)
+            if node is None:
+                continue
+            yield ReplicaStatusChangedPayload(replica=ModelReplica.from_pydantic(node))
+    finally:
+        event_hub.unregister_event_propagator(propagator.id())
