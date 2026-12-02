@@ -1,1 +1,3 @@
 internal/api/**/gen/** linguist-generated=true
+api/schema.graphql linguist-generated=true
+api/openapi.yaml linguist-generated=true

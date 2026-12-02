@@ -7,6 +7,7 @@
 | `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `PageInfo`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls` |
 | `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `PageResult`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
+| `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
 | `api/legacy/rest/v2/<tag>.yaml`, `components/<Schema>.yaml`, `root.yaml` | The `/v2` part of the REST snapshot split once. The entity's schema PR deletes its tag file and the schemas only that tag reached |
@@ -19,6 +20,7 @@
 go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2, api/legacy/rest/v2
 go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
 go run ./tools/apischema compat  # print the breaking changes against the snapshots; a report, exit 0
+go run ./tools/apischema merge   # write api/schema.graphql and api/openapi.yaml from the new sources
 go run ./tools/apischema relay-schema --out <file>   # write the schema the WebUI queries run against
 go run ./tools/apischema bundle --tag <tag> --out <file> [--src <dir>]   # one tag with the shared schemas it reaches, for oapi-codegen
 scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against that schema with the WebUI's relay-compiler
@@ -59,6 +61,15 @@ A root type left with no field in the merge is dropped from the merged schema. A
 GraphQL is `POST /api/admin/gql` (the WebUI posts to `/admin/gql` today, so the WebUI change is the prefix only, as for REST); REST is `/api/v2/<entity>/...`. Request id, log, panic recovery and `middleware.Authenticate` run on every path. `app.Options.Authenticator` is the caller identification; when it is nil every `/api` request answers 401 (`auth_authenticate_unauthorized`). The real authenticators belong to the API common layer.
 
 Error shapes: REST answers `application/problem+json` (`type`, `title`, `error_code`, `msg`), GraphQL sets `errors[].extensions.code`, both from the `errcode.Error` in the error; a 4xx shows the message and a 5xx shows the title only. An error that is not an `errcode.Error` is `server_handle_internal`.
+
+## Merged schema files
+
+`apischema merge` reads `api/graphql/*.graphqls` and `api/openapi/<tag>.yaml` with `api/openapi/components/` (never `api/legacy/`) and writes `api/schema.graphql` and `api/openapi.yaml` (one OpenAPI 3 document with every tag and the shared schemas). Both start with a `# Code generated ... DO NOT EDIT.` line and are sorted, so the output does not depend on the file order. A name defined in two sources fails the merge.
+
+- `go generate ./...` runs it (directive in `api/doc.go`) and the files are committed; `generate-diff` fails when they differ from the sources. A change to a source updates both files in the same PR.
+- `release.yml` uploads both as the `schemas` artifact of a release.
+- The server does not serve the REST spec; GraphQL uses introspection.
+- Users: the WebUI `v2` branch compiles its relay queries and generates its types from these files.
 
 ## Compatibility check
 
