@@ -109,11 +109,12 @@ if TYPE_CHECKING:
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
-# Option that sets the served model name, per runtime variant. Temporary until the router isolates deployments.
-_SERVED_MODEL_NAME_FLAG_BY_VARIANT: Mapping[str, str] = {
-    "vllm": "--served-model-name",
-    "sglang": "--served-model-name",
-    "mlxcel": "--alias",
+# Flags that set the served model name, per runtime variant. The first one is appended.
+# Temporary until the router isolates deployments.
+_SERVED_MODEL_NAME_FLAGS_BY_VARIANT: Mapping[str, tuple[str, ...]] = {
+    "vllm": ("--served-model-name",),
+    "sglang": ("--served-model-name",),
+    "mlxcel": ("--alias", "-a"),
 }
 
 
@@ -490,10 +491,12 @@ class DeploymentController:
         served_model_name: str,
     ) -> ModelDefinition:
         """Set the served model name in each start command unless it is already set."""
-        served_model_name_flag = _SERVED_MODEL_NAME_FLAG_BY_VARIANT.get(runtime_variant_name)
-        if served_model_name_flag is None:
+        served_model_name_flags = _SERVED_MODEL_NAME_FLAGS_BY_VARIANT.get(runtime_variant_name)
+        if served_model_name_flags is None:
             return model_definition
-        flag_pattern = re.compile(rf"(?:^|\s){re.escape(served_model_name_flag)}(?:=|\s|$)")
+        served_model_name_flag = served_model_name_flags[0]
+        flags_pattern = "|".join(re.escape(flag) for flag in served_model_name_flags)
+        flag_pattern = re.compile(rf"(?:^|\s)(?:{flags_pattern})(?:=|\s|$)")
         models = []
         for model in model_definition.models:
             service = model.service

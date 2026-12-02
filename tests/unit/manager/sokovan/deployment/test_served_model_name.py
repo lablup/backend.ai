@@ -64,6 +64,7 @@ class TestWithServedModelName:
         [
             ("vllm", "vllm serve /models --served-model-name=mine"),
             ("mlxcel", "mlxcel serve -m /models --alias=mine"),
+            ("mlxcel", "mlxcel serve -m /models -a mine"),
         ],
     )
     def test_keeps_a_flag_written_with_equals(self, variant: str, command: str) -> None:
@@ -79,4 +80,12 @@ class TestWithServedModelName:
         )
         assert _start_command(result) == (
             f"vllm serve /models 'unclosed --served-model-name {SERVED_MODEL_NAME}"
+        )
+
+    def test_short_alias_flag_is_only_for_mlxcel(self) -> None:
+        result = DeploymentController._with_served_model_name(
+            _definition("vllm serve /models -a mine"), "vllm", SERVED_MODEL_NAME
+        )
+        assert _start_command(result) == (
+            f"vllm serve /models -a mine --served-model-name {SERVED_MODEL_NAME}"
         )
