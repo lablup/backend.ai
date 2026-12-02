@@ -35,10 +35,11 @@ func merge(root string) error {
 }
 
 func mergedGQLText(root string) (string, error) {
-	doc, problems, err := gqlMerge(filepath.Join(root, gqlNewDir))
+	res, err := gqlMerge(filepath.Join(root, gqlNewDir))
 	if err != nil {
 		return "", err
 	}
+	doc, problems := res.Doc, res.Problems
 	if len(problems) > 0 {
 		return "", fmt.Errorf("%s", strings.Join(problems, "\n"))
 	}
@@ -58,10 +59,11 @@ func mergedGQLText(root string) (string, error) {
 }
 
 func mergedRESTText(root string) (string, error) {
-	doc, problems, err := restMerge(filepath.Join(root, restNewDir))
+	res, err := restMerge(filepath.Join(root, restNewDir))
 	if err != nil {
 		return "", err
 	}
+	doc, problems := res.Doc, res.Problems
 	doc["openapi"] = bundleOpenAPI
 	doc["info"] = object{"title": mergedAPIName, "version": "v2"}
 	problems = append(problems, validateREST(doc)...)
