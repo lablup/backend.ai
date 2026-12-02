@@ -28,6 +28,8 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 DIFF_FILE = re.compile(r"^\+\+\+ b/(.+)$")
 # The glossary is generated, and a wording fix can change only one language.
 ONE_SIDE_CHANGE_ALLOWED = "glossary/"
+# The bundled WebUI is downloaded with the release and is not ours to edit.
+BUNDLED_WEBUI = ":(exclude)src/ai/backend/web/static"
 
 
 def _git(root: Path, *args: str) -> str:
@@ -59,7 +61,7 @@ def _heading_counts(path: Path) -> Counter[int]:
 
 
 def check_pairs(root: Path) -> list[str]:
-    tracked = _git(root, "ls-files", "--cached", "--others", "--exclude-standard", f"*{KO_SUFFIX}")
+    tracked = _git(root, "ls-files", "--cached", "--others", "--exclude-standard", f"*{KO_SUFFIX}", BUNDLED_WEBUI)
     problems = []
     for ko_path in tracked.splitlines():
         en_path = _english_path(ko_path)
@@ -77,7 +79,7 @@ def check_pairs(root: Path) -> list[str]:
 
 
 def check_added_korean(root: Path, base: str) -> list[str]:
-    diff = _git(root, "diff", "--unified=0", "--no-color", f"{base}...HEAD", "--", "*.md")
+    diff = _git(root, "diff", "--unified=0", "--no-color", f"{base}...HEAD", "--", "*.md", BUNDLED_WEBUI)
     problems = []
     current = ""
     for line in diff.splitlines():
@@ -96,7 +98,7 @@ def check_added_korean(root: Path, base: str) -> list[str]:
 
 
 def check_pair_updates(root: Path, base: str) -> list[str]:
-    changed = set(_git(root, "diff", "--name-only", f"{base}...HEAD", "--", "*.md").splitlines())
+    changed = set(_git(root, "diff", "--name-only", f"{base}...HEAD", "--", "*.md", BUNDLED_WEBUI).splitlines())
     added = set(
         _git(
             root,
@@ -106,6 +108,7 @@ def check_pair_updates(root: Path, base: str) -> list[str]:
             f"{base}...HEAD",
             "--",
             "*.md",
+            BUNDLED_WEBUI,
         ).splitlines()
     )
     problems = []
