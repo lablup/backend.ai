@@ -130,16 +130,5 @@ func (w *Worker) Stop(ctx context.Context) error {
 	}
 
 	r.end()
-	done := make(chan error, 1)
-	waiter, _ := routine.NewGroup(context.WithoutCancel(ctx))
-	waiter.Go("wait-loops", func(context.Context) error {
-		done <- r.group.Wait()
-		return nil
-	})
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		return fmt.Errorf("wait for the loops: %w", ctx.Err())
-	}
+	return r.group.WaitContext(ctx)
 }

@@ -61,3 +61,18 @@ func (g *Group) Wait() error {
 	g.cancel()
 	return g.err
 }
+
+// WaitContext is Wait that gives up when ctx ends: it returns the result of the
+// group once every routine returned, or the error of ctx when ctx ends first. The
+// routines are not stopped; the caller cancels their context. The goroutine it
+// starts ends when the last routine returns.
+func (g *Group) WaitContext(ctx context.Context) error {
+	done := make(chan error, 1)
+	go func() { done <- g.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("wait for routines: %w", ctx.Err())
+	}
+}

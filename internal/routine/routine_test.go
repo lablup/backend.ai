@@ -88,6 +88,41 @@ func TestCanceledAfterContextDoneIsNotAnError(t *testing.T) {
 	}
 }
 
+func TestWaitContextFinishesFirst(t *testing.T) {
+	g, _ := routine.NewGroup(t.Context())
+	g.Go("quick", func(context.Context) error { return nil })
+	if err := g.WaitContext(t.Context()); err != nil {
+		t.Errorf("WaitContext() error = %v, want nil", err)
+	}
+}
+
+func TestWaitContextReturnsFirstRoutineError(t *testing.T) {
+	g, _ := routine.NewGroup(t.Context())
+	errBoom := errors.New("boom")
+	g.Go("failer", func(context.Context) error { return errBoom })
+	if err := g.WaitContext(t.Context()); !errors.Is(err, errBoom) {
+		t.Errorf("WaitContext() error = %v, want %v", err, errBoom)
+	}
+}
+
+func TestWaitContextContextEndsFirst(t *testing.T) {
+	g, _ := routine.NewGroup(t.Context())
+	release := make(chan struct{})
+	g.Go("stuck", func(context.Context) error {
+		<-release
+		return nil
+	})
+	expired, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if err := g.WaitContext(expired); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("WaitContext() error = %v, want DeadlineExceeded", err)
+	}
+	close(release)
+	if err := g.Wait(); err != nil {
+		t.Errorf("Wait() after release error = %v, want nil", err)
+	}
+}
+
 func TestCanceledWithLiveContextIsAnError(t *testing.T) {
 	g, _ := routine.NewGroup(t.Context())
 	g.Go("loop", func(context.Context) error { return context.Canceled })

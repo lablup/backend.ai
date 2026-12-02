@@ -8,6 +8,7 @@
 //   - Every routine receives the context of the group.
 //   - Wait blocks until every routine returns and returns the first error. The first
 //     error cancels the context of the others. Wait cancels the context when it returns.
+//   - WaitContext is Wait that gives up when its context ends and returns that error.
 //   - An error is wrapped with the name of its routine. A panic in a routine becomes an
 //     error with the name and the panic value.
 //   - A context.Canceled error returned after the context of the group is done is not
