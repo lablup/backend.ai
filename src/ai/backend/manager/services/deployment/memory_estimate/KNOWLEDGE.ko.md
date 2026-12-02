@@ -22,6 +22,8 @@ English: [KNOWLEDGE.md](KNOWLEDGE.md)
 
 - 사유는 문자열 values 매핑을 가진 코드다. 문구는 클라이언트가 코드로 고른다.
 - 요청 GPU 수는 병합된 자원 요청의 `*.device` slot 합이다.
+- `*.shares` slot 만 있고 `*.device` slot 이 없는 요청은 장치 단위 개수가 없다(`null`). GPU 수 검사 두 가지는 건너뛰고 메모리로 판정한다.
+- 두 slot 이 모두 없는 요청은 0 으로 세므로 `too_few_gpus` 다.
 
 ## 엔진 설정은 preset 이름으로 읽는다
 

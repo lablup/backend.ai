@@ -59,7 +59,9 @@ class AssignedMemoryInfo(BaseResponseModel):
 
 
 class GpuCountInfo(BaseResponseModel):
-    requested: int = Field(description="GPUs the resource request names.")
+    requested: int | None = Field(
+        description="GPUs the resource request names. Null for a fractional (shares) request."
+    )
     engine: int = Field(
         description="GPUs the engine uses: tensor parallel x pipeline parallel x data parallel."
     )

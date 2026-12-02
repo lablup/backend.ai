@@ -70,15 +70,24 @@ class AssignedMemoryCalculator(ABC):
         raise NotImplementedError
 
 
-_GPU_SLOT_SUFFIX = ".device"
+_GPU_DEVICE_SUFFIX = ".device"
+_GPU_SHARES_SUFFIX = ".shares"
 
 
-def requested_gpu_count(resource_slots: Mapping[str, str]) -> int:
-    """The GPUs a resource request names: the sum of its ``*.device`` slots (``cuda.device``)."""
+def requested_gpu_count(resource_slots: Mapping[str, str]) -> int | None:
+    """The whole GPUs a resource request names.
+
+    The sum of the ``*.device`` slots (``cuda.device``). ``None`` when only a ``*.shares``
+    slot is requested, which is a fraction of a device and not a count. 0 when there is
+    neither.
+    """
+    devices = [q for n, q in resource_slots.items() if n.endswith(_GPU_DEVICE_SUFFIX)]
+    if not devices:
+        if any(n.endswith(_GPU_SHARES_SUFFIX) for n in resource_slots):
+            return None
+        return 0
     total = Decimal(0)
-    for name, quantity in resource_slots.items():
-        if not name.endswith(_GPU_SLOT_SUFFIX):
-            continue
+    for quantity in devices:
         try:
             total += Decimal(str(quantity))
         except InvalidOperation:

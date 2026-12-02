@@ -11,6 +11,7 @@ from ai.backend.common.data.model_deployment.memory_estimate import (
     MemoryVerdict,
     RequiredMemory,
 )
+from ai.backend.manager.services.deployment.memory_estimate.calculator import requested_gpu_count
 from ai.backend.manager.services.deployment.memory_estimate.verdict import decide_verdict
 
 GiB = 1024**3
@@ -171,3 +172,43 @@ class TestMemoryVerdictUnknown:
             EstimateReasonCode.REQUIRED_MEMORY_MISSING,
             EstimateReasonCode.ASSIGNED_MEMORY_MISSING,
         }
+
+
+class TestFractionalGpuRequest:
+    def test_shares_request_is_judged_by_memory(self) -> None:
+        result = decide_verdict(
+            RequiredMemory(per_gpu_bytes=10 * GiB),
+            AssignedMemory(requested_gpu_count=None, per_gpu_min_bytes=24 * GiB),
+            _engine(utilization=0.9),
+        )
+        assert result.verdict == MemoryVerdict.SUFFICIENT
+        assert result.reasons == []
+
+    def test_shares_request_with_missing_amounts_is_unknown_without_too_few_gpus(self) -> None:
+        result = decide_verdict(
+            RequiredMemory(), AssignedMemory(requested_gpu_count=None), _engine()
+        )
+        assert result.verdict == MemoryVerdict.UNKNOWN
+        assert EstimateReasonCode.TOO_FEW_GPUS not in _codes(result.reasons)
+
+    def test_no_gpu_slot_is_too_few_gpus(self) -> None:
+        count = requested_gpu_count({"cpu": "4", "mem": "8g"})
+        assert count == 0
+        result = decide_verdict(
+            RequiredMemory(per_gpu_bytes=1 * GiB),
+            AssignedMemory(requested_gpu_count=count, per_gpu_min_bytes=24 * GiB),
+            _engine(),
+        )
+        assert result.verdict == MemoryVerdict.INSUFFICIENT
+        assert EstimateReasonCode.TOO_FEW_GPUS in _codes(result.reasons)
+
+
+class TestRequestedGpuCount:
+    def test_device_slots_are_summed(self) -> None:
+        assert requested_gpu_count({"cuda.device": "2", "cpu": "4"}) == 2
+
+    def test_shares_only_has_no_whole_device_count(self) -> None:
+        assert requested_gpu_count({"cuda.shares": "2.5", "cpu": "4"}) is None
+
+    def test_a_device_slot_wins_over_shares(self) -> None:
+        assert requested_gpu_count({"cuda.device": "1", "cuda.shares": "0.5"}) == 1

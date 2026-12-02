@@ -47,6 +47,8 @@ The required amount and the assigned amount come from two separate calculators, 
 
 - Reasons are codes with a string values mapping. The client picks the text by code.
 - The requested GPU count is the sum of the `*.device` slots of the merged resource request.
+- A request with a `*.shares` slot and no `*.device` slot has no whole-device count (`null`). The two GPU count checks are skipped and the memory decides.
+- A request with neither slot counts 0, so it is `too_few_gpus`.
 
 ## Engine settings are read by preset name
 

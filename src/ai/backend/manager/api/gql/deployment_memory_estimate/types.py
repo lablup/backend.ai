@@ -162,7 +162,9 @@ class AssignedMemoryGQL:
     name="DeploymentGpuCount",
 )
 class GpuCountGQL:
-    requested: int = gql_field(description="GPUs the resource request names.")
+    requested: int | None = gql_field(
+        description="GPUs the resource request names. Null for a fractional (shares) request."
+    )
     engine: int = gql_field(
         description="GPUs the engine uses: tensor parallel x pipeline parallel x data parallel."
     )

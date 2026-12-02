@@ -5388,8 +5388,10 @@ input DeploymentFilter {
 
 """Added in 26.10.0. Requested GPUs and the GPUs the engine uses."""
 type DeploymentGpuCount {
-  """GPUs the resource request names."""
-  requested: Int!
+  """
+  GPUs the resource request names. Null for a fractional (shares) request.
+  """
+  requested: Int
 
   """
   GPUs the engine uses: tensor parallel x pipeline parallel x data parallel.

@@ -77,9 +77,13 @@ class RequiredMemory:
 
 @dataclass(frozen=True)
 class AssignedMemory:
-    """What the replica gets per GPU, in bytes. ``None`` is a value that could not be computed."""
+    """What the replica gets per GPU, in bytes. ``None`` is a value that could not be computed.
 
-    requested_gpu_count: int
+    ``requested_gpu_count`` is ``None`` when the request is not a whole-device count: a
+    ``*.shares`` slot and no ``*.device`` slot.
+    """
+
+    requested_gpu_count: int | None
     per_gpu_min_bytes: int | None = None
     per_gpu_max_bytes: int | None = None
 

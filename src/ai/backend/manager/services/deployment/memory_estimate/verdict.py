@@ -44,16 +44,18 @@ def decide_verdict(
     if assigned.per_gpu_min_bytes is not None:
         usable = round(assigned.per_gpu_min_bytes * engine.gpu_memory_utilization)
 
-    engine_gpus = engine.engine_gpu_count
-    gpu_values = {
-        "requested_gpu_count": str(assigned.requested_gpu_count),
-        "engine_gpu_count": str(engine_gpus),
-    }
-    if assigned.requested_gpu_count > engine_gpus:
-        reasons.append(EstimateReason(EstimateReasonCode.UNUSED_GPUS, gpu_values))
-    if assigned.requested_gpu_count < engine_gpus:
-        reasons.append(EstimateReason(EstimateReasonCode.TOO_FEW_GPUS, gpu_values))
-        return VerdictResult(MemoryVerdict.INSUFFICIENT, usable, reasons)
+    requested = assigned.requested_gpu_count
+    if requested is not None:
+        engine_gpus = engine.engine_gpu_count
+        gpu_values = {
+            "requested_gpu_count": str(requested),
+            "engine_gpu_count": str(engine_gpus),
+        }
+        if requested > engine_gpus:
+            reasons.append(EstimateReason(EstimateReasonCode.UNUSED_GPUS, gpu_values))
+        if requested < engine_gpus:
+            reasons.append(EstimateReason(EstimateReasonCode.TOO_FEW_GPUS, gpu_values))
+            return VerdictResult(MemoryVerdict.INSUFFICIENT, usable, reasons)
 
     if required.per_gpu_bytes is None:
         reasons.append(EstimateReason(EstimateReasonCode.REQUIRED_MEMORY_MISSING))
