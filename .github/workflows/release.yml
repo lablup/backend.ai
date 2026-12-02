@@ -1,7 +1,7 @@
 name: release
 
 # Release of `v2`: the changelog batch, the full test and the vulnerability check, then the binaries of
-# `cmd/` as artifacts.
+# `cmd/` and the merged API schema files as artifacts.
 # The tag pattern is a placeholder; it is decided at the transition.
 
 on:
@@ -61,3 +61,11 @@ jobs:
         with:
           name: binaries
           path: dist/
+      - name: Upload the API schemas
+        if: hashFiles('api/schema.graphql', 'api/openapi.yaml') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: schemas
+          path: |
+            api/schema.graphql
+            api/openapi.yaml

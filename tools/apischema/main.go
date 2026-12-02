@@ -8,6 +8,7 @@
 //	go run ./tools/apischema check [--root <dir>]
 //	go run ./tools/apischema compat [--root <dir>]
 //	go run ./tools/apischema relay-schema --out <file> [--root <dir>]
+//	go run ./tools/apischema merge [--root <dir>]
 //	go run ./tools/apischema bundle --tag <tag> --out <file> [--src <dir>] [--root <dir>]
 //
 // The rules and the file layout are in api/AGENTS.md.
@@ -32,7 +33,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: apischema split|check|compat|relay-schema|bundle")
+		return fmt.Errorf("usage: apischema split|check|compat|relay-schema|bundle|merge")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
@@ -53,6 +54,8 @@ func run(args []string) error {
 		return nil
 	case "check":
 		return check(*root)
+	case "merge":
+		return merge(*root)
 	case "compat":
 		return compat(*root)
 	case "relay-schema":
