@@ -359,20 +359,31 @@ func restMerge(dirs ...string) (object, []string, error) {
 	var rootDoc object
 	var problems []string
 	schemaSource := map[string]string{}
+	schemaSide := map[string]int{}
 	opSource := map[string]string{}
+	side := 0
+	// A schema defined in files of two directories is allowed when the two
+	// definitions are equal.
 	addSchema := func(file, name string, v any) {
 		if prev, dup := schemaSource[name]; dup {
-			problems = append(problems, fmt.Sprintf("openapi: schema %s is defined in %s and %s", name, prev, file))
+			switch {
+			case schemaSide[name] == side:
+				problems = append(problems, fmt.Sprintf("openapi: schema %s is defined in %s and %s", name, prev, file))
+			case !reflect.DeepEqual(schemas[name], v):
+				problems = append(problems, fmt.Sprintf("openapi: schema %s is defined differently in %s and %s", name, prev, file))
+			}
 			return
 		}
 		schemaSource[name] = file
+		schemaSide[name] = side
 		schemas[name] = v
 	}
 	label := func(f string) string {
 		return filepath.Join(filepath.Base(filepath.Dir(f)), filepath.Base(f))
 	}
 	var files []string
-	for _, dir := range dirs {
+	sides := map[string]int{}
+	for i, dir := range dirs {
 		tags, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 		if err != nil {
 			return nil, nil, err
@@ -383,8 +394,10 @@ func restMerge(dirs ...string) (object, []string, error) {
 		}
 		sort.Strings(tags)
 		sort.Strings(comps)
-		files = append(files, tags...)
-		files = append(files, comps...)
+		for _, f := range append(tags, comps...) {
+			files = append(files, f)
+			sides[f] = i
+		}
 	}
 	if len(files) == 0 {
 		return nil, nil, fmt.Errorf("no .yaml file in %s", strings.Join(dirs, ", "))
@@ -395,6 +408,7 @@ func restMerge(dirs ...string) (object, []string, error) {
 			return nil, nil, err
 		}
 		name := label(f)
+		side = sides[f]
 		switch {
 		case filepath.Base(f) == restRoot+".yaml":
 			if rootDoc == nil {
