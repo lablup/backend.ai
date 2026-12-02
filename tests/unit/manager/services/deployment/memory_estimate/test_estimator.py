@@ -20,6 +20,10 @@ from ai.backend.common.data.model_deployment.memory_estimate import (
     MemoryVerdict,
     RequiredMemory,
 )
+from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
+    PresetTarget,
+    PresetValueType,
+)
 from ai.backend.manager.data.deployment.creator import ModelRevisionCreator, VFolderMountsCreator
 from ai.backend.manager.data.deployment.types import ExecutionSpec, RevisionDraft
 from ai.backend.manager.data.runtime_variant_preset.types import (
@@ -78,8 +82,8 @@ def _preset(name: str, default: str | None) -> RuntimeVariantPresetData:
         name=name,
         description=None,
         rank=0,
-        preset_target="args",
-        value_type="str",
+        preset_target=PresetTarget.ARGS,
+        value_type=PresetValueType.STR,
         default_value=default,
         key=f"--{name}",
         required=False,

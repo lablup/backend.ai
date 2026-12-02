@@ -5,6 +5,9 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
+import strawberry
+
+from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.model_deployment.memory_estimate import (
     AssignedMemory,
     EngineSettings,
@@ -87,7 +90,7 @@ class TestDeploymentMemoryEstimateAdapter:
         await adapter.estimate(
             EstimateDeploymentMemoryInput(
                 project_id=project_id,
-                resource_group_name="default",
+                resource_group_name=ResourceGroupName("default"),
                 designated_agent_ids=[agent_id],
                 revision=revision,
             ),
@@ -117,7 +120,9 @@ class TestDeploymentMemoryEstimateAdapter:
         )
         node = await DeploymentMemoryEstimateAdapter(processors).estimate(
             EstimateDeploymentMemoryInput(
-                project_id=uuid4(), resource_group_name="default", revision=_revision()
+                project_id=uuid4(),
+                resource_group_name=ResourceGroupName("default"),
+                revision=_revision(),
             ),
             uuid4(),
         )
@@ -145,7 +150,9 @@ class TestDeploymentMemoryEstimateAdapter:
         )
         node = await DeploymentMemoryEstimateAdapter(processors).estimate(
             EstimateDeploymentMemoryInput(
-                project_id=uuid4(), resource_group_name="default", revision=_revision()
+                project_id=uuid4(),
+                resource_group_name=ResourceGroupName("default"),
+                revision=_revision(),
             ),
             uuid4(),
         )
@@ -157,9 +164,15 @@ class TestDeploymentMemoryEstimateAdapter:
         assert gql.gpu_count.engine == node.gpu_count.engine
         assert gql.required.per_gpu_bytes is not None
         assert node.required.per_gpu_bytes is not None
-        assert gql.required.per_gpu_bytes.expr == node.required.per_gpu_bytes.expr
+        assert (
+            strawberry.asdict(gql.required.per_gpu_bytes)["expr"]
+            == node.required.per_gpu_bytes.expr
+        )
         assert gql.assigned.usable_per_gpu_bytes is not None
         assert node.assigned.usable_per_gpu_bytes is not None
-        assert gql.assigned.usable_per_gpu_bytes.expr == node.assigned.usable_per_gpu_bytes.expr
+        assert (
+            strawberry.asdict(gql.assigned.usable_per_gpu_bytes)["expr"]
+            == node.assigned.usable_per_gpu_bytes.expr
+        )
         assert [r.code for r in gql.reasons] == [r.code for r in node.reasons]
         assert gql.engine_settings.gpu_memory_utilization == 0.9

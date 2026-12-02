@@ -7,6 +7,7 @@ import pytest
 from ai.backend.common.data.model_deployment.memory_estimate import (
     AssignedMemory,
     EngineSettings,
+    EstimateReason,
     EstimateReasonCode,
     MemoryVerdict,
     RequiredMemory,
@@ -37,7 +38,7 @@ def _engine(
     )
 
 
-def _codes(reasons: list) -> set[EstimateReasonCode]:
+def _codes(reasons: list[EstimateReason]) -> set[EstimateReasonCode]:
     return {reason.code for reason in reasons}
 
 

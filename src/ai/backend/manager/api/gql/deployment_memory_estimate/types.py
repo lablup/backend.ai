@@ -45,6 +45,7 @@ from ai.backend.manager.api.gql.decorators import (
     gql_pydantic_type,
 )
 from ai.backend.manager.api.gql.deployment.types.revision import CreateRevisionInput
+from ai.backend.manager.api.gql.pydantic_compat import PydanticOutputMixin
 
 MemoryVerdictGQL: type[MemoryVerdict] = gql_enum(
     BackendAIGQLMeta(
@@ -102,7 +103,7 @@ class EstimateDeploymentMemoryInputGQL(PydanticInputMixin[EstimateDeploymentMemo
     model=EngineSettingsInfoDTO,
     name="DeploymentMemoryEngineSettings",
 )
-class EngineSettingsGQL:
+class EngineSettingsGQL(PydanticOutputMixin[EngineSettingsInfoDTO]):
     model_path: str | None = gql_field(description="Model path the engine loads.")
     gpu_memory_utilization: float = gql_field(
         description="Share of the GPU memory the engine uses (0 to 1)."
@@ -124,7 +125,7 @@ class EngineSettingsGQL:
     model=RequiredMemoryInfoDTO,
     name="DeploymentRequiredMemory",
 )
-class RequiredMemoryGQL:
+class RequiredMemoryGQL(PydanticOutputMixin[RequiredMemoryInfoDTO]):
     weights_bytes: BinarySizeInfoGQL | None = gql_field(description="Memory for the weights.")
     kv_cache_bytes: BinarySizeInfoGQL | None = gql_field(description="Memory for the KV cache.")
     total_bytes: BinarySizeInfoGQL | None = gql_field(description="Total memory the model needs.")
@@ -141,7 +142,7 @@ class RequiredMemoryGQL:
     model=AssignedMemoryInfoDTO,
     name="DeploymentAssignedMemory",
 )
-class AssignedMemoryGQL:
+class AssignedMemoryGQL(PydanticOutputMixin[AssignedMemoryInfoDTO]):
     per_gpu_min_bytes: BinarySizeInfoGQL | None = gql_field(
         description="Smallest GPU memory a replica gets, across the candidate agents."
     )
@@ -161,7 +162,7 @@ class AssignedMemoryGQL:
     model=GpuCountInfoDTO,
     name="DeploymentGpuCount",
 )
-class GpuCountGQL:
+class GpuCountGQL(PydanticOutputMixin[GpuCountInfoDTO]):
     requested: int | None = gql_field(
         description="GPUs the resource request names. Null for a fractional (shares) request."
     )
@@ -178,7 +179,7 @@ class GpuCountGQL:
     model=EstimateReasonValueInfoDTO,
     name="DeploymentMemoryEstimateReasonValue",
 )
-class EstimateReasonValueGQL:
+class EstimateReasonValueGQL(PydanticOutputMixin[EstimateReasonValueInfoDTO]):
     key: str = gql_field(description="Name of the value.")
     value: str = gql_field(description="The value.")
 
@@ -191,7 +192,7 @@ class EstimateReasonValueGQL:
     model=EstimateReasonInfoDTO,
     name="DeploymentMemoryEstimateReason",
 )
-class EstimateReasonGQL:
+class EstimateReasonGQL(PydanticOutputMixin[EstimateReasonInfoDTO]):
     code: EstimateReasonCodeGQL = gql_field(
         description="Reason code. The client picks the text by code."
     )
@@ -209,7 +210,7 @@ class EstimateReasonGQL:
     model=DeploymentMemoryEstimateNodeDTO,
     name="DeploymentMemoryEstimate",
 )
-class DeploymentMemoryEstimateGQL:
+class DeploymentMemoryEstimateGQL(PydanticOutputMixin[DeploymentMemoryEstimateNodeDTO]):
     engine_settings: EngineSettingsGQL = gql_field(
         description="The engine settings the estimate read."
     )
