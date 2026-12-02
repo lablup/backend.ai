@@ -32,7 +32,8 @@ func TestWindow(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			start, end, err := window(tt.start, tt.end, now)
+			win, err := window(tt.start, tt.end, now)
+			start, end := win.start, win.end
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
@@ -72,7 +73,7 @@ func TestSearchAllMergesByID(t *testing.T) {
 		return decodePage(t, pages[p.Get("keywordSearch")+"/"+p.Get("startIndex")]), nil
 	}
 	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	got, err := searchAll(context.Background(), get, start, start.Add(time.Hour))
+	got, err := searchAll(context.Background(), get, timeWindow{start, start.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestSearchChunksTheRange(t *testing.T) {
 		return decodePage(t, `{"resultsPerPage":0,"totalResults":0,"vulnerabilities":[]}`), nil
 	}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := search(context.Background(), get, "Lablup", start, start.Add(150*24*time.Hour)); err != nil {
+	if _, err := search(context.Background(), get, "Lablup", timeWindow{start, start.Add(150 * 24 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -103,7 +104,7 @@ func TestSearchChunksTheRange(t *testing.T) {
 func TestSearchRejectsAnUnexpectedBody(t *testing.T) {
 	get := func(context.Context, url.Values) (nvdPage, error) { return decodePage(t, `{}`), nil }
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := search(context.Background(), get, "Lablup", start, start.Add(time.Hour)); err == nil {
+	if _, err := search(context.Background(), get, "Lablup", timeWindow{start, start.Add(time.Hour)}); err == nil {
 		t.Fatal("want an error")
 	}
 }

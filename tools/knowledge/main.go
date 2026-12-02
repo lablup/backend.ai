@@ -53,12 +53,12 @@ func run(args []string) error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		raw, _, err := kdoc.Load(path)
+		parsed, err := kdoc.Load(path)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: skipped, %v\n", rel, err)
 			continue
 		}
-		document, problems := kdoc.Build(schema, raw)
+		document, problems := kdoc.Build(schema, parsed.Raw)
 		if document == nil {
 			fmt.Fprintf(os.Stderr, "%s: skipped, %s\n", rel, problems[0])
 			continue

@@ -47,15 +47,15 @@ func TestParseName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			key, kind, err := parseName(tt.name)
+			got, err := parseName(tt.name)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
 				}
 				return
 			}
-			if err != nil || key != tt.wantKey || kind != tt.wantKind {
-				t.Fatalf("got (%q, %q, %v)", key, kind, err)
+			if err != nil || got.key != tt.wantKey || got.kind != tt.wantKind {
+				t.Fatalf("got (%q, %q, %v)", got.key, got.kind, err)
 			}
 		})
 	}

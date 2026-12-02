@@ -78,10 +78,11 @@ func New(ctx context.Context, c Completed) (*Worker, error) {
 
 // Start runs every reconciler and runtime in its own routine and returns.
 func (w *Worker) Start(ctx context.Context) error {
-	group, loops, err := w.markStarted(ctx)
+	group, err := w.markStarted(ctx)
 	if err != nil {
 		return err
 	}
+	loops := append(append([]loop(nil), w.runtimes...), w.reconcilers...)
 	for _, l := range loops {
 		group.Go(l.name, l.run)
 	}
@@ -89,18 +90,17 @@ func (w *Worker) Start(ctx context.Context) error {
 }
 
 // markStarted creates the group of the loops. Stop ends its context.
-func (w *Worker) markStarted(ctx context.Context) (*routine.Group, []loop, error) {
+func (w *Worker) markStarted(ctx context.Context) (*routine.Group, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.started || w.stopped {
-		return nil, nil, errors.New("worker is already started or stopped")
+		return nil, errors.New("worker is already started or stopped")
 	}
 	w.started = true
-	loops := append(append([]loop(nil), w.runtimes...), w.reconcilers...)
 	runCtx, end := context.WithCancel(context.WithoutCancel(ctx))
 	group, _ := routine.NewGroup(runCtx)
 	w.running = running{end: end, group: group}
-	return group, loops, nil
+	return group, nil
 }
 
 // markStopped records the stop and returns the started loops, nil when Start did not

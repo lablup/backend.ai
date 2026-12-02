@@ -14,11 +14,11 @@ import (
 
 // Node is the resolver for the node field.
 func (r *queryResolver) Node(ctx context.Context, id string) (gen.Node, error) {
-	typeName, _, err := graphqlresolver.DecodeNodeID(id)
+	node, err := graphqlresolver.DecodeNodeID(id)
 	if err != nil {
 		return nil, err
 	}
-	if typeName != "Frame" {
+	if node.TypeName != "Frame" {
 		return nil, nil
 	}
 	f, err := r.Frame(ctx, id)

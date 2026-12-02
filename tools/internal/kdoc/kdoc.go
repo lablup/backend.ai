@@ -93,39 +93,52 @@ func skipped(name string, schema *spec.Knowledge) bool {
 		})
 }
 
+// Parsed is a knowledge document split into its raw frontmatter and its body lines.
+type Parsed struct {
+	Raw  Raw
+	Body []string
+}
+
 // Load returns the raw frontmatter and the body lines of a knowledge document.
-func Load(path string) (Raw, []string, error) {
+func Load(path string) (Parsed, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, nil, err
+		return Parsed{}, err
 	}
 	return Parse(data)
 }
 
 // Parse returns the raw frontmatter and the body lines of the content of a knowledge document.
-func Parse(data []byte) (Raw, []string, error) {
-	front, body, ok := splitDocument(string(data))
+func Parse(data []byte) (Parsed, error) {
+	parts, ok := splitDocument(string(data))
 	if !ok {
-		return nil, nil, &ParseError{Line: 1, Message: "missing or unclosed '---' frontmatter fence"}
+		return Parsed{}, &ParseError{Line: 1, Message: "missing or unclosed '---' frontmatter fence"}
 	}
-	raw, err := parseFrontmatter(front)
+	raw, err := parseFrontmatter(parts.front)
 	if err != nil {
-		return nil, nil, err
+		return Parsed{}, err
 	}
-	return raw, body, nil
+	return Parsed{Raw: raw, Body: parts.body}, nil
 }
 
-func splitDocument(text string) (front, body []string, ok bool) {
+// splitDocument splits a document at its `---` fences. ok is false when a fence is
+// missing or unclosed.
+func splitDocument(text string) (Frontmatter, bool) {
 	lines := SplitLines(text)
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return nil, nil, false
+		return Frontmatter{}, false
 	}
 	for i := 1; i < len(lines); i++ {
 		if strings.TrimSpace(lines[i]) == "---" {
-			return lines[1:i], lines[i+1:], true
+			return Frontmatter{front: lines[1:i], body: lines[i+1:]}, true
 		}
 	}
-	return nil, nil, false
+	return Frontmatter{}, false
+}
+
+// Frontmatter holds the lines of the two parts of a document, without the fences.
+type Frontmatter struct {
+	front, body []string
 }
 
 // SplitLines splits text into lines without the line terminators.
@@ -167,12 +180,12 @@ func parseFrontmatter(lines []string) (Raw, error) {
 			index++
 			continue
 		}
-		value, next, err := parseBlock(lines, index+1)
+		block, err := parseBlock(lines, index+1)
 		if err != nil {
 			return nil, err
 		}
-		data[key] = value
-		index = next
+		data[key] = block.value
+		index = block.next
 	}
 	return data, nil
 }
@@ -200,8 +213,14 @@ func unquote(raw string) string {
 	return value
 }
 
+// parsedValue is a parsed value and the index of the line after it.
+type parsedValue struct {
+	value any
+	next  int
+}
+
 // parseBlock parses the indented block after a bare "key:" line.
-func parseBlock(lines []string, start int) (any, int, error) {
+func parseBlock(lines []string, start int) (parsedValue, error) {
 	items := []any{}
 	mapping := map[string]string{}
 	index := start
@@ -216,37 +235,37 @@ func parseBlock(lines []string, start int) (any, int, error) {
 		}
 		stripped := strings.TrimSpace(line)
 		if strings.HasPrefix(stripped, "- ") {
-			entry, next, err := parseListItem(lines, index)
+			entry, err := parseListItem(lines, index)
 			if err != nil {
-				return nil, 0, err
+				return parsedValue{}, err
 			}
-			items = append(items, entry)
-			index = next
+			items = append(items, entry.value)
+			index = entry.next
 			continue
 		}
 		matched := keyValue().FindStringSubmatch(stripped)
 		if matched == nil || strings.TrimSpace(matched[2]) == "" {
-			return nil, 0, &ParseError{index + 1, fmt.Sprintf(
+			return parsedValue{}, &ParseError{index + 1, fmt.Sprintf(
 				"expected '- item' or 'key: value' (one nesting level only), got %s", pyRepr(stripped))}
 		}
 		mapping[matched[1]] = unquote(matched[2])
 		index++
 	}
 	if len(items) > 0 && len(mapping) > 0 {
-		return nil, 0, &ParseError{index, "a block cannot mix list items and mapping entries"}
+		return parsedValue{}, &ParseError{index, "a block cannot mix list items and mapping entries"}
 	}
 	if len(items) > 0 {
-		return items, index, nil
+		return parsedValue{value: items, next: index}, nil
 	}
-	return mapping, index, nil
+	return parsedValue{value: mapping, next: index}, nil
 }
 
 // parseListItem parses one "- item" entry, consuming the continuation lines of a flat mapping.
-func parseListItem(lines []string, start int) (any, int, error) {
+func parseListItem(lines []string, start int) (parsedValue, error) {
 	item := strings.TrimSpace(strings.TrimSpace(lines[start])[2:])
 	matched := keyValue().FindStringSubmatch(item)
 	if matched == nil || strings.TrimSpace(matched[2]) == "" {
-		return unquote(item), start + 1, nil
+		return parsedValue{value: unquote(item), next: start + 1}, nil
 	}
 	entry := map[string]string{matched[1]: unquote(matched[2])}
 	index := start + 1
@@ -262,13 +281,13 @@ func parseListItem(lines []string, start int) (any, int, error) {
 		}
 		continued := keyValue().FindStringSubmatch(stripped)
 		if continued == nil || strings.TrimSpace(continued[2]) == "" {
-			return nil, 0, &ParseError{index + 1, fmt.Sprintf(
+			return parsedValue{}, &ParseError{index + 1, fmt.Sprintf(
 				"expected 'key: value' inside a list entry, got %s", pyRepr(stripped))}
 		}
 		entry[continued[1]] = unquote(continued[2])
 		index++
 	}
-	return entry, index, nil
+	return parsedValue{value: entry, next: index}, nil
 }
 
 // Build validates raw frontmatter against the schema. It returns the document (nil when a

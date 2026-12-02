@@ -13,7 +13,7 @@ import (
 
 // Node is the resolver for the node field.
 func (r *queryResolver) Node(ctx context.Context, id string) (gen.Node, error) {
-	if _, _, err := DecodeNodeID(id); err != nil {
+	if _, err := DecodeNodeID(id); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -22,7 +22,7 @@ func (r *queryResolver) Node(ctx context.Context, id string) (gen.Node, error) {
 // Nodes is the resolver for the nodes field.
 func (r *queryResolver) Nodes(ctx context.Context, ids []string) ([]gen.Node, error) {
 	for _, id := range ids {
-		if _, _, err := DecodeNodeID(id); err != nil {
+		if _, err := DecodeNodeID(id); err != nil {
 			return nil, err
 		}
 	}

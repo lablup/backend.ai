@@ -11,7 +11,19 @@ linters:
     - bodyclose
     - rowserrcheck
     - forbidigo
+    - revive
+  exclusions:
+    rules:
+      # gqlgen fixes the signature of a resolver, the one of the test entity included.
+      - path: internal/api/(frametest/)?graphql/resolver/
+        linters:
+          - revive
   settings:
+    revive:
+      # Only the rules listed here run. A function takes at most 4 arguments, ctx included.
+      rules:
+        - name: argument-limit
+          arguments: [4]
     forbidigo:
       # uuid v4 is random and unordered. Ids come from uuid_generate_v7() or uuid.NewV7().
       analyze-types: true

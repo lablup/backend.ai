@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -137,8 +136,7 @@ func Authenticate(a Authenticator) Middleware {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p, err := a.Authenticate(r)
 			if err != nil {
-				var e *errcode.Error
-				if !errors.As(err, &e) {
+				if _, ok := errcode.KindOf(err); !ok {
 					err = errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).Wrap(err)
 				}
 				problem.Write(w, r, err)

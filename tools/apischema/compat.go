@@ -21,10 +21,11 @@ func compatChanges(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, problems, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
+	res, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
 	if err != nil {
 		return nil, err
 	}
+	merged, problems := res.Doc, res.Problems
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("the merged graphql schema has problems; run apischema check\n%s", strings.Join(problems, "\n"))
 	}
@@ -39,10 +40,11 @@ func compatChanges(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	got, problems, err := restMerge(filepath.Join(root, restNewDir), filepath.Join(root, restDir))
+	restRes, err := restMerge(filepath.Join(root, restNewDir), filepath.Join(root, restDir))
 	if err != nil {
 		return nil, err
 	}
+	got, problems := restRes.Doc, restRes.Problems
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("the merged openapi has problems; run apischema check\n%s", strings.Join(problems, "\n"))
 	}
@@ -282,7 +284,7 @@ func restBreaking(oldDoc, newDoc object) []string {
 				c.add("operation removed: " + label)
 				continue
 			}
-			c.operation(label, oi, ni, oo, no)
+			c.operation(label, operationNode{oi, oo}, operationNode{ni, no})
 		}
 	}
 	return sortedUnique(c.out)
@@ -320,8 +322,13 @@ func parameters(item, op object) map[string]object {
 	return out
 }
 
-func (c *restCompare) operation(label string, oldItem, newItem, oldOp, newOp object) {
-	oldParams, newParams := parameters(oldItem, oldOp), parameters(newItem, newOp)
+// operationNode is an operation and the path item that holds it.
+type operationNode struct {
+	item, op object
+}
+
+func (c *restCompare) operation(label string, old, cur operationNode) {
+	oldParams, newParams := parameters(old.item, old.op), parameters(cur.item, cur.op)
 	for _, k := range sortedKeys(oldParams) {
 		np, ok := newParams[k]
 		if !ok {
@@ -333,7 +340,7 @@ func (c *restCompare) operation(label string, oldItem, newItem, oldOp, newOp obj
 				c.add(fmt.Sprintf("parameter required added: %s (%s)", label, k))
 			}
 		}
-		c.schema(oldParams[k]["schema"], np["schema"], false, fmt.Sprintf("%s parameter %s", label, k), "")
+		c.schema(oldParams[k]["schema"], np["schema"], schemaSite{where: fmt.Sprintf("%s parameter %s", label, k)})
 	}
 	for _, k := range sortedKeys(newParams) {
 		if _, ok := oldParams[k]; ok {
@@ -344,8 +351,8 @@ func (c *restCompare) operation(label string, oldItem, newItem, oldOp, newOp obj
 		}
 	}
 
-	oldBody, hadBody := oldOp["requestBody"].(object)
-	newBody, hasBody := newOp["requestBody"].(object)
+	oldBody, hadBody := old.op["requestBody"].(object)
+	newBody, hasBody := cur.op["requestBody"].(object)
 	switch {
 	case hadBody && !hasBody:
 		c.add("request body removed: " + label)
@@ -362,8 +369,8 @@ func (c *restCompare) operation(label string, oldItem, newItem, oldOp, newOp obj
 		c.content(label+" request", oldBody, newBody, false)
 	}
 
-	oldResp, _ := oldOp["responses"].(object)
-	newResp, _ := newOp["responses"].(object)
+	oldResp, _ := old.op["responses"].(object)
+	newResp, _ := cur.op["responses"].(object)
 	for _, code := range sortedKeys(oldResp) {
 		or, _ := oldResp[code].(object)
 		nr, ok := newResp[code].(object)
@@ -386,7 +393,7 @@ func (c *restCompare) content(where string, o, n object, output bool) {
 			c.add(fmt.Sprintf("content type removed: %s (%s)", where, mt))
 			continue
 		}
-		c.schema(om["schema"], nm["schema"], output, where+" "+mt, "")
+		c.schema(om["schema"], nm["schema"], schemaSite{output: output, where: where + " " + mt})
 	}
 }
 
@@ -427,9 +434,17 @@ func joinSet(s map[string]bool) string {
 	return strings.Join(sortedKeys(s), "|")
 }
 
+// schemaSite is where a compared schema sits: whether it is an output, the label of the
+// operation or schema it belongs to and the path inside it.
+type schemaSite struct {
+	output       bool
+	where, spath string
+}
+
 // schema compares two schemas. A change under a named schema is reported
 // against that schema, so the operations that share it report it once.
-func (c *restCompare) schema(o, n any, output bool, where, spath string) {
+func (c *restCompare) schema(o, n any, site schemaSite) {
+	output, where, spath := site.output, site.where, site.spath
 	on, nn := refName(o), refName(n)
 	if on != "" || nn != "" {
 		dir := "request"
@@ -490,7 +505,7 @@ func (c *restCompare) schema(o, n any, output bool, where, spath string) {
 			c.add(at("property removed") + "." + p)
 			continue
 		}
-		c.schema(op[p], np[p], output, where, sub)
+		c.schema(op[p], np[p], schemaSite{output, where, sub})
 		if output && oreq[p] && !nreq[p] {
 			c.add(at("property required removed") + "." + p)
 		}
@@ -504,12 +519,12 @@ func (c *restCompare) schema(o, n any, output bool, where, spath string) {
 	}
 	if oi, ok := om["items"]; ok {
 		if ni, ok := nm["items"]; ok {
-			c.schema(oi, ni, output, where, spath+"[]")
+			c.schema(oi, ni, schemaSite{output, where, spath + "[]"})
 		}
 	}
 	if oa, ok := om["additionalProperties"].(object); ok {
 		if na, ok := nm["additionalProperties"].(object); ok {
-			c.schema(oa, na, output, where, spath+".*")
+			c.schema(oa, na, schemaSite{output, where, spath + ".*"})
 		}
 	}
 	for _, kw := range []string{"allOf", "oneOf", "anyOf"} {
@@ -523,7 +538,7 @@ func (c *restCompare) schema(o, n any, output bool, where, spath string) {
 			continue
 		}
 		for i := range ol {
-			c.schema(ol[i], nl[i], output, where, fmt.Sprintf("%s<%s[%d]>", spath, kw, i))
+			c.schema(ol[i], nl[i], schemaSite{output, where, fmt.Sprintf("%s<%s[%d]>", spath, kw, i)})
 		}
 	}
 }

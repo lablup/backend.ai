@@ -368,7 +368,7 @@ func restExpected(doc object) (object, error) {
 // the paths, operations and schemas that two files define differently. The
 // `openapi`, `info` and `securitySchemes` come from the first `root.yaml`.
 // A directory may be absent.
-func restMerge(dirs ...string) (object, []string, error) {
+func restMerge(dirs ...string) (mergeResult[object], error) {
 	paths, schemas := object{}, object{}
 	var rootDoc object
 	var problems []string
@@ -400,11 +400,11 @@ func restMerge(dirs ...string) (object, []string, error) {
 	for i, dir := range dirs {
 		tags, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 		if err != nil {
-			return nil, nil, err
+			return mergeResult[object]{}, err
 		}
 		comps, err := filepath.Glob(filepath.Join(dir, restComponents, "*.yaml"))
 		if err != nil {
-			return nil, nil, err
+			return mergeResult[object]{}, err
 		}
 		sort.Strings(tags)
 		sort.Strings(comps)
@@ -414,12 +414,12 @@ func restMerge(dirs ...string) (object, []string, error) {
 		}
 	}
 	if len(files) == 0 {
-		return nil, nil, fmt.Errorf("no .yaml file in %s", strings.Join(dirs, ", "))
+		return mergeResult[object]{}, fmt.Errorf("no .yaml file in %s", strings.Join(dirs, ", "))
 	}
 	for _, f := range files {
 		doc, err := readYAML(f)
 		if err != nil {
-			return nil, nil, err
+			return mergeResult[object]{}, err
 		}
 		name := label(f)
 		side = sides[f]
@@ -474,7 +474,7 @@ func restMerge(dirs ...string) (object, []string, error) {
 			}
 		}
 	}
-	return merged, problems, nil
+	return mergeResult[object]{Doc: merged, Problems: problems}, nil
 }
 
 // restRoundTrip compares the /v2 part of the snapshot with the merge of the
@@ -488,10 +488,11 @@ func restRoundTrip(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, problems, err := restMerge(filepath.Join(root, restDir))
+	res, err := restMerge(filepath.Join(root, restDir))
 	if err != nil {
 		return nil, err
 	}
+	merged, problems := res.Doc, res.Problems
 	wantText, err := canonicalREST(want)
 	if err != nil {
 		return nil, err
@@ -575,9 +576,10 @@ func canonicalREST(doc object) (map[string]string, error) {
 
 // restCheck validates the document merged from the new sources and the legacy files.
 func restCheck(root string) ([]string, error) {
-	merged, problems, err := restMerge(filepath.Join(root, restNewDir), filepath.Join(root, restDir))
+	res, err := restMerge(filepath.Join(root, restNewDir), filepath.Join(root, restDir))
 	if err != nil {
 		return nil, err
 	}
+	merged, problems := res.Doc, res.Problems
 	return append(problems, validateREST(merged)...), nil
 }

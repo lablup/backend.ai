@@ -76,21 +76,31 @@ func Of(err error) (int, Body) {
 	return status, b
 }
 
+// Failure is a failed request to log.
+type Failure struct {
+	Status int
+	// Code is the error_code of the response.
+	Code string
+	Err  error
+	// Attrs are added to the line.
+	Attrs []any
+}
+
 // Log logs a failed request once: at trace level for a 4xx and at error level for a
-// 5xx. attrs are added to the line.
-func Log(ctx context.Context, status int, code string, err error, attrs ...any) {
+// 5xx.
+func Log(ctx context.Context, f Failure) {
 	level := levelTrace
-	if status >= http.StatusInternalServerError {
+	if f.Status >= http.StatusInternalServerError {
 		level = slog.LevelError
 	}
-	slog.Log(ctx, level, "request failed", append(attrs, "status", status, "error_code", code, "error", err)...)
+	slog.Log(ctx, level, "request failed", append(f.Attrs, "status", f.Status, "error_code", f.Code, "error", f.Err)...)
 }
 
 // Write writes err as a problem response and logs it once: at trace level for a 4xx
 // and at error level for a 5xx.
 func Write(w http.ResponseWriter, r *http.Request, err error) {
 	status, body := Of(err)
-	Log(r.Context(), status, body.ErrorCode, err, "method", r.Method, "path", r.URL.Path)
+	Log(r.Context(), Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []any{"method", r.Method, "path", r.URL.Path}})
 	w.Header().Set("Content-Type", ContentType)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)

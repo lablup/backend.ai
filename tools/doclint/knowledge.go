@@ -54,7 +54,9 @@ func checkKnowledge(sc *scope, relPath string, used map[string]string, report bo
 	var body []string
 	data, err := sc.read(relPath)
 	if err == nil {
-		raw, body, err = kdoc.Parse(data)
+		var parsed kdoc.Parsed
+		parsed, err = kdoc.Parse(data)
+		raw, body = parsed.Raw, parsed.Body
 	}
 	if err != nil {
 		if report {
