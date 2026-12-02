@@ -243,13 +243,14 @@ async def _load(
     service_ports: list[Any] | None = None,
 ) -> tuple[Any, list[Any]]:
     ports: list[Any] = service_ports if service_ports is not None else []
-    model_folder = type("MF", (), {"name": "f", "vfid": "id"})()
+    model_folder: Any = type("MF", (), {"name": "f", "vfid": "id"})()
+    kernel_config: Any = {"internal_data": {"model_definition": _inlined_definition(start_command)}}
     definition = await AbstractAgent._load_model_definition(
         cast(AbstractAgent[Any, Any], object()),
-        [model_folder],  # type: ignore[list-item]
+        [model_folder],
         environ,
         ports,
-        {"internal_data": {"model_definition": _inlined_definition(start_command)}},  # type: ignore[typeddict-item]
+        kernel_config,
     )
     return definition, ports
 
