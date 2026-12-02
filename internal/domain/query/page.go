@@ -1,7 +1,14 @@
 // Package query holds the page, order, result and filter types of a search.
 package query
 
-import "errors"
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+)
 
 // DefaultLimit is the page size of an offset page that gives no limit.
 const DefaultLimit = 10
@@ -84,4 +91,28 @@ func (p Page) EffectiveOffset() int {
 		return *p.Offset
 	}
 	return 0
+}
+
+const cursorPrefix = "cursor:v1:"
+
+// EncodeCursor returns the cursor of the row with the given id: base64 of "cursor:v1:<uuid>".
+func EncodeCursor(id uuid.UUID) string {
+	return base64.StdEncoding.EncodeToString([]byte(cursorPrefix + id.String()))
+}
+
+// DecodeCursor returns the id in a cursor made by EncodeCursor.
+func DecodeCursor(cursor string) (uuid.UUID, error) {
+	raw, err := base64.StdEncoding.DecodeString(cursor)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: %w", ErrCursorInvalid, err)
+	}
+	rest, ok := strings.CutPrefix(string(raw), cursorPrefix)
+	if !ok {
+		return uuid.Nil, ErrCursorInvalid
+	}
+	id, err := uuid.Parse(rest)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: %w", ErrCursorInvalid, err)
+	}
+	return id, nil
 }
