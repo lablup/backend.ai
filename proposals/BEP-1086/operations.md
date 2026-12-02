@@ -28,13 +28,14 @@ A single-entity operation targets an entity by id, so it takes no scope. An upda
 
 ![Two kinds of search and pagination](search.svg)
 
-search is of two kinds, admin and scoped, and the input is filter, order and pagination. pagination takes the offset mode only (`limit`, `offset`), and with no arguments it is limit 10, offset 0. There is no cursor; an entity that needs one gets a separate operation next to search, defined by that entity's issue. A soft deleted row is left out of the list by default and is included by the deletion condition of the filter, and get returns a soft deleted row as well.
+search is of two kinds, admin and scoped, and the input is filter, order and pagination. pagination takes the offset mode only (`limit`, `offset`), and with no arguments it is limit 10, offset 0. A soft deleted row is left out of the list by default and is included by the deletion condition of the filter, and get returns a soft deleted row as well.
 
 | Item | Rule |
 |---|---|
 | admin search | `POST /v2/<entity>/search`. superadmin, no scope |
 | scoped search | `POST /v2/<entity>/scoped/search`. scope required (the scope section of BEP-1086) |
 | offset | `limit`, `offset`. The requested order applies. A nullable order column puts NULL last |
+| cursor | Not used. An entity that needs one gets a separate operation next to search, defined by that entity's issue |
 | Result | `items`, `totalCount`, `hasNextPage` |
 | GQL | `admin`, `scoped` and `my` prefixes. The arguments `limit` and `offset` are accepted |
 

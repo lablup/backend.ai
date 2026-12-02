@@ -28,13 +28,14 @@ depends-on: []
 
 ![search 두 가지와 pagination](search.ko.svg)
 
-search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다. pagination 은 offset 방식(`limit`, `offset`)만 받으며, 인자가 없으면 limit 10, offset 0 입니다. cursor 는 쓰지 않고, 필요한 엔티티는 search 옆의 별도 동작으로 그 엔티티의 이슈가 정합니다. soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함하며, get 은 soft delete 한 행도 반환합니다.
+search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다. pagination 은 offset 방식(`limit`, `offset`)만 받으며, 인자가 없으면 limit 10, offset 0 입니다. soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함하며, get 은 soft delete 한 행도 반환합니다.
 
 | 항목 | 규칙 |
 |---|---|
 | admin search | `POST /v2/<엔티티>/search`. superadmin, scope 없음 |
 | scoped search | `POST /v2/<엔티티>/scoped/search`. scope 필수(BEP-1086 의 scope 절) |
-| offset | `limit`, `offset`. 요청한 정렬을 적용. NULL 이 있는 정렬 열은 NULL 을 뒤로 보냄 |
+| offset | `limit`, `offset`. 요청한 정렬을 적용. NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
+| cursor | 사용하지 않음. 필요한 엔티티는 search 옆의 별도 동작으로 그 엔티티의 이슈가 정함 |
 | 결과 | `items`, `totalCount`, `hasNextPage` |
 | GQL | `admin`, `scoped`, `my` 접두사. `limit`, `offset` 인자를 받음 |
 
