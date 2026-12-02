@@ -648,6 +648,43 @@
     },
     {
       "runtime_variant_name": "vllm",
+      "name": "host",
+      "description": "Listen host.",
+      "rank": 2200,
+      "preset_target": "args",
+      "value_type": "str",
+      "default_value": null,
+      "key": "--host",
+      "category": "network",
+      "display_name": "Host",
+      "ui_option": {
+        "ui_type": "text_input",
+        "text": {
+          "placeholder": "0.0.0.0"
+        }
+      }
+    },
+    {
+      "runtime_variant_name": "vllm",
+      "name": "port",
+      "description": "Listen port.",
+      "rank": 2300,
+      "preset_target": "args",
+      "value_type": "int",
+      "default_value": "8000",
+      "key": "--port",
+      "category": "network",
+      "display_name": "Port",
+      "ui_option": {
+        "ui_type": "number_input",
+        "number": {
+          "min": 1,
+          "max": 65535
+        }
+      }
+    },
+    {
+      "runtime_variant_name": "vllm",
       "name": "enable-log-requests",
       "description": "Log incoming requests.",
       "rank": 2400,
@@ -1202,6 +1239,43 @@
               "label": "STEP3"
             }
           ]
+        }
+      }
+    },
+    {
+      "runtime_variant_name": "sglang",
+      "name": "host",
+      "description": "Listen host.",
+      "rank": 1900,
+      "preset_target": "args",
+      "value_type": "str",
+      "default_value": "127.0.0.1",
+      "key": "--host",
+      "category": "network",
+      "display_name": "Host",
+      "ui_option": {
+        "ui_type": "text_input",
+        "text": {
+          "placeholder": "127.0.0.1"
+        }
+      }
+    },
+    {
+      "runtime_variant_name": "sglang",
+      "name": "port",
+      "description": "Listen port.",
+      "rank": 2000,
+      "preset_target": "args",
+      "value_type": "int",
+      "default_value": "30000",
+      "key": "--port",
+      "category": "network",
+      "display_name": "Port",
+      "ui_option": {
+        "ui_type": "number_input",
+        "number": {
+          "min": 1,
+          "max": 65535
         }
       }
     },

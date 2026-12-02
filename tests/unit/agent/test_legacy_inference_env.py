@@ -6,7 +6,8 @@ from typing import Any, cast
 import pytest
 
 from ai.backend.agent.agent import AbstractAgent
-from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator
+from ai.backend.agent.errors.agent import PortConflictError, ReservedPortError
+from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator, find_listen_port
 from ai.backend.common.config import ModelConfig
 
 
@@ -195,3 +196,104 @@ class TestAppendLegacyInferenceEnvTranslator:
         service = models[1].service
         assert service is not None
         assert service.start_command == "vllm serve /models --trust-remote-code"
+
+
+class TestFindListenPort:
+    @pytest.mark.parametrize(
+        ("start_command", "environ", "expected"),
+        [
+            ("vllm serve /models", {}, None),
+            (None, {"VLLM_EXTRA_ARGS": "--port 9999"}, None),
+            ("vllm serve /models --port 9999", {}, 9999),
+            ("vllm serve /models --port=9999", {}, 9999),
+            ("vllm serve /models", {"VLLM_EXTRA_ARGS": "--port 9999"}, 9999),
+            ("sglang serve --port=9000", {"SGLANG_EXTRA_ARGS": "--port 9999"}, 9999),
+            ("vllm serve --port 8001", {"VLLM_EXTRA_ARGS": "--port=8002 --port 8003"}, 8003),
+            ("vllm serve /models --port abc", {}, None),
+            ("vllm serve /models --port 0", {}, None),
+            ("vllm serve /models --port 70000", {}, None),
+            ("vllm serve /models --port 9999 --port abc", {}, None),
+            ("vllm serve /models --port", {}, None),
+            ("vllm serve --port-range 10", {}, None),
+            ("vllm serve 'unclosed", {}, None),
+            ("vllm serve /models", {"VLLM_EXTRA_ARGS": "--port 'unclosed"}, None),
+        ],
+    )
+    def test_find_listen_port(
+        self, start_command: str | None, environ: dict[str, str], expected: int | None
+    ) -> None:
+        assert find_listen_port(start_command, environ) == expected
+
+
+def _inlined_definition(start_command: str | None, port: int = 8000) -> dict[str, Any]:
+    return {
+        "models": [
+            {
+                "name": "m",
+                "model_path": "/models/m",
+                "service": {"port": port, "shell": "/bin/bash", "start_command": start_command},
+            }
+        ]
+    }
+
+
+async def _load(
+    start_command: str | None,
+    environ: dict[str, Any],
+    service_ports: list[Any] | None = None,
+) -> tuple[Any, list[Any]]:
+    ports: list[Any] = service_ports if service_ports is not None else []
+    model_folder = type("MF", (), {"name": "f", "vfid": "id"})()
+    definition = await AbstractAgent._load_model_definition(
+        cast(AbstractAgent[Any, Any], object()),
+        [model_folder],  # type: ignore[list-item]
+        environ,
+        ports,
+        {"internal_data": {"model_definition": _inlined_definition(start_command)}},  # type: ignore[typeddict-item]
+    )
+    return definition, ports
+
+
+class TestLoadModelDefinitionListenPort:
+    async def test_keeps_definition_port_without_port_arg(self) -> None:
+        definition, ports = await _load("vllm serve /models", {})
+        assert definition.models[0].service.port == 8000
+        assert ports[0]["container_ports"] == (8000,)
+
+    @pytest.mark.parametrize("arg", ["--port 9999", "--port=9999"])
+    async def test_start_command_port_is_used(self, arg: str) -> None:
+        definition, ports = await _load(f"vllm serve /models {arg}", {})
+        assert definition.models[0].service.port == 9999
+        assert ports[0]["container_ports"] == (9999,)
+        assert ports[0]["name"] == "m-9999"
+
+    async def test_extra_args_port_is_used(self) -> None:
+        definition, ports = await _load("vllm serve /models", {"VLLM_EXTRA_ARGS": "--port 9999"})
+        assert definition.models[0].service.port == 9999
+        assert ports[0]["container_ports"] == (9999,)
+
+    async def test_last_port_wins_between_preset_and_extra_args(self) -> None:
+        definition, _ = await _load(
+            "vllm serve /models --port 8001", {"VLLM_EXTRA_ARGS": "--port 8002"}
+        )
+        assert definition.models[0].service.port == 8002
+
+    async def test_invalid_port_keeps_definition_port(self) -> None:
+        definition, ports = await _load("vllm serve /models --port abc", {})
+        assert definition.models[0].service.port == 8000
+        assert ports[0]["container_ports"] == (8000,)
+
+    async def test_same_result_when_loaded_again_for_restart(self) -> None:
+        environ = {"VLLM_EXTRA_ARGS": "--port 9999"}
+        first, _ = await _load("vllm serve /models", dict(environ))
+        second, _ = await _load("vllm serve /models", dict(environ))
+        assert first.models[0].service.port == second.models[0].service.port == 9999
+
+    async def test_reserved_port_is_rejected(self) -> None:
+        with pytest.raises(ReservedPortError):
+            await _load("vllm serve /models --port 2001", {})
+
+    async def test_conflict_with_builtin_service_is_rejected(self) -> None:
+        builtin = [{"name": "jupyter", "container_ports": (9999,)}]
+        with pytest.raises(PortConflictError):
+            await _load("vllm serve /models --port 9999", {}, builtin)

@@ -92,9 +92,6 @@ from ai.backend.manager.sokovan.deployment.validators.base import (
 from ai.backend.manager.sokovan.deployment.validators.required_resource_slot_rule import (
     RequiredResourceSlotRule,
 )
-from ai.backend.manager.sokovan.deployment.validators.service_port_args import (
-    reject_service_port_override,
-)
 from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller import (
     SchedulingController,
 )
@@ -457,7 +454,6 @@ class DeploymentController:
             ],
             revision_preset_id=preset_id,
         )
-        await self._reject_service_port_override(revision_creator)
         validation_ctx = await self._build_deployment_revision_validation_context()
         self._deployment_revision_validator.validate(revision_creator, validation_ctx)
         revision_data = await self._deployment_repository.create_revision_with_next_number(
@@ -679,16 +675,6 @@ class DeploymentController:
         return model_revision_spec
 
     # ========== Revision Private Helpers ==========
-
-    async def _reject_service_port_override(self, creator: DeploymentRevisionCreator) -> None:
-        """Reject engine arguments (preset values and ``*_EXTRA_ARGS``) that move the service port."""
-        preset_arg_keys = await self._deployment_repository.fetch_runtime_variant_preset_args([
-            pv.preset_id for pv in creator.runtime_variant_preset_values
-        ])
-        reject_service_port_override(
-            preset_arg_keys=preset_arg_keys.values(),
-            environ=creator.environ,
-        )
 
     async def _build_deployment_revision_validation_context(
         self,

@@ -71,7 +71,7 @@ from ai.backend.agent.errors import (
 from ai.backend.agent.errors.resources import KernelCreationInProgress
 from ai.backend.agent.etcd import AgentEtcdClientView
 from ai.backend.agent.health.heartbeat import HeartbeatTask
-from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator
+from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator, find_listen_port
 from ai.backend.agent.metrics.metric import (
     StatScope,
     StatTaskObserver,
@@ -3466,6 +3466,11 @@ class AbstractAgent[
                 environ["BACKEND_MODEL_NAME"] = model.name
             environ["BACKEND_MODEL_PATH"] = model.model_path
             if model.service is not None:
+                # The engine listens on the last ``--port`` of its final command line, so the
+                # health check, port exposure and routes must use that port, not the definition's.
+                listen_port = find_listen_port(model.service.start_command, environ)
+                if listen_port is not None:
+                    model.service.port = listen_port
                 if model.service.port in (2000, 2001):
                     raise ReservedPortError("Port 2000 and 2001 are reserved for internal use")
                 overlapping_services = [
