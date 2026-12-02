@@ -6169,17 +6169,10 @@
             "type": "string"
           },
           "mount_destination": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Mount destination path. ``null`` (default) mounts at ``/{deployment_id}-models`` so the model path is unique per deployment.",
-            "title": "Mount Destination"
+            "default": "/models",
+            "description": "Mount destination path",
+            "title": "Mount Destination",
+            "type": "string"
           },
           "definition_path": {
             "anyOf": [

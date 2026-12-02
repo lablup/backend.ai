@@ -28,19 +28,10 @@ from ai.backend.common.data.model_deployment.types import DeploymentStrategy, Mo
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.common.dto.manager.v2.deployment.request import (
     AdminSearchDeploymentsInput,
-    ClusterConfigInput,
     CreateDeploymentInput,
-    CreateRevisionInput,
     DeploymentStrategyInput,
-    ImageInput,
-    ModelDefinitionInput,
     ModelDeploymentMetadataInput,
     ModelDeploymentNetworkAccessInput,
-    ModelMountConfigInput,
-    ModelRuntimeConfigInput,
-    ResourceConfigInput,
-    ResourceSlotEntryInput,
-    ResourceSlotInput,
     ScopedSearchDeploymentsInput,
     UpdateDeploymentInput,
 )
@@ -589,73 +580,3 @@ class TestDesignatedAgentInputs:
         assert await self._updated_with(adapter, processors, updating) == frozenset({
             AgentUUID(agent)
         })
-
-
-class TestModelMountDestinationInput:
-    """An omitted model mount destination reaches the action as ``None``."""
-
-    @pytest.fixture
-    def processors(self) -> MagicMock:
-        processors = MagicMock()
-        processors.deployment.create_deployment.run = AsyncMock(side_effect=_Reached)
-        return processors
-
-    @pytest.fixture
-    def adapter(self, processors: MagicMock) -> DeploymentAdapter:
-        return DeploymentAdapter(processors.deployment, MagicMock())
-
-    def _creating(self, mount_destination: str | None) -> CreateDeploymentInput:
-        return CreateDeploymentInput(
-            metadata=ModelDeploymentMetadataInput(
-                project_id=uuid4(),
-                domain_name="default",
-                resource_group_name=ResourceGroupName("default"),
-            ),
-            network_access=ModelDeploymentNetworkAccessInput(),
-            default_deployment_strategy=DeploymentStrategyInput(type=DeploymentStrategy.ROLLING),
-            replica_count=1,
-            initial_revision=CreateRevisionInput(
-                cluster_config=ClusterConfigInput(mode=ClusterMode.SINGLE_NODE, size=1),
-                resource_config=ResourceConfigInput(
-                    resource_slots=ResourceSlotInput(
-                        entries=[ResourceSlotEntryInput(resource_type="cpu", quantity="1")]
-                    ),
-                ),
-                image=ImageInput(id=ImageID(uuid4())),
-                model_runtime_config=ModelRuntimeConfigInput(
-                    runtime_variant_id=RuntimeVariantID(uuid4()),
-                ),
-                model_mount_config=ModelMountConfigInput(
-                    vfolder_id=VFolderUUID(uuid4()),
-                    mount_destination=mount_destination,
-                ),
-                model_definition=ModelDefinitionInput(),
-            ),
-        )
-
-    async def _created_destination(
-        self, adapter: DeploymentAdapter, processors: MagicMock, input: CreateDeploymentInput
-    ) -> str | None:
-        with pytest.raises(_Reached):
-            await adapter.create(input, uuid4())
-        action: CreateDeploymentAction = (
-            processors.deployment.create_deployment.run.await_args.args[0]
-        )
-        assert action.creator.model_revision is not None
-        return action.creator.model_revision.mounts.model_mount_destination
-
-    async def test_omitted_destination_stays_unset(
-        self, adapter: DeploymentAdapter, processors: MagicMock
-    ) -> None:
-        destination = await self._created_destination(adapter, processors, self._creating(None))
-
-        assert destination is None
-
-    async def test_given_destination_is_kept(
-        self, adapter: DeploymentAdapter, processors: MagicMock
-    ) -> None:
-        destination = await self._created_destination(
-            adapter, processors, self._creating("/models")
-        )
-
-        assert destination == "/models"

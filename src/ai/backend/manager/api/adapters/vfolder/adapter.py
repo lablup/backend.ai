@@ -809,7 +809,7 @@ class VFolderAdapter(BaseAdapter):
                 mounts=VFolderMountsCreator(
                     model_vfolder_id=(vfolder.id),
                     model_definition_path=None,
-                    model_mount_destination=None,
+                    model_mount_destination="/models",
                     extra_mounts=[],
                     # vfolder deploy always mounts the model read-only.
                     model_mount_perm=MountPermission.READ_ONLY,

@@ -10185,7 +10185,7 @@ type ModelMountConfig {
 """Added in 25.19.0. """
 input ModelMountConfigInput {
   vfolderId: ID!
-  mountDestination: String = null
+  mountDestination: String!
   definitionPath: String = null
 
   """

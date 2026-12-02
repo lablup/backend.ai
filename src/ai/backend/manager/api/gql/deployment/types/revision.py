@@ -1002,7 +1002,7 @@ class ModelRuntimeConfigInput(PydanticInputMixin[ModelRuntimeConfigInputDTO]):
 )
 class ModelMountConfigInput(PydanticInputMixin[ModelMountConfigInputDTO]):
     vfolder_id: ID
-    mount_destination: str | None = None
+    mount_destination: str
     definition_path: str | None = None
     subpath: str | None = gql_added_field(
         BackendAIGQLMeta(

@@ -410,7 +410,6 @@ class DeploymentController:
             )
 
         drafts = await self._revision_draft_reader.read_for_deployment_revision(
-            deployment_id=endpoint_id,
             runtime_variant_id=runtime_variant_id,
             request_draft=overrides,
             preset_id=preset_id,
@@ -422,8 +421,6 @@ class DeploymentController:
             raise InvalidAPIParameters("image_id is required to add a revision")
         if merged.mounts is None:
             raise InvalidAPIParameters("mounts are required to add a revision")
-        if merged.mounts.model_mount_destination is None:
-            raise InvalidAPIParameters("model mount destination is required to add a revision")
         if merged.model_definition is None:
             raise InvalidAPIParameters(
                 "model_definition is required to add a revision; provide it in the request,"

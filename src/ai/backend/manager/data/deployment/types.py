@@ -436,8 +436,7 @@ class MountMetadata:
     # constructs this dataclass with ``None``.
     model_vfolder_id: VFolderUUID
     model_definition_path: str | None
-    # ``None`` means the caller left it out; the draft reader layers a default beneath it.
-    model_mount_destination: str | None
+    model_mount_destination: str
     extra_mounts: list[MountInfoEntry]
     # Resolved permission for the model vfolder mount, frozen at
     # revision-write time (READ_ONLY for vfolder/model-card deploy, the
@@ -760,7 +759,7 @@ def _merge_mounts(
         model_definition_path=upper.model_definition_path
         if upper.model_definition_path
         else lower.model_definition_path,
-        model_mount_destination=upper.model_mount_destination or lower.model_mount_destination,
+        model_mount_destination=upper.model_mount_destination,
         extra_mounts=list(upper.extra_mounts),
         model_mount_perm=upper.model_mount_perm
         if upper.model_mount_perm is not None
