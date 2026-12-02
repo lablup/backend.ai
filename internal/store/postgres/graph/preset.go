@@ -45,21 +45,28 @@ func ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t
 		return translate(err, id, errcode.Create, "list the role presets")
 	}
 	for _, p := range presets {
-		if err := createPresetRole(ctx, tx, id, t, p); err != nil {
+		if err := createPresetRole(ctx, tx, id, presetRole{name: roleName(p, id, t), preset: p}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate, p sqlgen.SelectRolePresetsRow) error {
+// presetRole is a role to create from a preset.
+type presetRole struct {
+	name   string
+	preset sqlgen.SelectRolePresetsRow
+}
+
+func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, r presetRole) error {
 	q := sqlgen.New()
+	p := r.preset
 	perms, err := q.SelectRolePresetPermissions(ctx, tx, p.ID)
 	if err != nil {
 		return translate(err, id, errcode.Create, "list the preset permissions")
 	}
 	roleID, err := q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
-		Name:         roleName(p, id, t),
+		Name:         r.name,
 		AutoAssign:   p.AutoAssign,
 		RolePresetID: uuid.NullUUID{UUID: p.ID, Valid: true},
 		ScopeType:    string(id.Type),

@@ -40,11 +40,11 @@ func TestGateDecisions(t *testing.T) {
 		"Global":   func(ctx context.Context) error { return g.Global(ctx, op) },
 		"Public":   func(ctx context.Context) error { return g.Public(ctx, op) },
 		"Bulk": func(ctx context.Context) error {
-			allowed, denied, err := g.Bulk(ctx, op, ids)
+			d, err := g.Bulk(ctx, op, ids)
 			if err != nil {
 				return err
 			}
-			if len(allowed) == 1 && len(denied) == 0 {
+			if len(d.Allowed) == 1 && len(d.Denied) == 0 {
 				return nil
 			}
 			return errcode.NewEntity("domain", errcode.Update, errcode.Forbidden)
@@ -81,15 +81,15 @@ func TestBulkSplitsByDecision(t *testing.T) {
 	ids := []entity.RuntimeID{{Type: "domain", UUID: uuid.Must(uuid.NewV7())}, {Type: "domain", UUID: uuid.Must(uuid.NewV7())}}
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
 
-	allowed, denied, err := g.Bulk(ctxOf(rbac.User), op, ids)
-	if err != nil || len(allowed) != 0 || len(denied) != 2 {
-		t.Fatalf("user: allowed=%v denied=%v err=%v", allowed, denied, err)
+	d, err := g.Bulk(ctxOf(rbac.User), op, ids)
+	if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 2 {
+		t.Fatalf("user: %+v err=%v", d, err)
 	}
-	allowed, denied, err = g.Bulk(ctxOf(rbac.Superadmin), op, ids)
-	if err != nil || len(allowed) != 2 || len(denied) != 0 {
-		t.Fatalf("superadmin: allowed=%v denied=%v err=%v", allowed, denied, err)
+	d, err = g.Bulk(ctxOf(rbac.Superadmin), op, ids)
+	if err != nil || len(d.Allowed) != 2 || len(d.Denied) != 0 {
+		t.Fatalf("superadmin: %+v err=%v", d, err)
 	}
-	if _, _, err := g.Bulk(context.Background(), op, ids); !errors.Is(err, errcode.Unauthorized) {
+	if _, err := g.Bulk(context.Background(), op, ids); !errors.Is(err, errcode.Unauthorized) {
 		t.Fatalf("no principal: got %v, want Unauthorized", err)
 	}
 }

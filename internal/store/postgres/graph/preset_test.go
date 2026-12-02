@@ -15,12 +15,21 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 )
 
-func addPreset(t *testing.T, pool *pgxpool.Pool, name string, template *string, scopeType string, scopeID *uuid.UUID, autoAssign bool, perms map[string][]int16) uuid.UUID {
+type presetSpec struct {
+	name       string
+	template   *string
+	scopeType  string
+	scopeID    *uuid.UUID
+	autoAssign bool
+	perms      map[string][]int16
+}
+
+func addPreset(t *testing.T, pool *pgxpool.Pool, sp presetSpec) uuid.UUID {
 	t.Helper()
 	id := queryOne[uuid.UUID](t, pool,
 		`INSERT INTO role_presets (name, role_name_template, scope_type, scope_id, auto_assign)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`, name, template, scopeType, scopeID, autoAssign)
-	for entityType, bits := range perms {
+		 VALUES ($1, $2, $3, $4, $5) RETURNING id`, sp.name, sp.template, sp.scopeType, sp.scopeID, sp.autoAssign)
+	for entityType, bits := range sp.perms {
 		for _, bit := range bits {
 			if _, err := pool.Exec(t.Context(),
 				`INSERT INTO role_permission_presets (role_preset_id, entity_type, permission) VALUES ($1, $2, $3)`,
@@ -74,10 +83,10 @@ func provisionWithRoles(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID, n
 func TestProvisionPresetRolesWritesRoleNodeOwnGovernAndPermissions(t *testing.T) {
 	pool := dbtest.New(t)
 	id := domainID()
-	presetID := addPreset(t, pool, "admin", nil, "domain", nil, true, map[string][]int16{
+	presetID := addPreset(t, pool, presetSpec{name: "admin", scopeType: "domain", autoAssign: true, perms: map[string][]int16{
 		"domain":  {1, 2},
 		"project": {1},
-	})
+	}})
 	if err := provisionWithRoles(t, pool, id, "default"); err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +149,11 @@ func TestProvisionPresetRolesWritesRoleNodeOwnGovernAndPermissions(t *testing.T)
 func TestProvisionPresetRolesSelectsPresets(t *testing.T) {
 	pool := dbtest.New(t)
 	id, otherScope := domainID(), uuid.Must(uuid.NewV7())
-	addPreset(t, pool, "all", nil, "domain", nil, false, map[string][]int16{"domain": {1}})
-	addPreset(t, pool, "this", nil, "domain", &id.UUID, false, map[string][]int16{"domain": {1}})
-	addPreset(t, pool, "elsewhere", nil, "domain", &otherScope, false, map[string][]int16{"domain": {1}})
-	addPreset(t, pool, "project-only", nil, "project", nil, false, map[string][]int16{"domain": {1}})
-	deleted := addPreset(t, pool, "deleted", nil, "domain", nil, false, map[string][]int16{"domain": {1}})
+	addPreset(t, pool, presetSpec{name: "all", scopeType: "domain", perms: map[string][]int16{"domain": {1}}})
+	addPreset(t, pool, presetSpec{name: "this", scopeType: "domain", scopeID: &id.UUID, perms: map[string][]int16{"domain": {1}}})
+	addPreset(t, pool, presetSpec{name: "elsewhere", scopeType: "domain", scopeID: &otherScope, perms: map[string][]int16{"domain": {1}}})
+	addPreset(t, pool, presetSpec{name: "project-only", scopeType: "project", perms: map[string][]int16{"domain": {1}}})
+	deleted := addPreset(t, pool, presetSpec{name: "deleted", scopeType: "domain", perms: map[string][]int16{"domain": {1}}})
 	if _, err := pool.Exec(t.Context(), `UPDATE role_presets SET deleted_at = now() WHERE id = $1`, deleted); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +180,7 @@ func TestProvisionPresetRolesSkipsZeroBitAndNoPreset(t *testing.T) {
 		t.Fatalf("roles = %d, want 0 without a preset", got)
 	}
 	// role_permission_presets.permission has no CHECK, the table of permissions does.
-	addPreset(t, pool, "zero", nil, "domain", nil, false, map[string][]int16{"domain": {0, 4}})
+	addPreset(t, pool, presetSpec{name: "zero", scopeType: "domain", perms: map[string][]int16{"domain": {0, 4}}})
 	id := domainID()
 	if err := provisionWithRoles(t, pool, id, "d"); err != nil {
 		t.Fatal(err)
@@ -207,7 +216,7 @@ func TestProvisionPresetRolesNames(t *testing.T) {
 			if tt.template == nil {
 				presetName = long[:60]
 			}
-			addPreset(t, pool, presetName, tt.template, "domain", nil, false, nil)
+			addPreset(t, pool, presetSpec{name: presetName, template: tt.template, scopeType: "domain"})
 			if err := provisionWithRoles(t, pool, id, tt.scope); err != nil {
 				t.Fatal(err)
 			}
@@ -225,7 +234,7 @@ func TestProvisionPresetRolesNames(t *testing.T) {
 func TestProvisionPresetRolesTwiceIsConflict(t *testing.T) {
 	pool := dbtest.New(t)
 	id := domainID()
-	addPreset(t, pool, "admin", nil, "domain", nil, false, nil)
+	addPreset(t, pool, presetSpec{name: "admin", scopeType: "domain"})
 	if err := provisionWithRoles(t, pool, id, "d"); err != nil {
 		t.Fatal(err)
 	}

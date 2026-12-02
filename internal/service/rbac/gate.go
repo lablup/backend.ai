@@ -2,7 +2,6 @@ package rbacsvc
 
 import (
 	"context"
-	"errors"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -34,50 +33,62 @@ func NewGate(r PermissionReader) *Gate { return &Gate{reader: r} }
 
 // Single decides an operation on one entity.
 func (g *Gate) Single(ctx context.Context, op rbac.Operation, _ entity.RuntimeID) error {
-	return g.decide(ctx, op)
+	return g.require(ctx, op)
 }
 
 // Bulk decides an operation on each of the entities. A refusal is not an error: the
-// entities are split into allowed and denied. A context without a principal is an error.
-func (g *Gate) Bulk(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (allowed, denied []entity.RuntimeID, err error) {
-	if err := g.decide(ctx, op); err != nil {
-		if errors.Is(err, errcode.Forbidden) {
-			return nil, ids, nil
-		}
-		return nil, nil, err
+// entities are split into Allowed and Denied. A context without a principal is an error.
+func (g *Gate) Bulk(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
+	allowed, err := g.decide(ctx, op)
+	if err != nil {
+		return rbac.BulkDecision{}, err
 	}
-	return ids, nil, nil
+	if allowed {
+		return rbac.BulkDecision{Allowed: ids}, nil
+	}
+	return rbac.BulkDecision{Denied: ids}, nil
 }
 
 // Scope decides an operation within the scopes. One refused scope refuses all.
 func (g *Gate) Scope(ctx context.Context, op rbac.Operation, _ []entity.RuntimeID) error {
-	return g.decide(ctx, op)
+	return g.require(ctx, op)
 }
 
 // Relation decides an operation that relates two entities.
 func (g *Gate) Relation(ctx context.Context, op rbac.Operation, _, _ entity.RuntimeID) error {
-	return g.decide(ctx, op)
+	return g.require(ctx, op)
 }
 
 // Global decides an operation outside the permission graph.
 func (g *Gate) Global(ctx context.Context, op rbac.Operation) error {
-	return g.decide(ctx, op)
+	return g.require(ctx, op)
 }
 
 // Public decides an operation open to every authenticated user.
 func (g *Gate) Public(ctx context.Context, op rbac.Operation) error {
-	return g.decide(ctx, op)
+	return g.require(ctx, op)
 }
 
-func (g *Gate) decide(ctx context.Context, op rbac.Operation) error {
-	p, ok := rbac.PrincipalFrom(ctx)
-	if !ok || p.Role == rbac.RoleUnknown {
-		return errcode.NewEntity(op.EntityType, errOperation(op), errcode.Unauthorized)
+// require turns a refusal into the Forbidden error.
+func (g *Gate) require(ctx context.Context, op rbac.Operation) error {
+	allowed, err := g.decide(ctx, op)
+	if err != nil {
+		return err
 	}
-	if p.Role != rbac.Superadmin {
+	if !allowed {
 		return errcode.NewEntity(op.EntityType, errOperation(op), errcode.Forbidden)
 	}
 	return nil
+}
+
+// decide answers whether the principal may run the operation. The error is for a
+// context without a principal (Unauthorized).
+func (g *Gate) decide(ctx context.Context, op rbac.Operation) (bool, error) {
+	p, ok := rbac.PrincipalFrom(ctx)
+	if !ok || p.Role == rbac.RoleUnknown {
+		return false, errcode.NewEntity(op.EntityType, errOperation(op), errcode.Unauthorized)
+	}
+	return p.Role == rbac.Superadmin, nil
 }
 
 // errOperation is the errcode operation of the permission bit the operation requires.
