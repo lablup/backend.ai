@@ -35,9 +35,8 @@ type RoleTemplate struct {
 // of the entity id when the preset has no template. A template with anything else, or
 // one that renders empty, falls back to `<type>-<first 8 characters of id>-role`. A name
 // is cut to 64 characters.
-func ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate) error {
-	q := sqlgen.New()
-	presets, err := q.SelectRolePresets(ctx, tx, sqlgen.SelectRolePresetsParams{
+func (w *Writer) ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t RoleTemplate) error {
+	presets, err := w.q.SelectRolePresets(ctx, tx, sqlgen.SelectRolePresetsParams{
 		ScopeType: string(id.Type),
 		ScopeID:   uuid.NullUUID{UUID: id.UUID, Valid: true},
 	})
@@ -45,7 +44,7 @@ func ProvisionPresetRoles(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, t
 		return translate(err, id, errcode.Create, "list the role presets")
 	}
 	for _, p := range presets {
-		if err := createPresetRole(ctx, tx, id, presetRole{name: roleName(p, id, t), preset: p}); err != nil {
+		if err := w.createPresetRole(ctx, tx, id, presetRole{name: roleName(p, id, t), preset: p}); err != nil {
 			return err
 		}
 	}
@@ -58,14 +57,13 @@ type presetRole struct {
 	preset sqlgen.SelectRolePresetsRow
 }
 
-func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, r presetRole) error {
-	q := sqlgen.New()
+func (w *Writer) createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, r presetRole) error {
 	p := r.preset
-	perms, err := q.SelectRolePresetPermissions(ctx, tx, p.ID)
+	perms, err := w.q.SelectRolePresetPermissions(ctx, tx, p.ID)
 	if err != nil {
 		return translate(err, id, errcode.Create, "list the preset permissions")
 	}
-	roleID, err := q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
+	roleID, err := w.q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
 		Name:         r.name,
 		AutoAssign:   p.AutoAssign,
 		RolePresetID: uuid.NullUUID{UUID: p.ID, Valid: true},
@@ -76,14 +74,14 @@ func createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, r pre
 		return translate(err, id, errcode.Create, "insert the role")
 	}
 	role := entity.RuntimeID{Type: roleType, UUID: roleID}
-	if err := ProvisionIn(ctx, tx, role, []entity.RuntimeID{id}); err != nil {
+	if err := w.ProvisionIn(ctx, tx, role, []entity.RuntimeID{id}); err != nil {
 		return err
 	}
 	for _, pp := range perms {
 		if rbac.Permission(pp.Permission) == rbac.PermissionNone {
 			continue
 		}
-		err := q.InsertRolePermission(ctx, tx, sqlgen.InsertRolePermissionParams{
+		err := w.q.InsertRolePermission(ctx, tx, sqlgen.InsertRolePermissionParams{
 			RoleID: roleID, EntityType: pp.EntityType, Permission: pp.Permission,
 		})
 		if err != nil {

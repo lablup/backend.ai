@@ -28,7 +28,7 @@ depends-on: []
 |---|---|
 | DI 라이브러리 | |
 | `init()` 등록 | |
-| 패키지 전역 service | |
+| 패키지 전역 객체 | |
 | `common`, `util` 패키지 | |
 | 모든 패키지를 import 하는 `testutil` | 계층별 helper 로 대체 |
 

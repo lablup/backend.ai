@@ -1,4 +1,4 @@
-package rbacsvc_test
+package rbacstore_test
 
 import (
 	"context"
@@ -7,20 +7,21 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	rbacsvc "github.com/lablup/backend.ai/internal/service/rbac"
+	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 )
 
 type noReader struct{}
 
-func (noReader) Owned(context.Context, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (noReader) Owned(context.Context, pgx.Tx, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, errors.New("the reader must not be called")
 }
 
-func (noReader) Governed(context.Context, rbac.Principal, entity.Type, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (noReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, errors.New("the reader must not be called")
 }
 
@@ -29,19 +30,19 @@ func ctxOf(role rbac.SystemRole) context.Context {
 }
 
 func TestGateDecisions(t *testing.T) {
-	g := rbacsvc.NewGate(noReader{})
+	g := rbacstore.NewGate(noReader{})
 	id := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	ids := []entity.RuntimeID{id}
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionUpdate, ActionName: "update"}
 
 	shapes := map[string]func(ctx context.Context) error{
-		"Single":   func(ctx context.Context) error { return g.Single(ctx, op, id) },
-		"Scope":    func(ctx context.Context) error { return g.Scope(ctx, op, ids) },
-		"Relation": func(ctx context.Context) error { return g.Relation(ctx, op, id, id) },
+		"Single":   func(ctx context.Context) error { return g.Single(ctx, nil, op, id) },
+		"Scope":    func(ctx context.Context) error { return g.Scope(ctx, nil, op, ids) },
+		"Relation": func(ctx context.Context) error { return g.Relation(ctx, nil, op, rbacstore.Pair{From: id, To: id}) },
 		"Global":   func(ctx context.Context) error { return g.Global(ctx, op) },
 		"Public":   func(ctx context.Context) error { return g.Public(ctx, op) },
 		"Bulk": func(ctx context.Context) error {
-			d, err := g.Bulk(ctx, op, ids)
+			d, err := g.Bulk(ctx, nil, op, ids)
 			if err != nil {
 				return err
 			}
@@ -78,35 +79,35 @@ func TestGateDecisions(t *testing.T) {
 }
 
 func TestBulkSplitsByDecision(t *testing.T) {
-	g := rbacsvc.NewGate(noReader{})
+	g := rbacstore.NewGate(noReader{})
 	ids := []entity.RuntimeID{{Type: "domain", UUID: uuid.Must(uuid.NewV7())}, {Type: "domain", UUID: uuid.Must(uuid.NewV7())}}
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
 
-	d, err := g.Bulk(ctxOf(rbac.User), op, ids)
+	d, err := g.Bulk(ctxOf(rbac.User), nil, op, ids)
 	if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 2 {
 		t.Fatalf("user: %+v err=%v", d, err)
 	}
-	d, err = g.Bulk(ctxOf(rbac.Superadmin), op, ids)
+	d, err = g.Bulk(ctxOf(rbac.Superadmin), nil, op, ids)
 	if err != nil || len(d.Allowed) != 2 || len(d.Denied) != 0 {
 		t.Fatalf("superadmin: %+v err=%v", d, err)
 	}
-	if _, err := g.Bulk(context.Background(), op, ids); !errors.Is(err, errcode.Unauthorized) {
+	if _, err := g.Bulk(context.Background(), nil, op, ids); !errors.Is(err, errcode.Unauthorized) {
 		t.Fatalf("no principal: got %v, want Unauthorized", err)
 	}
 }
 
 func TestBulkKeepsOrderAndDuplicates(t *testing.T) {
-	g := rbacsvc.NewGate(noReader{})
+	g := rbacstore.NewGate(noReader{})
 	a := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	b := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	ids := []entity.RuntimeID{b, a, b}
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
 
-	d, err := g.Bulk(ctxOf(rbac.Superadmin), op, ids)
+	d, err := g.Bulk(ctxOf(rbac.Superadmin), nil, op, ids)
 	if err != nil || !slices.Equal(d.Allowed, ids) || len(d.Denied) != 0 {
 		t.Fatalf("superadmin: %+v err=%v", d, err)
 	}
-	d, err = g.Bulk(ctxOf(rbac.User), op, ids)
+	d, err = g.Bulk(ctxOf(rbac.User), nil, op, ids)
 	if err != nil || !slices.Equal(d.Denied, ids) || len(d.Allowed) != 0 {
 		t.Fatalf("user: %+v err=%v", d, err)
 	}
@@ -120,7 +121,7 @@ func TestPartitionSplitsMixed(t *testing.T) {
 	ids = append(ids, ids[1])
 	allowed := map[entity.RuntimeID]struct{}{ids[1]: {}, ids[3]: {}}
 
-	d := rbacsvc.Partition(ids, allowed)
+	d := rbacstore.Partition(ids, allowed)
 	if want := []entity.RuntimeID{ids[1], ids[3], ids[1]}; !slices.Equal(d.Allowed, want) {
 		t.Errorf("Allowed = %v, want %v", d.Allowed, want)
 	}
@@ -130,7 +131,7 @@ func TestPartitionSplitsMixed(t *testing.T) {
 }
 
 func TestRefusalCodeFollowsPermission(t *testing.T) {
-	g := rbacsvc.NewGate(noReader{})
+	g := rbacstore.NewGate(noReader{})
 	tests := []struct {
 		perm rbac.Permission
 		want string

@@ -88,12 +88,11 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain
-            - github.com/lablup/backend.ai/internal/service
             - github.com/lablup/backend.ai/internal/api
             - github.com/lablup/backend.ai/internal/store/postgres
           deny:
             - pkg: github.com/lablup/backend.ai/internal
-              desc: assembly imports only domain, service, api and store/postgres
+              desc: assembly imports only domain, api and store/postgres
         domain:
           list-mode: original
           files:
@@ -132,24 +131,6 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
               desc: an entity package imports only entity, query, patch, errcode and rbac of domain
-        service:
-          list-mode: lax
-          files:
-            - ${base-path}/internal/service/**
-            - "!$test"
-          allow:
-            - github.com/lablup/backend.ai/internal/domain
-            - github.com/lablup/backend.ai/internal/service/rbac
-            - github.com/lablup/backend.ai/internal/service/audit
-          deny:
-            - pkg: github.com/lablup/backend.ai/internal
-              desc: service imports only domain, service/rbac and service/audit
-            - pkg: github.com/jackc/pgx
-              desc: service does not import the DB driver
-            - pkg: database/sql
-              desc: service does not import the SQL packages
-            - pkg: net/http
-              desc: service does not import net/http
         api:
           list-mode: lax
           files:
@@ -160,7 +141,7 @@ linters:
             - github.com/lablup/backend.ai/internal/api
           deny:
             - pkg: github.com/lablup/backend.ai/internal
-              desc: api imports only domain and api
+              desc: api imports only domain and api; it calls a store through an interface it defines
             - pkg: github.com/jackc/pgx
               desc: api does not import the DB driver
             - pkg: database/sql

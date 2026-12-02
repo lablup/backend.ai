@@ -73,10 +73,10 @@ func rolesOf(t *testing.T, pool *pgxpool.Pool) []roleRow {
 func provisionWithRoles(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID, name string) error {
 	t.Helper()
 	return inTx(t, pool, func(tx pgx.Tx) error {
-		if err := graph.ProvisionGlobal(t.Context(), tx, id); err != nil {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, id); err != nil {
 			return err
 		}
-		return graph.ProvisionPresetRoles(t.Context(), tx, id, graph.RoleTemplate{ScopeName: name})
+		return graph.New().ProvisionPresetRoles(t.Context(), tx, id, graph.RoleTemplate{ScopeName: name})
 	})
 }
 
@@ -239,7 +239,7 @@ func TestProvisionPresetRolesTwiceIsConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := inTx(t, pool, func(tx pgx.Tx) error {
-		return graph.ProvisionPresetRoles(t.Context(), tx, id, graph.RoleTemplate{})
+		return graph.New().ProvisionPresetRoles(t.Context(), tx, id, graph.RoleTemplate{})
 	})
 	if !errors.Is(err, errcode.Conflict) {
 		t.Fatalf("got %v, want Conflict (uq_roles_preset_scope)", err)

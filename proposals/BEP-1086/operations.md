@@ -46,7 +46,7 @@ Names of offset and cursor search (cursor search is not implemented)
 | GQL field | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
 | Arguments | `limit`, `offset` | `first`, `after` in GQL, `limit`, `after` in REST |
 | Response | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (the Relay Cursor Connections spec) |
-| Service, Store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
+| Operation interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### Deletion lifecycle request and response
 

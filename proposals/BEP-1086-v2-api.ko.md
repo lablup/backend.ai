@@ -14,7 +14,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| 엔티티별 패키지 배치 | api, service, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, service, store 로 요청에 응답 | BAI-1012 |
+| 엔티티별 패키지 배치 | api, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, store 로 요청에 응답 | BAI-1012 |
 | 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | WebUI `v2` 브랜치가 생성한 스키마에 대해 relay-compiler 로 컴파일됨 | BAI-1012 |
 | 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
@@ -49,15 +49,15 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 ![엔티티 하나의 패키지 배치와 요청 흐름](BEP-1086/placement.ko.svg)
 
-엔티티 하나는 BEP-1085 의 계층 패키지에 아래 표처럼 놓입니다. REST handler 와 GQL resolver 는 api 가 정의한 Service interface 의 같은 동작을 호출하고 시그니처에는 domain 타입만 둡니다. Python 에서 REST 와 GQL 이 공유하던 Adapter 는 이 interface 가 대신하고, gate 와 감사 기록은 `service` 의 모든 동작이 거칩니다.
+엔티티 하나는 BEP-1085 의 계층 패키지에 아래 표처럼 놓입니다. REST handler 와 GQL resolver 는 api 가 정의한 동작 interface 의 같은 동작을 호출하고 시그니처에는 domain 타입만 둡니다. Python 에서 REST 와 GQL 이 공유하던 Adapter 는 이 interface 가 대신하고, gate 와 감사 기록은 store 의 모든 동작이 거칩니다.
 
 | 패키지(`internal/` 아래) | 이 BEP 에서 맡는 것 |
 |---|---|
-| `domain/<엔티티>` | 엔티티 타입, 동작 입력 타입 |
+| `domain/<엔티티>` | 엔티티 타입, 동작 입력 타입, 순수 규칙. store 에서 읽고 domain 함수로 계산해 store 에서 저장하며, DB 기본값으로 채우던 값은 생성할 때 정해 저장 |
 | `api/rest/<tag>` | handler. 생성한 REST 코드와 domain 타입 사이의 변환 |
 | `api/graphql/resolver` | 엔티티별 `<엔티티>.resolvers.go`(손으로 작성), 선택한 필드의 전달, DataLoader. `api/graphql/gen/` 은 생성 코드 |
-| `service/<엔티티>` | gate, 감사 기록, guard, 의도 기록, 이벤트 row 추가. 요청 안에서 외부 호출 없음 |
-| `store/postgres/service/<엔티티>` | 쿼리, 트랜잭션, 요청한 필드의 SELECT |
+| `store/postgres/service/<엔티티>` | 동작 하나 = 트랜잭션 하나: gate, guard, 쿼리, 요청한 필드의 SELECT, graph 쓰기, 감사 기록, 의도 기록, 이벤트 row 추가. 요청 안에서 외부 호출 없음 |
+| `service/<엔티티>`(선택) | 동기 외부 호출이 생길 때만 둠. 첫 범위에는 없음 |
 | `assembly/<엔티티>` | 위 구성 요소의 조립 |
 
 ### 기존 REST, GQL 호환

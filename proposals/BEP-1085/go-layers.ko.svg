@@ -17,11 +17,11 @@
 <text class="s" x="34" y="214" text-anchor="start">엔티티의 구성 요소를 조립. app 만 import</text>
 <rect class="box" x="20.0" y="258" width="113" height="70" rx="10"/>
 <text class="t" x="76.5" y="279.0" text-anchor="middle">api</text>
-<text class="s" x="76.5" y="297.0" text-anchor="middle">Service 정의</text>
+<text class="s" x="76.5" y="297.0" text-anchor="middle">동작 정의</text>
 <text class="s" x="76.5" y="315.0" text-anchor="middle">gen/ 포함</text>
 <rect class="box" x="141.4" y="258" width="113" height="70" rx="10"/>
-<text class="t" x="197.9" y="279.0" text-anchor="middle">service</text>
-<text class="s" x="197.9" y="297.0" text-anchor="middle">Store 정의</text>
+<text class="t" x="197.9" y="279.0" text-anchor="middle">domain</text>
+<text class="s" x="197.9" y="297.0" text-anchor="middle">순수 규칙</text>
 <text class="s" x="197.9" y="315.0" text-anchor="middle">엔티티마다 하위</text>
 <rect class="box" x="262.8" y="258" width="113" height="70" rx="10"/>
 <text class="t" x="319.3" y="279.0" text-anchor="middle">store/postgres</text>

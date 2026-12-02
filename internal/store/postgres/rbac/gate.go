@@ -1,25 +1,38 @@
-package rbacsvc
+package rbacstore
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// PermissionReader reads the permission bits a principal holds. The store implements it
-// with the own check and the govern check SQL.
+// ScopeQuery names the scopes a principal may govern entities of a type in.
+type ScopeQuery struct {
+	Type   entity.Type
+	Scopes []entity.RuntimeID
+}
+
+// Pair is the two entities of a relation operation.
+type Pair struct {
+	From, To entity.RuntimeID
+}
+
+// PermissionReader reads the permission bits a principal holds, in the transaction of
+// the operation. It runs the own check and the govern check SQL.
 type PermissionReader interface {
 	// Owned returns, for each entity the principal reaches through own, the bits it holds.
-	Owned(ctx context.Context, p rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error)
+	Owned(ctx context.Context, tx pgx.Tx, p rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error)
 	// Governed returns, for each scope the principal reaches through govern, the bits it
-	// holds on entities of type t within it.
-	Governed(ctx context.Context, p rbac.Principal, t entity.Type, scopes []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error)
+	// holds on entities of the type within it.
+	Governed(ctx context.Context, tx pgx.Tx, p rbac.Principal, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error)
 }
 
 // Gate decides whether the principal of a context may run an operation. It has one
-// method per operation shape; a service method calls it first.
+// method per operation shape; an entity store method calls it first, in its transaction.
 //
 // Only a superadmin passes for now. The PermissionReader takes part when the own and
 // govern decisions are added; a refusal is errcode Forbidden, and a context without a
@@ -32,15 +45,15 @@ type Gate struct {
 func NewGate(r PermissionReader) *Gate { return &Gate{reader: r} }
 
 // Single decides an operation on one entity.
-func (g *Gate) Single(ctx context.Context, op rbac.Operation, _ entity.RuntimeID) error {
+func (g *Gate) Single(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ entity.RuntimeID) error {
 	return g.require(ctx, op)
 }
 
 // Bulk decides an operation on each of the entities. A refusal is not an error: the
 // entities are split into Allowed and Denied, each in input order. A repeated id keeps
 // every position and gets the same decision. A context without a principal is an error.
-func (g *Gate) Bulk(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
-	allowed, err := g.allowedIDs(ctx, op, ids)
+func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.Operation, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
+	allowed, err := g.allowedIDs(ctx, tx, op, ids)
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
@@ -49,7 +62,7 @@ func (g *Gate) Bulk(ctx context.Context, op rbac.Operation, ids []entity.Runtime
 
 // allowedIDs returns the ids the principal may run the operation on. The own and govern
 // bits read through the PermissionReader (Owned, Governed) join here.
-func (g *Gate) allowedIDs(ctx context.Context, op rbac.Operation, ids []entity.RuntimeID) (map[entity.RuntimeID]struct{}, error) {
+func (g *Gate) allowedIDs(ctx context.Context, _ pgx.Tx, op rbac.Operation, ids []entity.RuntimeID) (map[entity.RuntimeID]struct{}, error) {
 	ok, err := g.decide(ctx, op)
 	if err != nil {
 		return nil, err
@@ -77,12 +90,12 @@ func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rb
 }
 
 // Scope decides an operation within the scopes. One refused scope refuses all.
-func (g *Gate) Scope(ctx context.Context, op rbac.Operation, _ []entity.RuntimeID) error {
+func (g *Gate) Scope(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ []entity.RuntimeID) error {
 	return g.require(ctx, op)
 }
 
 // Relation decides an operation that relates two entities.
-func (g *Gate) Relation(ctx context.Context, op rbac.Operation, _, _ entity.RuntimeID) error {
+func (g *Gate) Relation(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ Pair) error {
 	return g.require(ctx, op)
 }
 

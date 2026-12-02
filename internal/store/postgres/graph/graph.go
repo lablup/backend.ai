@@ -23,21 +23,28 @@ const (
 	shareType entity.Type = "entity_share"
 )
 
+// Writer writes the permission graph rows. Build it once with New and share it.
+type Writer struct {
+	q *sqlgen.Queries
+}
+
+// New returns a Writer.
+func New() *Writer { return &Writer{q: sqlgen.New()} }
+
 // ProvisionGlobal puts the entity into the graph: its virtual entity, which owns and
 // governs itself. It does nothing when the entity already has a node.
-func ProvisionGlobal(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
-	q := sqlgen.New()
-	node, inserted, err := postgres.Optional(q.InsertGraphNode(ctx, tx, sqlgen.InsertGraphNodeParams{EntityType: string(id.Type), EntityID: id.UUID}))
+func (w *Writer) ProvisionGlobal(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
+	node, inserted, err := postgres.Optional(w.q.InsertGraphNode(ctx, tx, sqlgen.InsertGraphNodeParams{EntityType: string(id.Type), EntityID: id.UUID}))
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the node")
 	}
 	if !inserted {
 		return nil
 	}
-	if err := q.InsertGraphSelfOwn(ctx, tx, node); err != nil {
+	if err := w.q.InsertGraphSelfOwn(ctx, tx, node); err != nil {
 		return translate(err, id, errcode.Create, "insert the self own")
 	}
-	if err := q.InsertGraphSelfGovern(ctx, tx, node); err != nil {
+	if err := w.q.InsertGraphSelfGovern(ctx, tx, node); err != nil {
 		return translate(err, id, errcode.Create, "insert the self govern")
 	}
 	return nil
@@ -47,19 +54,19 @@ func ProvisionGlobal(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error 
 // governing the entity. A scope without a node fails with errcode NotFound. A scope
 // that held the entity as a share holds it as own afterwards, and the cap rows of that
 // share go.
-func ProvisionIn(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, createdIn []entity.RuntimeID) error {
-	if err := ProvisionGlobal(ctx, tx, id); err != nil {
+func (w *Writer) ProvisionIn(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, createdIn []entity.RuntimeID) error {
+	if err := w.ProvisionGlobal(ctx, tx, id); err != nil {
 		return err
 	}
-	return createdInScopes(ctx, tx, id, createdIn)
+	return w.createdInScopes(ctx, tx, id, createdIn)
 }
 
-func createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes []entity.RuntimeID) error {
+func (w *Writer) createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes []entity.RuntimeID) error {
 	scopes = uniqueIDs(scopes)
 	if len(scopes) == 0 {
 		return nil
 	}
-	nodes, err := nodeIDs(ctx, tx, append([]entity.RuntimeID{id}, scopes...))
+	nodes, err := w.nodeIDs(ctx, tx, append([]entity.RuntimeID{id}, scopes...))
 	if err != nil {
 		return err
 	}
@@ -68,18 +75,17 @@ func createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes
 	for _, s := range scopes {
 		scopeNodes = append(scopeNodes, nodes[s])
 	}
-	q := sqlgen.New()
-	memberships, err := q.UpsertScopeMemberships(ctx, tx, sqlgen.UpsertScopeMembershipsParams{
+	memberships, err := w.q.UpsertScopeMemberships(ctx, tx, sqlgen.UpsertScopeMembershipsParams{
 		MemberNodeID: entityNode,
 		ScopeNodeIds: scopeNodes,
 	})
 	if err != nil {
 		return translate(err, id, errcode.Create, "own")
 	}
-	if err := q.DeleteMembershipCaps(ctx, tx, memberships); err != nil {
+	if err := w.q.DeleteMembershipCaps(ctx, tx, memberships); err != nil {
 		return translate(err, id, errcode.Create, "clear the caps")
 	}
-	err = q.InsertScopeBindings(ctx, tx, sqlgen.InsertScopeBindingsParams{NodeID: entityNode, ScopeNodeIds: scopeNodes})
+	err = w.q.InsertScopeBindings(ctx, tx, sqlgen.InsertScopeBindingsParams{NodeID: entityNode, ScopeNodeIds: scopeNodes})
 	if err != nil {
 		return translate(err, id, errcode.Create, "govern")
 	}
@@ -90,19 +96,18 @@ func createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes
 // foreign key, and the labels put on the entity. The nodes of the roles scoped to it
 // and of the shares naming it go as well, transitively, because the rows of those
 // entities go with the node. It does nothing for an entity without a node.
-func Teardown(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
-	keys, err := cascadedKeys(ctx, tx, id)
+func (w *Writer) Teardown(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
+	keys, err := w.cascadedKeys(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	q := sqlgen.New()
 	for _, k := range keys {
-		if err := q.DeleteGraphNode(ctx, tx, sqlgen.DeleteGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
+		if err := w.q.DeleteGraphNode(ctx, tx, sqlgen.DeleteGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
 			return translate(err, id, errcode.Purge, "delete the node")
 		}
 	}
 	for _, k := range keys {
-		if err := q.DeleteGraphLabels(ctx, tx, sqlgen.DeleteGraphLabelsParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
+		if err := w.q.DeleteGraphLabels(ctx, tx, sqlgen.DeleteGraphLabelsParams{EntityType: string(k.Type), EntityID: k.UUID}); err != nil {
 			return translate(err, id, errcode.Purge, "delete the labels")
 		}
 	}
@@ -111,19 +116,18 @@ func Teardown(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
 
 // cascadedKeys returns id and the roles and shares that deleting its node takes by
 // foreign key, transitively.
-func cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) ([]entity.RuntimeID, error) {
-	q := sqlgen.New()
+func (w *Writer) cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) ([]entity.RuntimeID, error) {
 	seen := map[entity.RuntimeID]struct{}{id: {}}
 	all := []entity.RuntimeID{id}
 	frontier := []entity.RuntimeID{id}
 	for len(frontier) > 0 {
 		var candidates []entity.RuntimeID
 		for _, k := range frontier {
-			roles, err := q.SelectScopedRoleIDs(ctx, tx, sqlgen.SelectScopedRoleIDsParams{ScopeType: string(k.Type), ScopeID: k.UUID})
+			roles, err := w.q.SelectScopedRoleIDs(ctx, tx, sqlgen.SelectScopedRoleIDsParams{ScopeType: string(k.Type), ScopeID: k.UUID})
 			if err != nil {
 				return nil, translate(err, id, errcode.Purge, "list the roles")
 			}
-			shares, err := q.SelectRelatedShareIDs(ctx, tx, sqlgen.SelectRelatedShareIDsParams{EntityType: string(k.Type), EntityID: k.UUID})
+			shares, err := w.q.SelectRelatedShareIDs(ctx, tx, sqlgen.SelectRelatedShareIDsParams{EntityType: string(k.Type), EntityID: k.UUID})
 			if err != nil {
 				return nil, translate(err, id, errcode.Purge, "list the shares")
 			}
@@ -149,12 +153,11 @@ func cascadedKeys(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) ([]entity
 
 // nodeIDs resolves the node of every entity. It never creates one: an entity without a
 // node fails with errcode NotFound naming each of them.
-func nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID) (map[entity.RuntimeID]uuid.UUID, error) {
-	q := sqlgen.New()
+func (w *Writer) nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID) (map[entity.RuntimeID]uuid.UUID, error) {
 	nodes := make(map[entity.RuntimeID]uuid.UUID, len(keys))
 	var missing []string
 	for _, k := range keys {
-		node, found, err := postgres.Optional(q.SelectGraphNode(ctx, tx, sqlgen.SelectGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}))
+		node, found, err := postgres.Optional(w.q.SelectGraphNode(ctx, tx, sqlgen.SelectGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}))
 		if err != nil {
 			return nil, translate(err, k, errcode.Create, "resolve the node")
 		}

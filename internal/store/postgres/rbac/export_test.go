@@ -1,4 +1,4 @@
-package rbacsvc
+package rbacstore
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"

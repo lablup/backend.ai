@@ -23,7 +23,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 
 | Goal | Current | Done when | Issue |
 |---|---|---|---|
-| Per-entity package placement | No api, service or store packages (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity answers requests through REST, GQL, service and store | BAI-1012 |
+| Per-entity package placement | No api or store packages (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity answers requests through REST, GQL and store | BAI-1012 |
 | Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The WebUI `v2` branch compiles with relay-compiler against the generated schema | BAI-1012 |
 | Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
@@ -58,15 +58,15 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 
 ![Package placement and request flow of one entity](BEP-1086/placement.svg)
 
-One entity sits in the layer packages of BEP-1085 as the table below shows. The REST handler and the GQL resolver call the same operation of the Service interface defined by api, and signatures use domain types only. This interface replaces the Adapter that REST and GQL shared in Python, and every operation of `service` goes through the gate and the audit record.
+One entity sits in the layer packages of BEP-1085 as the table below shows. The REST handler and the GQL resolver call the same operation of the operation interface defined by api, and signatures use domain types only. This interface replaces the Adapter that REST and GQL shared in Python, and every operation of the store goes through the gate and the audit record.
 
 | Package (under `internal/`) | Role in this BEP |
 |---|---|
-| `domain/<entity>` | Entity type, operation input types |
+| `domain/<entity>` | Entity type, operation input types, pure rules. Read in the store, compute in a domain function, write in the store; a value the DB default filled is resolved at create time and stored |
 | `api/rest/<tag>` | handler. Conversion between the generated REST code and domain types |
 | `api/graphql/resolver` | Per-entity `<entity>.resolvers.go` (hand-written), passing the selected fields, DataLoader. `api/graphql/gen/` is generated code |
-| `service/<entity>` | gate, audit record, guard, intent recording, event row append. No external calls inside a request |
-| `store/postgres/service/<entity>` | Queries, transactions, SELECT of the requested fields |
+| `store/postgres/service/<entity>` | One operation = one transaction: gate, guard, queries, SELECT of the requested fields, graph write, audit record, intent recording, event row append. No external calls inside a request |
+| `service/<entity>` (optional) | Exists only when a synchronous external call appears. None in the first scope |
 | `assembly/<entity>` | Assembly of the components above |
 
 ### Compatibility with the existing REST and GQL
