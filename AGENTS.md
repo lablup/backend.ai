@@ -26,6 +26,7 @@ Work in the order below. Move to the next step once the step's exit condition ho
 | `internal/` | Packages used only inside the module |
 | `api/` | API definitions. The existing API contract files are in `api/legacy/{graphql,rest,appproxy}/` |
 | `migrations/` | SQL migration files |
+| `sqlc.yaml` | sqlc configuration. Generated code is `internal/store/postgres/sql/gen`; see `internal/AGENTS.md` |
 | `tests/integration/` | Integration tests |
 | `changes/unreleased/` | Changelog fragments (`changes/README.md`) |
 

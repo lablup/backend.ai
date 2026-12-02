@@ -1,0 +1,31 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/store/postgres/sql/queries
+    gen:
+      go:
+        package: sqlgen
+        out: internal/store/postgres/sql/gen
+        sql_package: pgx/v5
+        emit_methods_with_db_argument: true
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID
+    analyzer:
+      database: false
+    database:
+      uri: ${SQLC_VET_DATABASE_URL}
+    rules:
+      - sqlc/db-prepare
+      - no-seq-scan
+rules:
+  - name: no-seq-scan
+    message: the query scans a table without an index
+    rule: >-
+      postgresql.explain.plan.node_type == "Seq Scan"
+      || postgresql.explain.plan.plans.exists(p, p.node_type == "Seq Scan")

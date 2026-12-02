@@ -1,0 +1,46 @@
+// Command dbschema generates the table and column name constants of
+// internal/store/postgres/schema from the migration files.
+//
+// Usage, from the directory of the package that holds the go:generate line:
+//
+//	go run github.com/lablup/backend.ai/tools/dbschema -migrations <dir> -out <file>
+//
+// The tool reads the Up section of every `*.sql` file in name order and follows
+// CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO).
+// It needs no database.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "dbschema:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	fs := flag.NewFlagSet("dbschema", flag.ContinueOnError)
+	dir := fs.String("migrations", "", "directory of the migration files")
+	out := fs.String("out", "tables.go", "generated file")
+	pkg := fs.String("package", "schema", "package name of the generated file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *dir == "" {
+		return fmt.Errorf("-migrations is required")
+	}
+	tables, err := parseDir(os.DirFS(*dir))
+	if err != nil {
+		return err
+	}
+	src, err := render(*pkg, tables)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(*out, src, 0o644)
+}
