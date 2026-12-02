@@ -44,7 +44,11 @@ func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(RequestIDHeader)
 		if id == "" {
-			id = uuid.NewString()
+			// NewV7 fails only when the system random source fails; the id then
+			// stays empty and the request is served without one.
+			if v, err := uuid.NewV7(); err == nil {
+				id = v.String()
+			}
 		}
 		w.Header().Set(RequestIDHeader, id)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
