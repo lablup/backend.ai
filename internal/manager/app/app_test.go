@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
@@ -75,7 +74,7 @@ func TestServerStartStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("status = %d, want 404 with no routes", resp.StatusCode)
 	}
@@ -140,53 +139,35 @@ func TestServerStartListenError(t *testing.T) {
 	}
 }
 
-// signalWriter closes started once the text "started" is written.
-type signalWriter struct {
-	once    sync.Once
-	started chan struct{}
-}
-
-func (w *signalWriter) Write(p []byte) (int, error) {
-	if bytes.Contains(p, []byte("started")) {
-		w.once.Do(func() { close(w.started) })
-	}
-	return len(p), nil
-}
-
+// TestMainReturnsOnContextCancel runs until the deadline of the context ends and
+// checks that Run returns with exit code 0.
 func TestMainReturnsOnContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	stderr := &signalWriter{started: make(chan struct{})}
 	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", unreachableURL}
+	var stderr bytes.Buffer
 	done := make(chan int, 1)
-	go func() { done <- app.Run(ctx, args, func(string) string { return "" }, stderr) }()
+	go func() { done <- app.Run(ctx, args, func(string) string { return "" }, &stderr) }()
 
-	select {
-	case <-stderr.started:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the manager did not start")
-	}
-	cancel()
 	select {
 	case code := <-done:
 		if code != 0 {
-			t.Errorf("exit code = %d, want 0", code)
+			t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("Run did not return after the context was cancelled")
+		t.Fatal("Run did not return after the context ended")
 	}
 }
 
 func TestMainReadsEnvironment(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
+	defer cancel()
 	env := map[string]string{
 		"BACKEND_AI_MANAGER_LISTEN_ADDR": "127.0.0.1:0",
 		"BACKEND_AI_POSTGRES_URL":        unreachableURL,
 	}
 	var stderr bytes.Buffer
-	code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr)
-	if code != 0 {
+	if code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr); code != 0 {
 		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 	}
 }

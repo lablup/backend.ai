@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -70,42 +71,69 @@ func New(ctx context.Context, c Completed) (*Worker, error) {
 
 // Start runs every reconciler and runtime in its own goroutine and returns.
 func (w *Worker) Start(ctx context.Context) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.started || w.stopped {
-		return errors.New("worker is already started or stopped")
+	runCtx, err := w.markStarted(ctx)
+	if err != nil {
+		return err
 	}
-	w.started = true
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	w.cancel = cancel
 	for _, l := range append(append([]loop(nil), w.runtimes...), w.reconcilers...) {
 		w.wg.Add(1)
 		go func() {
 			defer w.wg.Done()
 			if err := l(runCtx); err != nil && !errors.Is(err, context.Canceled) {
-				w.mu.Lock()
-				w.errs = append(w.errs, err)
-				w.mu.Unlock()
+				w.recordError(err)
 			}
 		}()
 	}
 	return nil
 }
 
-// Stop ends the loops, waits for them until ctx ends, and closes the pool.
-func (w *Worker) Stop(ctx context.Context) error {
+// markStarted creates the context of the loops. Stop ends it.
+func (w *Worker) markStarted(ctx context.Context) (context.Context, error) {
 	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.started || w.stopped {
+		return nil, errors.New("worker is already started or stopped")
+	}
+	w.started = true
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	w.cancel = cancel
+	return runCtx, nil
+}
+
+func (w *Worker) recordError(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.errs = append(w.errs, err)
+}
+
+// markStopped records the stop and returns the function that ends the loops, nil
+// when Start did not run. already is true when Stop ran before.
+func (w *Worker) markStopped() (endLoops context.CancelFunc, already bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.stopped {
-		w.mu.Unlock()
-		return nil
+		return nil, true
 	}
 	w.stopped = true
-	cancel := w.cancel
-	w.mu.Unlock()
+	return w.cancel, false
+}
+
+func (w *Worker) recordedErrors() []error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.errs)
+}
+
+// Stop ends the loops, waits for them until ctx ends, and closes the pool.
+func (w *Worker) Stop(ctx context.Context) error {
+	endLoops, already := w.markStopped()
+	if already {
+		return nil
+	}
 
 	var errs []error
-	if cancel != nil {
-		cancel()
+	if endLoops != nil {
+		endLoops()
 		done := make(chan struct{})
 		go func() {
 			w.wg.Wait()
@@ -118,8 +146,5 @@ func (w *Worker) Stop(ctx context.Context) error {
 		}
 	}
 	w.pool.Close()
-	w.mu.Lock()
-	errs = append(errs, w.errs...)
-	w.mu.Unlock()
-	return errors.Join(errs...)
+	return errors.Join(append(errs, w.recordedErrors()...)...)
 }

@@ -8,6 +8,8 @@ run:
 linters:
   enable:
     - depguard
+    - bodyclose
+    - rowserrcheck
   settings:
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.

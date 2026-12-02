@@ -142,14 +142,10 @@ func (s *Server) Start(ctx context.Context) error {
 // Stop stops accepting requests, waits for the running ones until ctx ends, and
 // closes the pool. A request still running when ctx ends is cut off.
 func (s *Server) Stop(ctx context.Context) error {
-	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
+	started, served, already := s.markStopped()
+	if already {
 		return nil
 	}
-	s.stopped = true
-	started, served := s.started, s.served
-	s.mu.Unlock()
 
 	var errs []error
 	if started {
@@ -165,4 +161,15 @@ func (s *Server) Stop(ctx context.Context) error {
 	}
 	s.pool.Close()
 	return errors.Join(errs...)
+}
+
+// markStopped records the stop. already is true when Stop ran before.
+func (s *Server) markStopped() (started bool, served chan error, already bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return false, nil, true
+	}
+	s.stopped = true
+	return s.started, s.served, false
 }
