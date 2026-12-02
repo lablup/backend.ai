@@ -89,7 +89,7 @@ func TestCursorRoundTrip(t *testing.T) {
 func TestDecodeCursorInvalid(t *testing.T) {
 	cases := map[string]string{
 		"not base64":   "!!!",
-		"wrong prefix": base64.StdEncoding.EncodeToString([]byte("cursor:v2:" + uuid.NewString())),
+		"wrong prefix": base64.StdEncoding.EncodeToString([]byte("cursor:v2:" + uuid.Must(uuid.NewV7()).String())),
 		"not a uuid":   base64.StdEncoding.EncodeToString([]byte("cursor:v1:abc")),
 	}
 	for name, cursor := range cases {
@@ -100,7 +100,7 @@ func TestDecodeCursorInvalid(t *testing.T) {
 }
 
 func TestFilterJSON(t *testing.T) {
-	id := uuid.New()
+	id := uuid.Must(uuid.NewV7())
 	var u query.UUIDFilter
 	if err := json.Unmarshal([]byte(`{"in":["`+id.String()+`"],"not_equals":"`+id.String()+`"}`), &u); err != nil {
 		t.Fatal(err)

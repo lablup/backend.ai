@@ -15,9 +15,9 @@ func TestPrincipalContext(t *testing.T) {
 		t.Fatal("expected no principal")
 	}
 	want := rbac.Principal{
-		UserID:   entity.NewID[entity.UserKind](uuid.New()),
+		UserID:   entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 		Role:     rbac.Monitor,
-		DomainID: entity.NewID[entity.DomainKind](uuid.New()),
+		DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())),
 	}
 	got, ok := rbac.PrincipalFrom(rbac.WithPrincipal(context.Background(), want))
 	if !ok || got != want {
