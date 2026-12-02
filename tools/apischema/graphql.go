@@ -13,11 +13,13 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/formatter"
 	"github.com/vektah/gqlparser/v2/parser"
+	"github.com/vektah/gqlparser/v2/validator"
 )
 
 const (
 	gqlSnapshot = "api/legacy/graphql/v2-schema.graphql"
-	gqlDir      = "api/graphql"
+	gqlDir      = "api/legacy/graphql/v2"
+	gqlNewDir   = "api/graphql"
 	gqlExt      = ".graphqls"
 	gqlCommon   = "common"
 )
@@ -502,6 +504,13 @@ func gqlSplit(root string) error {
 			return err
 		}
 	}
+	diffs, err := gqlRoundTrip(root)
+	if err != nil {
+		return err
+	}
+	if len(diffs) > 0 {
+		return fmt.Errorf("the split files do not merge into the snapshot\n%s", strings.Join(diffs, "\n"))
+	}
 	fmt.Printf("graphql: %d files in %s\n", len(names), gqlDir)
 	return nil
 }
@@ -519,17 +528,21 @@ func removeGlob(pattern string) error {
 	return nil
 }
 
-// gqlMerge reads the split files into one document and reports the types
-// that two files both define.
-func gqlMerge(dir string) (*ast.SchemaDocument, []string, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*"+gqlExt))
-	if err != nil {
-		return nil, nil, err
+// gqlMerge reads the files of the directories into one document and reports
+// the types that two files both define. A directory may be absent.
+func gqlMerge(dirs ...string) (*ast.SchemaDocument, []string, error) {
+	var paths []string
+	for _, dir := range dirs {
+		p, err := filepath.Glob(filepath.Join(dir, "*"+gqlExt))
+		if err != nil {
+			return nil, nil, err
+		}
+		sort.Strings(p)
+		paths = append(paths, p...)
 	}
 	if len(paths) == 0 {
-		return nil, nil, fmt.Errorf("no %s file in %s; run split", gqlExt, dir)
+		return nil, nil, fmt.Errorf("no %s file in %s", gqlExt, strings.Join(dirs, ", "))
 	}
-	sort.Strings(paths)
 	merged := &ast.SchemaDocument{}
 	var problems []string
 	defined := map[string]string{}
@@ -538,15 +551,16 @@ func gqlMerge(dir string) (*ast.SchemaDocument, []string, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		doc, err := parseGQL(filepath.Base(p), data)
+		label := filepath.Join(filepath.Base(filepath.Dir(p)), filepath.Base(p))
+		doc, err := parseGQL(label, data)
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, d := range doc.Definitions {
 			if prev, dup := defined[d.Name]; dup {
-				problems = append(problems, fmt.Sprintf("type %s is defined in %s and %s", d.Name, prev, filepath.Base(p)))
+				problems = append(problems, fmt.Sprintf("graphql: type %s is defined in %s and %s", d.Name, prev, label))
 			}
-			defined[d.Name] = filepath.Base(p)
+			defined[d.Name] = label
 		}
 		merged.Schema = append(merged.Schema, doc.Schema...)
 		merged.SchemaExtension = append(merged.SchemaExtension, doc.SchemaExtension...)
@@ -615,7 +629,8 @@ func canonicalGQL(doc *ast.SchemaDocument) map[string]string {
 	return out
 }
 
-func gqlCheck(root string) ([]string, error) {
+// gqlRoundTrip compares the snapshot with the merge of the legacy split files.
+func gqlRoundTrip(root string) ([]string, error) {
 	data, err := os.ReadFile(filepath.Join(root, gqlSnapshot))
 	if err != nil {
 		return nil, err
@@ -629,4 +644,80 @@ func gqlCheck(root string) ([]string, error) {
 		return nil, err
 	}
 	return append(problems, diffTexts("graphql", canonicalGQL(snapshot), canonicalGQL(merged))...), nil
+}
+
+// federationDirectives are declared by the gateway, not by the schema files.
+const federationDirectives = `
+directive @link(url: String, as: String, for: String, import: [String]) repeatable on SCHEMA
+directive @key(fields: String!, resolvable: Boolean) repeatable on OBJECT | INTERFACE
+directive @shareable repeatable on OBJECT | FIELD_DEFINITION
+directive @override(from: String!, label: String) on FIELD_DEFINITION
+directive @external on OBJECT | FIELD_DEFINITION
+directive @requires(fields: String!) on FIELD_DEFINITION
+directive @provides(fields: String!) on FIELD_DEFINITION
+directive @extends on OBJECT | INTERFACE
+directive @inaccessible on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+`
+
+// validateGQL validates the merged schema: every type and directive
+// resolves, and no name is defined twice. A federation stub (`extend type X`
+// of a type no file defines) counts as the definition of X.
+func validateGQL(doc *ast.SchemaDocument) error {
+	prelude, err := parser.ParseSchema(validator.Prelude)
+	if err != nil {
+		return err
+	}
+	fed, err := parser.ParseSchema(&ast.Source{Name: "federation", Input: federationDirectives})
+	if err != nil {
+		return err
+	}
+	v := &ast.SchemaDocument{
+		Schema:          doc.Schema,
+		SchemaExtension: doc.SchemaExtension,
+		Definitions:     append(append(ast.DefinitionList{}, prelude.Definitions...), doc.Definitions...),
+		Directives:      append(ast.DirectiveDefinitionList{}, prelude.Directives...),
+	}
+	declared := map[string]bool{}
+	for _, d := range doc.Directives {
+		declared[d.Name] = true
+	}
+	for _, d := range prelude.Directives {
+		declared[d.Name] = true
+	}
+	v.Directives = append(v.Directives, doc.Directives...)
+	for _, d := range fed.Directives {
+		if !declared[d.Name] {
+			v.Directives = append(v.Directives, d)
+		}
+	}
+	defined := map[string]bool{}
+	for _, d := range v.Definitions {
+		defined[d.Name] = true
+	}
+	for _, e := range doc.Extensions {
+		if defined[e.Name] {
+			v.Extensions = append(v.Extensions, e)
+			continue
+		}
+		defined[e.Name] = true
+		v.Definitions = append(v.Definitions, e)
+	}
+	_, verr := validator.ValidateSchemaDocument(v)
+	if verr == nil {
+		return nil
+	}
+	return verr
+}
+
+// gqlCheck validates the schema merged from the new sources and the legacy files.
+func gqlCheck(root string) ([]string, error) {
+	merged, problems, err := gqlMerge(filepath.Join(root, gqlNewDir), filepath.Join(root, gqlDir))
+	if err != nil {
+		return nil, err
+	}
+	if err := validateGQL(merged); err != nil {
+		problems = append(problems, "graphql: "+strings.ReplaceAll(err.Error(), "\n", "\ngraphql: "))
+	}
+	return problems, nil
 }

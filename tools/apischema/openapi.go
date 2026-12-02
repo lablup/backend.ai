@@ -16,7 +16,8 @@ import (
 
 const (
 	restSnapshot   = "api/legacy/rest/openapi.json"
-	restDir        = "api/openapi"
+	restDir        = "api/legacy/rest/v2"
+	restNewDir     = "api/openapi"
 	restComponents = "components"
 	restRoot       = "root"
 	restPrefix     = "/v2"
@@ -307,6 +308,13 @@ func restSplit(root string) error {
 	if err := writeYAML(filepath.Join(dir, restRoot+".yaml"), rootDoc); err != nil {
 		return err
 	}
+	diffs, err := restRoundTrip(root)
+	if err != nil {
+		return err
+	}
+	if len(diffs) > 0 {
+		return fmt.Errorf("the split files do not merge into the snapshot\n%s", strings.Join(diffs, "\n"))
+	}
 	fmt.Printf("openapi: %d tag files and %d shared schemas in %s\n", len(tags), shared, restDir)
 	return nil
 }
@@ -342,87 +350,161 @@ func restExpected(doc object) (object, error) {
 	return object{"openapi": doc["openapi"], "info": doc["info"], "paths": v2, "components": outComps}, nil
 }
 
-// restMerge reads the split files into one document and reports the paths,
-// operations and schemas that two files both define differently.
-func restMerge(dir string) (object, []string, error) {
-	rootDoc, err := readYAML(filepath.Join(dir, restRoot+".yaml"))
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w; run split", err)
-	}
+// restMerge reads the files of the directories into one document and reports
+// the paths, operations and schemas that two files define differently. The
+// `openapi`, `info` and `securitySchemes` come from the first `root.yaml`.
+// A directory may be absent.
+func restMerge(dirs ...string) (object, []string, error) {
 	paths, schemas := object{}, object{}
+	var rootDoc object
 	var problems []string
-	source := map[string]string{}
+	schemaSource := map[string]string{}
+	opSource := map[string]string{}
 	addSchema := func(file, name string, v any) {
-		if prev, dup := source[name]; dup {
+		if prev, dup := schemaSource[name]; dup {
 			problems = append(problems, fmt.Sprintf("openapi: schema %s is defined in %s and %s", name, prev, file))
 			return
 		}
-		source[name] = file
+		schemaSource[name] = file
 		schemas[name] = v
 	}
-	tagFiles, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
-	if err != nil {
-		return nil, nil, err
+	label := func(f string) string {
+		return filepath.Join(filepath.Base(filepath.Dir(f)), filepath.Base(f))
 	}
-	sort.Strings(tagFiles)
-	opSource := map[string]string{}
-	for _, f := range tagFiles {
-		base := filepath.Base(f)
-		if base == restRoot+".yaml" {
-			continue
+	var files []string
+	for _, dir := range dirs {
+		tags, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+		if err != nil {
+			return nil, nil, err
 		}
+		comps, err := filepath.Glob(filepath.Join(dir, restComponents, "*.yaml"))
+		if err != nil {
+			return nil, nil, err
+		}
+		sort.Strings(tags)
+		sort.Strings(comps)
+		files = append(files, tags...)
+		files = append(files, comps...)
+	}
+	if len(files) == 0 {
+		return nil, nil, fmt.Errorf("no .yaml file in %s", strings.Join(dirs, ", "))
+	}
+	for _, f := range files {
 		doc, err := readYAML(f)
 		if err != nil {
 			return nil, nil, err
 		}
-		p, _ := doc["paths"].(object)
-		for path, item := range p {
-			cur, _ := paths[path].(object)
-			if cur == nil {
-				cur = object{}
-				paths[path] = cur
+		name := label(f)
+		switch {
+		case filepath.Base(f) == restRoot+".yaml":
+			if rootDoc == nil {
+				rootDoc = doc
 			}
-			for k, v := range item.(object) {
-				key := path + " " + k
-				switch prev, dup := cur[k]; {
-				case !dup:
-					cur[k] = v
-					opSource[key] = base
-				case isMethod(k):
-					problems = append(problems, fmt.Sprintf("openapi: %s %s is defined in %s and %s", strings.ToUpper(k), path, opSource[key], base))
-				case !reflect.DeepEqual(prev, v):
-					problems = append(problems, fmt.Sprintf("openapi: %s of %s differs between %s and %s", k, path, opSource[key], base))
+		case filepath.Base(filepath.Dir(f)) == restComponents:
+			for n, v := range doc {
+				addSchema(name, n, v)
+			}
+		default:
+			p, _ := doc["paths"].(object)
+			for path, item := range p {
+				cur, _ := paths[path].(object)
+				if cur == nil {
+					cur = object{}
+					paths[path] = cur
+				}
+				itemObj, ok := item.(object)
+				if !ok {
+					problems = append(problems, fmt.Sprintf("openapi: path %s in %s is not an object", path, name))
+					continue
+				}
+				for k, v := range itemObj {
+					key := path + " " + k
+					switch prev, dup := cur[k]; {
+					case !dup:
+						cur[k] = v
+						opSource[key] = name
+					case isMethod(k):
+						problems = append(problems, fmt.Sprintf("openapi: %s %s is defined in %s and %s", strings.ToUpper(k), path, opSource[key], name))
+					case !reflect.DeepEqual(prev, v):
+						problems = append(problems, fmt.Sprintf("openapi: %s of %s differs between %s and %s", k, path, opSource[key], name))
+					}
 				}
 			}
-		}
-		c, _ := doc["components"].(object)
-		s, _ := c["schemas"].(object)
-		for n, v := range s {
-			addSchema(base, n, v)
-		}
-	}
-	compFiles, err := filepath.Glob(filepath.Join(dir, restComponents, "*.yaml"))
-	if err != nil {
-		return nil, nil, err
-	}
-	sort.Strings(compFiles)
-	for _, f := range compFiles {
-		doc, err := readYAML(f)
-		if err != nil {
-			return nil, nil, err
-		}
-		for n, v := range doc {
-			addSchema(restComponents+"/"+filepath.Base(f), n, v)
+			c, _ := doc["components"].(object)
+			s, _ := c["schemas"].(object)
+			for n, v := range s {
+				addSchema(name, n, v)
+			}
 		}
 	}
-	comps := object{"schemas": schemas}
-	if rc, ok := rootDoc["components"].(object); ok {
-		if sec, ok := rc["securitySchemes"]; ok {
-			comps["securitySchemes"] = sec
+	merged := object{"paths": paths, "components": object{"schemas": schemas}}
+	if rootDoc != nil {
+		merged["openapi"], merged["info"] = rootDoc["openapi"], rootDoc["info"]
+		if rc, ok := rootDoc["components"].(object); ok {
+			if sec, ok := rc["securitySchemes"]; ok {
+				merged["components"].(object)["securitySchemes"] = sec
+			}
 		}
 	}
-	merged := object{"openapi": rootDoc["openapi"], "info": rootDoc["info"], "paths": paths, "components": comps}
 	return merged, problems, nil
+}
+
+// restRoundTrip compares the /v2 part of the snapshot with the merge of the
+// legacy split files.
+func restRoundTrip(root string) ([]string, error) {
+	snap, err := readSnapshot(filepath.Join(root, restSnapshot))
+	if err != nil {
+		return nil, err
+	}
+	want, err := restExpected(snap)
+	if err != nil {
+		return nil, err
+	}
+	merged, problems, err := restMerge(filepath.Join(root, restDir))
+	if err != nil {
+		return nil, err
+	}
+	wantText, err := canonicalREST(want)
+	if err != nil {
+		return nil, err
+	}
+	gotText, err := canonicalREST(normalize(merged).(object))
+	if err != nil {
+		return nil, err
+	}
+	return append(problems, diffTexts("openapi", wantText, gotText)...), nil
+}
+
+// validateREST checks the merged document: it names its OpenAPI version and
+// every schema reference resolves.
+func validateREST(doc object) []string {
+	var problems []string
+	if v, _ := doc["openapi"].(string); v == "" {
+		problems = append(problems, "openapi: no root.yaml with `openapi` and `info`")
+	}
+	if _, ok := doc["info"].(object); !ok {
+		problems = append(problems, "openapi: no `info` in root.yaml")
+	}
+	comps, _ := doc["components"].(object)
+	schemas, _ := comps["schemas"].(object)
+	refs := map[string]bool{}
+	if err := schemaRefs(doc["paths"], refs); err != nil {
+		problems = append(problems, "openapi: paths: "+err.Error())
+	}
+	if err := schemaRefs(schemas, refs); err != nil {
+		problems = append(problems, "openapi: schemas: "+err.Error())
+	}
+	var missing []string
+	for n := range refs {
+		if _, ok := schemas[n]; !ok {
+			missing = append(missing, n)
+		}
+	}
+	sort.Strings(missing)
+	for _, n := range missing {
+		problems = append(problems, fmt.Sprintf("openapi: schema %s is referenced but defined in no file", n))
+	}
+	return problems
 }
 
 // canonicalREST maps each element of the document to its JSON text.
@@ -463,26 +545,11 @@ func canonicalREST(doc object) (map[string]string, error) {
 	return out, nil
 }
 
+// restCheck validates the document merged from the new sources and the legacy files.
 func restCheck(root string) ([]string, error) {
-	snap, err := readSnapshot(filepath.Join(root, restSnapshot))
+	merged, problems, err := restMerge(filepath.Join(root, restNewDir), filepath.Join(root, restDir))
 	if err != nil {
 		return nil, err
 	}
-	want, err := restExpected(snap)
-	if err != nil {
-		return nil, err
-	}
-	merged, problems, err := restMerge(filepath.Join(root, restDir))
-	if err != nil {
-		return nil, err
-	}
-	wantText, err := canonicalREST(want)
-	if err != nil {
-		return nil, err
-	}
-	gotText, err := canonicalREST(normalize(merged).(object))
-	if err != nil {
-		return nil, err
-	}
-	return append(problems, diffTexts("openapi", wantText, gotText)...), nil
+	return append(problems, validateREST(merged)...), nil
 }

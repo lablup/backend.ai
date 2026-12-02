@@ -88,7 +88,7 @@ jobs:
         env:
           ALLOW_ONE_SIDE: ${{ contains(github.event.pull_request.labels.*.name, 'allow:one-side-doc') }}
         run: go run ./tools/doclint check --base HEAD^1 --allow-one-side="$ALLOW_ONE_SIDE"
-      - name: Check that the split API schemas match the snapshots
+      - name: Check that the merged API schemas are valid
         run: go run ./tools/apischema check
       - name: Check that the integration tests carry the build tag
         run: .github/scripts/check-build-tag.sh './tests/integration/...'

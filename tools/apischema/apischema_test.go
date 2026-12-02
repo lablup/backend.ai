@@ -49,6 +49,7 @@ type ModelDeployment implements Node {
   status: DeploymentStatus!
   detail: DeploymentDetail
   page: PageInfo
+  owner: UserV2
 }
 
 enum DeploymentStatus {
@@ -85,6 +86,7 @@ type Query {
 }
 
 type Mutation {
+  noop: Boolean
   createUsers(input: CreateUsersV2Input!): CreateUsersV2Payload
 }
 `
@@ -221,54 +223,127 @@ func TestSplitIsRepeatable(t *testing.T) {
 	}
 }
 
-func TestCheckPasses(t *testing.T) {
+func TestSplitRoundTrip(t *testing.T) {
+	root := setup(t)
+	gql, err := gqlRoundTrip(root)
+	if err != nil || len(gql) > 0 {
+		t.Fatalf("graphql: %v %v", gql, err)
+	}
+	rest, err := restRoundTrip(root)
+	if err != nil || len(rest) > 0 {
+		t.Fatalf("openapi: %v %v", rest, err)
+	}
+}
+
+func TestSplitFailsWhenTheMergeDiffers(t *testing.T) {
+	root := setup(t)
+	replaceInFile(t, filepath.Join(root, gqlDir, "user_v2.graphqls"), "name: String!\n}", "name: Int!\n}")
+	diffs, err := gqlRoundTrip(root)
+	if err != nil || len(diffs) != 1 || !strings.Contains(diffs[0], "type UserV2 differs") {
+		t.Fatalf("diffs = %v, err = %v", diffs, err)
+	}
+}
+
+func TestCheckPassesRightAfterSplit(t *testing.T) {
 	root := setup(t)
 	if err := run([]string{"check", "--root", root}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestCheckFailsOnEditedGQLFile(t *testing.T) {
+func TestCheckGQLDeleteAndReplace(t *testing.T) {
 	root := setup(t)
-	replaceInFile(t, filepath.Join(root, gqlDir, "user_v2.graphqls"), "name: String!\n}", "name: Int!\n}")
-	err := run([]string{"check", "--root", root})
-	if err == nil {
-		t.Fatal("check passed after a split file changed")
-	}
-	for _, want := range []string{"type UserV2 differs", "- ", "+   name: Int!"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error lacks %q:\n%v", want, err)
-		}
-	}
-}
-
-func TestCheckFailsOnMissingAndDuplicateGQL(t *testing.T) {
-	root := setup(t)
-	if err := os.Remove(filepath.Join(root, gqlDir, "model_deployment.graphqls")); err != nil {
+	if err := os.Remove(filepath.Join(root, gqlDir, "user_v2.graphqls")); err != nil {
 		t.Fatal(err)
 	}
+	// ModelDeployment.owner still points at the deleted UserV2.
 	err := run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "type ModelDeployment is in the snapshot but in no split file") {
-		t.Fatalf("missing file: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "UserV2") {
+		t.Fatalf("dangling reference: %v", err)
 	}
 
-	root = setup(t)
-	dup := filepath.Join(root, gqlDir, "dup.graphqls")
-	if err := os.WriteFile(dup, []byte("type PageInfo {\n  hasNext: Boolean!\n}\n"), 0o644); err != nil {
+	newSchema := filepath.Join(root, gqlNewDir, "user.graphqls")
+	if err := os.MkdirAll(filepath.Dir(newSchema), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := "type User implements Node {\n  id: ID!\n}\n\nextend type Query {\n  user(id: ID!): User\n}\n"
+	if err := os.WriteFile(newSchema, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	err = run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "type PageInfo is defined in") {
+	if err == nil || !strings.Contains(err.Error(), "UserV2") {
+		t.Fatalf("reference not re-pointed: %v", err)
+	}
+	replaceInFile(t, filepath.Join(root, gqlDir, "model_deployment.graphqls"), "owner: UserV2", "owner: User")
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckGQLDuplicateType(t *testing.T) {
+	root := setup(t)
+	newSchema := filepath.Join(root, gqlNewDir, "user.graphqls")
+	if err := os.MkdirAll(filepath.Dir(newSchema), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newSchema, []byte("type UserV2 {\n  id: ID!\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "type UserV2 is defined in") {
 		t.Fatalf("duplicate: %v", err)
 	}
 }
 
-func TestCheckFailsOnEditedRootField(t *testing.T) {
+func TestCheckGQLInvalidSchema(t *testing.T) {
 	root := setup(t)
-	replaceInFile(t, filepath.Join(root, gqlDir, "user_v2.graphqls"), "user(id: ID!): UserV2", "user(id: Int!): UserV2")
+	replaceInFile(t, filepath.Join(root, gqlDir, "model_deployment.graphqls"), "status: DeploymentStatus!", "status: NoSuchType!")
 	err := run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "type Query differs") {
-		t.Fatalf("root field edit: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "NoSuchType") {
+		t.Fatalf("undefined type: %v", err)
+	}
+}
+
+func TestCheckRESTDeleteAndReplace(t *testing.T) {
+	root := setup(t)
+	replaceInFile(t, filepath.Join(root, restDir, "projects.yaml"), "#/components/schemas/ProjectList", "#/components/schemas/UserList")
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, restDir, "users.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "schema UserList is referenced but defined in no file") {
+		t.Fatalf("dangling reference: %v", err)
+	}
+	// A new source defines the schema; the legacy reference now resolves.
+	newFile := filepath.Join(root, restNewDir, "users.yaml")
+	if err := os.MkdirAll(filepath.Dir(newFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := "paths: {}\ncomponents:\n  schemas:\n    UserList:\n      type: object\n"
+	if err := os.WriteFile(newFile, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckRESTDuplicateSchema(t *testing.T) {
+	root := setup(t)
+	newFile := filepath.Join(root, restNewDir, "pages.yaml")
+	if err := os.MkdirAll(filepath.Dir(newFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := "paths: {}\ncomponents:\n  schemas:\n    Page:\n      type: object\n"
+	if err := os.WriteFile(newFile, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "schema Page is defined in") {
+		t.Fatalf("duplicate: %v", err)
 	}
 }
 
@@ -286,22 +361,6 @@ func TestRESTSplitLayout(t *testing.T) {
 	}
 	if strings.Contains(readFile(t, filepath.Join(dir, "root.yaml")), "/folders") {
 		t.Error("a path outside /v2 is split")
-	}
-}
-
-func TestCheckFailsOnEditedRESTFile(t *testing.T) {
-	root := setup(t)
-	replaceInFile(t, filepath.Join(root, restDir, "components", "Page.yaml"), "type: integer", "type: string")
-	err := run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "schema Page differs") {
-		t.Fatalf("shared schema edit: %v", err)
-	}
-
-	root = setup(t)
-	replaceInFile(t, filepath.Join(root, restDir, "projects.yaml"), "/v2/projects/search", "/v2/projects/find")
-	err = run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "path /v2/projects/search is in the snapshot but in no split file") {
-		t.Fatalf("path edit: %v", err)
 	}
 }
 

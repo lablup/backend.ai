@@ -4,35 +4,40 @@
 
 | Path | Content |
 |---|---|
-| `api/legacy/graphql/v2-schema.graphql` | Snapshot of the GraphQL schema the Go v2 server serves: the Python `v2` subgraph |
-| `api/legacy/rest/openapi.json` | Snapshot of the REST contract. Only the `/v2` paths and the schemas they reach are split |
-| `api/graphql/<entity>.graphqls` | The types of one entity, and its fields of `extend type Query`, `extend type Mutation`, `extend type Subscription` |
-| `api/graphql/common.graphqls` | `schema`, directives, scalars, `Node`, federation types, the types no one entity owns, and the root fields no entity owns |
-| `api/openapi/<tag>.yaml` | The `/v2` operations of one tag, and the schemas only that tag reaches. `v2/deployments/revision-presets` is `deployments-revision-presets.yaml` |
-| `api/openapi/components/<Schema>.yaml` | A schema that two or more tags reach |
-| `api/openapi/root.yaml` | `openapi`, `info`, `components.securitySchemes` |
+| `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. Empty until the first entity moves |
+| `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of the WebUI compatibility check |
+| `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
+| `api/legacy/rest/v2/<tag>.yaml`, `components/<Schema>.yaml`, `root.yaml` | The `/v2` part of the REST snapshot split once. The entity's schema PR deletes its tag file and the schemas only that tag reached |
 
 `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are not split.
 
 ## Commands
 
 ```
-go run ./tools/apischema split   # snapshot -> api/graphql, api/openapi (rewrites both directories)
-go run ./tools/apischema check   # merge the split files and compare with the snapshots; exit 1 on a difference
+go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2, api/legacy/rest/v2
+go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
 ```
 
-`check` runs in CI. It compares what the schema means, not the file text: the order of definitions, and of the fields of `Query`, `Mutation` and `Subscription`, does not show.
+`check` runs in the CI `build` job. It parses and validates the GraphQL schema merged from `api/graphql` and `api/legacy/graphql/v2`, and checks that the OpenAPI merged from `api/openapi` and `api/legacy/rest/v2` has every `$ref` resolved. A name defined in two files is a problem. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
-## GraphQL split rules
+## Schema PR of an entity
+
+1. Add the new schema under `api/graphql/` and `api/openapi/`, with the standard operation names and shapes. GraphQL type names have no `V2` suffix.
+2. Delete the legacy files of the entity.
+3. Point the legacy references that remain to the new types.
+4. Add an allowlist entry for each old status value and deprecated field the new schema leaves out, with its WebUI issue.
+5. Run `go run ./tools/apischema check`.
+
+## Split rules
+
+`split` assigns the GraphQL types as follows; `check` does not depend on them.
 
 - An entity is an object type that implements `Node`.
 - A type goes to the entity whose name its words spell, starting at any word: `CreateUsersV2Input` goes to `UserV2`. The longest name wins. A plural is the singular, case is ignored, and `V2` may be left out.
 - A type that matches no entity goes to the entity that alone references it, once every referrer has an owner.
 - A root field goes to the entity of its return type, else of the one entity among its argument types, else of the entity in its name.
-- Scalars, directives, `schema`, federation names (`_Entity`, `join__Graph`) and what is left over go to `common.graphqls`.
+- Scalars, directives, `schema`, federation names and what is left over go to `common.graphqls`. The root types are defined there; each entity adds its fields with `extend type Query`, `extend type Mutation`, `extend type Subscription`.
 
-## REST split rules
+REST: an operation goes to the file of its first tag, and `v2/deployments/revision-presets` is `deployments-revision-presets.yaml`. A schema one tag reaches is in that tag's file, and one that two or more reach is in `components/`. `$ref` values stay `#/components/schemas/<Name>`. Keys are written sorted.
 
-- An operation goes to the file of its first tag. A path that has operations of several tags is in each of their files.
-- A schema reached by one tag is in that tag's file, and by two or more in `components/`. The `$ref` values stay `#/components/schemas/<Name>`.
-- Keys are written sorted. The order of properties is not kept.
+`split` re-merges what it wrote and fails when the result differs from the snapshot.

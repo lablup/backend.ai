@@ -1,6 +1,6 @@
-// Command apischema splits the API schema snapshots into the per-entity and
-// per-tag source files and checks that the split files still merge into the
-// snapshots.
+// Command apischema splits the legacy API schema snapshots into per-entity and
+// per-tag files, and checks that the schema sources and the legacy files
+// together are valid.
 //
 // Usage, from the repository root:
 //
@@ -51,7 +51,7 @@ func run(args []string) error {
 	}
 }
 
-// check merges the split files and compares them with the snapshots.
+// check validates the schemas merged from the new sources and the legacy files.
 func check(root string) error {
 	gql, err := gqlCheck(root)
 	if err != nil {
@@ -63,8 +63,8 @@ func check(root string) error {
 	}
 	diffs := append(gql, rest...)
 	if len(diffs) == 0 {
-		fmt.Println("apischema: the split files match the snapshots")
+		fmt.Println("apischema: the merged schemas are valid")
 		return nil
 	}
-	return fmt.Errorf("%d differences between the split files and the snapshots\n%s", len(diffs), strings.Join(diffs, "\n"))
+	return fmt.Errorf("%d problems in the merged schemas\n%s", len(diffs), strings.Join(diffs, "\n"))
 }
