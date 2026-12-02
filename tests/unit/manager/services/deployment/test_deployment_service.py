@@ -17,6 +17,7 @@ import pytest
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.endpoint.types import EndpointLifecycle, ScalingState
+from ai.backend.common.data.entity.auto_scaling_rule import AutoScalingRuleID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
@@ -42,7 +43,6 @@ from ai.backend.manager.data.deployment.creator import (
     ModelRevisionCreator,
     VFolderMountsCreator,
 )
-from ai.backend.manager.data.deployment.scale import ModelDeploymentAutoScalingRuleCreator
 from ai.backend.manager.data.deployment.scale_modifier import ModelDeploymentAutoScalingRuleModifier
 from ai.backend.manager.data.deployment.types import (
     ClusterConfigData,
@@ -75,8 +75,8 @@ from ai.backend.manager.repositories.deployment.repository import DeploymentRepo
 from ai.backend.manager.services.deployment.actions.access_token.create_access_token import (
     CreateAccessTokenAction,
 )
-from ai.backend.manager.services.deployment.actions.auto_scaling_rule.create_auto_scaling_rule import (
-    CreateAutoScalingRuleAction,
+from ai.backend.manager.services.deployment.actions.auto_scaling_rule.partial_bulk_update_auto_scaling_rules import (
+    PartialBulkUpdateAutoScalingRulesAction,
 )
 from ai.backend.manager.services.deployment.actions.auto_scaling_rule.update_auto_scaling_rule import (
     UpdateAutoScalingRuleAction,
@@ -701,72 +701,6 @@ class TestConvertDeploymentInfoToData:
         assert legacy_data.revision.id == current_data.id
 
 
-class TestCreateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
-    @pytest.fixture
-    def creator_with(
-        self, endpoint_id: uuid.UUID
-    ) -> Callable[[int | None, int | None], ModelDeploymentAutoScalingRuleCreator]:
-        def _creator(
-            min_replicas: int | None, max_replicas: int | None
-        ) -> ModelDeploymentAutoScalingRuleCreator:
-            return ModelDeploymentAutoScalingRuleCreator(
-                model_deployment_id=endpoint_id,
-                metric_source=AutoScalingMetricSource.KERNEL,
-                metric_name="cpu_util",
-                min_threshold=None,
-                max_threshold=None,
-                step_size=1,
-                time_window=60,
-                min_replicas=min_replicas,
-                max_replicas=max_replicas,
-            )
-
-        return _creator
-
-    async def test_min_greater_than_max_is_rejected(
-        self,
-        deployment_service: DeploymentService,
-        endpoint_id: uuid.UUID,
-        mock_deployment_repository: MagicMock,
-        creator_with: Callable[[int | None, int | None], ModelDeploymentAutoScalingRuleCreator],
-    ) -> None:
-        mock_deployment_repository.create_model_deployment_autoscaling_rule = AsyncMock()
-
-        with pytest.raises(InvalidAPIParameters):
-            await deployment_service.create_auto_scaling_rule(
-                CreateAutoScalingRuleAction(
-                    deployment_id=DeploymentID(endpoint_id), creator=creator_with(3, 2)
-                )
-            )
-
-        mock_deployment_repository.create_model_deployment_autoscaling_rule.assert_not_called()
-
-    @pytest.mark.parametrize(
-        ("min_replicas", "max_replicas"),
-        [(2, 2), (1, 3), (None, 2), (3, None)],
-        ids=["equal", "min-below-max", "no-min", "no-max"],
-    )
-    async def test_valid_bounds_are_created(
-        self,
-        deployment_service: DeploymentService,
-        endpoint_id: uuid.UUID,
-        mock_deployment_repository: MagicMock,
-        creator_with: Callable[[int | None, int | None], ModelDeploymentAutoScalingRuleCreator],
-        min_replicas: int | None,
-        max_replicas: int | None,
-    ) -> None:
-        mock_deployment_repository.create_model_deployment_autoscaling_rule = AsyncMock()
-
-        await deployment_service.create_auto_scaling_rule(
-            CreateAutoScalingRuleAction(
-                deployment_id=DeploymentID(endpoint_id),
-                creator=creator_with(min_replicas, max_replicas),
-            )
-        )
-
-        mock_deployment_repository.create_model_deployment_autoscaling_rule.assert_awaited_once()
-
-
 class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
     @pytest.fixture
     def rule_id(self) -> uuid.UUID:
@@ -854,3 +788,29 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
         )
 
         repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once()
+
+    async def test_bulk_update_refuses_only_the_rule_whose_bounds_cross(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_rule: MagicMock,
+    ) -> None:
+        crossing = AutoScalingRuleID(uuid.uuid4())
+        valid = AutoScalingRuleID(uuid.uuid4())
+        valid_modifier = ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(3))
+
+        result = await deployment_service.partial_bulk_update_auto_scaling_rules(
+            PartialBulkUpdateAutoScalingRulesAction(
+                modifiers={
+                    crossing: ModelDeploymentAutoScalingRuleModifier(
+                        min_replicas=TriState.update(4)
+                    ),
+                    valid: valid_modifier,
+                }
+            )
+        )
+
+        assert isinstance(result.errors[crossing], InvalidAPIParameters)
+        assert set(result.successes) == {valid}
+        repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once_with(
+            valid, valid_modifier
+        )
