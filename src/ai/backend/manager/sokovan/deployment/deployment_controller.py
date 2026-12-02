@@ -3,11 +3,14 @@
 import dataclasses
 import functools
 import logging
+import shlex
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
+from ai.backend.common.config import ModelDefinition
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
@@ -81,7 +84,6 @@ from ai.backend.manager.sokovan.deployment.exceptions import (
     InvalidEndpointState,
 )
 from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
-from ai.backend.manager.sokovan.deployment.served_model_name import with_served_model_name
 from ai.backend.manager.sokovan.deployment.types import (
     ActivateRevisionResult,
     DeploymentLifecycleType,
@@ -105,6 +107,13 @@ if TYPE_CHECKING:
     )
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
+
+# ponytail: temporary until the router isolates deployments itself, so the names stay in code.
+_SERVED_MODEL_NAME_OPTIONS: Mapping[str, str] = {
+    "vllm": "--served-model-name",
+    "sglang": "--served-model-name",
+    "mlxcel": "--alias",
+}
 
 
 @dataclass
@@ -427,7 +436,7 @@ class DeploymentController:
                 "model_definition is required to add a revision; provide it in the request,"
                 " revision preset, or via a model-definition.yaml in the model vfolder"
             )
-        resolved_model_definition = with_served_model_name(
+        resolved_model_definition = self._with_served_model_name(
             merged.model_definition.to_resolved(), chain.runtime_variant_name, endpoint_id
         )
         if not resolved_model_definition.models:
@@ -466,6 +475,33 @@ class DeploymentController:
             endpoint_id, endpoint_info.metadata.revision_history_limit
         )
         return revision_data
+
+    @staticmethod
+    def _with_served_model_name(
+        model_definition: ModelDefinition,
+        runtime_variant_name: str,
+        deployment_id: DeploymentID,
+    ) -> ModelDefinition:
+        """Append the served-name option of the variant (the deployment id) to each start command.
+
+        Replicas of different deployments otherwise report the same model name and the
+        router mixes them. Skipped for a variant without an option, an empty start command
+        and a start command that already sets the option.
+        """
+        option = _SERVED_MODEL_NAME_OPTIONS.get(runtime_variant_name)
+        if option is None:
+            return model_definition
+        suffix = shlex.join([option, str(deployment_id)])
+        models = []
+        for model in model_definition.models:
+            service = model.service
+            command = service.start_command if service else None
+            if service is None or not command or option in shlex.split(command):
+                models.append(model)
+                continue
+            new_service = service.model_copy(update={"start_command": f"{command} {suffix}"})
+            models.append(model.model_copy(update={"service": new_service}))
+        return model_definition.model_copy(update={"models": models})
 
     @staticmethod
     def _ground_model_mount_perm(
