@@ -46,7 +46,7 @@ Where documents go:
 
 - How to work on a component and its layers goes in the checklist of the component's top-level `AGENTS.md`. Name the test or lint that enforces each step.
 - A package contract goes in `doc.go`.
-- A layer boundary goes in the component `AGENTS.md` and in golangci-lint `depguard` (`.golangci.yml`). A depguard rule change updates the fixture `internal/lintfixture/testdata/overlay/`, which CI lints (`.github/AGENTS.md`).
+- A layer boundary goes in the component `AGENTS.md` and in golangci-lint `depguard`.
 - An architecture overview goes in `KNOWLEDGE.md`.
 
 ## Rules

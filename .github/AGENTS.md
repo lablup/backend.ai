@@ -39,7 +39,6 @@ A script whose decision cannot be reproduced by running it by hand is in the wro
 - The `build` job runs `.github/scripts/check-removed-files.sh` with the file name patterns `ci.yml` passes: it fails when a matching file is in the repository.
 - On a pull request the `build` job runs `go run ./tools/doclint check`. The label `allow:one-side-doc` passes `--allow-one-side`: a change to one document of a `.md`/`.ko.md` pair is reported for review instead of failing. Adding or removing a label reruns `ci.yml`.
 - The `build` job runs `go run ./tools/changelog check`. A release batches `changes/unreleased/` with `go run ./tools/changelog batch <version> --allow-empty` in the `changelog` job and uploads `changes/<version>.md` as the `changelog` artifact. Fragments: `changes/README.md`.
-- The `lint` job runs `.github/scripts/check-lint-fixture.sh` after `golangci-lint run`: it fails unless depguard rejects exactly the imports marked `// want:depguard` in `internal/lintfixture/testdata/overlay/`. A change to a depguard rule updates the fixture in the same change.
 - The `build` job runs `.github/scripts/check-build-tag.sh './tests/integration/...'`: it fails when a Go file under `tests/integration/` lacks the `integration` build tag.
 - The Go caches (`GOCACHE`, `GOMODCACHE`) are restored by `actions/go-setup` and saved by each job on a push only: key `<job>-<os>-<sha>`, restored by the prefix.
 - A push to `v2` where `go generate ./...` changes files opens the pull request `go-generate/v2` with `.github/scripts/open-go-generate-pr.sh`.
