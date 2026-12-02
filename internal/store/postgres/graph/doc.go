@@ -1,3 +1,4 @@
-// Package graph writes the permission graph. It imports internal/store/postgres and
-// internal/domain/entity.
+// Package graph writes the permission graph rows in the transaction of an entity store:
+// ProvisionGlobal, ProvisionIn, ProvisionPresetRoles and Teardown. It imports
+// internal/store/postgres and internal/domain (`internal/AGENTS.md`, "Permission graph and gate").
 package graph

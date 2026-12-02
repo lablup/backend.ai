@@ -75,3 +75,20 @@ There is no query yet, so `store/postgres/sql` has no `go:generate` line (sqlc f
 | Order column | Index it as `(column, id)`. Map a nullable column with `search.NullableCol`: the order is `NULLS LAST` in both directions and the id key breaks the ties, so index a nullable column as `(column NULLS LAST, id)` and `(column DESC NULLS LAST, id DESC)`. A nested order reaches the column of a `WithJoin` table (LEFT JOIN on a unique remote column, one level) |
 
 Tests: use `dbtest.New` with tables created in the test. Call `searchtest.CheckOrderIndexes(t, pool, spec, orderMap)` in the test of an entity store: it fails when the first page of an order by any field, in both directions, has a `Seq Scan` with sequential scans turned off.
+
+## Permission graph and gate
+
+The graph rows have the shape the Python write ops write (`graph_write.py`, `entity_write.py` under `ai.backend.manager.repositories.ops.v2`). The tests in `store/postgres/graph` state the expected rows per function.
+
+| Function | Python | Rows |
+|---|---|---|
+| `graph.ProvisionGlobal(ctx, tx, id)` | `_provision` | node (`virtual_entities`), self own (`entity_memberships`, not capped), self govern (`scope_bindings`, no cap). No-op when the node exists |
+| `graph.ProvisionIn(ctx, tx, id, createdIn)` | `_provision`, `_created_in` | the above, and each scope owns (not capped, cap rows removed) and governs the entity. A scope without a node is errcode NotFound |
+| `graph.ProvisionPresetRoles(ctx, tx, id, t)` | `_create_preset_roles` | a `roles` row per active preset of the entity type (`system`, `active`), the role provisioned and created in the entity, `permissions` rows (bit 0 skipped). Call it after `ProvisionGlobal` or `ProvisionIn` |
+| `graph.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
+
+- An entity store calls these in its own transaction and passes the `pgx.Tx`. A create calls `ProvisionIn`, then `ProvisionPresetRoles` for a role-managed entity; a purge calls `Teardown`.
+- The SQL is fixed text in `graph`, not sqlc: the query names of "Store generation" are entity store methods.
+- A role name template accepts `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}`. Another expression, or an empty result, gives the fallback name `<type>-<id[:8]>-role` (Python falls back the same way on a template it cannot render).
+- `rbacsvc.Gate` has one method per operation shape (`Single`, `Bulk`, `Scope`, `Relation`, `Global`, `Public`); a service method calls it first. A principal other than a superadmin is errcode Forbidden (`Bulk` returns the ids as denied), a context without a principal is Unauthorized. The `PermissionReader` is not read yet; own and govern decisions replace the superadmin check without changing the signatures.
+- `audit.Recorder.Record` takes an `audit.Entry` (the `rbac.Operation`, the target ids, the result, the error).
