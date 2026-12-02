@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 
@@ -53,11 +52,16 @@ type Worker struct {
 	runtimes    []loop
 
 	mu      sync.Mutex
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	errs    []error
+	running running
 	started bool
 	stopped bool
+}
+
+// running is the state of the started loops.
+type running struct {
+	end     context.CancelFunc
+	results chan error
+	n       int
 }
 
 // New opens the connection pool and builds the reconcilers and the runtimes.
@@ -71,80 +75,74 @@ func New(ctx context.Context, c Completed) (*Worker, error) {
 
 // Start runs every reconciler and runtime in its own goroutine and returns.
 func (w *Worker) Start(ctx context.Context) error {
-	runCtx, err := w.markStarted(ctx)
+	runCtx, loops, err := w.markStarted(ctx)
 	if err != nil {
 		return err
 	}
-	for _, l := range append(append([]loop(nil), w.runtimes...), w.reconcilers...) {
-		w.wg.Add(1)
-		go func() {
-			defer w.wg.Done()
-			if err := l(runCtx); err != nil && !errors.Is(err, context.Canceled) {
-				w.recordError(err)
-			}
-		}()
+	for _, l := range loops {
+		go w.run(runCtx, l)
 	}
 	return nil
 }
 
-// markStarted creates the context of the loops. Stop ends it.
-func (w *Worker) markStarted(ctx context.Context) (context.Context, error) {
+// run runs l until ctx ends and reports its result. Stop receives the results.
+func (w *Worker) run(ctx context.Context, l loop) {
+	w.running.results <- l(ctx)
+}
+
+// markStarted creates the context of the loops and the channel of their results.
+// Stop ends the context.
+func (w *Worker) markStarted(ctx context.Context) (context.Context, []loop, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.started || w.stopped {
-		return nil, errors.New("worker is already started or stopped")
+		return nil, nil, errors.New("worker is already started or stopped")
 	}
 	w.started = true
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	w.cancel = cancel
-	return runCtx, nil
+	loops := append(append([]loop(nil), w.runtimes...), w.reconcilers...)
+	runCtx, end := context.WithCancel(context.WithoutCancel(ctx))
+	w.running = running{end: end, results: make(chan error, len(loops)), n: len(loops)}
+	return runCtx, loops, nil
 }
 
-func (w *Worker) recordError(err error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.errs = append(w.errs, err)
-}
-
-// markStopped records the stop and returns the function that ends the loops, nil
-// when Start did not run. already is true when Stop ran before.
-func (w *Worker) markStopped() (endLoops context.CancelFunc, already bool) {
+// markStopped records the stop and returns the started loops, nil when Start did not
+// run. already is true when Stop ran before.
+func (w *Worker) markStopped() (r *running, already bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.stopped {
 		return nil, true
 	}
 	w.stopped = true
-	return w.cancel, false
+	if !w.started {
+		return nil, false
+	}
+	return &w.running, false
 }
 
-func (w *Worker) recordedErrors() []error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return slices.Clone(w.errs)
-}
-
-// Stop ends the loops, waits for them until ctx ends, and closes the pool.
+// Stop ends the loops, waits for each of them until ctx ends, and closes the pool.
 func (w *Worker) Stop(ctx context.Context) error {
-	endLoops, already := w.markStopped()
+	r, already := w.markStopped()
 	if already {
 		return nil
 	}
 
 	var errs []error
-	if endLoops != nil {
-		endLoops()
-		done := make(chan struct{})
-		go func() {
-			w.wg.Wait()
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-ctx.Done():
-			errs = append(errs, fmt.Errorf("wait for the loops: %w", ctx.Err()))
+	if r != nil {
+		r.end()
+		for range r.n {
+			select {
+			case err := <-r.results:
+				if err != nil && !errors.Is(err, context.Canceled) {
+					errs = append(errs, err)
+				}
+			case <-ctx.Done():
+				errs = append(errs, fmt.Errorf("wait for the loops: %w", ctx.Err()))
+				w.pool.Close()
+				return errors.Join(errs...)
+			}
 		}
 	}
 	w.pool.Close()
-	return errors.Join(append(errs, w.recordedErrors()...)...)
+	return errors.Join(errs...)
 }

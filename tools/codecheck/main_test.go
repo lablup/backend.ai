@@ -86,6 +86,7 @@ func TestReleaseDefer(t *testing.T) {
 		{"good deferred close", "func f(c interface{ Close() error }) {\n\tdefer c.Close()\n}\n", nil},
 		{"good deferred cancel", "func f(ctx context.Context) {\n\tctx, cancel := context.WithCancel(ctx)\n\tdefer cancel()\n\t_ = ctx\n}\n", nil},
 		{"good returned cancel", "func f(ctx context.Context) (context.Context, context.CancelFunc) {\n\tctx, cancel := context.WithTimeout(ctx, 1)\n\treturn ctx, cancel\n}\n", nil},
+		{"good cancel put in a composite literal", "func f(ctx context.Context) T {\n\t_, cancel := context.WithCancel(ctx)\n\treturn T{cancel: cancel}\n}\n", nil},
 		{"good cancel stored in a field", "func (t *T) f(ctx context.Context) {\n\t_, cancel := context.WithCancel(ctx)\n\tt.cancel = cancel\n}\n", nil},
 		{"good owner Close", "func (t *T) Close() error {\n\treturn t.c.Close()\n}\n", nil},
 		{"good owner Stop", "func (t *T) Stop() {\n\tt.mu.Lock()\n\tdefer t.mu.Unlock()\n\t_ = t.c.Close()\n}\n", nil},
@@ -122,6 +123,48 @@ func TestReleaseDefer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := run(t, map[string]string{"m/m.go": releaseHead + tt.body})
+			if !slices.Equal(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+const goHead = "package m\n\nimport (\n\t\"context\"\n\t\"sync\"\n)\n\ntype T struct{ wg sync.WaitGroup }\n\nfunc (t *T) run(ctx context.Context, n int) {}\n\nfunc (t *T) plain() {}\n\n"
+
+func TestGoroutines(t *testing.T) {
+	const allowedDir, otherDir = "internal/manager/app", "internal/store/x"
+	tests := []struct {
+		name string
+		dir  string
+		file string
+		body string
+		want []string
+	}{
+		{"go outside the base packages", otherDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tgo t.run(ctx, 1)\n}\n",
+			[]string{otherDir + "/m.go:15: go statement outside the base packages internal/manager/app, internal/worker/app"}},
+		{"Go outside the base packages", otherDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tt.wg.Go(func() { t.run(ctx, 1) })\n}\n",
+			[]string{otherDir + "/m.go:15: Go call outside the base packages internal/manager/app, internal/worker/app"}},
+		{"TryGo outside the base packages", otherDir, "m.go", "func f(g interface{ TryGo(func() error) bool }) {\n\tg.TryGo(func() error { return nil })\n}\n",
+			[]string{otherDir + "/m.go:15: TryGo call outside the base packages internal/manager/app, internal/worker/app"}},
+		{"go with a context call in a base package", allowedDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tgo t.run(ctx, 1)\n}\n", nil},
+		{"go with a literal of one context call", allowedDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tgo func() { t.run(ctx, 1) }()\n}\n", nil},
+		{"Go with a literal returning a context call", allowedDir, "m.go",
+			"func f(g interface{ Go(func() error) }, ctx context.Context) {\n\tg.Go(func() error { return context.Cause(ctx) })\n}\n", nil},
+		{"go with a derived context", allowedDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tgo t.run(context.WithoutCancel(ctx), 1)\n}\n", nil},
+		{"literal with extra statements", allowedDir, "m.go", "func (t *T) f(ctx context.Context) {\n\tgo func() {\n\t\tdefer t.wg.Done()\n\t\tt.run(ctx, 1)\n\t}()\n}\n",
+			[]string{allowedDir + "/m.go:15: go statement does not start a call with a context first argument"}},
+		{"call without a context", allowedDir, "m.go", "func (t *T) f() {\n\tgo t.plain()\n}\n",
+			[]string{allowedDir + "/m.go:15: go statement does not start a call with a context first argument"}},
+		{"Go with a method value", allowedDir, "m.go", "func (t *T) f() {\n\tt.wg.Go(t.plain)\n}\n",
+			[]string{allowedDir + "/m.go:15: Go call does not start a call with a context first argument"}},
+		{"Go with a literal calling without a context", allowedDir, "m.go", "func (t *T) f() {\n\tt.wg.Go(func() { t.plain() })\n}\n",
+			[]string{allowedDir + "/m.go:15: Go call does not start a call with a context first argument"}},
+		{"test file is not checked", otherDir, "m_test.go", "func (t *T) f() {\n\tgo t.plain()\n\tt.wg.Go(t.plain)\n}\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := run(t, map[string]string{tt.dir + "/" + tt.file: goHead + tt.body})
 			if !slices.Equal(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}

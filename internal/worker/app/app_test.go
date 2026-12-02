@@ -3,6 +3,8 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,6 +110,59 @@ func TestMainReadsEnvironment(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr); code != 0 {
 		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+	}
+}
+
+func TestWorkerStopJoinsLoops(t *testing.T) {
+	ctx := t.Context()
+	w, err := app.New(ctx, completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exited atomic.Int32
+	blocking := func(ctx context.Context) error {
+		<-ctx.Done()
+		exited.Add(1)
+		return ctx.Err()
+	}
+	errLoop := errors.New("loop failed")
+	w.AddRuntime(blocking)
+	w.AddReconciler(blocking)
+	w.AddReconciler(func(context.Context) error { return errLoop })
+	if err := w.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err = w.Stop(stopCtx)
+	if got := exited.Load(); got != 2 {
+		t.Errorf("loops exited before Stop returned = %d, want 2", got)
+	}
+	if !errors.Is(err, errLoop) {
+		t.Errorf("Stop() error = %v, want %v", err, errLoop)
+	}
+}
+
+func TestWorkerStopTimesOut(t *testing.T) {
+	ctx := t.Context()
+	w, err := app.New(ctx, completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	w.AddRuntime(func(context.Context) error {
+		<-release
+		return nil
+	})
+	if err := w.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stopCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if err := w.Stop(stopCtx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Stop() error = %v, want DeadlineExceeded", err)
 	}
 }
 

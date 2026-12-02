@@ -5,10 +5,12 @@
 // variables and `//go:embed`. A package-level variable is allowed only as an
 // `Err` sentinel made with errors.New or fmt.Errorf, or as a `//go:embed`
 // variable in the `migrations` directory. `//go:embed` is allowed only in the
-// `migrations` directory. A mutex is unlocked only by `defer`: a `Lock` or `RLock`
-// statement must be followed directly by `defer` of the matching `Unlock` or
-// `RUnlock` on the same receiver, and an `Unlock` or `RUnlock` call must be inside
-// a `defer` statement. No file is exempt,
+// `migrations` directory. A release call (`Unlock`, `RUnlock`, `Close`, `Rollback`,
+// `Release`, a cancel function) is allowed only inside a `defer`, and a `Lock`,
+// `RLock` or cancel function must be followed directly by its deferred release.
+// Goroutines (`go`, `Go`, `TryGo`) are allowed only in the base packages of
+// `goroutineDirs`, and the started call takes a context first argument; a test file
+// is not checked for goroutines. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
 // (`// Code generated ... DO NOT EDIT.`), `testdata` directories and directories
 // starting with `.` or `_`.
@@ -30,6 +32,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -42,8 +45,19 @@ type finding struct {
 	msg string
 }
 
-func checks() []check {
-	return []check{blankImports, initFuncs, packageVars, embeds, releaseDefer}
+// checks returns the checks of a file. A test file is not checked for goroutines.
+func checks(test bool) []check {
+	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer}
+	if !test {
+		list = append(list, goroutines)
+	}
+	return list
+}
+
+// goroutineDirs are the base packages that may start goroutines in non-test code.
+// Extend this list when a new base package needs one.
+func goroutineDirs() []string {
+	return []string{"internal/manager/app", "internal/worker/app"}
 }
 
 // embedDir is the only directory that may use `//go:embed`.
@@ -99,7 +113,7 @@ func find(root string) ([]string, error) {
 			rel = path
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
-		for _, c := range checks() {
+		for _, c := range checks(strings.HasSuffix(path, "_test.go")) {
 			for _, f := range c(file, dir) {
 				found = append(found, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), fset.Position(f.pos).Line, f.msg))
 			}
@@ -404,7 +418,8 @@ func isOwnerField(recv ast.Expr, owner string) bool {
 	}
 }
 
-// handedOutNames returns the identifiers a function returns or assigns to a field.
+// handedOutNames returns the identifiers a function returns, assigns to a field or
+// puts in a composite literal.
 func handedOutNames(body *ast.BlockStmt) map[string]bool {
 	out := map[string]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -412,6 +427,15 @@ func handedOutNames(body *ast.BlockStmt) map[string]bool {
 		case *ast.ReturnStmt:
 			for _, r := range n.Results {
 				if id, ok := r.(*ast.Ident); ok {
+					out[id.Name] = true
+				}
+			}
+		case *ast.CompositeLit:
+			for _, e := range n.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					e = kv.Value
+				}
+				if id, ok := e.(*ast.Ident); ok {
 					out[id.Name] = true
 				}
 			}
@@ -474,4 +498,87 @@ func deferCalls(stmt ast.Stmt, recv ast.Expr, name, method string) bool {
 	}
 	r, m, ok := methodCall(d.Call)
 	return ok && m == method && types.ExprString(r) == types.ExprString(recv)
+}
+
+// goroutines reports a `go` statement and a call of a `Go` or `TryGo` method
+// (sync.WaitGroup, errgroup.Group) outside goroutineDirs. Inside them, the started
+// function must be handed a context: a direct call whose first argument is a
+// context, or a function literal whose body is that one call.
+func goroutines(file *ast.File, dir string) []finding {
+	allowed := slices.Contains(goroutineDirs(), dir)
+	var out []finding
+	ast.Inspect(file, func(n ast.Node) bool {
+		var started ast.Expr
+		var pos token.Pos
+		var what string
+		switch n := n.(type) {
+		case *ast.GoStmt:
+			started, pos, what = n.Call, n.Pos(), "go statement"
+			if lit, ok := n.Call.Fun.(*ast.FuncLit); ok {
+				started = lit
+			}
+		case *ast.CallExpr:
+			_, m, ok := methodCall(n)
+			if !ok || (m != "Go" && m != "TryGo") || len(n.Args) != 1 {
+				return true
+			}
+			started, pos, what = n.Args[0], n.Pos(), m+" call"
+		default:
+			return true
+		}
+		switch {
+		case !allowed:
+			out = append(out, finding{pos, what + " outside the base packages " + strings.Join(goroutineDirs(), ", ")})
+		case !startsWithContext(started):
+			out = append(out, finding{pos, what + " does not start a call with a context first argument"})
+		}
+		return true
+	})
+	return out
+}
+
+// startsWithContext reports a call whose first argument is a context, or a function
+// literal whose body is one such call (as a statement or a return).
+func startsWithContext(e ast.Expr) bool {
+	if lit, ok := e.(*ast.FuncLit); ok {
+		if len(lit.Body.List) != 1 {
+			return false
+		}
+		switch st := lit.Body.List[0].(type) {
+		case *ast.ExprStmt:
+			e = st.X
+		case *ast.ReturnStmt:
+			if len(st.Results) != 1 {
+				return false
+			}
+			e = st.Results[0]
+		default:
+			return false
+		}
+	}
+	call, ok := e.(*ast.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	if _, isLit := call.Fun.(*ast.FuncLit); isLit {
+		return false
+	}
+	return isContextExpr(call.Args[0])
+}
+
+// isContextExpr reports an identifier named ctx or ending in Ctx, or a call into the
+// context package.
+func isContextExpr(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return e.Name == "ctx" || strings.HasSuffix(e.Name, "Ctx")
+	case *ast.CallExpr:
+		sel, ok := e.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		return ok && pkg.Name == "context"
+	}
+	return false
 }

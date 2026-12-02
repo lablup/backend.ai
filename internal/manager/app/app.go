@@ -129,14 +129,19 @@ func (s *Server) Start(ctx context.Context) error {
 	s.ln = ln
 	s.started = true
 	s.served = make(chan error, 1)
-	go func() {
-		err := s.http.Serve(ln)
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
-		}
-		s.served <- err
-	}()
+	go s.serve(ctx, ln)
 	return nil
+}
+
+// serve serves ln until Stop. Stop waits for it through s.served. The requests
+// inherit the values of ctx but not its cancellation.
+func (s *Server) serve(ctx context.Context, ln net.Listener) {
+	s.http.BaseContext = func(net.Listener) context.Context { return context.WithoutCancel(ctx) }
+	err := s.http.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	s.served <- err
 }
 
 // Stop stops accepting requests, waits for the running ones until ctx ends, and
