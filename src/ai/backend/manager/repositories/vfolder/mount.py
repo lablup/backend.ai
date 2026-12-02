@@ -40,7 +40,10 @@ from ai.backend.manager.errors.storage import (
 from ai.backend.manager.models.project.row import groups as groups_table
 from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.specs.orders.condition import ConditionOrder
-from ai.backend.manager.models.user.queries import joined_project_ids_query
+from ai.backend.manager.models.user.queries import (
+    joined_project_ids_query,
+    personal_project_id_query,
+)
 from ai.backend.manager.models.vfolder.row import (
     VFolderRow,
     VFolderUserMountPolicyRow,
@@ -253,6 +256,11 @@ async def prepare_vfolder_mounts(
     )
     _ms_result = await conn.execute(_ms_query)
     model_store_project_ids: set[uuid.UUID] = {row.id for row in _ms_result.fetchall()}
+    # The folders of the session owner's personal project are the owner's own, so a session
+    # the owner starts in any project may mount them.
+    owner_personal_project_id = await conn.scalar(
+        sa.select(personal_project_id_query(UserID(user_scope.user_uuid)))
+    )
 
     project_id = ProjectID(user_scope.group_id)
     local_folder_of_project = sa.and_(
@@ -421,15 +429,16 @@ async def prepare_vfolder_mounts(
         # A personal folder also carries a project — its owner's personal project — so
         # project ownership is read off the ownership type, never off the column.
         is_project_vfolder = vfolder["ownership_type"] == VFolderOwnershipType.GROUP
-        # A request may name any vfolder id, so a vfolder of another project is left out below.
+        # A request may name any vfolder id, so a vfolder of a project other than the session's
+        # or the owner's personal project is left out below.
         # An auto-mount skips that check:
         # - The scope search returns only the auto-mounts of the session's project and owner,
         #   and registering one requires its vfolder to be in that project or in the owner's
         #   personal project.
-        # - The owner's auto-mounts are mounted into the sessions of every project, so the check
-        #   would leave out a project-owned vfolder of the personal project.
         is_cross_project = (
-            is_project_vfolder and vfolder["group"] != user_scope.group_id and not is_auto_mount
+            is_project_vfolder
+            and vfolder["group"] not in (user_scope.group_id, owner_personal_project_id)
+            and not is_auto_mount
         )
         is_model_store_vfolder = is_project_vfolder and vfolder["group"] in model_store_project_ids
         if is_cross_project:
