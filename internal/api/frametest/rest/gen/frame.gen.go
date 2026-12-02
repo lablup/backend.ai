@@ -23,8 +23,8 @@ type Frame struct {
 
 // FramePage defines model for FramePage.
 type FramePage struct {
-	Items []Frame `json:"items"`
-	Total int     `json:"total"`
+	Nodes      []Frame `json:"nodes"`
+	TotalCount int     `json:"totalCount"`
 }
 
 // PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.

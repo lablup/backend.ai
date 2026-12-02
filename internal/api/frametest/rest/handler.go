@@ -53,9 +53,9 @@ func (h *Handler) SearchFrames(ctx context.Context, req gen.SearchFramesRequestO
 	if err != nil {
 		return nil, err
 	}
-	out := gen.FramePage{Items: make([]gen.Frame, 0, len(res.Items)), Total: res.Total}
+	out := gen.FramePage{Nodes: make([]gen.Frame, 0, len(res.Items)), TotalCount: res.Total}
 	for _, f := range res.Items {
-		out.Items = append(out.Items, gen.Frame{Id: f.ID.UUID(), Name: f.Name})
+		out.Nodes = append(out.Nodes, gen.Frame{Id: f.ID.UUID(), Name: f.Name})
 	}
 	return gen.SearchFrames200JSONResponse(out), nil
 }

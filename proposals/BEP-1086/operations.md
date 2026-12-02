@@ -35,7 +35,7 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | admin search | `POST /v2/<entity>/search`. superadmin, no scope |
 | scoped search | `POST /v2/<entity>/scoped/search`. scope required (the scope section of BEP-1086) |
 | offset | `limit`, `offset`. The requested order applies. A nullable order column puts NULL last |
-| Result | `items`, `total` |
+| Result | `nodes`, `totalCount` |
 | GQL | `admin`, `scoped` and `my` prefixes. The arguments `limit` and `offset` are accepted |
 
 Names of offset and cursor search (cursor search is not implemented)
@@ -43,9 +43,9 @@ Names of offset and cursor search (cursor search is not implemented)
 | Layer | offset (default, every entity) | cursor (only entities that need it) |
 |---|---|---|
 | REST | `POST /v2/<entity>/search`, `.../scoped/search` | `POST /v2/<entity>/search/cursor`, `.../scoped/search/cursor` |
-| GQL field | `admin<X>s`, `scoped<X>s` | `admin<X>sByCursor`, `scoped<X>sByCursor` |
-| Arguments | `limit`, `offset` | `limit`, `after` (no `first`, `last`, `before`) |
-| Response | `<X>Page { items, total }` | `<X>CursorPage { items, nextCursor }`. `nextCursor` is null at the end. No total, no edges, no pageInfo |
+| GQL field | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
+| Arguments | `limit`, `offset` | `first`, `after` in GQL, `limit`, `after` in REST |
+| Response | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (the Relay Cursor Connections spec) |
 | Service, Store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### Deletion lifecycle request and response

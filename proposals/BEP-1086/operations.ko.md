@@ -35,7 +35,7 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | admin search | `POST /v2/<엔티티>/search`. superadmin, scope 없음 |
 | scoped search | `POST /v2/<엔티티>/scoped/search`. scope 필수(BEP-1086 의 scope 절) |
 | offset | `limit`, `offset`. 요청한 정렬을 적용. NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
-| 결과 | `items`, `total` |
+| 결과 | `nodes`, `totalCount` |
 | GQL | `admin`, `scoped`, `my` 접두사. `limit`, `offset` 인자를 받음 |
 
 offset search 와 cursor search 의 이름 (cursor search 는 구현하지 않음)
@@ -43,9 +43,9 @@ offset search 와 cursor search 의 이름 (cursor search 는 구현하지 않�
 | 계층 | offset (기본, 모든 엔티티) | cursor (필요한 엔티티만) |
 |---|---|---|
 | REST | `POST /v2/<엔티티>/search`, `.../scoped/search` | `POST /v2/<엔티티>/search/cursor`, `.../scoped/search/cursor` |
-| GQL 필드 | `admin<X>s`, `scoped<X>s` | `admin<X>sByCursor`, `scoped<X>sByCursor` |
-| 인자 | `limit`, `offset` | `limit`, `after` (`first`, `last`, `before` 없음) |
-| 응답 | `<X>Page { items, total }` | `<X>CursorPage { items, nextCursor }`. `nextCursor` 는 끝에서 null. total, edges, pageInfo 없음 |
+| GQL 필드 | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
+| 인자 | `limit`, `offset` | GQL 은 `first`, `after`, REST 는 `limit`, `after` |
+| 응답 | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (Relay Cursor Connections 규격) |
 | Service, Store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### 삭제 수명 요청과 응답

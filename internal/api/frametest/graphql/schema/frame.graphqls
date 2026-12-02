@@ -7,8 +7,8 @@ type Frame implements Node {
 }
 
 type FramePage {
-  items: [Frame!]!
-  total: Int!
+  nodes: [Frame!]!
+  totalCount: Int!
 }
 
 extend type Query {

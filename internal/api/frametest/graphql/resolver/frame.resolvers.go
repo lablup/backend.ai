@@ -37,9 +37,9 @@ func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*g
 	if err != nil {
 		return nil, err
 	}
-	out := &gen.FramePage{Items: make([]*gen.Frame, 0, len(res.Items)), Total: res.Total}
+	out := &gen.FramePage{Nodes: make([]*gen.Frame, 0, len(res.Items)), TotalCount: res.Total}
 	for _, f := range res.Items {
-		out.Items = append(out.Items, toNode(f))
+		out.Nodes = append(out.Nodes, toNode(f))
 	}
 	return out, nil
 }

@@ -13,15 +13,15 @@ components:
       type: object
     FramePage:
       properties:
-        items:
+        nodes:
           items:
             $ref: '#/components/schemas/Frame'
           type: array
-        total:
+        totalCount:
           type: integer
       required:
-        - items
-        - total
+        - nodes
+        - totalCount
       type: object
     PageInput:
       description: The page arguments of a search. With no argument the page is limit 10, offset 0.

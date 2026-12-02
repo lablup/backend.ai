@@ -28,8 +28,8 @@ func (Frame) IsNode() {}
 func (this Frame) GetID() string { return this.ID }
 
 type FramePage struct {
-	Items []*Frame `json:"items"`
-	Total int      `json:"total"`
+	Nodes      []*Frame `json:"nodes"`
+	TotalCount int      `json:"totalCount"`
 }
 
 type Query struct {

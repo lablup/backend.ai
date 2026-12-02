@@ -34,8 +34,8 @@ type ComplexityRoot struct {
 	}
 
 	FramePage struct {
-		Items func(childComplexity int) int
-		Total func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	Query struct {
@@ -73,18 +73,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Frame.Name(childComplexity), true
 
-	case "FramePage.items":
-		if e.ComplexityRoot.FramePage.Items == nil {
+	case "FramePage.nodes":
+		if e.ComplexityRoot.FramePage.Nodes == nil {
 			break
 		}
 
-		return e.ComplexityRoot.FramePage.Items(childComplexity), true
-	case "FramePage.total":
-		if e.ComplexityRoot.FramePage.Total == nil {
+		return e.ComplexityRoot.FramePage.Nodes(childComplexity), true
+	case "FramePage.totalCount":
+		if e.ComplexityRoot.FramePage.TotalCount == nil {
 			break
 		}
 
-		return e.ComplexityRoot.FramePage.Total(childComplexity), true
+		return e.ComplexityRoot.FramePage.TotalCount(childComplexity), true
 
 	case "Query.frame":
 		if e.ComplexityRoot.Query.Frame == nil {
@@ -246,8 +246,8 @@ type Frame implements Node {
 }
 
 type FramePage {
-  items: [Frame!]!
-  total: Int!
+  nodes: [Frame!]!
+  totalCount: Int!
 }
 
 extend type Query {
@@ -274,10 +274,10 @@ func (ec *executionContext) childFields_Frame(ctx context.Context, field graphql
 
 func (ec *executionContext) childFields_FramePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "items":
-		return ec.fieldContext_FramePage_items(ctx, field)
-	case "total":
-		return ec.fieldContext_FramePage_total(ctx, field)
+	case "nodes":
+		return ec.fieldContext_FramePage_nodes(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_FramePage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type FramePage", field.Name)
 }

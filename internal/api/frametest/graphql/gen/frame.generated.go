@@ -68,16 +68,16 @@ func (ec *executionContext) fieldContext_Frame_name(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Frame", field, false, false, "String")
 }
 
-func (ec *executionContext) _FramePage_items(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
+func (ec *executionContext) _FramePage_nodes(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FramePage_items(ctx, field)
+			return ec.fieldContext_FramePage_nodes(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Items, nil
+			return obj.Nodes, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*Frame) graphql.Marshaler {
@@ -87,7 +87,7 @@ func (ec *executionContext) _FramePage_items(ctx context.Context, field graphql.
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_FramePage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_FramePage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "FramePage",
 		Field:      field,
@@ -100,16 +100,16 @@ func (ec *executionContext) fieldContext_FramePage_items(_ context.Context, fiel
 	return fc, nil
 }
 
-func (ec *executionContext) _FramePage_total(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
+func (ec *executionContext) _FramePage_totalCount(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FramePage_total(ctx, field)
+			return ec.fieldContext_FramePage_totalCount(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Total, nil
+			return obj.TotalCount, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
@@ -119,7 +119,7 @@ func (ec *executionContext) _FramePage_total(ctx context.Context, field graphql.
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_FramePage_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_FramePage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("FramePage", field, false, false, "Int")
 }
 
@@ -184,13 +184,13 @@ func (ec *executionContext) _FramePage(ctx context.Context, sel ast.SelectionSet
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("FramePage")
-		case "items":
-			out.Values[i] = ec._FramePage_items(ctx, field, obj)
+		case "nodes":
+			out.Values[i] = ec._FramePage_nodes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "total":
-			out.Values[i] = ec._FramePage_total(ctx, field, obj)
+		case "totalCount":
+			out.Values[i] = ec._FramePage_totalCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

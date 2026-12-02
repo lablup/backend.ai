@@ -18,7 +18,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | WebUI `v2` 브랜치가 생성한 스키마에 대해 relay-compiler 로 컴파일됨 | BAI-1012 |
 | 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
-| aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 total 와 같음 | (이슈 미정) |
+| aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 totalCount 와 같음 | (이슈 미정) |
 | 이벤트와 GQL subscription | 이벤트 row 와 전달 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | api replica 여럿이 같은 이벤트를 subscription 으로 전달 | (이슈 미정) |
 | 인증 틀과 파일 토큰 | 인증과 토큰 서명이 없음(`cmd/` 는 `doc.go` 만) | 개인 토큰과 쿠키 세션으로 요청하고 api 가 서명한 파일 토큰을 발급 | (이슈 미정) |
 
@@ -70,7 +70,7 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 |---|---|
 | 빈 scope 목록 | 거부(Python 과 같음). scope 없는 조회는 admin 동작만 |
 | 페이지 방식 | offset 만 제공(`limit`, `offset`). cursor 는 사용하지 않으며, 필요한 엔티티는 search 옆의 별도 동작(`operations.md` 의 이름 표)으로 그 엔티티의 이슈가 정함 |
-| offset 기본값과 total | Python 과 같음. limit 10, total 은 같은 쿼리에서 계산 |
+| offset 기본값과 totalCount | Python 과 같음. limit 10, totalCount 는 같은 쿼리에서 계산 |
 | 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 WebUI Epic 의 작업 항목이 됨 |
 | 멤버십 scope 의 원본 | `entity_memberships` 의 그래프 EXISTS. `association_groups_users` 는 읽지 않음 |
 

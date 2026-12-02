@@ -63,13 +63,13 @@ components:
       type: object
     FramePage:
       properties:
-        items:
+        nodes:
           items:
             $ref: '#/components/schemas/Frame'
           type: array
-        total:
+        totalCount:
           type: integer
       required:
-        - items
-        - total
+        - nodes
+        - totalCount
       type: object
