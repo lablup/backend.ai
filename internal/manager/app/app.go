@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 )
@@ -30,6 +31,9 @@ type Options struct {
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
 	ReadHeaderTimeout time.Duration
+	// Authenticator identifies the caller of an /api request. Nil rejects every
+	// /api request with 401.
+	Authenticator middleware.Authenticator
 }
 
 // Completed is the validated form of Options. Build it with Options.Complete.
@@ -38,6 +42,7 @@ type Completed struct {
 	postgres          postgres.Config
 	shutdownTimeout   time.Duration
 	readHeaderTimeout time.Duration
+	authenticator     middleware.Authenticator
 }
 
 // Complete fills the defaults and validates the options.
@@ -69,6 +74,7 @@ func (o Options) Complete() (Completed, error) {
 		postgres:          pg,
 		shutdownTimeout:   o.ShutdownTimeout,
 		readHeaderTimeout: o.ReadHeaderTimeout,
+		authenticator:     o.Authenticator,
 	}, nil
 }
 
@@ -95,7 +101,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	api := apiHandler(restMounts(), executableSchema())
+	api := apiHandler(restMounts(), executableSchema(), c.authenticator)
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return &Server{

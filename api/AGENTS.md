@@ -56,7 +56,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
 | REST tag | `restMounts()` | `<tag>rest.Mount(mux, baseURL, service),` (the oapi-codegen strict server with `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
 | GraphQL | `executableSchema()` | the entity's Service field in `resolver.Resolver` |
 
-GraphQL is `POST /api/graphql`; REST is `/api/v2/<entity>/...`. Request id, log and panic recovery run on every path. An authenticator is not wired yet: `middleware.Authenticate` takes one.
+GraphQL is `POST /api/admin/gql` (the WebUI posts to `/admin/gql` today, so the WebUI change is the prefix only, as for REST); REST is `/api/v2/<entity>/...`. Request id, log, panic recovery and `middleware.Authenticate` run on every path. `app.Options.Authenticator` is the caller identification; when it is nil every `/api` request answers 401 (`auth_authenticate_unauthorized`). The real authenticators belong to the API common layer.
 
 Error shapes: REST answers `application/problem+json` (`type`, `title`, `error_code`, `msg`), GraphQL sets `errors[].extensions.code`, both from the `errcode.Error` in the error; a 4xx shows the message and a 5xx shows the title only. An error that is not an `errcode.Error` is `server_handle_internal`.
 

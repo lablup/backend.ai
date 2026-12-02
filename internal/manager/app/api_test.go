@@ -18,13 +18,20 @@ import (
 	framerest "github.com/lablup/backend.ai/internal/api/frametest/rest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 )
 
 // frameIDs are the ids of the five test frames, in order.
 func frameID(n int) frametest.FrameID {
 	return entity.NewID[frametest.FrameKind](uuid.MustParse(fmt.Sprintf("0192a000-0000-7000-8000-00000000000%d", n)))
 }
+
+// testAuth is the test authenticator: every request is the same principal.
+type testAuth struct{}
+
+func (testAuth) Authenticate(*http.Request) (rbac.Principal, error) { return rbac.Principal{}, nil }
 
 // frameAPI returns the /api handler with the frame tag and the frame GraphQL schema
 // registered the way routes.go registers a moved entity.
@@ -38,7 +45,7 @@ func frameAPI() http.Handler {
 		func(mux *http.ServeMux, baseURL string) { framerest.Mount(mux, baseURL, svc) },
 	}
 	es := framegen.NewExecutableSchema(framegen.Config{Resolvers: &frameresolver.Resolver{FrameService: svc}})
-	return app.APIHandler(mounts, es)
+	return app.APIHandler(mounts, es, testAuth{})
 }
 
 func serve(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -176,7 +183,7 @@ func gql(t *testing.T, h http.Handler, q string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(h, http.MethodPost, app.APIPrefix+"/graphql", string(body))
+	rec := serve(h, http.MethodPost, app.APIPrefix+"/admin/gql", string(body))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -252,7 +259,15 @@ func TestGraphQLErrorsTakeTheErrorShape(t *testing.T) {
 
 func TestServerServesTheFrame(t *testing.T) {
 	ctx := t.Context()
-	s, err := app.New(ctx, completed(t))
+	c, err := app.Options{
+		ListenAddr:    "127.0.0.1:0",
+		Postgres:      postgres.Options{URL: unreachableURL},
+		Authenticator: testAuth{},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,11 +286,33 @@ func TestServerServesTheFrame(t *testing.T) {
 			t.Fatalf("response = %v", got)
 		}
 	})
-	for _, path := range []string{"/api/v2/domains", "/api/v2/frames/" + frameID(1).String(), "/api", "/v2/domains", "/"} {
+	for _, path := range []string{"/api/v2/domains", "/api/v2/frames/" + frameID(1).String(), "/v2/domains", "/"} {
 		t.Run("unmoved path "+path, func(t *testing.T) {
 			if rec := serve(s.Handler(), http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", rec.Code)
 			}
 		})
+	}
+}
+
+func TestNoAuthenticatorRejectsAPI(t *testing.T) {
+	ctx := t.Context()
+	s, err := app.New(ctx, completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.WithoutCancel(ctx)) })
+
+	for _, tt := range []struct{ method, path, body string }{
+		{http.MethodPost, app.APIPrefix + "/admin/gql", `{"query":"{ __typename }"}`},
+		{http.MethodGet, app.APIPrefix + "/v2/domains", ""},
+	} {
+		rec := serve(s.Handler(), tt.method, tt.path, tt.body)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s: status = %d, want 401", tt.method, tt.path, rec.Code)
+		}
+		if got := decode(t, rec)["error_code"]; got != "auth_authenticate_unauthorized" {
+			t.Fatalf("error_code = %v", got)
+		}
 	}
 }
