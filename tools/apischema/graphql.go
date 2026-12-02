@@ -25,7 +25,9 @@ const (
 )
 
 // gqlRootNames are the operation types when the schema definition names none.
-var gqlRootNames = map[string]string{"query": "Query", "mutation": "Mutation", "subscription": "Subscription"}
+func gqlRootNames() map[string]string {
+	return map[string]string{"query": "Query", "mutation": "Mutation", "subscription": "Subscription"}
+}
 
 func parseGQL(name string, data []byte) (*ast.SchemaDocument, error) {
 	doc, err := parser.ParseSchema(&ast.Source{Name: name, Input: string(data)})
@@ -79,7 +81,7 @@ func gqlRoots(doc *ast.SchemaDocument) map[string]bool {
 	add(doc.Schema)
 	add(doc.SchemaExtension)
 	if len(roots) == 0 {
-		for _, n := range gqlRootNames {
+		for _, n := range gqlRootNames() {
 			roots[n] = true
 		}
 	}
@@ -219,7 +221,9 @@ func definitionRefs(d *ast.Definition) []string {
 	return names
 }
 
-var versionWord = regexp.MustCompile(`^[Vv][0-9]+$`)
+func versionWord() *regexp.Regexp {
+	return regexp.MustCompile(`^[Vv][0-9]+$`)
+}
 
 // singular drops a plural ending, so `Users` and `Registries` match `User` and `Registry`.
 func singular(w string) string {
@@ -243,7 +247,7 @@ func joinKey(w []string) string {
 func newGQLEntity(name string) gqlEntity {
 	w := words(name)
 	e := gqlEntity{name: name, keys: []string{joinKey(w)}}
-	if n := len(w); n > 1 && versionWord.MatchString(w[n-1]) {
+	if n := len(w); n > 1 && versionWord().MatchString(w[n-1]) {
 		e.keys = append(e.keys, joinKey(w[:n-1]))
 	}
 	return e

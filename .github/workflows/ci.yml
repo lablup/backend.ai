@@ -57,6 +57,8 @@ jobs:
           cache-prefix: lint
       - name: Lint
         run: go tool golangci-lint run
+      - name: Check the code rules golangci-lint cannot enforce
+        run: go run ./tools/codecheck
       - name: Save the Go caches
         if: github.event_name == 'push'
         uses: actions/cache/save@v5

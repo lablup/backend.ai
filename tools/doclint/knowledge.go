@@ -10,7 +10,9 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/kdoc"
 )
 
-var linkPattern = regexp.MustCompile(`\[[^\]]*\]\(([^)\s]+)\)`)
+func linkPattern() *regexp.Regexp {
+	return regexp.MustCompile(`\[[^\]]*\]\(([^)\s]+)\)`)
+}
 
 // runFrontmatter validates the knowledge documents: frontmatter schema, unique values,
 // existing paths and resolvable body links. Values are unique over every document even when
@@ -128,7 +130,7 @@ func bodyLinks(body, externalPrefixes []string) []string {
 		}
 	}
 	var links []string
-	for _, match := range linkPattern.FindAllStringSubmatch(strings.Join(prose, "\n"), -1) {
+	for _, match := range linkPattern().FindAllStringSubmatch(strings.Join(prose, "\n"), -1) {
 		target := match[1]
 		external := false
 		for _, prefix := range externalPrefixes {

@@ -19,7 +19,9 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/spec"
 )
 
-var keyValue = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$`)
+func keyValue() *regexp.Regexp {
+	return regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$`)
+}
 
 // Signature is an actor and the date they acted.
 type Signature struct {
@@ -155,7 +157,7 @@ func parseFrontmatter(lines []string) (Raw, error) {
 		if isIndented(line) {
 			return nil, &ParseError{index + 1, fmt.Sprintf("unexpected indentation: %s", pyRepr(strings.TrimSpace(line)))}
 		}
-		matched := keyValue.FindStringSubmatch(line)
+		matched := keyValue().FindStringSubmatch(line)
 		if matched == nil {
 			return nil, &ParseError{index + 1, fmt.Sprintf("expected 'key: value', got %s", pyRepr(strings.TrimSpace(line)))}
 		}
@@ -222,7 +224,7 @@ func parseBlock(lines []string, start int) (any, int, error) {
 			index = next
 			continue
 		}
-		matched := keyValue.FindStringSubmatch(stripped)
+		matched := keyValue().FindStringSubmatch(stripped)
 		if matched == nil || strings.TrimSpace(matched[2]) == "" {
 			return nil, 0, &ParseError{index + 1, fmt.Sprintf(
 				"expected '- item' or 'key: value' (one nesting level only), got %s", pyRepr(stripped))}
@@ -242,7 +244,7 @@ func parseBlock(lines []string, start int) (any, int, error) {
 // parseListItem parses one "- item" entry, consuming the continuation lines of a flat mapping.
 func parseListItem(lines []string, start int) (any, int, error) {
 	item := strings.TrimSpace(strings.TrimSpace(lines[start])[2:])
-	matched := keyValue.FindStringSubmatch(item)
+	matched := keyValue().FindStringSubmatch(item)
 	if matched == nil || strings.TrimSpace(matched[2]) == "" {
 		return unquote(item), start + 1, nil
 	}
@@ -258,7 +260,7 @@ func parseListItem(lines []string, start int) (any, int, error) {
 		if !isIndented(line) || strings.HasPrefix(stripped, "- ") {
 			break
 		}
-		continued := keyValue.FindStringSubmatch(stripped)
+		continued := keyValue().FindStringSubmatch(stripped)
 		if continued == nil || strings.TrimSpace(continued[2]) == "" {
 			return nil, 0, &ParseError{index + 1, fmt.Sprintf(
 				"expected 'key: value' inside a list entry, got %s", pyRepr(stripped))}

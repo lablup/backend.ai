@@ -12,13 +12,25 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/spec"
 )
 
-var (
-	listItem     = regexp.MustCompile(`^(\s*)(?:[-*]|\d+\.) (.*)$`)
-	tableRow     = regexp.MustCompile(`^\s*\|`)
-	tableDivider = regexp.MustCompile(`^\s*\|[\s:|-]+\|\s*$`)
-	imageLine    = regexp.MustCompile(`^\s*!\[`)
-	sentenceEnd  = regexp.MustCompile(`[^\d\s.]\.(?:\s|$)`)
-)
+func listItemPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^(\s*)(?:[-*]|\d+\.) (.*)$`)
+}
+
+func tableRowPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*\|`)
+}
+
+func tableDividerPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*\|[\s:|-]+\|\s*$`)
+}
+
+func imageLinePattern() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*!\[`)
+}
+
+func sentenceEndPattern() *regexp.Regexp {
+	return regexp.MustCompile(`[^\d\s.]\.(?:\s|$)`)
+}
 
 type numberedLine struct {
 	number int
@@ -41,6 +53,7 @@ func contentLines(text string) []numberedLine {
 		}
 	}
 	var result []numberedLine
+	fence := fencePattern()
 	fenced, commented := false, false
 	for i := start; i < len(lines); i++ {
 		line := lines[i]
@@ -80,6 +93,7 @@ type table struct {
 
 func tables(body []numberedLine) []table {
 	var result []table
+	tableRow, tableDivider := tableRowPattern(), tableDividerPattern()
 	inTable := false
 	for _, line := range body {
 		if tableRow.MatchString(line.text) {
@@ -97,6 +111,7 @@ func tables(body []numberedLine) []table {
 }
 
 func topItems(body []numberedLine) int {
+	listItem := listItemPattern()
 	count := 0
 	for _, line := range body {
 		if match := listItem.FindStringSubmatch(line.text); match != nil && match[1] == "" {
@@ -131,6 +146,7 @@ func (c bepChecker) check(data []byte, display string) []string {
 		lang = spec.Korean
 	}
 	lines := contentLines(string(data))
+	listItem := listItemPattern()
 	var problems []string
 	if limit := c.limits.MaxLines; len(lines) > limit {
 		problems = append(problems, fmt.Sprintf("%s:1: %d lines, limit %d", display, len(lines), limit))
@@ -200,6 +216,7 @@ func (c bepChecker) designUnit(unit section, display string) []string {
 			problems = append(problems, fmt.Sprintf("%s:%d: %d table rows, limit %d", display, tbl.first, tbl.rows, limits.MaxTableRows))
 		}
 	}
+	tableRow, imageLine, sentenceEnd, listItem := tableRowPattern(), imageLinePattern(), sentenceEndPattern(), listItemPattern()
 	sentences := 0
 	for _, line := range unit.body {
 		text := strings.TrimSpace(line.text)

@@ -24,10 +24,13 @@ const (
 	schemaRefPfx   = "#/components/schemas/"
 )
 
-var (
-	httpMethods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
-	nameOK      = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-)
+func httpMethods() []string {
+	return []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+}
+
+func nameOK() *regexp.Regexp {
+	return regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+}
 
 type object = map[string]any
 
@@ -129,7 +132,7 @@ func schemaClosure(schemas object, seeds map[string]bool) (map[string]bool, erro
 }
 
 func isMethod(k string) bool {
-	for _, m := range httpMethods {
+	for _, m := range httpMethods() {
 		if m == k {
 			return true
 		}
@@ -242,7 +245,7 @@ func restSplit(root string) error {
 	users := map[string]map[string]bool{}
 	for _, t := range tags {
 		f := tagFile(t)
-		if f == restRoot || !nameOK.MatchString(f) {
+		if f == restRoot || !nameOK().MatchString(f) {
 			return fmt.Errorf("tag %q cannot be a file name", t)
 		}
 		if prev, dup := files[f]; dup {
@@ -275,7 +278,7 @@ func restSplit(root string) error {
 	own := map[string]object{}
 	shared := 0
 	for n, ts := range users {
-		if !nameOK.MatchString(n) {
+		if !nameOK().MatchString(n) {
 			return fmt.Errorf("schema %q cannot be a file name", n)
 		}
 		if len(ts) > 1 {

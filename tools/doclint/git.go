@@ -9,10 +9,13 @@ import (
 	"strings"
 )
 
-var (
-	hunkPattern     = regexp.MustCompile(`^@@ -\S+ \+(\d+)(?:,(\d+))? @@`)
-	diffFilePattern = regexp.MustCompile(`^\+\+\+ b/(.+)$`)
-)
+func hunkPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^@@ -\S+ \+(\d+)(?:,(\d+))? @@`)
+}
+
+func diffFilePattern() *regexp.Regexp {
+	return regexp.MustCompile(`^\+\+\+ b/(.+)$`)
+}
 
 func git(root string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", root, "-c", "core.quotePath=false"}, args...)...)
@@ -53,10 +56,11 @@ func addedLines(sc *scope) (map[string]map[int]bool, error) {
 	}
 	added := map[string]map[int]bool{}
 	current := ""
+	diffFile, hunk := diffFilePattern(), hunkPattern()
 	for _, line := range strings.Split(diff, "\n") {
-		if match := diffFilePattern.FindStringSubmatch(line); match != nil {
+		if match := diffFile.FindStringSubmatch(line); match != nil {
 			current = match[1]
-		} else if match := hunkPattern.FindStringSubmatch(line); match != nil {
+		} else if match := hunk.FindStringSubmatch(line); match != nil {
 			first, _ := strconv.Atoi(match[1])
 			count := 1
 			if match[2] != "" {
