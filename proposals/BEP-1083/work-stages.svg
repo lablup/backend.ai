@@ -46,5 +46,5 @@
 <rect class="ext" x="30" y="344" width="620" height="76" rx="10"/>
 <text class="t" x="340.0" y="368.0" text-anchor="middle">WebUI compatibility check (whole API stage)</text>
 <text class="s" x="340.0" y="386.0" text-anchor="middle">Find breaking changes with schema diff and relay-compiler checks; add item and WebUI issue to allow list</text>
-<text class="s" x="340.0" y="404.0" text-anchor="middle">Go serves only the v2 API, the adapter computes old status values, WebUI fixes only broken places</text>
+<text class="s" x="340.0" y="404.0" text-anchor="middle">Go serves only the v2 API, old status values are allow list entries, WebUI fixes only broken places</text>
 </svg>

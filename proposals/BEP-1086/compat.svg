@@ -23,10 +23,10 @@
 <text class="s" x="500.0" y="154.0" text-anchor="middle">api/rest/&lt;tag&gt;/gen per tag</text>
 <rect class="ext" x="30" y="200" width="620" height="112" rx="10"/>
 <text class="t" x="44" y="222" text-anchor="start">WebUI compatibility check (BEP-1083)</text>
-<text class="s" x="44" y="242" text-anchor="start">Schema diff check on the merged split schema, WebUI relay-compiler check</text>
+<text class="s" x="44" y="242" text-anchor="start">Diff of new schema + remaining legacy files vs snapshot, relay-compiler check</text>
 <text class="s" x="44" y="260" text-anchor="start">Snapshot api/legacy/: Query 240, Mutation 414, Subscription 6 fields, 503 paths under /v2</text>
 <text class="s" x="44" y="278" text-anchor="start">A breaking change adds an entry and a WebUI issue to the allow list together</text>
-<text class="s" x="44" y="296" text-anchor="start">The adapter computes and returns old state values</text>
+<text class="s" x="44" y="296" text-anchor="start">Old status values and deprecated items are allow list entries</text>
 <path class="ln" d="M180 166 L180 200"/>
 <polygon class="al" points="174,194 186,194 180,200"/>
 <path class="ln" d="M500 166 L500 200"/>

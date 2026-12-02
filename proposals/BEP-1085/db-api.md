@@ -64,7 +64,7 @@ The schema source is decided first and generated code goes in `gen/` packages. T
 | REST schema source | `api/openapi/<tag>.yaml`, common parts in `api/openapi/components/*.yaml` |
 | REST generation | `internal/api/rest/<tag>/gen/`. oapi-codegen generates per tag |
 | REST handler | Hand-written `internal/api/rest/<tag>/handler.go`. Implements the generated server interface |
-| `api/legacy/` | The Python snapshot. It is not edited and is used only as the compatibility check standard. The check compares the merged result of the split files with the snapshot |
+| `api/legacy/` | The Python snapshot and its per-entity split files. The snapshot is not edited and is the compatibility check baseline. The schema PR of an entity deletes that entity's split files. The check compares the schema merged from the new schema and the remaining split files with the snapshot |
 
 | Generated file | Rule |
 |---|---|

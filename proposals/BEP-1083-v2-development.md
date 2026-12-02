@@ -84,10 +84,12 @@ Go provides only the v2 API, and the checks below verify WebUI compatibility.
 
 | Item | Rule |
 |---|---|
-| Schema diff check | The merged result of the split schema sources is compared with the `api/legacy/` snapshot and the changed places are checked |
-| `relay-compiler` check | The WebUI `relay-compiler` runs against the Go schema |
-| Status values | The adapter computes and returns the old status values |
-| Breaking change | The item and the WebUI issue are added to the allow list together |
+| Schema source | Each entity moves in two steps, the schema PR and then the implementation PRs. A schema source is written anew when an entity moves, following the standard operation names and shapes of BEP-1086. GQL names carry no `V2` suffix. A path that has not moved returns 404 and no code is generated from the legacy files |
+| Legacy schema | The snapshot is split once into per-entity files under `api/legacy/`. The schema PR that moves an entity deletes that entity's legacy files, re-points the remaining legacy references to the new types and adds the allow list entries with WebUI issues. The original snapshot files stay as the diff baseline |
+| Schema diff check | The schema merged from the new schema and the remaining legacy files is compared with the original snapshot and the changed places are checked |
+| `relay-compiler` check | The WebUI `relay-compiler` runs against the merged GQL schema |
+| Status values and deprecated items | The old status values (`status`, `isActive`) and the deprecated fields and operations, including the name-based deprecated mutations, are not in the new schema. Each becomes an allow list entry and a WebUI issue |
+| Breaking change | Only through an entry in `api/compat/allowlist.yaml`; the item and the WebUI issue are added together |
 | WebUI screens | The views are not changed first; only the broken places are fixed |
 
 ### Transition procedure and release
@@ -113,7 +115,7 @@ The transition follows the order below, and merge and release are separate.
 
 1. goose (foundation stage): goose runs migrations and 0001 is the first migration (BAI-1699)
 2. PR gate (foundation stage): DB tests block a PR (BAI-1700)
-3. WebUI compatibility check (foundation stage): merged schema diff check and `relay-compiler` check run (BAI-1704)
+3. WebUI compatibility check (foundation stage): the schema diff and `relay-compiler` checks run (BAI-1704)
 4. Whole API stage: every entity API passes the WebUI compatibility check (BAI-1012)
 5. Worker attachment stage: reconcilers pass their scenario rows, and SSO and TOTP work (BAI-1013)
 6. Storage Proxy (worker attachment stage): the scenario rows pass (BAI-1014)

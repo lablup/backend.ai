@@ -80,7 +80,7 @@ Rejected alternative: assembly in main, since `package main` cannot be imported 
 - To confirm in the pilot: per-entity schema files of gqlgen, root resolver composition, models_gen conflicts
 - To confirm in the pilot: size of generated types and domain conversion code (autobind or a conversion generator)
 - To confirm in the pilot: oapi-codegen generation per tag and common components references
-- To confirm in the pilot: the comparison of the merged split schema with the snapshot
+- To confirm in the pilot: the comparison of the merged schema with the snapshot
 - To confirm in the pilot: the number of depguard rules and how they are managed
 
 ## Implementation Order
@@ -88,7 +88,7 @@ Rejected alternative: assembly in main, since `package main` cannot be imported 
 1. depguard rules: reject an import that violates the layer rules (BAI-1698)
 2. Assembly skeleton: assemble a server by Options → Complete → New (BAI-1701)
 3. DB access: the stores work with the api dynamic query frame and the worker sqlc static SQL (BAI-1702)
-4. Schema split tool (issue TBD): split the snapshot by entity and tag, then merge and compare
+4. Schema split tool (BAI-1829): split the snapshot once into `api/legacy/`, then validate the merged schema
 5. Pilot entity: GQL and REST work, the 4 test kinds pass, the six Impact pilot items are done (BAI-1703)
 
 ## References
