@@ -1,5 +1,5 @@
-// Package authz holds the principal of a request, the permission bits and the operation shapes.
-package authz
+// Package rbac holds the principal of a request, the permission bits and the operation shapes.
+package rbac
 
 import (
 	"context"

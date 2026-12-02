@@ -1,7 +1,7 @@
 // Package domain holds the types the layers share. Its subpackages are:
 //
 //   - entity: typed entity identifiers and the entity kinds
-//   - authz: the principal, the permission bits and the operation shapes
+//   - rbac: the principal, the permission bits and the operation shapes
 //   - query: page, order, result and the filter primitives
 //   - patch: the three states of an update input (omitted, value, null)
 //   - errcode: entity, field and system errors with an error_code
