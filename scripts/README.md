@@ -26,6 +26,12 @@ Run one of these once per clone, from the repository root.
 
 On a merge commit `pre-commit.sh` skips the document check: the pull request CI of each parent checks its documents.
 
+## Schema PR
+
+| Script | What it does | Called by |
+|---|---|---|
+| `check-webui-relay.sh` | Compiles the WebUI queries (`--ref`, default `v2`) with the WebUI's `relay-compiler` against the schema `go run ./tools/apischema relay-schema` writes | a person, in a schema PR (`api/AGENTS.md`) |
+
 ## Pull-request CI
 
 | Script | What it does | Called by |

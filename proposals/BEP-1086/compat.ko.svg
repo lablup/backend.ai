@@ -25,8 +25,8 @@
 <text class="t" x="44" y="222" text-anchor="start">WebUI 호환 검사 (BEP-1083)</text>
 <text class="s" x="44" y="242" text-anchor="start">새 스키마와 남은 legacy 를 합친 결과의 스냅숏 차이 검사, relay-compiler 검사</text>
 <text class="s" x="44" y="260" text-anchor="start">스냅숏 api/legacy/: Query 240, Mutation 414, Subscription 6 필드, /v2 아래 경로 503개</text>
-<text class="s" x="44" y="278" text-anchor="start">깨지는 변경은 허용 목록에 항목과 WebUI 이슈를 함께 추가</text>
-<text class="s" x="44" y="296" text-anchor="start">옛 상태 값과 사용 중단 항목은 허용 목록 항목</text>
+<text class="s" x="44" y="278" text-anchor="start">깨지는 변경은 WebUI Epic 에 작업 항목으로 추가, WebUI v2 브랜치에서 수정</text>
+<text class="s" x="44" y="296" text-anchor="start">옛 상태 값과 사용 중단 항목도 깨지는 변경으로 출력</text>
 <path class="ln" d="M180 166 L180 200"/>
 <polygon class="al" points="174,194 186,194 180,200"/>
 <path class="ln" d="M500 166 L500 200"/>

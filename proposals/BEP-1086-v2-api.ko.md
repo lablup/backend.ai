@@ -15,7 +15,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | 엔티티별 패키지 배치 | api, service, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, service, store 로 요청에 응답 | BAI-1012 |
-| 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | 생성한 코드가 WebUI 호환 검사를 통과 | BAI-1012 |
+| 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | WebUI `v2` 브랜치가 생성한 스키마에 대해 relay-compiler 로 컴파일됨 | BAI-1012 |
 | 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
 | aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 totalCount 와 같음 | (이슈 미정) |
@@ -64,14 +64,14 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 ![스키마 원본에서 생성하는 api 와 호환 검사](BEP-1086/compat.ko.svg)
 
-api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 원본은 엔티티를 옮길 때 이 BEP 의 표준 동작 이름과 모양으로 새로 쓰며 GQL 이름에 `V2` 접미사를 붙이지 않고, aggregate 와 scope 쓰기는 이 BEP 가 스키마에 추가합니다. legacy 스냅숏(`v2-schema.graphql` 의 Query 240, Mutation 414, Subscription 6 필드와 `openapi.json` 의 `/v2` 경로 503개)의 분리, 삭제, 허용 목록 규칙과 차이 검사, `relay-compiler` 검사는 BEP-1083 을 따르고, Go 는 `/v2` 밖의 경로 280개를 제공하지 않습니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
+api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 원본은 엔티티를 옮길 때 이 BEP 의 표준 동작 이름과 모양으로 새로 쓰며 GQL 이름에 `V2` 접미사를 붙이지 않고, aggregate 와 scope 쓰기는 이 BEP 가 스키마에 추가합니다. legacy 스냅숏(`v2-schema.graphql` 의 Query 240, Mutation 414, Subscription 6 필드와 `openapi.json` 의 `/v2` 경로 503개)의 분리, 삭제 규칙과 차이 검사, `relay-compiler` 검사는 BEP-1083 을 따르고, Go 는 `/v2` 밖의 경로 280개를 제공하지 않습니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
 
 | 지점 | Go 의 동작 |
 |---|---|
 | 빈 scope 목록 | 거부(Python 과 같음). scope 없는 조회는 admin 동작만 |
 | cursor 형식과 정렬 | Python 과 같음. `cursor:v1:<uuid>` 의 base64, cursor 모드는 정렬 고정 |
 | offset 기본값과 total | Python 과 같음. limit 10, 방식 혼용은 오류, total 은 같은 쿼리에서 계산 |
-| 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 허용 목록에 추가 |
+| 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 WebUI Epic 의 작업 항목이 됨 |
 | 멤버십 scope 의 원본 | `entity_memberships` 의 그래프 EXISTS. `association_groups_users` 는 읽지 않음 |
 
 ### 오류 형식
@@ -105,7 +105,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 
 ## 영향
 
-- WebUI: 페이지 인자를 무시하던 GQL 두 곳이 인자를 따르고 허용 목록에 오릅니다.
+- WebUI: 페이지 인자를 무시하던 GQL 두 곳이 인자를 따르고 WebUI Epic 의 작업 항목이 됩니다.
 - SDK, CLI: keypair HMAC 서명 대신 개인 bearer 토큰으로 요청합니다.
 - 삭제 요청: 수명 의도를 가진 엔티티의 purge 는 기다리지 않고 202 로 답합니다.
 - Storage Proxy: 토큰이 비대칭 서명과 user, 권한 claim 을 갖습니다.
@@ -114,7 +114,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 ## 구현 순서
 
 1. 공통 층과 오류 형식: gate, 감사 기록, guard, 오류 코드, page 가 엔티티 하나에서 동작(이슈 미정)
-2. 표준 동작과 partial bulk: 엔티티 하나가 WebUI 호환 검사를 통과(이슈 미정)
+2. 표준 동작과 partial bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
 3. scope 쓰기와 관계 연산: scope 를 붙인 bulk 쓰기와 link, unlink 가 동작(이슈 미정)
 4. aggregate: admin, scoped aggregate 가 동작(이슈 미정)
 5. 이벤트와 GQL subscription: api replica 여럿이 같은 이벤트를 전달(이슈 미정)
