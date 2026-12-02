@@ -380,3 +380,62 @@ func TestLineDiff(t *testing.T) {
 		t.Errorf("lineDiff = %q", got)
 	}
 }
+
+func writeNewGQL(t *testing.T, root, name, src string) {
+	t.Helper()
+	p := filepath.Join(root, gqlNewDir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckGQLSharedDefinitions(t *testing.T) {
+	root := setup(t)
+	writeNewGQL(t, root, "common.graphqls", "scalar UUID\n\ntype Query {\n  health: Boolean\n}\n")
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatalf("a root type and an identical scalar on both sides: %v", err)
+	}
+
+	writeNewGQL(t, root, "common.graphqls", "type Query {\n  ping: String!\n}\n")
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "field Query.ping is defined in") {
+		t.Fatalf("same root field on both sides: %v", err)
+	}
+
+	writeNewGQL(t, root, "common.graphqls", "scalar UUID @specifiedBy(url: \"https://example.com\")\n")
+	err = run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "type UUID is defined in") {
+		t.Fatalf("scalar defined differently: %v", err)
+	}
+
+	writeNewGQL(t, root, "common.graphqls", "type PageInfo {\n  hasNext: Boolean!\n}\n")
+	err = run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "type PageInfo is defined in") {
+		t.Fatalf("other type on both sides: %v", err)
+	}
+}
+
+func TestCheckGQLDirectiveDefinedDifferently(t *testing.T) {
+	root := setup(t)
+	writeNewGQL(t, root, "common.graphqls", "directive @key(fields: Int!) on OBJECT\n")
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "directive @key is defined differently") {
+		t.Fatalf("directive: %v", err)
+	}
+}
+
+func TestCheckGQLDropsEmptyRoot(t *testing.T) {
+	root := setup(t)
+	legacy := filepath.Join(root, gqlDir)
+	if err := os.Remove(filepath.Join(legacy, "user_v2.graphqls")); err != nil {
+		t.Fatal(err)
+	}
+	replaceInFile(t, filepath.Join(legacy, "model_deployment.graphqls"), "owner: UserV2\n", "")
+	replaceInFile(t, filepath.Join(legacy, "common.graphqls"), "type Mutation {\n  noop: Boolean\n}", "type Mutation")
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatalf("a root type left without a field: %v", err)
+	}
+}

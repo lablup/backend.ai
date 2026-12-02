@@ -18,7 +18,12 @@ go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2,
 go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
 ```
 
-`check` runs in the CI `build` job. It parses and validates the GraphQL schema merged from `api/graphql` and `api/legacy/graphql/v2`, and checks that the OpenAPI merged from `api/openapi` and `api/legacy/rest/v2` has every `$ref` resolved. A name defined in two files is a problem. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
+`check` runs in the CI `build` job. It parses and validates the GraphQL schema merged from `api/graphql` and `api/legacy/graphql/v2`, and checks that the OpenAPI merged from `api/openapi` and `api/legacy/rest/v2` has every `$ref` resolved. A name defined in two files is a problem, except:
+
+- `Query`, `Mutation` and `Subscription` may be defined in both `api/graphql` and `api/legacy/graphql/v2/common.graphqls`, so that code generation on `api/graphql` alone has the base type. The fields are combined, and a field name on both sides is a problem. Do not declare `schema` in `api/graphql`: `common.graphqls` of the legacy files does.
+- A scalar or directive defined on both sides must be identical.
+
+A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
 ## Schema PR of an entity
 

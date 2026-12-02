@@ -543,33 +543,122 @@ func gqlMerge(dirs ...string) (*ast.SchemaDocument, []string, error) {
 	if len(paths) == 0 {
 		return nil, nil, fmt.Errorf("no %s file in %s", gqlExt, strings.Join(dirs, ", "))
 	}
-	merged := &ast.SchemaDocument{}
-	var problems []string
-	defined := map[string]string{}
-	for _, p := range paths {
+	docs := make([]*ast.SchemaDocument, len(paths))
+	labels := make([]string, len(paths))
+	all := &ast.SchemaDocument{}
+	for i, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, nil, err
 		}
-		label := filepath.Join(filepath.Base(filepath.Dir(p)), filepath.Base(p))
-		doc, err := parseGQL(label, data)
-		if err != nil {
+		labels[i] = filepath.Join(filepath.Base(filepath.Dir(p)), filepath.Base(p))
+		if docs[i], err = parseGQL(labels[i], data); err != nil {
 			return nil, nil, err
 		}
+		all.Schema = append(all.Schema, docs[i].Schema...)
+		all.SchemaExtension = append(all.SchemaExtension, docs[i].SchemaExtension...)
+	}
+	roots := gqlRoots(all)
+
+	merged := &ast.SchemaDocument{}
+	var problems []string
+	defined := map[string]*ast.Definition{}
+	definedIn := map[string]string{}
+	directives := map[string]string{}
+	for i, doc := range docs {
+		label := labels[i]
 		for _, d := range doc.Definitions {
-			if prev, dup := defined[d.Name]; dup {
-				problems = append(problems, fmt.Sprintf("graphql: type %s is defined in %s and %s", d.Name, prev, label))
+			prev, dup := defined[d.Name]
+			switch {
+			case !dup:
+				cp := *d
+				defined[d.Name] = &cp
+				definedIn[d.Name] = label
+				merged.Definitions = append(merged.Definitions, &cp)
+			case roots[d.Name]:
+				have := map[string]bool{}
+				for _, f := range prev.Fields {
+					have[f.Name] = true
+				}
+				for _, f := range d.Fields {
+					if have[f.Name] {
+						problems = append(problems, fmt.Sprintf("graphql: field %s.%s is defined in %s and %s", d.Name, f.Name, definedIn[d.Name], label))
+						continue
+					}
+					prev.Fields = append(prev.Fields, f)
+				}
+			case d.Kind == ast.Scalar && prev.Kind == ast.Scalar && sameText(&ast.SchemaDocument{Definitions: ast.DefinitionList{prev}}, &ast.SchemaDocument{Definitions: ast.DefinitionList{d}}):
+			default:
+				problems = append(problems, fmt.Sprintf("graphql: type %s is defined in %s and %s", d.Name, definedIn[d.Name], label))
 			}
-			defined[d.Name] = label
+		}
+		for _, d := range doc.Directives {
+			text := formatGQL(&ast.SchemaDocument{Directives: ast.DirectiveDefinitionList{d}})
+			if prev, dup := directives[d.Name]; dup {
+				if prev != text {
+					problems = append(problems, fmt.Sprintf("graphql: directive @%s is defined differently in %s", d.Name, label))
+				}
+				continue
+			}
+			directives[d.Name] = text
+			merged.Directives = append(merged.Directives, d)
 		}
 		merged.Schema = append(merged.Schema, doc.Schema...)
 		merged.SchemaExtension = append(merged.SchemaExtension, doc.SchemaExtension...)
-		merged.Directives = append(merged.Directives, doc.Directives...)
 		merged.DirectiveExtensions = append(merged.DirectiveExtensions, doc.DirectiveExtensions...)
-		merged.Definitions = append(merged.Definitions, doc.Definitions...)
 		merged.Extensions = append(merged.Extensions, doc.Extensions...)
 	}
 	return merged, problems, nil
+}
+
+func sameText(a, b *ast.SchemaDocument) bool {
+	return formatGQL(a) == formatGQL(b)
+}
+
+// dropEmptyRoots removes the root types that have no field in the merged
+// schema, from the definitions and from the `schema` definition.
+func dropEmptyRoots(doc *ast.SchemaDocument) {
+	roots := gqlRoots(doc)
+	fields := map[string]int{}
+	for _, d := range doc.Definitions {
+		fields[d.Name] += len(d.Fields)
+	}
+	for _, d := range doc.Extensions {
+		fields[d.Name] += len(d.Fields)
+	}
+	empty := map[string]bool{}
+	for n := range roots {
+		if fields[n] == 0 {
+			empty[n] = true
+		}
+	}
+	if len(empty) == 0 {
+		return
+	}
+	keep := func(list ast.DefinitionList) ast.DefinitionList {
+		var out ast.DefinitionList
+		for _, d := range list {
+			if !empty[d.Name] {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	doc.Definitions = keep(doc.Definitions)
+	doc.Extensions = keep(doc.Extensions)
+	prune := func(list ast.SchemaDefinitionList) {
+		for _, sd := range list {
+			var ops ast.OperationTypeDefinitionList
+			for _, op := range sd.OperationTypes {
+				if !empty[op.Type] {
+					ops = append(ops, op)
+				}
+			}
+			sd.OperationTypes = ops
+		}
+	}
+	prune(doc.Schema)
+	prune(doc.SchemaExtension)
 }
 
 // canonicalGQL maps each element of the schema to its formatted text. The
@@ -716,6 +805,7 @@ func gqlCheck(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	dropEmptyRoots(merged)
 	if err := validateGQL(merged); err != nil {
 		problems = append(problems, "graphql: "+strings.ReplaceAll(err.Error(), "\n", "\ngraphql: "))
 	}
