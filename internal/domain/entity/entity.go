@@ -2,7 +2,6 @@
 package entity
 
 import (
-	"database/sql/driver"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -64,12 +63,6 @@ func (id *ID[K]) UnmarshalText(b []byte) error {
 	id.v = v
 	return nil
 }
-
-// Scan implements sql.Scanner.
-func (id *ID[K]) Scan(src any) error { return id.v.Scan(src) }
-
-// Value implements driver.Valuer.
-func (id ID[K]) Value() (driver.Value, error) { return id.v.Value() }
 
 // RuntimeID is an identifier whose kind is known only at runtime.
 type RuntimeID struct {

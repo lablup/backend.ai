@@ -1,7 +1,6 @@
 package entity
 
 import (
-	"database/sql/driver"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -51,9 +50,3 @@ func (id *FieldID[F]) UnmarshalText(b []byte) error {
 	id.v = v
 	return nil
 }
-
-// Scan implements sql.Scanner.
-func (id *FieldID[F]) Scan(src any) error { return id.v.Scan(src) }
-
-// Value implements driver.Valuer.
-func (id FieldID[F]) Value() (driver.Value, error) { return id.v.Value() }

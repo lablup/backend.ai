@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
@@ -122,49 +121,6 @@ func TestTextRoundTrip(t *testing.T) {
 	}
 }
 
-func TestScanValueRoundTrip(t *testing.T) {
-	in := entity.NewID[entity.DomainKind](sample)
-	v, err := in.Value()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out entity.DomainID
-	if err := out.Scan(v); err != nil {
-		t.Fatal(err)
-	}
-	if out != in {
-		t.Fatalf("out = %v", out)
-	}
-	if err := out.Scan(sample[:]); err != nil || out.UUID() != sample {
-		t.Fatalf("scan of 16 bytes: %v %v", out, err)
-	}
-	if err := out.Scan(nil); err != nil && out.UUID() != uuid.Nil {
-		t.Fatalf("scan of nil kept a value: %v", out)
-	}
-	if err := out.Scan(42); err == nil {
-		t.Fatal("expected an error for an int source")
-	}
-}
-
-// The pgx type map encodes and decodes the ID through the database/sql interfaces.
-func TestPgxRoundTrip(t *testing.T) {
-	m := pgtype.NewMap()
-	in := entity.NewID[entity.DomainKind](sample)
-	for _, format := range []int16{pgtype.TextFormatCode, pgtype.BinaryFormatCode} {
-		buf, err := m.Encode(pgtype.UUIDOID, format, in, nil)
-		if err != nil {
-			t.Fatalf("format %d encode: %v", format, err)
-		}
-		var out entity.DomainID
-		if err := m.Scan(pgtype.UUIDOID, format, buf, &out); err != nil {
-			t.Fatalf("format %d scan: %v", format, err)
-		}
-		if out != in {
-			t.Fatalf("format %d: out = %v", format, out)
-		}
-	}
-}
-
 type testField struct{}
 
 func (testField) FieldType() entity.Type { return "test_field" }
@@ -184,11 +140,6 @@ func TestFieldID(t *testing.T) {
 	}
 	if _, err := entity.ParseFieldID[testField]("x"); err == nil {
 		t.Fatal("expected a parse error")
-	}
-	v, _ := in.Value()
-	var scanned entity.FieldID[testField]
-	if err := scanned.Scan(v); err != nil || scanned != in {
-		t.Fatalf("scanned = %v, err = %v", scanned, err)
 	}
 }
 
