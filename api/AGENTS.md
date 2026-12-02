@@ -46,7 +46,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
 - gqlgen moves code that is not a resolver out of a `*.resolvers.go` file. Put helpers in another file of the package.
 - gqlgen rejects a root type with no field. `common.graphqls` has `Query` only. The schema PR of the first entity with a mutation (or subscription) adds `type Mutation` (or `type Subscription`) to `common.graphqls`; the entity files then `extend` it.
 - oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
-- A GraphQL connection is per entity: `<X>Connection { pageInfo: PageInfo!, edges: [<X>Edge!]!, count: Int! }` and `<X>Edge { cursor: String!, node: <X>! }`. The page arguments are `before`, `after`, `first`, `last`, `limit`, `offset` on the field, in this order, each defaulting to `null`. A REST search body takes the `PageInput` schema and answers with `PageResult` plus `items`.
+- A GraphQL connection is per entity: `<X>Connection { pageInfo: PageInfo!, edges: [<X>Edge!]!, count: Int! }` and `<X>Edge { node: <X>! }`. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`. A list or search has no cursor; an entity that needs one gets a separate operation next to its search. A REST search body takes the `PageInput` schema and answers with `PageResult` plus `items`.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
 
 ## Serving

@@ -22,14 +22,21 @@ var (
 	ErrColumnsMissing   = errors.New("the query selects no column")
 )
 
-// Ref is a column of a table: the table of the Spec or a table of its Joins.
+// Ref is a column of a table: the table of the Spec or a table of its Joins. Nullable
+// marks a column that may hold NULL: an order by it puts the NULL rows last.
 type Ref struct {
-	Table  schema.Table
-	Column schema.Column
+	Table    schema.Table
+	Column   schema.Column
+	Nullable bool
 }
 
 // Col returns the Ref of the column c of the table t.
 func Col(t schema.Table, c schema.Column) Ref { return Ref{Table: t, Column: c} }
+
+// NullableCol returns the Ref of the nullable column c of the table t.
+func NullableCol(t schema.Table, c schema.Column) Ref {
+	return Ref{Table: t, Column: c, Nullable: true}
+}
 
 // Join reaches a to-one relation for ordering: the rows of Table whose Remote column
 // equals the Local column of the Spec table, joined with LEFT JOIN. Remote must be unique.
@@ -57,7 +64,7 @@ type SpecOption func(*Spec)
 // WithEntity sets the entity type that the errors of the search carry. Required.
 func WithEntity(t entity.Type) SpecOption { return func(s *Spec) { s.entity = t } }
 
-// WithID sets the id column. It is the last key of every order and of the cursor. Required.
+// WithID sets the id column. It is the last key of every order. Required.
 func WithID(c schema.Column) SpecOption { return func(s *Spec) { s.id = c } }
 
 // WithCreatedAt sets the column of the default order (created_at DESC). Required.

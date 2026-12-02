@@ -40,20 +40,17 @@ type ComplexityRoot struct {
 	}
 
 	FrameEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
+		Node func(childComplexity int) int
 	}
 
 	PageInfo struct {
-		EndCursor       func(childComplexity int) int
 		HasNextPage     func(childComplexity int) int
 		HasPreviousPage func(childComplexity int) int
-		StartCursor     func(childComplexity int) int
 	}
 
 	Query struct {
 		Frame  func(childComplexity int, id string) int
-		Frames func(childComplexity int, before *string, after *string, first *int, last *int, limit *int, offset *int) int
+		Frames func(childComplexity int, limit *int, offset *int) int
 		Node   func(childComplexity int, id string) int
 		Nodes  func(childComplexity int, ids []string) int
 	}
@@ -105,12 +102,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FrameConnection.PageInfo(childComplexity), true
 
-	case "FrameEdge.cursor":
-		if e.ComplexityRoot.FrameEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.FrameEdge.Cursor(childComplexity), true
 	case "FrameEdge.node":
 		if e.ComplexityRoot.FrameEdge.Node == nil {
 			break
@@ -118,12 +109,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FrameEdge.Node(childComplexity), true
 
-	case "PageInfo.endCursor":
-		if e.ComplexityRoot.PageInfo.EndCursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.EndCursor(childComplexity), true
 	case "PageInfo.hasNextPage":
 		if e.ComplexityRoot.PageInfo.HasNextPage == nil {
 			break
@@ -136,12 +121,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PageInfo.HasPreviousPage(childComplexity), true
-	case "PageInfo.startCursor":
-		if e.ComplexityRoot.PageInfo.StartCursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
 
 	case "Query.frame":
 		if e.ComplexityRoot.Query.Frame == nil {
@@ -164,7 +143,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Frames(childComplexity, args["before"].(*string), args["after"].(*string), args["first"].(*int), args["last"].(*int), args["limit"].(*int), args["offset"].(*int)), true
+		return e.ComplexityRoot.Query.Frames(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
 
 	case "Query.node":
 		if e.ComplexityRoot.Query.Node == nil {
@@ -280,21 +259,13 @@ Information to aid in pagination.
 """
 type PageInfo {
   """
-  When paginating forwards, are there more items?
+  Is there a page after this one?
   """
   hasNextPage: Boolean!
   """
-  When paginating backwards, are there more items?
+  Is there a page before this one?
   """
   hasPreviousPage: Boolean!
-  """
-  When paginating backwards, the cursor to continue.
-  """
-  startCursor: String
-  """
-  When paginating forwards, the cursor to continue.
-  """
-  endCursor: String
 }
 
 """
@@ -325,7 +296,6 @@ type Frame implements Node {
 }
 
 type FrameEdge {
-  cursor: String!
   node: Frame!
 }
 
@@ -337,7 +307,7 @@ type FrameConnection {
 
 extend type Query {
   frame(id: ID!): Frame
-  frames(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): FrameConnection
+  frames(limit: Int = null, offset: Int = null): FrameConnection
 }
 `, BuiltIn: false},
 }
@@ -371,8 +341,6 @@ func (ec *executionContext) childFields_FrameConnection(ctx context.Context, fie
 
 func (ec *executionContext) childFields_FrameEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_FrameEdge_cursor(ctx, field)
 	case "node":
 		return ec.fieldContext_FrameEdge_node(ctx, field)
 	}
@@ -385,10 +353,6 @@ func (ec *executionContext) childFields_PageInfo(ctx context.Context, field grap
 		return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
 	case "hasPreviousPage":
 		return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
-	case "startCursor":
-		return ec.fieldContext_PageInfo_startCursor(ctx, field)
-	case "endCursor":
-		return ec.fieldContext_PageInfo_endCursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
 }

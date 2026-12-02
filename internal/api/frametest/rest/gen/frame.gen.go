@@ -23,49 +23,27 @@ type Frame struct {
 
 // FrameSearchResult defines model for FrameSearchResult.
 type FrameSearchResult struct {
-	// EndCursor The cursor of the last row of the page.
-	EndCursor       *string `json:"endCursor,omitempty"`
 	HasNextPage     bool    `json:"hasNextPage"`
 	HasPreviousPage *bool   `json:"hasPreviousPage,omitempty"`
 	Items           []Frame `json:"items"`
-
-	// StartCursor The cursor of the first row of the page.
-	StartCursor *string `json:"startCursor,omitempty"`
 
 	// TotalCount The number of rows that match the filter.
 	TotalCount int `json:"totalCount"`
 }
 
-// PageInput The page arguments of a search. Give the offset form (limit, offset) or the cursor form (first, after, last, before); mixing the two is a 400. With no argument the page is limit 10, offset 0.
+// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
 type PageInput struct {
-	// After The cursor to continue after.
-	After *string `json:"after,omitempty"`
-
-	// Before The cursor to continue before.
-	Before *string `json:"before,omitempty"`
-
-	// First The number of rows after the cursor.
-	First *int `json:"first,omitempty"`
-
-	// Last The number of rows before the cursor.
-	Last *int `json:"last,omitempty"`
-
-	// Limit The number of rows of the offset form.
+	// Limit The number of rows of the page.
 	Limit *int `json:"limit,omitempty"`
 
-	// Offset The number of rows to skip in the offset form.
+	// Offset The number of rows to skip.
 	Offset *int `json:"offset,omitempty"`
 }
 
 // PageResult The page fields of a search result. A result schema adds `items` with allOf.
 type PageResult struct {
-	// EndCursor The cursor of the last row of the page.
-	EndCursor       *string `json:"endCursor,omitempty"`
-	HasNextPage     bool    `json:"hasNextPage"`
-	HasPreviousPage *bool   `json:"hasPreviousPage,omitempty"`
-
-	// StartCursor The cursor of the first row of the page.
-	StartCursor *string `json:"startCursor,omitempty"`
+	HasNextPage     bool  `json:"hasNextPage"`
+	HasPreviousPage *bool `json:"hasPreviousPage,omitempty"`
 
 	// TotalCount The number of rows that match the filter.
 	TotalCount int `json:"totalCount"`

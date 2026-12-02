@@ -62,17 +62,16 @@ There is no query yet, so `store/postgres/sql` has no `go:generate` line (sqlc f
 
 ## Search frame
 
-`store/postgres/search` builds every admin search, scoped search and aggregate. A store calls `search.AdminSearch` or `search.ScopedSearch` (separate functions, one per store method) with the entity `Spec`, a `Query` and a scan function that calls `Row.Scan` once.
+`store/postgres/search` builds every admin search, scoped search and aggregate. A store builds `search.New[T](spec, scan)` once in its constructor (the scan function calls `Row.Scan` once) and calls `Admin(ctx, db, q)` or `Scoped(ctx, db, scopes, q)` (separate methods, one per store method) with a `Query`.
 
 | Part | Rule |
 |---|---|
 | `Spec` | One per entity: `NewSpec(schema.<Table>, WithEntity, WithID, WithCreatedAt, ...)`. `WithScope(type, column)` maps a scope type to its column, `WithJoin` adds a to-one relation an order may reach, `WithExclude` sets the condition every search applies (the exclusion of deleted rows), `WithMaxLimit` sets the page limit (default 100). Build it in the store constructor, not in a package variable |
 | `Cond` | `Eq`, `IsNull`, `Match`, `And`, `Or`, `Not`, `Exists`. A column is a `schema.Column`, a value is a bind argument. The zero `Cond` is no condition and `And` drops it. `Eq` of nil, `Match` of an empty filter, `Or` or `Not` with an empty condition, and `Exists` inside `Exists` are `errcode.InvalidInput`. `Exists` is one level deep |
-| Scope | `ScopedSearch` takes the scope list. An empty list and a scope type without `WithScope` are errors; admin reads use `AdminSearch` |
-| Page | No argument gives `query.DefaultLimit`; a limit over `WithMaxLimit` and a mix of offset and cursor arguments are `errcode.InvalidInput`. Cursor arguments are forward (`First`, `After`) or backward (`Last`, `Before`), not both |
-| Total | `Result.Total` counts the rows of the scope and the condition, not the cursor position. It comes in the same statement as the rows; an empty page reads it with one more query |
+| Scope | `Scoped` takes the scope list. An empty list and a scope type without `WithScope` are errors; admin reads use `Admin` |
+| Page | `Limit` and `Offset` only; no cursor. No argument gives `query.DefaultLimit`; a limit over `WithMaxLimit` and a negative limit or offset are `errcode.InvalidInput`. An entity that needs a cursor gets a separate operation next to search |
+| Total | `Result.Total` counts the rows of the scope and the condition, not the page. It comes in the same statement as the rows; an empty page reads it with one more query |
 | Order | Map each order field of the entity to a `Ref` in a `search.OrderMap[F]` and turn the request with `search.Resolve`. No order gives `created_at DESC`. The frame adds the id as the last key in the direction of the last order key. An empty list, an unknown field and a field given twice are `errcode.InvalidInput` |
-| Order column | Index it as `(column, id)`. It must be `NOT NULL`: the cursor compares column values, so a NULL fails the search. A nested order reaches the column of a `WithJoin` table (LEFT JOIN on a unique remote column, one level) |
-| Cursor | `base64.RawURLEncoding` of the key values, the id of the row and a hash of the order, so it passes in a query string. A cursor made for another order or a malformed one is `errcode.InvalidInput` |
+| Order column | Index it as `(column, id)`. Map a nullable column with `search.NullableCol`: the order is `NULLS LAST` in both directions and the id key breaks the ties, so index a nullable column as `(column NULLS LAST, id)` and `(column DESC NULLS LAST, id DESC)`. A nested order reaches the column of a `WithJoin` table (LEFT JOIN on a unique remote column, one level) |
 
 Tests: use `dbtest.New` with tables created in the test. Call `searchtest.CheckOrderIndexes(t, pool, spec, orderMap)` in the test of an entity store: it fails when the first page of an order by any field, in both directions, has a `Seq Scan` with sequential scans turned off.

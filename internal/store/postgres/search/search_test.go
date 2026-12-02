@@ -1,10 +1,8 @@
 package search_test
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -221,7 +219,7 @@ func TestOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(c.order, query.Page{Limit: ptr(20)}, search.Cond{}), scanItem)
+			res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(c.order, query.Page{Limit: ptr(20)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -254,7 +252,7 @@ func TestOffsetPage(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, c.page, search.Cond{}), scanItem)
+			res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(nil, c.page, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -268,132 +266,63 @@ func TestOffsetPage(t *testing.T) {
 	}
 }
 
-func TestCursorRoundTrip(t *testing.T) {
+func TestNullableOrderPutsNullsLast(t *testing.T) {
 	pool := seed(t)
+	ctx := t.Context()
+	for n, note := range map[int]string{1: "b", 3: "a", 5: "b"} {
+		if _, err := pool.Exec(ctx, `UPDATE search_items SET note = $2 WHERE id = $1`, uid(n), note); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s := newSpec(t)
-	m := orderMap()
-	mixed, err := search.Resolve(s, m, []query.Order[orderField]{
-		{Field: byName, Direction: query.Asc},
-		{Field: byRank, Direction: query.Desc},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	nested, err := search.Resolve(s, m, []query.Order[orderField]{{Field: byGroupName, Direction: query.Desc}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	note := search.NullableCol(items, colNote())
 	cases := []struct {
-		name  string
-		order []search.OrderBy
-		want  []int
+		name string
+		dir  query.Direction
+		want []int
 	}{
-		{"default", nil, []int{7, 6, 5, 4, 3, 2, 1}},
-		{"mixed directions", mixed, []int{5, 1, 3, 2, 4, 7, 6}},
-		{"nested join", nested, []int{6, 3, 5, 2, 7, 4, 1}},
+		// Rows 1 and 5 tie on "b" and the NULL rows 2, 4, 6 and 7 tie on NULL: the id decides.
+		{"asc", query.Asc, []int{3, 1, 5, 2, 4, 6, 7}},
+		{"desc", query.Desc, []int{5, 1, 3, 7, 6, 4, 2}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var got []int
-			var after *string
-			for pages := 0; ; pages++ {
-				if pages > len(c.want) {
-					t.Fatal("the cursor does not advance")
-				}
-				res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(c.order, query.Page{First: ptr(2), After: after}, search.Cond{}), scanItem)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if res.Total != 7 {
-					t.Fatalf("total = %d, want 7 on every page", res.Total)
-				}
-				if res.HasPrevious != (after != nil) {
-					t.Errorf("has previous = %v after %v", res.HasPrevious, after != nil)
-				}
-				got = append(got, ordinals(res.Items)...)
-				if !res.HasNext {
-					break
-				}
-				after = &res.EndCursor
+			q := adminQuery([]search.OrderBy{{Ref: note, Direction: c.dir}}, query.Page{Limit: ptr(20)}, search.Cond{})
+			stmt, err := s.Statement(q)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !slices.Equal(got, c.want) {
-				t.Errorf("forward pages = %v, want %v", got, c.want)
+			sql := stmt.SQL
+			if !strings.Contains(sql, `"search_items"."note" `+map[query.Direction]string{query.Asc: "ASC", query.Desc: "DESC"}[c.dir]+` NULLS LAST, "search_items"."id"`) {
+				t.Errorf("order clause: %s", sql)
 			}
-
-			// Backward: the last 3, then the 3 before the first of them, and so on.
-			var back [][]int
-			var before *string
-			for pages := 0; ; pages++ {
-				if pages > len(c.want) {
-					t.Fatal("the cursor does not advance")
-				}
-				res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(c.order, query.Page{Last: ptr(3), Before: before}, search.Cond{}), scanItem)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if res.HasNext != (before != nil) {
-					t.Errorf("has next = %v before %v", res.HasNext, before != nil)
-				}
-				back = append(back, ordinals(res.Items))
-				if !res.HasPrevious {
-					break
-				}
-				before = &res.StartCursor
+			res, err := search.New(s, scanItem).Admin(ctx, pool, q)
+			if err != nil {
+				t.Fatal(err)
 			}
-			var flat []int
-			for _, p := range slices.Backward(back) {
-				flat = append(flat, p...)
+			if got := ordinals(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("order = %v, want %v", got, c.want)
 			}
-			if !slices.Equal(flat, c.want) {
-				t.Errorf("backward pages = %v, want %v when joined", back, c.want)
+			paged, err := search.New(s, scanItem).Admin(ctx, pool, adminQuery(q.Order, query.Page{Limit: ptr(3), Offset: ptr(2)}, search.Cond{}))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if wantLast := c.want[len(c.want)-3:]; !slices.Equal(back[0], wantLast) {
-				t.Errorf("last 3 = %v, want %v", back[0], wantLast)
+			if got := ordinals(paged.Items); !slices.Equal(got, c.want[2:5]) {
+				t.Errorf("offset page = %v, want %v", got, c.want[2:5])
 			}
 		})
 	}
-
-	t.Run("cursor past the end is an empty page with the total", func(t *testing.T) {
-		all, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{Limit: ptr(7)}, search.Cond{}), scanItem)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(2), After: &all.EndCursor}, search.Cond{}), scanItem)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(res.Items) != 0 || res.Total != 7 || res.HasNext {
-			t.Errorf("res = %+v", res)
-		}
-	})
 }
 
-func TestCursorRejections(t *testing.T) {
-	pool := seed(t)
+func TestDefaultLimitIsTen(t *testing.T) {
 	s := newSpec(t)
-	byRankOrder, err := search.Resolve(s, orderMap(), []query.Order[orderField]{{Field: byRank, Direction: query.Asc}})
+	stmt, err := s.Statement(search.Query{Columns: itemColumns()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(2)}, search.Cond{}), scanItem)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := map[string]struct {
-		order  []search.OrderBy
-		cursor string
-	}{
-		"not base64":        {nil, "!!!"},
-		"another order":     {byRankOrder, first.EndCursor},
-		"a plain id cursor": {nil, base64.RawURLEncoding.EncodeToString([]byte("cursor:v1:" + uid(1).String()))},
-		"padded base64":     {nil, base64.StdEncoding.EncodeToString([]byte("cursor:v2:{}"))},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			cursor := c.cursor
-			_, err := search.AdminSearch(t.Context(), pool, s, adminQuery(c.order, query.Page{First: ptr(2), After: &cursor}, search.Cond{}), scanItem)
-			wantKind(t, err, errcode.InvalidInput)
-		})
+	args := stmt.Args
+	if got := args[len(args)-1]; got != query.DefaultLimit+1 {
+		t.Fatalf("limit argument = %v, want %d (the default limit and one more row to tell a next page)", got, query.DefaultLimit+1)
 	}
 }
 
@@ -430,7 +359,7 @@ func TestFilters(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.AdminSearch(t.Context(), pool, c.spec, adminQuery(nil, query.Page{Limit: ptr(20)}, c.cond), scanItem)
+			res, err := search.New(c.spec, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: ptr(20)}, c.cond))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -445,33 +374,6 @@ func TestFilters(t *testing.T) {
 }
 
 func colNote() schema.Column { return "note" }
-
-func TestCursorIsURLSafe(t *testing.T) {
-	pool := seed(t)
-	s := newSpec(t)
-	res, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(3)}, search.Cond{}), scanItem)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []string{res.StartCursor, res.EndCursor} {
-		if c == "" || strings.ContainsAny(c, "+/=") || url.QueryEscape(c) != c {
-			t.Errorf("cursor %q is not URL-safe", c)
-		}
-		if _, err := base64.RawURLEncoding.DecodeString(c); err != nil {
-			t.Errorf("cursor %q: %v", c, err)
-		}
-	}
-	// The cursor survives a query string.
-	got, err := url.ParseQuery("after=" + res.EndCursor)
-	if err != nil {
-		t.Fatal(err)
-	}
-	after := got.Get("after")
-	next, err := search.AdminSearch(t.Context(), pool, s, adminQuery(nil, query.Page{First: ptr(3), After: &after}, search.Cond{}), scanItem)
-	if err != nil || !slices.Equal(ordinals(next.Items), []int{4, 3, 2}) {
-		t.Fatalf("next = %v, %v", ordinals(next.Items), err)
-	}
-}
 
 func TestScopedSearch(t *testing.T) {
 	pool := seed(t)
@@ -490,7 +392,7 @@ func TestScopedSearch(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.ScopedSearch(t.Context(), pool, s, c.scopes, adminQuery(nil, query.Page{}, c.cond), scanItem)
+			res, err := search.New(s, scanItem).Scoped(t.Context(), pool, c.scopes, adminQuery(nil, query.Page{}, c.cond))
 			if err != nil {
 				t.Fatal(err)
 			}

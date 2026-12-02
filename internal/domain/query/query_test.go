@@ -1,7 +1,6 @@
 package query_test
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -21,17 +20,10 @@ func TestPageValidate(t *testing.T) {
 		want error
 	}{
 		{"empty", query.Page{}, nil},
-		{"offset mode", query.Page{Limit: ptr(5), Offset: ptr(10)}, nil},
-		{"cursor mode", query.Page{First: ptr(5), After: ptr("c")}, nil},
-		{"limit with first", query.Page{Limit: ptr(5), First: ptr(5)}, query.ErrPageMixed},
-		{"offset with after", query.Page{Offset: ptr(1), After: ptr("c")}, query.ErrPageMixed},
-		{"limit with before", query.Page{Limit: ptr(1), Before: ptr("c")}, query.ErrPageMixed},
-		{"negative limit", query.Page{Limit: ptr(-1)}, query.ErrPageNegative},
-		{"negative first", query.Page{First: ptr(-1)}, query.ErrPageNegative},
-		{"negative offset", query.Page{Offset: ptr(-1)}, query.ErrPageNegative},
-		{"negative last", query.Page{Last: ptr(-1)}, query.ErrPageNegative},
-		{"first with last", query.Page{First: ptr(1), Last: ptr(1)}, query.ErrPageDirection},
+		{"limit and offset", query.Page{Limit: ptr(5), Offset: ptr(10)}, nil},
 		{"zero limit", query.Page{Limit: ptr(0)}, nil},
+		{"negative limit", query.Page{Limit: ptr(-1)}, query.ErrPageNegative},
+		{"negative offset", query.Page{Offset: ptr(-1)}, query.ErrPageNegative},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -42,13 +34,7 @@ func TestPageValidate(t *testing.T) {
 	}
 }
 
-func TestPageModeAndLimit(t *testing.T) {
-	if (query.Page{}).Mode() != query.ModeOffset {
-		t.Fatal("empty page must be the offset mode")
-	}
-	if (query.Page{After: ptr("c")}).Mode() != query.ModeCursor {
-		t.Fatal("After must select the cursor mode")
-	}
+func TestPageEffective(t *testing.T) {
 	cases := []struct {
 		page   query.Page
 		limit  int
@@ -56,9 +42,7 @@ func TestPageModeAndLimit(t *testing.T) {
 	}{
 		{query.Page{}, query.DefaultLimit, 0},
 		{query.Page{Limit: ptr(3), Offset: ptr(6)}, 3, 6},
-		{query.Page{First: ptr(7)}, 7, 0},
-		{query.Page{Last: ptr(8)}, 8, 0},
-		{query.Page{After: ptr("c")}, query.DefaultLimit, 0},
+		{query.Page{Offset: ptr(4)}, query.DefaultLimit, 4},
 	}
 	for _, c := range cases {
 		if got := c.page.EffectiveLimit(); got != c.limit {
@@ -70,32 +54,6 @@ func TestPageModeAndLimit(t *testing.T) {
 	}
 	if query.DefaultLimit != 10 {
 		t.Fatalf("DefaultLimit = %d", query.DefaultLimit)
-	}
-}
-
-func TestCursorRoundTrip(t *testing.T) {
-	id := uuid.MustParse("7a3f5b1e-0c2d-4e8a-9b6f-1d2c3e4f5a6b")
-	cursor := query.EncodeCursor(id)
-	raw, err := base64.StdEncoding.DecodeString(cursor)
-	if err != nil || string(raw) != "cursor:v1:"+id.String() {
-		t.Fatalf("cursor = %q (%v)", raw, err)
-	}
-	got, err := query.DecodeCursor(cursor)
-	if err != nil || got != id {
-		t.Fatalf("got %v, %v", got, err)
-	}
-}
-
-func TestDecodeCursorInvalid(t *testing.T) {
-	cases := map[string]string{
-		"not base64":   "!!!",
-		"wrong prefix": base64.StdEncoding.EncodeToString([]byte("cursor:v2:" + uuid.Must(uuid.NewV7()).String())),
-		"not a uuid":   base64.StdEncoding.EncodeToString([]byte("cursor:v1:abc")),
-	}
-	for name, cursor := range cases {
-		if _, err := query.DecodeCursor(cursor); !errors.Is(err, query.ErrCursorInvalid) {
-			t.Errorf("%s: err = %v", name, err)
-		}
 	}
 }
 

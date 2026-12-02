@@ -19,12 +19,12 @@
 <polygon class="ah" points="334,134 346,134 340,140"/>
 <rect class="acc" x="30" y="140" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="161.0" text-anchor="middle">filter, order, pagination</text>
-<text class="s" x="340.0" y="179.0" text-anchor="middle">cursor(first, after, last, before)와 offset(limit, offset) 중 한 방식</text>
-<text class="s" x="340.0" y="197.0" text-anchor="middle">섞으면 오류, 인자가 없으면 limit 10, offset 0</text>
+<text class="s" x="340.0" y="179.0" text-anchor="middle">offset(limit, offset) 방식만</text>
+<text class="s" x="340.0" y="197.0" text-anchor="middle">인자가 없으면 limit 10, offset 0</text>
 <path class="ac" d="M340 210 L340 234"/>
 <polygon class="ah" points="334,228 346,228 340,234"/>
 <rect class="box" x="30" y="234" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="255.0" text-anchor="middle">결과</text>
-<text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount, hasNextPage. cursor 모드는 정렬이 고정</text>
+<text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount, hasNextPage</text>
 <text class="s" x="340.0" y="291.0" text-anchor="middle">soft delete 한 행은 목록에서 빠지고 filter 로 포함</text>
 </svg>

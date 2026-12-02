@@ -17,7 +17,6 @@ import (
 	frameresolver "github.com/lablup/backend.ai/internal/api/frametest/graphql/resolver"
 	framerest "github.com/lablup/backend.ai/internal/api/frametest/rest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/postgres"
@@ -111,15 +110,10 @@ func TestRESTSearchPages(t *testing.T) {
 			t.Fatalf("result = %v", got)
 		}
 	})
-	t.Run("cursor form continues after the cursor", func(t *testing.T) {
-		first := search(`{"first":2}`)
-		cursor := first["endCursor"].(string)
-		if want := query.EncodeCursor(frameID(2).UUID()); cursor != want {
-			t.Fatalf("endCursor = %q, want %q", cursor, want)
-		}
-		next := search(fmt.Sprintf(`{"first":2,"after":%q}`, cursor))
-		if names := items(next); strings.Join(names, ",") != "frame-3,frame-4" {
-			t.Fatalf("result = %v", next)
+	t.Run("offset past the page continues", func(t *testing.T) {
+		got := search(`{"limit":2,"offset":3}`)
+		if names := items(got); strings.Join(names, ",") != "frame-4,frame-5" || got["hasNextPage"] != false || got["hasPreviousPage"] != true {
+			t.Fatalf("result = %v", got)
 		}
 	})
 }
@@ -138,7 +132,7 @@ func TestRESTErrorsTakeTheProblemShape(t *testing.T) {
 	}{
 		{"errcode not found", http.MethodGet, "/v2/frames/" + frameID(9).String(), "", 404, "frame_read_not-found", true, ""},
 		{"param does not bind", http.MethodGet, "/v2/frames/not-a-uuid", "", 400, "request_parse_bad-request", true, ""},
-		{"mixed page forms", http.MethodPost, "/v2/frames/search", `{"limit":1,"first":1}`, 400, "pagination_search_bad-request", true, ""},
+		{"negative offset", http.MethodPost, "/v2/frames/search", `{"offset":-1}`, 400, "pagination_search_bad-request", true, ""},
 		{"body does not decode", http.MethodPost, "/v2/frames/search", `{`, 400, "request_parse_bad-request", true, ""},
 		{"error without errcode", http.MethodGet, "/v2/frames/" + frametest.BrokenID().String(), "", 500, "server_handle_internal", false, ""},
 		{"unmoved path", http.MethodGet, "/v2/domains", "", 404, "route_dispatch_not-found", true, ""},
@@ -198,14 +192,14 @@ func TestGraphQLOperationResponds(t *testing.T) {
 		t.Fatalf("response = %v", got)
 	}
 
-	conn := gql(t, h, `{ frames(first: 2) { count pageInfo { hasNextPage endCursor } edges { cursor node { name } } } }`)
+	conn := gql(t, h, `{ frames(limit: 2) { count pageInfo { hasNextPage hasPreviousPage } edges { node { name } } } }`)
 	frames := conn["data"].(map[string]any)["frames"].(map[string]any)
 	edges := frames["edges"].([]any)
 	if frames["count"] != float64(5) || len(edges) != 2 || frames["pageInfo"].(map[string]any)["hasNextPage"] != true {
 		t.Fatalf("response = %v", conn)
 	}
-	if want := query.EncodeCursor(frameID(2).UUID()); edges[1].(map[string]any)["cursor"] != want {
-		t.Fatalf("cursor = %v, want %s", edges[1], want)
+	if name := edges[1].(map[string]any)["node"].(map[string]any)["name"]; name != "frame-2" {
+		t.Fatalf("second edge = %v", edges[1])
 	}
 }
 
@@ -233,7 +227,7 @@ func TestGraphQLErrorsTakeTheErrorShape(t *testing.T) {
 		{"errcode not found", fmt.Sprintf(`{ frame(id: %q) { id } }`, frameRelayID(9)), "frame_read_not-found", "no such frame"},
 		{"relay id does not decode", `{ frame(id: "!!!") { id } }`, "relay_read_bad-request", ""},
 		{"relay id of another type", fmt.Sprintf(`{ frame(id: %q) { id } }`, compat.EncodeRelayID("Other", frameID(1).UUID())), "relay_read_bad-request", ""},
-		{"mixed page forms", `{ frames(limit: 1, first: 1) { count } }`, "pagination_search_bad-request", ""},
+		{"negative offset", `{ frames(offset: -1) { count } }`, "pagination_search_bad-request", ""},
 		{"error without errcode", fmt.Sprintf(`{ frame(id: %q) { id } }`, compat.EncodeID("Frame", frametest.BrokenID())), "server_handle_internal", "Internal Server Error"},
 	}
 	for _, tt := range tests {

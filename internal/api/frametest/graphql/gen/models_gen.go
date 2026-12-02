@@ -34,20 +34,15 @@ type FrameConnection struct {
 }
 
 type FrameEdge struct {
-	Cursor string `json:"cursor"`
-	Node   *Frame `json:"node"`
+	Node *Frame `json:"node"`
 }
 
 // Information to aid in pagination.
 type PageInfo struct {
-	// When paginating forwards, are there more items?
+	// Is there a page after this one?
 	HasNextPage bool `json:"hasNextPage"`
-	// When paginating backwards, are there more items?
+	// Is there a page before this one?
 	HasPreviousPage bool `json:"hasPreviousPage"`
-	// When paginating backwards, the cursor to continue.
-	StartCursor *string `json:"startCursor,omitempty"`
-	// When paginating forwards, the cursor to continue.
-	EndCursor *string `json:"endCursor,omitempty"`
 }
 
 type Query struct {

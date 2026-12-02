@@ -20,21 +20,13 @@ Information to aid in pagination.
 """
 type PageInfo {
   """
-  When paginating forwards, are there more items?
+  Is there a page after this one?
   """
   hasNextPage: Boolean!
   """
-  When paginating backwards, are there more items?
+  Is there a page before this one?
   """
   hasPreviousPage: Boolean!
-  """
-  When paginating backwards, the cursor to continue.
-  """
-  startCursor: String
-  """
-  When paginating forwards, the cursor to continue.
-  """
-  endCursor: String
 }
 
 """

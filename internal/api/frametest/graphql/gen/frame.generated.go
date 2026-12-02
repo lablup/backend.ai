@@ -155,29 +155,6 @@ func (ec *executionContext) fieldContext_FrameConnection_count(_ context.Context
 	return graphql.NewScalarFieldContext("FrameConnection", field, false, false, "Int")
 }
 
-func (ec *executionContext) _FrameEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *FrameEdge) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FrameEdge_cursor(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Cursor, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_FrameEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("FrameEdge", field, false, false, "String")
-}
-
 func (ec *executionContext) _FrameEdge_node(ctx context.Context, field graphql.CollectedField, obj *FrameEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -314,11 +291,6 @@ func (ec *executionContext) _FrameEdge(ctx context.Context, sel ast.SelectionSet
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("FrameEdge")
-		case "cursor":
-			out.Values[i] = ec._FrameEdge_cursor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
 		case "node":
 			out.Values[i] = ec._FrameEdge_node(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
