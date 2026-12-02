@@ -331,19 +331,40 @@ func TestCheckRESTDeleteAndReplace(t *testing.T) {
 	}
 }
 
-func TestCheckRESTDuplicateSchema(t *testing.T) {
-	root := setup(t)
+func writeNewREST(t *testing.T, root, src string) {
+	t.Helper()
 	newFile := filepath.Join(root, restNewDir, "pages.yaml")
 	if err := os.MkdirAll(filepath.Dir(newFile), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := "paths: {}\ncomponents:\n  schemas:\n    Page:\n      type: object\n"
 	if err := os.WriteFile(newFile, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCheckRESTSharedSchemaIdentical(t *testing.T) {
+	root := setup(t)
+	writeNewREST(t, root, "paths: {}\ncomponents:\n  schemas:\n    Page:\n      properties:\n        total:\n          type: integer\n      type: object\n")
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatalf("identical shared schema: %v", err)
+	}
+}
+
+func TestCheckRESTSharedSchemaDiffers(t *testing.T) {
+	root := setup(t)
+	writeNewREST(t, root, "paths: {}\ncomponents:\n  schemas:\n    Page:\n      type: object\n")
 	err := run([]string{"check", "--root", root})
-	if err == nil || !strings.Contains(err.Error(), "schema Page is defined in") {
-		t.Fatalf("duplicate: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "schema Page is defined differently in") {
+		t.Fatalf("different definition: %v", err)
+	}
+}
+
+func TestCheckRESTSamePathMethodOnBothSides(t *testing.T) {
+	root := setup(t)
+	writeNewREST(t, root, "paths:\n  /v2/users/search:\n    post:\n      responses: {}\n")
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "POST /v2/users/search is defined in") {
+		t.Fatalf("duplicate operation: %v", err)
 	}
 }
 
