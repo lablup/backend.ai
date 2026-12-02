@@ -14,7 +14,7 @@ The manager and the worker are built from the layers below. A request flows from
 
 - Only the `app` packages and the reconcile and runtime base packages import `internal/routine`; `depguard` denies it in the other layers.
 - The package name of an entity subpackage carries the layer suffix (`domainsvc`, `domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
-- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/sql/gen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in "Store generation" below.
+- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/sql/gen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in "Store generation" below; `sql/gen` appears with the first query.
 
 ## Assembly
 
@@ -35,11 +35,25 @@ The manager and the worker are built from the layers below. A request flows from
 | Source | Generated | Command | Rule |
 |---|---|---|---|
 | `migrations/*.sql` | `store/postgres/schema/tables.go` | `go generate ./...` runs `tools/dbschema`, which reads the Up sections of the migrations without a database | `Table` and `Column` constants only: a table is `Domains`, a column is `<Table><Column>` (`DomainsName`) holding the bare column name. A new table or column appears with its migration |
-| `sqlc.yaml`, `store/postgres/sql/queries/*.sql` | `store/postgres/sql/gen` (package `sqlgen`) | `go generate ./...` runs `go tool sqlc generate` (sqlc is pinned by the `tool` directive in `go.mod`) | `go generate ./...` must leave no difference; `generate-diff` checks it |
+| `sqlc.yaml`, `store/postgres/sql/queries/*.sql` | `store/postgres/sql/gen` (package `sqlgen`) | `go tool sqlc generate -f sqlc.yaml` (sqlc is pinned by the `tool` directive in `go.mod`) | `go generate ./...` must leave no difference; `generate-diff` checks it |
 
-- Name a query file `<entity>_service.sql` (the service store writes and reads) or `<entity>_reconcile.sql` (the reconcile store). Every query selects named columns; `SELECT *` and an `INSERT` without a column list are not allowed.
-- Call a generated query with the pool or transaction as the `db` argument: `sqlgen.New().GetDomainIDByName(ctx, db, name)`. A uuid column maps to `github.com/google/uuid.UUID`.
-- A query that needs a dynamic filter or order is not a sqlc query; it goes through `store/postgres/search`.
-- `sqlc vet` checks the queries against a database with the migrations applied: `sqlc/db-prepare` (the query is valid) and the EXPLAIN rule `no-seq-scan` in `sqlc.yaml` (the plan has no `Seq Scan`). `internal/store/postgres/sql` `TestVet` runs it on a `dbtest.New` database, so it runs where the database tests run: on a push to `v2` and locally with `TEST_DATABASE_URL`, not in the pull request gate. A query that must scan a table takes the comment `/* @sqlc-vet-disable */`.
-- `sqlc.yaml` sets `omit_unused_structs: true` (`gen/models.go` holds only the types the queries use) and `analyzer.database: false`, so `go generate` needs no database. Run `sqlc vet` by hand with `SQLC_VET_DATABASE_URL` set to a migrated database.
-- A migration that the parser of `tools/dbschema` does not follow (a statement form other than CREATE, DROP, ALTER TABLE ADD, DROP and RENAME COLUMN, RENAME TO) leaves the constants wrong; `tools/dbschema` `TestMatchesDatabase` compares them with the database and fails then.
+Query rules:
+
+- A query file is `queries/<entity>_service.sql` (the service store) or `queries/<entity>_reconcile.sql` (the reconcile store).
+- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Get<Entity>ByName`, `Update<Entity>`, `RecordIntent<Entity>`. Write the standard operations of the Store interface and no ad-hoc lookup. A dynamic filter or order is not a sqlc query; it goes through `store/postgres/search`.
+- Select and insert named columns; `SELECT *` and an `INSERT` without a column list are not allowed.
+- Call a generated query with the pool or transaction as the `db` argument: `sqlgen.New().GetDomain(ctx, db, id)`. A uuid column maps to `github.com/google/uuid.UUID`.
+- `sqlc.yaml` sets `omit_unused_structs: true` (`gen/models.go` holds only the types the queries use) and `analyzer.database: false`, so generation needs no database.
+
+Checks:
+
+- `sqlc vet` checks the queries against a database with the migrations applied: `sqlc/db-prepare` (the query is valid) and the EXPLAIN rule `no-seq-scan` in `sqlc.yaml` (the plan has no `Seq Scan`). A query that must scan a table takes the comment `/* @sqlc-vet-disable */`.
+- The tests are in `internal/store/postgres/sql` and run where the database tests run: on a push to `v2` and locally with `TEST_DATABASE_URL`, not in the pull request gate. `TestFrame` copies `sqlc.yaml` with the real migrations, generates a query of `testdata/queries` into a temp directory and vets it. `TestFrameVetRejectsSeqScan` checks that the rule fails a scan. `TestVetQueries` vets `queries/` and is skipped while it holds no query.
+- To vet by hand, set `SQLC_VET_DATABASE_URL` to a migrated database and run `go tool sqlc vet -f sqlc.yaml`.
+- `tools/dbschema` follows CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO). Another statement form leaves the constants wrong; `tools/dbschema` `TestMatchesDatabase` compares them with the database and fails then.
+
+There is no query yet, so `store/postgres/sql` has no `go:generate` line (sqlc fails on an empty query directory) and `sql/gen` does not exist. The first store PR (BAI-1703) enables it:
+
+1. Add `queries/<entity>_service.sql` under `internal/store/postgres/sql/`.
+2. Add `//go:generate go tool sqlc generate -f ../../../../sqlc.yaml` to `internal/store/postgres/sql/doc.go`.
+3. Run `go generate ./...` and commit `sql/gen`.
