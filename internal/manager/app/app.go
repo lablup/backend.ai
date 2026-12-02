@@ -86,14 +86,18 @@ type Server struct {
 	stopped bool
 }
 
-// New opens the connection pool and builds the handler. The entity assemblies are
-// called here and their REST handlers and GraphQL resolvers are registered.
+// New opens the connection pool and builds the handler. The REST tags and the GraphQL
+// endpoint are registered under /api (routes.go); the entity assemblies are called
+// there.
 func New(ctx context.Context, c Completed) (*Server, error) {
 	pool, err := postgres.Open(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
+	api := apiHandler(restMounts(), executableSchema())
+	mux.Handle(apiPrefix, api)
+	mux.Handle(apiPrefix+"/", api)
 	return &Server{
 		pool:    pool,
 		handler: mux,

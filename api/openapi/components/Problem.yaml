@@ -1,0 +1,23 @@
+Problem:
+  description: The body of an error response (application/problem+json).
+  properties:
+    data:
+      description: Extra data of the error.
+      type: object
+    error_code:
+      description: "{domain}_{operation}_{detail}, for example domain_read_not-found."
+      type: string
+    msg:
+      description: The reason. Present on a 4xx response only.
+      type: string
+    title:
+      description: The HTTP status text.
+      type: string
+    type:
+      description: A URI that names the problem.
+      type: string
+  required:
+    - type
+    - title
+    - error_code
+  type: object

@@ -8,6 +8,7 @@
 //	go run ./tools/apischema check [--root <dir>]
 //	go run ./tools/apischema compat [--root <dir>]
 //	go run ./tools/apischema relay-schema --out <file> [--root <dir>]
+//	go run ./tools/apischema bundle --tag <tag> --out <file> [--src <dir>] [--root <dir>]
 //
 // The rules and the file layout are in api/AGENTS.md.
 package main
@@ -16,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -30,11 +32,13 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: apischema split|check|compat|relay-schema")
+		return fmt.Errorf("usage: apischema split|check|compat|relay-schema|bundle")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
-	out := fs.String("out", "", "relay-schema: the file to write")
+	out := fs.String("out", "", "relay-schema, bundle: the file to write")
+	tag := fs.String("tag", "", "bundle: the tag, the file <src>/<tag>.yaml")
+	src := fs.String("src", "", "bundle: the directory of the tag file (default <root>/api/openapi)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -56,6 +60,15 @@ func run(args []string) error {
 			return fmt.Errorf("relay-schema needs --out <file>")
 		}
 		return relaySchema(*root, *out)
+	case "bundle":
+		if *out == "" || *tag == "" {
+			return fmt.Errorf("bundle needs --tag <tag> and --out <file>")
+		}
+		dir := *src
+		if dir == "" {
+			dir = filepath.Join(*root, restNewDir)
+		}
+		return restBundle(*root, dir, *tag, *out)
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}

@@ -1228,16 +1228,6 @@ type MyClientIp {
 }
 
 """
-An object with a Globally Unique ID
-"""
-interface Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-}
-
-"""
 Added in 26.4.3. Filter for nullable datetime fields with IS NULL / IS NOT NULL support.
 """
 input NullableDateTimeFilter {
@@ -1302,36 +1292,6 @@ input OperationTypeFilter {
   Excludes rows whose operation is in this list.
   """
   notIn: [OperationType!] = null
-}
-
-"""
-Added in 24.09.0. Sort direction for ordering
-"""
-enum OrderDirection {
-  ASC
-  DESC
-}
-
-"""
-Information to aid in pagination.
-"""
-type PageInfo @shareable {
-  """
-  When paginating forwards, are there more items?
-  """
-  hasNextPage: Boolean!
-  """
-  When paginating backwards, are there more items?
-  """
-  hasPreviousPage: Boolean!
-  """
-  When paginating backwards, the cursor to continue.
-  """
-  startCursor: String
-  """
-  When paginating forwards, the cursor to continue.
-  """
-  endCursor: String
 }
 
 """
@@ -1451,14 +1411,6 @@ input PresetDeploymentStrategyInput {
 type Query {
   _entities(representations: [_Any!]!): [_Entity]!
   _service: _Service!
-  """
-  Added in 26.7.0. Relay Global Object Identification: resolve any Node by its global ID.
-  """
-  node(id: ID!): Node @override(from: "graphene")
-  """
-  Added in 26.10.0. Relay Global Object Identification: resolve Nodes by their global IDs, in the given order. An ID matching no node, or one the caller may not read, is null.
-  """
-  nodes(ids: [ID!]!): [Node]!
   """
   Added in 26.9.0. Read the acting user's merged config for each of the given names — public, the caller's domain, and the caller's own fragments deep-merged by allow-list rank. One entry per requested name, in request order; a name nothing visible contributes to yields an empty merge.
   """

@@ -1,0 +1,74 @@
+paths:
+  /v2/frames/{id}:
+    get:
+      operationId: getFrame
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Frame'
+          description: The frame.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such frame.
+      tags:
+        - frame
+  /v2/frames/search:
+    post:
+      operationId: searchFrames
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameSearchResult'
+          description: A page of frames.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid page arguments.
+      tags:
+        - frame
+components:
+  schemas:
+    Frame:
+      properties:
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    FrameSearchResult:
+      allOf:
+        - $ref: '#/components/schemas/PageResult'
+        - properties:
+            items:
+              items:
+                $ref: '#/components/schemas/Frame'
+              type: array
+          required:
+            - items
+          type: object

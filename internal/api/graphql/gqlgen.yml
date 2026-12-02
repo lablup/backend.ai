@@ -1,0 +1,19 @@
+schema:
+  - ../../../api/graphql/*.graphqls
+exec:
+  layout: follow-schema
+  dir: gen
+  package: gen
+model:
+  filename: gen/models_gen.go
+  package: gen
+resolver:
+  layout: follow-schema
+  dir: resolver
+  package: resolver
+  filename_template: "{name}.resolvers.go"
+models:
+  UUID:
+    model: github.com/google/uuid.UUID
+  DateTime:
+    model: github.com/99designs/gqlgen/graphql.Time
