@@ -27,14 +27,13 @@ const (
 // governs itself. It does nothing when the entity already has a node.
 func ProvisionGlobal(ctx context.Context, tx pgx.Tx, id entity.RuntimeID) error {
 	q := sqlgen.New()
-	inserted, err := q.InsertGraphNode(ctx, tx, sqlgen.InsertGraphNodeParams{EntityType: string(id.Type), EntityID: id.UUID})
+	node, inserted, err := postgres.Optional(q.InsertGraphNode(ctx, tx, sqlgen.InsertGraphNodeParams{EntityType: string(id.Type), EntityID: id.UUID}))
 	if err != nil {
 		return translate(err, id, errcode.Create, "insert the node")
 	}
-	if len(inserted) == 0 {
+	if !inserted {
 		return nil
 	}
-	node := inserted[0]
 	if err := q.InsertGraphSelfOwn(ctx, tx, node); err != nil {
 		return translate(err, id, errcode.Create, "insert the self own")
 	}
@@ -155,15 +154,15 @@ func nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID) (map[entit
 	nodes := make(map[entity.RuntimeID]uuid.UUID, len(keys))
 	var missing []string
 	for _, k := range keys {
-		found, err := q.SelectGraphNode(ctx, tx, sqlgen.SelectGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID})
+		node, found, err := postgres.Optional(q.SelectGraphNode(ctx, tx, sqlgen.SelectGraphNodeParams{EntityType: string(k.Type), EntityID: k.UUID}))
 		if err != nil {
 			return nil, translate(err, k, errcode.Create, "resolve the node")
 		}
-		if len(found) == 0 {
+		if !found {
 			missing = append(missing, fmt.Sprintf("%s:%s", k.Type, k.UUID))
 			continue
 		}
-		nodes[k] = found[0]
+		nodes[k] = node
 	}
 	if len(missing) > 0 {
 		return nil, errcode.NewSystem(errDomain, errcode.Create, errcode.NotFound).

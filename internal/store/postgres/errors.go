@@ -19,6 +19,20 @@ const (
 	sqlstateCheck      = "23514"
 )
 
+// Optional reads the result of a `:one` query that may match no row, as
+// postgres.Optional(q.Select(ctx, ...)). pgx.ErrNoRows gives (zero, false, nil);
+// another error passes through.
+func Optional[T any](v T, err error) (T, bool, error) {
+	var zero T
+	if errors.Is(err, pgx.ErrNoRows) {
+		return zero, false, nil
+	}
+	if err != nil {
+		return zero, false, err
+	}
+	return v, true, nil
+}
+
 // TranslateError turns a database error of an operation on owner into an errcode
 // error that wraps err. It maps nil to nil, pgx.ErrNoRows to NotFound, unique
 // violation to Conflict, foreign key violation to Conflict for SoftDelete and Purge

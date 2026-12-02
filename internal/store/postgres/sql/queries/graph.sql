@@ -1,4 +1,4 @@
--- name: InsertGraphNode :many
+-- name: InsertGraphNode :one
 INSERT INTO virtual_entities (entity_type, entity_id)
 VALUES (@entity_type, @entity_id)
 ON CONFLICT (entity_type, entity_id) DO NOTHING
@@ -14,7 +14,7 @@ INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
 VALUES (@node_id, @node_id, NULL)
 ON CONFLICT DO NOTHING;
 
--- name: SelectGraphNode :many
+-- name: SelectGraphNode :one
 SELECT id
 FROM virtual_entities
 WHERE entity_type = @entity_type AND entity_id = @entity_id;
