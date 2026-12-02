@@ -3,6 +3,7 @@
 import dataclasses
 import functools
 import logging
+import re
 import shlex
 import uuid
 from collections.abc import Mapping
@@ -492,11 +493,12 @@ class DeploymentController:
         served_model_name_flag = _SERVED_MODEL_NAME_FLAG_BY_VARIANT.get(runtime_variant_name)
         if served_model_name_flag is None:
             return model_definition
+        flag_pattern = re.compile(rf"(?:^|\s){re.escape(served_model_name_flag)}(?:=|\s|$)")
         models = []
         for model in model_definition.models:
             service = model.service
             command = service.start_command if service else None
-            if service is None or not command or served_model_name_flag in shlex.split(command):
+            if service is None or not command or flag_pattern.search(command):
                 models.append(model)
                 continue
             command_with_served_name = (
