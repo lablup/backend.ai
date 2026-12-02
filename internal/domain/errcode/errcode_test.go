@@ -20,6 +20,7 @@ func TestCode(t *testing.T) {
 		{"field", errcode.NewField("user", "ssh_key", errcode.Update, errcode.Forbidden), "user-ssh-key_update_forbidden"},
 		{"system", errcode.NewSystem("db", errcode.Search, errcode.Internal), "db_search_internal"},
 		{"invalid input", errcode.NewEntity("user", errcode.Create, errcode.InvalidInput), "user_create_bad-request"},
+		{"unauthorized", errcode.NewEntity("user", errcode.Read, errcode.Unauthorized), "user_read_unauthorized"},
 		{"not implemented", errcode.NewEntity("user", errcode.Purge, errcode.NotImplemented), "user_purge_not-implemented"},
 	}
 	for _, c := range cases {

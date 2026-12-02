@@ -28,6 +28,8 @@ func TestPageValidate(t *testing.T) {
 		{"limit with before", query.Page{Limit: ptr(1), Before: ptr("c")}, query.ErrPageMixed},
 		{"negative limit", query.Page{Limit: ptr(-1)}, query.ErrPageNegative},
 		{"negative first", query.Page{First: ptr(-1)}, query.ErrPageNegative},
+		{"negative offset", query.Page{Offset: ptr(-1)}, query.ErrPageNegative},
+		{"negative last", query.Page{Last: ptr(-1)}, query.ErrPageNegative},
 		{"first with last", query.Page{First: ptr(1), Last: ptr(1)}, query.ErrPageDirection},
 		{"zero limit", query.Page{Limit: ptr(0)}, nil},
 	}
