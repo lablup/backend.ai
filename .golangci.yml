@@ -79,7 +79,7 @@ linters:
             - "!${base-path}/internal/domain/query/**"
             - "!${base-path}/internal/domain/patch/**"
             - "!${base-path}/internal/domain/errcode/**"
-            - "!${base-path}/internal/domain/authz/**"
+            - "!${base-path}/internal/domain/rbac/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -90,11 +90,11 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/patch/
             - github.com/lablup/backend.ai/internal/domain/errcode$
             - github.com/lablup/backend.ai/internal/domain/errcode/
-            - github.com/lablup/backend.ai/internal/domain/authz$
-            - github.com/lablup/backend.ai/internal/domain/authz/
+            - github.com/lablup/backend.ai/internal/domain/rbac$
+            - github.com/lablup/backend.ai/internal/domain/rbac/
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode and authz of domain
+              desc: an entity package imports only entity, query, patch, errcode and rbac of domain
         service:
           list-mode: lax
           files:
@@ -102,11 +102,11 @@ linters:
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain
-            - github.com/lablup/backend.ai/internal/service/authz
+            - github.com/lablup/backend.ai/internal/service/rbac
             - github.com/lablup/backend.ai/internal/service/audit
           deny:
             - pkg: github.com/lablup/backend.ai/internal
-              desc: service imports only domain, service/authz and service/audit
+              desc: service imports only domain, service/rbac and service/audit
             - pkg: github.com/jackc/pgx
               desc: service does not import the DB driver
             - pkg: database/sql
