@@ -7,7 +7,11 @@ import pytest
 
 from ai.backend.agent.agent import AbstractAgent
 from ai.backend.agent.errors.agent import PortConflictError, ReservedPortError
-from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator, find_listen_port
+from ai.backend.agent.legacy_inference_env import (
+    LegacyInferenceEnvTranslator,
+    find_listen_host,
+    find_listen_port,
+)
 from ai.backend.common.config import ModelConfig
 
 
@@ -298,3 +302,28 @@ class TestLoadModelDefinitionListenPort:
         builtin = [{"name": "jupyter", "container_ports": (9999,)}]
         with pytest.raises(PortConflictError):
             await _load("vllm serve /models --port 9999", {}, builtin)
+
+
+class TestFindListenHost:
+    @pytest.mark.parametrize(
+        ("start_command", "environ", "expected"),
+        [
+            ("vllm serve /models", {}, None),
+            ("vllm serve /models --host 127.0.0.1", {}, "127.0.0.1"),
+            ("vllm serve /models --host=127.0.0.1", {}, "127.0.0.1"),
+            ("vllm serve --host 0.0.0.0", {"VLLM_EXTRA_ARGS": "--host 127.0.0.1"}, "127.0.0.1"),
+            ("vllm serve /models --host", {}, None),
+            ("vllm serve 'unclosed --host x", {}, None),
+        ],
+    )
+    def test_find_listen_host(
+        self, start_command: str, environ: dict[str, str], expected: str | None
+    ) -> None:
+        assert find_listen_host(start_command, environ) == expected
+
+
+class TestLoadModelDefinitionListenHost:
+    async def test_loads_with_unreachable_host(self) -> None:
+        definition, ports = await _load("vllm serve /models --host 127.0.0.1", {})
+        assert definition.models[0].service.port == 8000
+        assert len(ports) == 1
