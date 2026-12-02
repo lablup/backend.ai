@@ -2,7 +2,7 @@
 
 English: [KNOWLEDGE.md](KNOWLEDGE.md)
 
-추정은 배포를 만들기 전에 모델이 GPU 메모리를 얼마나 필요로 하는지, replica 가 얼마를 받는지, 뒤의 값이 앞의 값을 충당하는지를 답한다.
+추정은 배포를 생성하기 전에 모델이 GPU 메모리를 얼마나 필요로 하는지, replica 가 얼마를 받는지, 뒤의 값이 앞의 값을 충당하는지를 답한다.
 필요량과 배정량은 서로 다른 두 계산기가 내고, 판정은 두 결과와 엔진 설정만으로 정해지는 순수 함수다.
 
 ## 판정은 GPU당 필요량을 GPU당 사용 가능량과 비교한다
@@ -25,10 +25,10 @@ English: [KNOWLEDGE.md](KNOWLEDGE.md)
 
 ## 엔진 설정은 preset 이름으로 읽는다
 
-- 값은 revision preset 의 값을 입력의 값이 덮은 결과이고, 배포 생성과 같은 순서로 preset id 별로 병합해 runtime variant preset 행의 기본값 위에 얹는다.
+- 값은 revision preset 의 값을 입력의 값이 우선 적용된 결과이고, 배포 생성과 같은 순서로 preset id 별로 병합해 runtime variant preset row 의 기본값에 우선 적용한다.
 - 이름은 runtime variant 마다 같고 key 는 다르다. `gpu-memory-utilization` 은 vLLM 에서 `--gpu-memory-utilization`, SGLang 에서 `--mem-fraction-static` 이다.
 - 최대 길이는 vLLM 에서 `max-model-len`, SGLang 에서 `context-length` 이다.
-- preset 행도 값도 없는 이름은 utilization 0.9, 병렬 크기 1, dtype `auto` 로 둔다.
+- preset row 도 값도 없는 이름은 utilization 0.9, 병렬 크기 1, dtype `auto` 로 둔다.
 
 ## 두 계산기는 모듈이 따로다
 
