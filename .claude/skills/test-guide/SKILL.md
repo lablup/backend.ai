@@ -124,7 +124,7 @@ func TestCountDomains(t *testing.T) {
 
 - Put it in `tests/integration/` and add `//go:build integration` at the top of every Go file. `ci-gate` rejects a file without the tag.
 - The test file is `package integration` and gets the server address with `Endpoint(t)`. It skips the test without `INTEGRATION_ENDPOINT`.
-- CI does not run it.
+- CI runs `go test -tags integration ./tests/integration/...` on a pull request; without `INTEGRATION_ENDPOINT` the tests skip.
 
 ```go
 //go:build integration
@@ -149,7 +149,7 @@ Run only the tests you changed or added.
 | Integration | `INTEGRATION_ENDPOINT=<server address> go test -tags integration -count=1 -v ./tests/integration/...` |
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
-- The PR checks of CI are fmt, lint and build, and `go test -short ./...` only reports. The full test runs on a push to `v2` and on a release.
+- The PR checks of CI are fmt, lint, build, the full test (`go test -race ./...` with PostgreSQL 16) and the integration job; `go test -short ./...` only reports. The full test also runs on a push to `v2` and on a release.
 - Fix a warning and an error; do not suppress or skip it. Do not use `//nolint`.
 
 ## Related documents

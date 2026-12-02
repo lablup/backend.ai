@@ -1,7 +1,7 @@
 name: test
 
 # The full Go test: `go test -race ./...` against a Postgres service container.
-# Called by `ci.yml` (push to `v2`) and `release.yml`.
+# Called by `ci.yml` (pull request and push to `v2`) and `release.yml`.
 
 on:
   workflow_call:
@@ -9,12 +9,15 @@ on:
 permissions:
   contents: read
 
+env:
+  GOFLAGS: -trimpath
+
 jobs:
   test:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -38,7 +41,7 @@ jobs:
       - name: Test
         run: go test -race ./...
       - name: Save the Go caches
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.go.outputs.cache-paths }}
