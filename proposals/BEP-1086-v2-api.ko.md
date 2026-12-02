@@ -64,7 +64,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 
 ![스키마 원본에서 생성하는 api 와 호환 검사](BEP-1086/compat.ko.svg)
 
-api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 원본은 엔티티를 옮길 때 이 BEP 의 표준 동작 이름과 모양으로 새로 쓰며 GQL 이름에 `V2` 접미사를 붙이지 않습니다. legacy 스냅숏(`v2-schema.graphql`: Query 240, Mutation 414, Subscription 6 필드, `openapi.json`: 경로 783개 중 `/v2` 아래 503개)은 엔티티별 파일로 나누고 엔티티의 스키마 PR 이 그 파일을 삭제하고 옛 상태 값과 사용 중단 항목은 새 스키마에 넣지 않으며 아직 옮기지 않은 경로는 404 를 반환하는 규칙은 BEP-1083 이 정하며, Go 는 `/v2` 밖의 경로 280개를 제공하지 않고, 합친 스키마와 스냅숏의 차이 검사와 `relay-compiler` 검사는 [BEP-1085 구현 순서](./BEP-1085-v2-go-code.ko.md#구현-순서)의 스키마 분리 도구 단계가 맡습니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
+api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 원본은 엔티티를 옮길 때 이 BEP 의 표준 동작 이름과 모양으로 새로 쓰며 GQL 이름에 `V2` 접미사를 붙이지 않습니다. aggregate 와 scope 쓰기는 이 BEP 가 스키마에 추가합니다. legacy 스냅숏(`v2-schema.graphql` 의 Query 240, Mutation 414, Subscription 6 필드와 `openapi.json` 의 `/v2` 경로 503개)의 분리, 삭제, 허용 목록 규칙과 차이 검사, `relay-compiler` 검사는 BEP-1083 을 따르고, Go 는 `/v2` 밖의 경로 280개를 제공하지 않습니다. Python 과 같거나 다른 지점 다섯 개의 Go 동작은 아래 표대로 정합니다.
 
 | 지점 | Go 의 동작 |
 |---|---|
