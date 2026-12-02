@@ -80,7 +80,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 | 스키마 차이 검사 | `apischema compat` 가 새 스키마와 남은 legacy 파일을 합친 스키마를 스냅숏 원본과 비교해 깨지는 변경을 출력함. 보고서이고 종료 코드는 0 |
 | `relay-compiler` 검사 | `scripts/check-webui-relay.sh` 가 WebUI `v2` 브랜치의 `relay-compiler` 를 합친 GQL 스키마에 실행함. WebUI `v2` 브랜치는 최신 main 에서 땀 |
 | 상태 값과 사용 중단 항목 | 옛 상태 값(`status`, `isActive`)과 사용 중단 필드와 동작(이름 기반 사용 중단 mutation 포함)은 새 스키마에 넣지 않음. 각각 깨지는 변경으로 출력되어 WebUI Epic 의 작업 항목이 됨 |
-| 깨지는 변경 | 스키마 PR 이 차이 출력과 relay-compiler 결과를 PR 본문에 남기고, 깨지는 변경마다 WebUI Epic 에 작업 항목을 추가함. WebUI 는 `v2` 브랜치에서 고치고 PR 의 base 는 `v2` |
+| 깨지는 변경 | 스키마 PR 이 차이 출력과 relay-compiler 결과를 PR 본문에 남기고, 깨지는 변경마다 WebUI Epic 에 작업 항목을 추가함. WebUI 는 `v2` 브랜치에서 수정하고 PR 의 base 는 `v2` |
 | WebUI 화면 | 뷰를 먼저 변경하지 않고 깨진 곳만 수정 |
 
 ### 전환 절차와 릴리스
@@ -99,7 +99,7 @@ Go 는 v2 API 만 제공하고, WebUI 호환은 아래 검사로 확인합니다
 
 ## 영향
 
-- WebUI 개발자: 스키마 PR 이 WebUI Epic 에 추가한 깨지는 변경마다 WebUI `v2` 브랜치에서 고칩니다.
+- WebUI 개발자: 스키마 PR 이 WebUI Epic 에 추가한 깨지는 변경마다 WebUI `v2` 브랜치에서 수정합니다.
 - 운영자: schema 변경 도구가 alembic 에서 goose 로 바뀝니다.
 
 ## 구현 순서

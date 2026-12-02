@@ -114,7 +114,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 ## 구현 순서
 
 1. 공통 층과 오류 형식: gate, 감사 기록, guard, 오류 코드, page 가 엔티티 하나에서 동작(이슈 미정)
-2. 표준 동작과 partial bulk: 엔티티 하나의 스키마 PR 이 WebUI `v2` 브랜치의 relay-compiler 컴파일을 통과(이슈 미정)
+2. 표준 동작과 partial bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
 3. scope 쓰기와 관계 연산: scope 를 붙인 bulk 쓰기와 link, unlink 가 동작(이슈 미정)
 4. aggregate: admin, scoped aggregate 가 동작(이슈 미정)
 5. 이벤트와 GQL subscription: api replica 여럿이 같은 이벤트를 전달(이슈 미정)

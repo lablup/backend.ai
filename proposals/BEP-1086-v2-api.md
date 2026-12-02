@@ -123,7 +123,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 ## Implementation Order
 
 1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
-2. Standard operations and partial bulk: the schema PR of one entity compiles on the WebUI `v2` branch with relay-compiler (issue TBD)
+2. Standard operations and partial bulk: one entity's schema PR passes the relay compile (issue TBD)
 3. Scoped writes and relation operations: bulk writes with a scope, link and unlink work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
 5. Events and GQL subscription: several api replicas deliver the same event (issue TBD)
