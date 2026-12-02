@@ -152,6 +152,13 @@ from ai.backend.manager.services.auto_generated_file.processors import AutoGener
 from ai.backend.manager.services.client_ip_masking.processors import ClientIPMaskingProcessors
 from ai.backend.manager.services.container_registry.processors import ContainerRegistryProcessors
 from ai.backend.manager.services.container_registry.service import ContainerRegistryService
+from ai.backend.manager.services.deployment.memory_estimate.assigned import (
+    ResourceRequestAssignedMemoryCalculator,
+)
+from ai.backend.manager.services.deployment.memory_estimate.assigned_sources import (
+    AgentGpuMemorySource,
+    EtcdMemoryPerShareSource,
+)
 from ai.backend.manager.services.deployment.processors import DeploymentProcessors
 from ai.backend.manager.services.deployment.service import DeploymentService
 from ai.backend.manager.services.deployment_revision_preset.processors import (
@@ -588,6 +595,10 @@ def create_services(args: ServiceArgs, action_registry: ProcessorRegistry[Any]) 
             deployment_revision_preset_repository=repositories.deployment_revision_preset.repository,
             runtime_variant_preset_repository=repositories.runtime_variant_preset.repository,
             appproxy_client_pool=args.appproxy_client_pool,
+            assigned_memory_calculator=ResourceRequestAssignedMemoryCalculator(
+                AgentGpuMemorySource(repositories.agent.repository, args.valkey_stat_client),
+                EtcdMemoryPerShareSource(args.etcd),
+            ),
         ),
         idle_checker_assignment=IdleCheckerAssignmentService(repositories.idle_checker.repository),
         scheduling_history=SchedulingHistoryService(repositories.scheduling_history.repository),

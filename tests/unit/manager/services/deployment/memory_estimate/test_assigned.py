@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.runtime_variant_preset import RuntimeVariantPresetID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
@@ -20,11 +21,18 @@ from ai.backend.common.data.model_deployment.memory_estimate import (
     MemoryVerdict,
     RequiredMemory,
 )
+from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
+    PresetTarget,
+    PresetValueType,
+)
 from ai.backend.manager.data.deployment.creator import ModelRevisionCreator, VFolderMountsCreator
 from ai.backend.manager.data.deployment.types import ExecutionSpec, RevisionDraft
 from ai.backend.manager.data.runtime_variant_preset.types import (
     RuntimeVariantPresetData,
     RuntimeVariantPresetValueData,
+)
+from ai.backend.manager.services.deployment.actions.estimate_memory import (
+    EstimateDeploymentMemoryAction,
 )
 from ai.backend.manager.services.deployment.memory_estimate.assigned import (
     ResourceRequestAssignedMemoryCalculator,
@@ -42,6 +50,8 @@ from ai.backend.manager.services.deployment.memory_estimate.calculator import (
 from ai.backend.manager.services.deployment.memory_estimate.estimator import (
     DeploymentMemoryEstimator,
 )
+from ai.backend.manager.services.deployment.service import DeploymentService
+from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
 
 GiB = 1024**3
 VARIANT = RuntimeVariantID(uuid4())
@@ -101,8 +111,8 @@ def _preset(name: str, default: str | None) -> RuntimeVariantPresetData:
         name=name,
         description=None,
         rank=0,
-        preset_target="args",
-        value_type="str",
+        preset_target=PresetTarget.ARGS,
+        value_type=PresetValueType.STR,
         default_value=default,
         key=f"--{name}",
         required=False,
@@ -327,3 +337,44 @@ class TestLiveStat:
     def test_missing_measure_or_stat_is_empty(self) -> None:
         assert device_memory_from_live_stat(None, "cuda_mem") == []
         assert device_memory_from_live_stat({"devices": {}}, "cuda_mem") == []
+
+
+class TestWiring:
+    async def test_service_uses_the_given_assigned_calculator(
+        self,
+        presets: list[RuntimeVariantPresetData],
+        revision: ModelRevisionCreator,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(
+            RevisionDraftReader,
+            "read_for_deployment_revision",
+            AsyncMock(return_value=[RevisionDraft(resource_slots={"cuda.device": "1"})]),
+        )
+        deployment_repository = MagicMock()
+        deployment_repository.resolve_user_vfolder_permissions = AsyncMock(return_value={})
+        preset_repository = MagicMock()
+        preset_repository.get_by_runtime_variant = AsyncMock(return_value=presets)
+        service = DeploymentService(
+            MagicMock(),
+            deployment_repository,
+            agent_repository=MagicMock(),
+            appproxy_client_pool=MagicMock(),
+            runtime_variant_preset_repository=preset_repository,
+            assigned_memory_calculator=ResourceRequestAssignedMemoryCalculator(
+                _FakeGpuMemory({"gpu": {AGENT_SMALL: [24 * GiB]}}), _FakeMemoryPerShare({})
+            ),
+        )
+        result = await service.estimate_memory(
+            EstimateDeploymentMemoryAction(
+                project_id=ProjectID(uuid4()),
+                requester_id=uuid4(),
+                resource_group_name="gpu",
+                designated_agents=frozenset(),
+                revision=revision,
+            )
+        )
+        assert result.estimate.assigned.per_gpu_min_bytes == 24 * GiB
+        assert EstimateReasonCode.ASSIGNED_MEMORY_NOT_COMPUTED not in [
+            r.code for r in result.estimate.reasons
+        ]

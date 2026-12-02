@@ -51,6 +51,7 @@ English: [KNOWLEDGE.md](KNOWLEDGE.md)
 - share 당 메모리는 etcd 의 `config/plugins/accelerator/<plugin>/unit_mem`(`<plugin>` 은 slot 접두사)이다. mock accelerator 가 같은 key 를 읽는다(`_share_to_spec`). 상용 CUDA 플러그인의 `unit_mem` key 는 이 저장소에서 확인하지 못했다.
 - shares 요청은 장치 하나에 걸리므로 모델을 여러 GPU 로 나누는 경우는 판정하지 못한다.
 - `AssignedMemoryQuery.cluster_size` 는 병합된 revision 의 cluster 크기를 담는다(기본 1).
+- `services/factory.py` 가 `AgentGpuMemorySource` 와 `EtcdMemoryPerShareSource` 로 계산기를 만들어 `DeploymentService(assigned_memory_calculator=...)` 로 전달한다.
 - 데이터 접근은 `GpuMemorySource` 와 `MemoryPerShareSource`(`assigned_sources.py`) 뒤에 두어 계산기를 fake 로 시험한다.
 
 ## 권한 검사는 배포 생성과 같다

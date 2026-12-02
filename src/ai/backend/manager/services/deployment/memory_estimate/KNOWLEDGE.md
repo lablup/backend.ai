@@ -76,6 +76,7 @@ The required amount and the assigned amount come from two separate calculators, 
 - Memory per share is the etcd value `config/plugins/accelerator/<plugin>/unit_mem` (`<plugin>` is the slot prefix). The mock accelerator reads the same key (`_share_to_spec`); the commercial CUDA plugin's `unit_mem` key is not verified in this repository.
 - A shares request spans one device, so a model split over several GPUs cannot be judged by it.
 - `AssignedMemoryQuery.cluster_size` carries the merged revision's cluster size (default 1).
+- `services/factory.py` builds the calculator with `AgentGpuMemorySource` and `EtcdMemoryPerShareSource` and passes it through `DeploymentService(assigned_memory_calculator=...)`.
 - Data access sits behind `GpuMemorySource` and `MemoryPerShareSource` (`assigned_sources.py`) so the calculator is tested with fakes.
 
 ## The permission checks are those of deployment creation
