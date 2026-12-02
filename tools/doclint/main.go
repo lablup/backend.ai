@@ -43,12 +43,14 @@ type check struct {
 	run  func(*scope, *report) error
 }
 
-var checks = []check{
-	{"frontmatter", "knowledge", func(s *spec.Spec) bool { return s.Knowledge != nil }, runFrontmatter},
-	{"bilingual", "pairs", func(s *spec.Spec) bool { return s.Pairs != nil }, runBilingual},
-	{"words", "words", func(s *spec.Spec) bool { return s.Words != nil }, runWords},
-	{"bep-length", "bep", func(s *spec.Spec) bool { return s.BEP != nil }, runBEPLength},
-	{"agents-lines", "agents", func(s *spec.Spec) bool { return s.Agents != nil }, runAgentsLines},
+func checks() []check {
+	return []check{
+		{"frontmatter", "knowledge", func(s *spec.Spec) bool { return s.Knowledge != nil }, runFrontmatter},
+		{"bilingual", "pairs", func(s *spec.Spec) bool { return s.Pairs != nil }, runBilingual},
+		{"words", "words", func(s *spec.Spec) bool { return s.Words != nil }, runWords},
+		{"bep-length", "bep", func(s *spec.Spec) bool { return s.BEP != nil }, runBEPLength},
+		{"agents-lines", "agents", func(s *spec.Spec) bool { return s.Agents != nil }, runAgentsLines},
+	}
 }
 
 func main() {
@@ -126,8 +128,8 @@ func stdinChecks(only string, loaded *spec.Spec) ([]check, error) {
 }
 
 func checkNames() string {
-	names := make([]string, len(checks))
-	for i, c := range checks {
+	names := make([]string, len(checks()))
+	for i, c := range checks() {
 		names[i] = c.name
 	}
 	return strings.Join(names, ", ")
@@ -138,7 +140,7 @@ func checkNames() string {
 func selectChecks(only string, loaded *spec.Spec) ([]check, error) {
 	if only == "" {
 		var selected []check
-		for _, c := range checks {
+		for _, c := range checks() {
 			if c.has(loaded) {
 				selected = append(selected, c)
 			}
@@ -148,7 +150,7 @@ func selectChecks(only string, loaded *spec.Spec) ([]check, error) {
 	var selected []check
 	for name := range strings.SplitSeq(only, ",") {
 		found := false
-		for _, c := range checks {
+		for _, c := range checks() {
 			if c.name != strings.TrimSpace(name) {
 				continue
 			}

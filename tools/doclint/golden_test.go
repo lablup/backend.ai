@@ -12,7 +12,14 @@ import (
 	"testing"
 )
 
-var updateGolden = flag.Bool("update", false, "rewrite the expected outputs of testdata/golden")
+func TestMain(m *testing.M) {
+	flag.Bool("update", false, "rewrite the expected outputs of testdata/golden")
+	os.Exit(m.Run())
+}
+
+func updateGolden() bool {
+	return flag.Lookup("update").Value.(flag.Getter).Get().(bool)
+}
 
 const (
 	goldenDir     = "testdata/golden"
@@ -57,7 +64,7 @@ func goldenOutput(t *testing.T, root string, args ...string) string {
 func compareGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join(goldenDir, name)
-	if *updateGolden {
+	if updateGolden() {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
 		}

@@ -20,7 +20,9 @@ import (
 
 const descriptionLimit = 400
 
-var severityColor = map[string]string{"CRITICAL": "Attention", "HIGH": "Attention", "MEDIUM": "Warning"}
+func severityColor() map[string]string {
+	return map[string]string{"CRITICAL": "Attention", "HIGH": "Attention", "MEDIUM": "Warning"}
+}
 
 // object is one JSON object of an Adaptive Card.
 type object = map[string]any
@@ -130,7 +132,7 @@ func header(e entry) object {
 			name = *e.CVSS.Severity
 		}
 		severity = fmt.Sprintf("%s %s", name, e.CVSS.Score)
-		color = cmp.Or(severityColor[name], color)
+		color = cmp.Or(severityColor()[name], color)
 	}
 	title := fmt.Sprintf("[%s](%s)", e.ID, e.URL)
 	return object{

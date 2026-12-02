@@ -20,19 +20,24 @@ const (
 )
 
 // kinds lists the fragment kinds in the order batch prints them.
-var kinds = []struct{ name, title string }{
-	{"breaking", "Breaking Changes"},
-	{"feature", "Features"},
-	{"deprecation", "Deprecations"},
-	{"fix", "Fixes"},
-	{"doc", "Documentation"},
-	{"misc", "Miscellaneous"},
+func kinds() []struct{ name, title string } {
+	return []struct{ name, title string }{
+		{"breaking", "Breaking Changes"},
+		{"feature", "Features"},
+		{"deprecation", "Deprecations"},
+		{"fix", "Fixes"},
+		{"doc", "Documentation"},
+		{"misc", "Miscellaneous"},
+	}
 }
 
-var (
-	issueKeyRe = regexp.MustCompile(`^([A-Z][A-Z0-9]*)-([0-9]+)$`)
-	versionRe  = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]*$`)
-)
+func issueKeyRe() *regexp.Regexp {
+	return regexp.MustCompile(`^([A-Z][A-Z0-9]*)-([0-9]+)$`)
+}
+
+func versionRe() *regexp.Regexp {
+	return regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]*$`)
+}
 
 type fragment struct {
 	key     string
@@ -43,7 +48,7 @@ type fragment struct {
 }
 
 func kindTitle(kind string) (string, bool) {
-	for _, k := range kinds {
+	for _, k := range kinds() {
 		if k.name == kind {
 			return k.title, true
 		}
@@ -62,12 +67,12 @@ func parseName(name string) (key, kind string, err error) {
 		return "", "", fmt.Errorf("%s: the name must be <issue key>.<kind>.md", name)
 	}
 	key, kind = stem[:i], stem[i+1:]
-	if !issueKeyRe.MatchString(key) {
+	if !issueKeyRe().MatchString(key) {
 		return "", "", fmt.Errorf("%s: %q is not an issue key such as BAI-123", name, key)
 	}
 	if _, ok := kindTitle(kind); !ok {
-		names := make([]string, len(kinds))
-		for j, k := range kinds {
+		names := make([]string, len(kinds()))
+		for j, k := range kinds() {
 			names[j] = k.name
 		}
 		return "", "", fmt.Errorf("%s: unknown kind %q (one of %s)", name, kind, strings.Join(names, ", "))
@@ -109,7 +114,7 @@ func readFragments(root string) ([]fragment, []error) {
 			errs = append(errs, fmt.Errorf("%s: the content is empty", name))
 			continue
 		}
-		m := issueKeyRe.FindStringSubmatch(key)
+		m := issueKeyRe().FindStringSubmatch(key)
 		n, _ := strconv.Atoi(m[2])
 		frags = append(frags, fragment{key: key, kind: kind, content: content, prefix: m[1], number: n})
 	}
@@ -159,7 +164,7 @@ func render(version, date string, frags []fragment) string {
 		b.WriteString("\nNo user-facing changes.\n")
 		return b.String()
 	}
-	for _, k := range kinds {
+	for _, k := range kinds() {
 		var group []fragment
 		for _, f := range frags {
 			if f.kind == k.name {
@@ -210,7 +215,7 @@ func insertAfterTitle(changelog, section string) string {
 }
 
 func batch(root, version string, date time.Time, allowEmpty bool) error {
-	if !versionRe.MatchString(version) {
+	if !versionRe().MatchString(version) {
 		return fmt.Errorf("invalid version %q", version)
 	}
 	versionFile := filepath.Join(root, changesDir, version+".md")

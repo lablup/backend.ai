@@ -29,7 +29,9 @@ const (
 )
 
 // The CNA writes the product as "BackendAI"; "Backend.AI" alone finds none of them.
-var keywords = []string{"Lablup", "BackendAI", "Backend.AI"}
+func keywords() []string {
+	return []string{"Lablup", "BackendAI", "Backend.AI"}
+}
 
 // report is the output of find and the input of notify.
 type report struct {
@@ -186,7 +188,7 @@ type getPage func(ctx context.Context, params url.Values) (nvdPage, error)
 // searchAll searches each keyword and merges the hits by CVE id; the first hit wins.
 func searchAll(ctx context.Context, get getPage, start, end time.Time) (map[string]nvdCVE, error) {
 	cves := map[string]nvdCVE{}
-	for _, keyword := range keywords {
+	for _, keyword := range keywords() {
 		found, err := search(ctx, get, keyword, start, end)
 		if err != nil {
 			return nil, err

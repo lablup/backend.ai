@@ -10,7 +10,9 @@ import (
 	"github.com/lablup/backend.ai/tools/internal/kdoc"
 )
 
-var headingStart = regexp.MustCompile(`^(#{1,6}) `)
+func headingStartPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^(#{1,6}) `)
+}
 
 func englishPath(sc *scope, koPath string) string {
 	return strings.TrimSuffix(koPath, sc.spec.Documents.TranslationSuffix) + sc.spec.Documents.Extension
@@ -28,6 +30,7 @@ func headingCounts(sc *scope, path string) (map[int]int, error) {
 		}
 	}
 	counts := map[int]int{}
+	fence, headingStart := fencePattern(), headingStartPattern()
 	fenced := false
 	for _, line := range lines {
 		if fence.MatchString(line) {
@@ -109,8 +112,9 @@ func checkAddedKorean(sc *scope) ([]string, error) {
 	}
 	var problems []string
 	current := ""
+	diffFile := diffFilePattern()
 	for _, line := range strings.Split(diff, "\n") {
-		if match := diffFilePattern.FindStringSubmatch(line); match != nil {
+		if match := diffFile.FindStringSubmatch(line); match != nil {
 			current = match[1]
 		} else if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") &&
 			!strings.HasSuffix(current, suffix) && sc.spec.Pairs.TranslationCharacters.MatchString(line) {

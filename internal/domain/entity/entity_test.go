@@ -11,20 +11,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-var sample = uuid.MustParse("7a3f5b1e-0c2d-4e8a-9b6f-1d2c3e4f5a6b")
+func sample() uuid.UUID {
+	return uuid.MustParse("7a3f5b1e-0c2d-4e8a-9b6f-1d2c3e4f5a6b")
+}
 
 func TestIDMethods(t *testing.T) {
-	id := entity.NewID[entity.DomainKind](sample)
-	if id.UUID() != sample {
+	id := entity.NewID[entity.DomainKind](sample())
+	if id.UUID() != sample() {
 		t.Fatalf("UUID() = %v", id.UUID())
 	}
 	if id.Type() != "domain" {
 		t.Fatalf("Type() = %q", id.Type())
 	}
-	if id.String() != sample.String() {
+	if id.String() != sample().String() {
 		t.Fatalf("String() = %q", id.String())
 	}
-	if want := (entity.RuntimeID{Type: "domain", UUID: sample}); id.Runtime() != want {
+	if want := (entity.RuntimeID{Type: "domain", UUID: sample()}); id.Runtime() != want {
 		t.Fatalf("Runtime() = %+v", id.Runtime())
 	}
 	if id.IsZero() || !(entity.DomainID{}).IsZero() {
@@ -44,11 +46,11 @@ func TestKindsAreDistinctTypes(t *testing.T) {
 }
 
 func TestParseID(t *testing.T) {
-	id, err := entity.ParseID[entity.UserKind](sample.String())
+	id, err := entity.ParseID[entity.UserKind](sample().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.UUID() != sample {
+	if id.UUID() != sample() {
 		t.Fatalf("UUID() = %v", id.UUID())
 	}
 	if _, err := entity.ParseID[entity.UserKind]("not-a-uuid"); err == nil {
@@ -57,13 +59,13 @@ func TestParseID(t *testing.T) {
 }
 
 func TestAs(t *testing.T) {
-	r := entity.NewID[entity.DomainKind](sample).Runtime()
+	r := entity.NewID[entity.DomainKind](sample()).Runtime()
 
 	id, err := entity.As[entity.DomainKind](r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.UUID() != sample {
+	if id.UUID() != sample() {
 		t.Fatalf("UUID() = %v", id.UUID())
 	}
 
@@ -83,7 +85,7 @@ func TestJSONRoundTrip(t *testing.T) {
 		UserID   entity.UserID   `json:"user_id"`
 	}
 	in := body{
-		DomainID: entity.NewID[entity.DomainKind](sample),
+		DomainID: entity.NewID[entity.DomainKind](sample()),
 		UserID:   entity.NewID[entity.UserKind](uuid.MustParse("11111111-2222-4333-8444-555555555555")),
 	}
 	raw, err := json.Marshal(in)
@@ -107,7 +109,7 @@ func TestJSONRoundTrip(t *testing.T) {
 }
 
 func TestTextRoundTrip(t *testing.T) {
-	in := entity.NewID[entity.UserKind](sample)
+	in := entity.NewID[entity.UserKind](sample())
 	text, err := in.MarshalText()
 	if err != nil {
 		t.Fatal(err)
@@ -126,8 +128,8 @@ type testField struct{}
 func (testField) FieldType() entity.Type { return "test_field" }
 
 func TestFieldID(t *testing.T) {
-	in := entity.NewFieldID[testField](sample)
-	if in.FieldType() != "test_field" || in.UUID() != sample {
+	in := entity.NewFieldID[testField](sample())
+	if in.FieldType() != "test_field" || in.UUID() != sample() {
 		t.Fatalf("field id = %v", in)
 	}
 	raw, err := json.Marshal(in)

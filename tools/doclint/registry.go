@@ -112,7 +112,9 @@ func (t term) name(lang string) string {
 	return t.English
 }
 
-var languages = []string{spec.English, spec.Korean}
+func languages() []string {
+	return []string{spec.English, spec.Korean}
+}
 
 // loadRegistry reads the rule files, in path order, and the term files of the directory.
 func loadRegistry(rulePaths []string, termsDirectory string) (*registry, error) {
@@ -157,7 +159,7 @@ func loadRegistry(rulePaths []string, termsDirectory string) (*registry, error) 
 
 func (d rulesDocument) validate() error {
 	for i, entry := range d.Expressions {
-		if !slices.Contains(languages, entry.Lang) {
+		if !slices.Contains(languages(), entry.Lang) {
 			return fmt.Errorf("expressions[%d]: unknown lang %q", i, entry.Lang)
 		}
 		if (entry.Word == "") == (entry.Pattern == nil) {
@@ -223,14 +225,14 @@ func (r *registry) validate() error {
 
 func (t topicDocument) validate() error {
 	for i, entry := range t.Terms {
-		for _, lang := range languages {
+		for _, lang := range languages() {
 			if entry.Meaning[lang] == "" {
 				return fmt.Errorf("terms[%d]: missing value meaning.%s", i, lang)
 			}
 		}
 		for _, keys := range []map[string]bool{keySet(entry.Meaning), keySet(entry.Avoid), keySet(entry.Note)} {
 			for lang := range keys {
-				if !slices.Contains(languages, lang) {
+				if !slices.Contains(languages(), lang) {
 					return fmt.Errorf("terms[%d]: unknown lang %q", i, lang)
 				}
 			}

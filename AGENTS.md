@@ -55,6 +55,8 @@ Where documents go:
 - `go test -short ./...` runs only tests with no external dependency. A test that waits for a database, an external service or real time is skipped under `-short`.
 - Do not wait with `time.Sleep` in a `-short` test.
 - Put an integration test in `tests/integration/` and add `//go:build integration` at the top of every Go file. CI does not run it. `ci-gate` rejects a file without the tag.
+- In every Go file, a main package and a test file included, with or without a comment, do not use a blank import (`import _ "pkg"`), `func init()`, a package-level `var` or `//go:embed`. Exceptions: an `Err` sentinel made with `errors.New` or `fmt.Errorf`, and a `//go:embed` variable in the `migrations` package. `var _ I = ...` is not an exception. Generated files are out of scope. Build a regexp, a map or a table in a function or in `main` and pass it down. The `lint` job runs `go run ./tools/codecheck`.
+- A tunable value is an `Options` field, not a const.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - Do not add an alembic migration to main.
 - Do not bypass a hook with `--no-verify`.

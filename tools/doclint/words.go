@@ -40,14 +40,29 @@ const (
 	space              = `[\s\p{Z}]`
 )
 
-var (
-	fence      = regexp.MustCompile("^\\s*(```|~~~)")
-	codeSpan   = regexp.MustCompile("`[^`]*`")
-	quoteLine  = regexp.MustCompile(`^\s*>`)
-	quotedText = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
-	hangulText = regexp.MustCompile("[" + hangulClass + "]")
-	altSplit   = regexp.MustCompile(`\s*/\s*|,\s+`)
-)
+func fencePattern() *regexp.Regexp {
+	return regexp.MustCompile("^\\s*(```|~~~)")
+}
+
+func codeSpanPattern() *regexp.Regexp {
+	return regexp.MustCompile("`[^`]*`")
+}
+
+func quoteLinePattern() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*>`)
+}
+
+func quotedTextPattern() *regexp.Regexp {
+	return regexp.MustCompile(`"[^"]*"|“[^”]*”`)
+}
+
+func hangulTextPattern() *regexp.Regexp {
+	return regexp.MustCompile("[" + hangulClass + "]")
+}
+
+func altSplitPattern() *regexp.Regexp {
+	return regexp.MustCompile(`\s*/\s*|,\s+`)
+}
 
 type word struct {
 	text        string
@@ -255,7 +270,7 @@ func (m *matcher) build(w word) (word, error) {
 	}
 	text := w.text
 	var source string
-	if hangulText.MatchString(text) {
+	if hangulTextPattern().MatchString(text) {
 		var err error
 		if source, err = m.koreanPattern(text); err != nil {
 			return word{}, err
@@ -274,7 +289,7 @@ func (m *matcher) build(w word) (word, error) {
 // alternatives splits an expression, carrying a shared leading word into the verbs after it.
 func (m *matcher) alternatives(expression string) []string {
 	var parts []string
-	for _, part := range altSplit.Split(expression, -1) {
+	for _, part := range altSplitPattern().Split(expression, -1) {
 		if part = strings.TrimSpace(part); part != "" {
 			parts = append(parts, part)
 		}
@@ -427,6 +442,7 @@ func proseLines(text string) map[int]string {
 			start = at + 2
 		}
 	}
+	fence, quoteLine, codeSpan, quotedText := fencePattern(), quoteLinePattern(), codeSpanPattern(), quotedTextPattern()
 	prose := map[int]string{}
 	fenced := false
 	for i := start; i < len(lines); i++ {
@@ -474,7 +490,7 @@ func checkWords(sc *scope, path string, numbers map[int]bool, rules *wordRules) 
 		lineLanguage := language
 		if lineLanguage == "" {
 			lineLanguage = spec.English
-			if hangulText.MatchString(line) {
+			if hangulTextPattern().MatchString(line) {
 				lineLanguage = spec.Korean
 			}
 		}
