@@ -3,11 +3,15 @@
 import dataclasses
 import functools
 import logging
+import re
+import shlex
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
+from ai.backend.common.config import ModelDefinition
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
@@ -104,6 +108,14 @@ if TYPE_CHECKING:
     )
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
+
+# Flags that set the served model name, per runtime variant. The first one is appended.
+# Temporary until the router isolates deployments.
+_SERVED_MODEL_NAME_FLAGS_BY_VARIANT: Mapping[str, tuple[str, ...]] = {
+    "vllm": ("--served-model-name",),
+    "sglang": ("--served-model-name",),
+    "mlxcel": ("--alias", "-a"),
+}
 
 
 @dataclass
@@ -409,12 +421,12 @@ class DeploymentController:
                 "or via a revision preset that sets runtime_variant_id."
             )
 
-        drafts = await self._revision_draft_reader.read_for_deployment_revision(
+        chain = await self._revision_draft_reader.read_for_deployment_revision(
             runtime_variant_id=runtime_variant_id,
             request_draft=overrides,
             preset_id=preset_id,
         )
-        merged = functools.reduce(RevisionDraft.merge, drafts, RevisionDraft())
+        merged = functools.reduce(RevisionDraft.merge, chain.drafts, RevisionDraft())
 
         endpoint_info = await self._deployment_repository.get_endpoint_info(endpoint_id)
         if merged.image_id is None:
@@ -426,7 +438,11 @@ class DeploymentController:
                 "model_definition is required to add a revision; provide it in the request,"
                 " revision preset, or via a model-definition.yaml in the model vfolder"
             )
-        resolved_model_definition = merged.model_definition.to_resolved()
+        resolved_model_definition = self._with_served_model_name(
+            merged.model_definition.to_resolved(),
+            chain.runtime_variant_name,
+            self._served_model_name(endpoint_id),
+        )
         if not resolved_model_definition.models:
             raise InvalidAPIParameters("model_definition.models must contain at least one entry")
         revision_creator = DeploymentRevisionCreator(
@@ -463,6 +479,37 @@ class DeploymentController:
             endpoint_id, endpoint_info.metadata.revision_history_limit
         )
         return revision_data
+
+    @staticmethod
+    def _served_model_name(deployment_id: DeploymentID) -> str:
+        return str(deployment_id)
+
+    @staticmethod
+    def _with_served_model_name(
+        model_definition: ModelDefinition,
+        runtime_variant_name: str,
+        served_model_name: str,
+    ) -> ModelDefinition:
+        """Set the served model name in each start command unless it is already set."""
+        served_model_name_flags = _SERVED_MODEL_NAME_FLAGS_BY_VARIANT.get(runtime_variant_name)
+        if served_model_name_flags is None:
+            return model_definition
+        served_model_name_flag = served_model_name_flags[0]
+        flags_pattern = "|".join(re.escape(flag) for flag in served_model_name_flags)
+        flag_pattern = re.compile(rf"(?:^|\s)(?:{flags_pattern})(?:=|\s|$)")
+        models = []
+        for model in model_definition.models:
+            service = model.service
+            command = service.start_command if service else None
+            if service is None or not command or flag_pattern.search(command):
+                models.append(model)
+                continue
+            command_with_served_name = (
+                f"{command.rstrip()} {served_model_name_flag} {shlex.quote(served_model_name)}"
+            )
+            new_service = service.model_copy(update={"start_command": command_with_served_name})
+            models.append(model.model_copy(update={"service": new_service}))
+        return model_definition.model_copy(update={"models": models})
 
     @staticmethod
     def _ground_model_mount_perm(
