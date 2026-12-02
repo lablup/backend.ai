@@ -11,7 +11,7 @@
 // A goroutine (`go`, `Go`, `TryGo`) is allowed only in `internal/routine`; a test
 // file is not checked for goroutines. A function, function literal, function type
 // or interface method may return three or more values only as `(T, bool, error)`.
-// `errors.Is` and `errors.As` are allowed only in the directories of
+// `errors.Is`, `errors.As` and `errcode.KindOf` are allowed only in the directories of
 // `errorBoundaries` and in test files. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
 // (`// Code generated ... DO NOT EDIT.`), `testdata` directories and directories
@@ -65,7 +65,8 @@ const routineDir = "internal/routine"
 // (a directory and everything under it).
 //
 //   - internal/store/postgres: TranslateError turns driver errors into errcode errors.
-//   - internal/api/rest/problem, internal/api/graphql/resolver: map an errcode error to a response.
+//   - internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware:
+//     map an errcode error to a response (Authenticate answers 401 for an error without a kind).
 //   - internal/domain/errcode: defines the error type and its Is, As helpers.
 //   - internal/routine: cancellation handling.
 //   - internal/dbtest: test support that probes the database.
@@ -75,6 +76,7 @@ func errorBoundaries() (exact, trees []string) {
 	return []string{
 		"internal/store/postgres",
 		"internal/api/rest/problem",
+		"internal/api/middleware",
 		"internal/api/graphql/resolver",
 		"internal/domain/errcode",
 		"internal/routine",
@@ -576,7 +578,15 @@ func isIdent(e ast.Expr, name string) bool {
 	return ok && id.Name == name
 }
 
-// errorInspection reports errors.Is and errors.As outside the directories of
+// errorInspectors maps an import path to the functions of it that inspect an error.
+func errorInspectors() map[string][]string {
+	return map[string][]string{
+		"errors": {"Is", "As"},
+		"github.com/lablup/backend.ai/internal/domain/errcode": {"KindOf"},
+	}
+}
+
+// errorInspection reports errors.Is, errors.As and errcode.KindOf outside the directories of
 // errorBoundaries.
 func errorInspection(file *ast.File, dir string) []finding {
 	exact, trees := errorBoundaries()
@@ -588,27 +598,33 @@ func errorInspection(file *ast.File, dir string) []finding {
 			return nil
 		}
 	}
-	name := ""
+	// import name -> the names whose call inspects an error
+	inspectors := map[string][]string{}
 	for _, spec := range file.Imports {
-		if spec.Path.Value != `"errors"` {
+		path := strings.Trim(spec.Path.Value, `"`)
+		funcs, ok := errorInspectors()[path]
+		if !ok {
 			continue
 		}
-		name = "errors"
+		name := path[strings.LastIndex(path, "/")+1:]
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
-	}
-	if name == "" || name == "_" || name == "." {
-		return nil
+		if name != "_" && name != "." {
+			inspectors[name] = funcs
+		}
 	}
 	var out []finding
+	if len(inspectors) == 0 {
+		return nil
+	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Is" && sel.Sel.Name != "As" {
+		if !ok {
 			return true
 		}
-		if id, ok := sel.X.(*ast.Ident); ok && id.Name == name {
-			out = append(out, finding{sel.Pos(), "errors." + sel.Sel.Name + " outside the error boundaries"})
+		if id, ok := sel.X.(*ast.Ident); ok && slices.Contains(inspectors[id.Name], sel.Sel.Name) {
+			out = append(out, finding{sel.Pos(), id.Name + "." + sel.Sel.Name + " outside the error boundaries"})
 		}
 		return true
 	})

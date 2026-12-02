@@ -63,7 +63,7 @@ Where documents go:
 - A tunable value is an `Options` field, not a const.
 - A function returns at most two values, or three only as `(T, bool, error)`. `go run ./tools/codecheck` enforces it.
 - A function takes at most four parameters, `ctx` included; group more into a struct. golangci-lint `revive` `argument-limit` enforces it, and the gqlgen resolver packages are excluded by path.
-- Call `errors.Is` and `errors.As` only in the boundary packages (the store's `TranslateError`, the errcode mapping to a response, `internal/routine`, the `app` entry points, `tools/`) and in test files; other code wraps and returns. `go run ./tools/codecheck` enforces it (`errorBoundaries`).
+- Call `errors.Is`, `errors.As` and `errcode.KindOf` only in the boundary packages (the store's `TranslateError`, the errcode mapping to a response and `api/middleware`, `internal/routine`, the `app` entry points, `tools/`) and in test files; other code wraps and returns. `go run ./tools/codecheck` enforces it (`errorBoundaries`).
 - A new row's id comes from the database default `uuid_generate_v7()` via `RETURNING`. Go code that must create an id uses `uuid.NewV7()`. golangci-lint `forbidigo` rejects `uuid.New`, `uuid.NewRandom`, `uuid.NewString` and `uuid.NewRandomFromReader`.
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - Do not add an alembic migration to main.
