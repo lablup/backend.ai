@@ -288,3 +288,40 @@ func TestErrorInspection(t *testing.T) {
 func fmtBody(format, fn string) string {
 	return strings.Replace(format, "%s", fn, 1)
 }
+
+func TestSiblingImports(t *testing.T) {
+	imp := func(path string) string {
+		return "package p\n\nimport _x \"github.com/lablup/backend.ai/" + path + "\"\n\nvar _ = _x.V\n"
+	}
+	const mod = "github.com/lablup/backend.ai/"
+	tests := []struct {
+		name string
+		file string
+		src  string
+		want []string
+	}{
+		{"service store sibling", "internal/store/postgres/service/domain/d.go", imp("internal/store/postgres/service/project"),
+			[]string{"internal/store/postgres/service/domain/d.go:3: import of the sibling entity package " + mod + "internal/store/postgres/service/project"}},
+		{"reconcile store sibling in a test file", "internal/store/postgres/reconcile/agent/a_test.go", imp("internal/store/postgres/reconcile/kernel/sub"),
+			[]string{"internal/store/postgres/reconcile/agent/a_test.go:3: import of the sibling entity package " + mod + "internal/store/postgres/reconcile/kernel/sub"}},
+		{"domain sibling", "internal/domain/user/u.go", imp("internal/domain/project"),
+			[]string{"internal/domain/user/u.go:3: import of the sibling entity package " + mod + "internal/domain/project"}},
+		{"shared domain package", "internal/domain/user/u.go", imp("internal/domain/errcode"), nil},
+		{"own subpackage", "internal/store/postgres/service/domain/d.go", imp("internal/store/postgres/service/domain/internal/x"), nil},
+		{"other group", "internal/store/postgres/service/domain/d.go", imp("internal/store/postgres/reconcile/agent"), nil},
+		{"outside a group", "internal/store/postgres/graph/g.go", imp("internal/store/postgres/service/domain"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var filtered []string
+			for _, g := range run(t, map[string]string{tt.file: tt.src}) {
+				if strings.Contains(g, "sibling") {
+					filtered = append(filtered, g)
+				}
+			}
+			if !slices.Equal(filtered, tt.want) {
+				t.Fatalf("got %q, want %q", filtered, tt.want)
+			}
+		})
+	}
+}

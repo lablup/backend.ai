@@ -11,6 +11,10 @@
 // A goroutine (`go`, `Go`, `TryGo`) is allowed only in `internal/routine`; a test
 // file is not checked for goroutines. A function, function literal, function type
 // or interface method may return three or more values only as `(T, bool, error)`.
+// A package of an entity does not import the package of another entity: the packages
+// under `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/`
+// and under `internal/domain/` (the shared `entity`, `query`, `patch`, `errcode` and
+// `rbac` excepted) are siblings.
 // `errors.Is`, `errors.As` and `errcode.KindOf` are allowed only in the directories of
 // `errorBoundaries` and in test files. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
@@ -50,7 +54,7 @@ type finding struct {
 // checks returns the checks of a file. A test file is not checked for goroutines
 // and for error inspection.
 func checks(test bool) []check {
-	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount}
+	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount, siblingImports}
 	if !test {
 		list = append(list, goroutines, errorInspection)
 	}
@@ -162,6 +166,58 @@ func isGenerated(file *ast.File, generated *regexp.Regexp) bool {
 		}
 	}
 	return false
+}
+
+// modulePath is the import path prefix of the module.
+const modulePath = "github.com/lablup/backend.ai/"
+
+// siblingGroups lists the directories whose subdirectories are the packages of one
+// entity each. sharedDomain lists the subdirectories of internal/domain every entity may import.
+func siblingGroups() []string {
+	return []string{"internal/store/postgres/service", "internal/store/postgres/reconcile", "internal/domain"}
+}
+
+func sharedDomain() []string {
+	return []string{"entity", "query", "patch", "errcode", "rbac"}
+}
+
+// entityRef names the entity package a path is in: the group directory and the entity name.
+type entityRef struct{ group, name string }
+
+// entityOf returns the entity of a slash-separated directory or import path relative to
+// the root, or false when it is not inside a group.
+func entityOf(p string) (entityRef, bool) {
+	for _, g := range siblingGroups() {
+		rest, found := strings.CutPrefix(p, g+"/")
+		if !found {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, "/")
+		if g == "internal/domain" && slices.Contains(sharedDomain(), name) {
+			return entityRef{}, false
+		}
+		return entityRef{g, name}, name != ""
+	}
+	return entityRef{}, false
+}
+
+func siblingImports(file *ast.File, dir string) []finding {
+	own, ok := entityOf(dir + "/x")
+	if !ok {
+		return nil
+	}
+	var out []finding
+	for _, spec := range file.Imports {
+		path := strings.Trim(spec.Path.Value, "\"`")
+		rel, found := strings.CutPrefix(path, modulePath)
+		if !found {
+			continue
+		}
+		if other, isEntity := entityOf(rel); isEntity && other.group == own.group && other.name != own.name {
+			out = append(out, finding{spec.Pos(), "import of the sibling entity package " + path})
+		}
+	}
+	return out
 }
 
 func blankImports(file *ast.File, _ string) []finding {

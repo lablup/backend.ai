@@ -16,7 +16,7 @@
 <rect class="box" x="260" y="170" width="240" height="50" rx="10"/>
 <text class="t" x="380.0" y="199.0" text-anchor="middle">postgres/reconcile/&lt;엔티티&gt;</text>
 <rect class="acc" x="570" y="110" width="160" height="50" rx="10"/>
-<text class="t" x="650.0" y="139.0" text-anchor="middle">postgres/sql/gen</text>
+<text class="t" x="650.0" y="139.0" text-anchor="middle">postgres/**/internal/sqlgen</text>
 <path class="ln" d="M180 55 L260 55"/>
 <polygon class="al" points="254,49 254,61 260,55"/>
 <path class="ac" d="M500 43 L570 43"/>

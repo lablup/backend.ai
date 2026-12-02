@@ -1,12 +1,15 @@
 package sql_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // positionalParams returns the positional parameters ($1, $2, ...) of a query file,
@@ -69,17 +72,109 @@ func TestPositionalParams(t *testing.T) {
 	}
 }
 
+// storeQueries returns the queries.sql files under internal/store/postgres, relative to
+// the repository root, and the testdata file of the frame test.
+func storeQueries(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	root := filepath.Join(repoRoot, "internal/store/postgres")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && d.Name() == "queries.sql" {
+			rel, err := filepath.Rel(repoRoot, path)
+			if err != nil {
+				return err
+			}
+			files = append(files, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	return files
+}
+
+// listedQueries returns the `queries` path of each `sql` entry of sqlc.yaml.
+func listedQueries(t *testing.T) []string {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join(repoRoot, "sqlc.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		SQL []struct {
+			Queries string `yaml:"queries"`
+		} `yaml:"sql"`
+	}
+	if err := yaml.Unmarshal(src, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, e := range cfg.SQL {
+		listed = append(listed, e.Queries)
+	}
+	slices.Sort(listed)
+	return listed
+}
+
+// listingProblems returns one line per queries.sql missing from the sqlc.yaml entries
+// and per entry naming a file that does not exist.
+func listingProblems(files, listed []string) []string {
+	var problems []string
+	for _, f := range files {
+		if !slices.Contains(listed, f) {
+			problems = append(problems, f+" is not listed in sqlc.yaml")
+		}
+	}
+	for _, l := range listed {
+		if !slices.Contains(files, l) {
+			problems = append(problems, "sqlc.yaml lists "+l+", which does not exist")
+		}
+	}
+	return problems
+}
+
+func TestListingProblems(t *testing.T) {
+	files := []string{"internal/store/postgres/graph/queries.sql", "internal/store/postgres/service/domain/queries.sql"}
+	if got := listingProblems(files, files); len(got) != 0 {
+		t.Errorf("listed files: %v, want none", got)
+	}
+	got := listingProblems(files, files[:1])
+	want := []string{"internal/store/postgres/service/domain/queries.sql is not listed in sqlc.yaml"}
+	if !slices.Equal(got, want) {
+		t.Errorf("unlisted queries.sql: %v, want %v", got, want)
+	}
+	got = listingProblems(files[:1], files)
+	want = []string{"sqlc.yaml lists internal/store/postgres/service/domain/queries.sql, which does not exist"}
+	if !slices.Equal(got, want) {
+		t.Errorf("missing queries.sql: %v, want %v", got, want)
+	}
+}
+
+// TestQueriesAreListed checks that every queries.sql under internal/store/postgres has
+// an entry in sqlc.yaml and the other way around.
+func TestQueriesAreListed(t *testing.T) {
+	for _, p := range listingProblems(storeQueries(t), listedQueries(t)) {
+		t.Error(p)
+	}
+}
+
 // TestQueriesUseNamedArgs checks that no query uses a positional parameter: write @name,
 // or sqlc.arg(name) and sqlc.narg(name) where a cast or nullability needs it.
 func TestQueriesUseNamedArgs(t *testing.T) {
 	var files []string
-	for _, pattern := range []string{"queries/*.sql", "testdata/queries/*.sql"} {
-		matches, err := filepath.Glob(pattern)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, matches...)
+	for _, f := range storeQueries(t) {
+		files = append(files, filepath.Join(repoRoot, f))
 	}
+	matches, err := filepath.Glob("testdata/queries/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, matches...)
 	if len(files) == 0 {
 		t.Fatal("no query file found")
 	}

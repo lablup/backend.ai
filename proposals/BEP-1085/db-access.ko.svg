@@ -21,7 +21,7 @@
 <text class="t" x="625.0" y="35.0" text-anchor="middle">postgres/search</text>
 <text class="s" x="625.0" y="53.0" text-anchor="middle">동적 쿼리 틀(api 읽기)</text>
 <rect class="acc" x="520" y="108" width="210" height="56" rx="10"/>
-<text class="t" x="625.0" y="131.0" text-anchor="middle">postgres/sql/gen</text>
+<text class="t" x="625.0" y="131.0" text-anchor="middle">postgres/**/internal/sqlgen</text>
 <text class="s" x="625.0" y="149.0" text-anchor="middle">sqlc 생성(정적 SQL)</text>
 <rect class="ext" x="520" y="220" width="210" height="56" rx="10"/>
 <text class="t" x="625.0" y="243.0" text-anchor="middle">postgres/schema</text>
@@ -35,6 +35,6 @@
 <path class="ac" d="M460 70 L490 70 L490 136 L520 136"/>
 <polygon class="ah" points="514,130 514,142 520,136"/>
 <path class="ac" d="M460 218 L490 218 L490 136"/>
-<text class="s" x="30" y="306" text-anchor="start">api 의 동적 읽기는 search 틀을 거치고, 정해진 쿼리는 sql/queries 의 정적 SQL 에서 sqlc 로 생성</text>
+<text class="s" x="30" y="306" text-anchor="start">api 의 동적 읽기는 search 틀을 거치고, 정해진 쿼리는 store 별 queries.sql 의 정적 SQL 에서 sqlc 로 생성</text>
 <text class="s" x="30" y="326" text-anchor="start">table 타입은 migration 에서 생성한 schema 를 두 store 가 공유. 트랜잭션은 store 가 맡음</text>
 </svg>

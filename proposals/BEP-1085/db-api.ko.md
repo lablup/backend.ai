@@ -18,12 +18,12 @@ store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 �
 | 쿼리 | 작성 방식 |
 |---|---|
 | api 의 읽기(동적: filter, 정렬, page, 선택 필드) | 동적 쿼리 틀 `internal/store/postgres/search/` 를 반드시 거침. 틀이 scope 누락과 page 상한 없는 조회를 막음 |
-| 정해진 쿼리(api 의 의도 기록, worker 의 claim `FOR UPDATE SKIP LOCKED`, `term` 조건부 전이, batch 삭제) | `internal/store/postgres/sql/queries/*.sql` 의 정적 SQL 에서 sqlc 로 `sql/gen/` 에 생성 |
+| 정해진 쿼리(api 의 의도 기록, worker 의 claim `FOR UPDATE SKIP LOCKED`, `term` 조건부 전이, batch 삭제) | store 마다 `queries.sql` 의 정적 SQL 에서 sqlc 로 같은 디렉터리의 `internal/sqlgen/` 에 생성. `sqlc.yaml` 에 store 마다 항목 하나 |
 
 | store 패키지 | 쓰는 계층 | 사용 |
 |---|---|---|
-| `internal/store/postgres/service/<엔티티>/` | service | search 와 sql |
-| `internal/store/postgres/reconcile/<엔티티>/` | reconcile | sql 만 |
+| `internal/store/postgres/service/<엔티티>/` | API 서버(디렉터리 이름의 `service` 는 API 서버가 쓰는 store 를 의미하며 계층이 아님) | search 와 sql |
+| `internal/store/postgres/reconcile/<엔티티>/` | worker(reconcile) | sql 만 |
 | `internal/store/postgres/schema/` | 둘 다 | migration 에서 생성한 table 타입을 공유 |
 
 기각한 대안: 쿼리 빌더 하나로 모두 작성. api 의 동적 쿼리와 worker 의 최적화 쿼리는 리뷰 기준과 검사가 달라 한 방식으로 강제할 수 없습니다.

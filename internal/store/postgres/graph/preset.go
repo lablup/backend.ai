@@ -12,7 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/sql/gen"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/graph/internal/sqlgen"
 )
 
 // maxRoleNameLength is the size of roles.name.

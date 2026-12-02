@@ -8,13 +8,13 @@ The manager and the worker are built from the layers below. A request flows from
 |---|---|---|---|---|
 | HTTP | `manager/app` (`routes.go` registers the REST tags and the GraphQL endpoint under `/api`), `api/middleware` | listen, request id, log, panic recovery, authentication that puts `rbac.Principal` in the context | decide an operation | none |
 | api | `api/rest/<tag>`, `api/graphql/resolver`, `api/compat`, `api/pageinput`, `api/rest/problem` | convert generated types and `domain` types, convert page arguments, map `errcode` to a response | check permission, write SQL, hold a business rule | the interface of the operations it calls (the store implements it) |
-| store | `store/postgres`, `store/postgres/service/<entity>`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `sql/gen` | one entity operation as one transaction: permission decision, guard, write, graph write, audit, intent, NOTIFY; query; error translation | hold a business rule | none |
+| store | `store/postgres`, `store/postgres/service/<entity>`, `search`, `graph` (`Writer`), `rbac` (`rbacstore`, `Gate`), `audit`, `schema`, `<store>/internal/sqlgen` | one entity operation as one transaction: permission decision, guard, write, graph write, audit, intent, NOTIFY; query; error translation | hold a business rule | none |
 | domain | `domain/entity`, `domain/<entity>`, `domain/rbac`, `query`, `patch`, `errcode` | the types every layer uses and the pure rules (read in the store, compute in a domain function, write in the store) | open a transaction, run SQL, call outside | none |
 
 - Only the `app` packages and the reconcile and runtime base packages import `internal/routine`; `depguard` denies it in the other layers.
 - A service layer exists only for a synchronous call to an outside system. There is none now; add `service/<entity>` with its own `depguard` rule when the first one appears.
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
-- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/sql/gen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in "Store generation" below. How the API code is generated and registered is in `api/AGENTS.md`.
+- `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/**/internal/sqlgen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in "Store generation" below. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
 
 ## Assembly
@@ -37,26 +37,27 @@ The manager and the worker are built from the layers below. A request flows from
 | Source | Generated | Command | Rule |
 |---|---|---|---|
 | `migrations/*.sql` | `store/postgres/schema/tables.go` | `go generate ./...` runs `tools/dbschema`, which reads the Up sections of the migrations without a database | `Table` and `Column` constants only: a table is `Domains`, a column is `<Table><Column>` (`DomainsName`) holding the bare column name. A new table or column appears with its migration |
-| `sqlc.yaml`, `store/postgres/sql/queries/*.sql` | `store/postgres/sql/gen` (package `sqlgen`) | `go tool sqlc generate -f sqlc.yaml` (sqlc is pinned by the `tool` directive in `go.mod`) | `go generate ./...` must leave no difference; `generate-diff` checks it |
+| `sqlc.yaml`, `store/postgres/**/queries.sql` | `internal/sqlgen` (package `sqlgen`) next to each `queries.sql` | `go tool sqlc generate -f sqlc.yaml` (sqlc is pinned by the `tool` directive in `go.mod`) | `go generate ./...` must leave no difference; `generate-diff` checks it |
 
 Query rules:
 
-- A query file is `queries/<entity>_service.sql` (the service store) or `queries/<entity>_reconcile.sql` (the reconcile store).
-- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Update<Entity>` (user-editable fields only, never intent or status), `SoftDelete<Entity>`, `Restore<Entity>`, `Purge<Entity>`. `SoftDelete`, `Restore` and `Purge` set only fixed values (for example `intent` active to deleted) and put the allowed transition in the WHERE clause. Write no other lookup. The permission graph file `queries/graph.sql` is the exception: its names are `<Verb><Row>` with the verbs `Insert`, `Upsert`, `Select` and `Delete` on the graph rows (`InsertGraphNode`, `UpsertScopeMemberships`).
+- Each store owns one `queries.sql` and its generated package `internal/sqlgen` in its own directory: `store/postgres/graph/`, `store/postgres/service/<entity>/`, `store/postgres/reconcile/<entity>/`. `sqlc.yaml` has one `sql:` entry per store (shared settings are anchors of the first entry, the `no-seq-scan` vet rule is on every entry). Only the store imports its `internal/sqlgen`. `TestQueriesAreListed` (`-short`) fails on a `queries.sql` without an entry and on an entry without a file.
+- `store/postgres/service/<entity>` is the store the API server uses (the name is the server, not a layer); `store/postgres/reconcile/<entity>` is the store of the worker. Packages of different entities under `service/`, under `reconcile/` and under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`) do not import each other; `go run ./tools/codecheck` checks it.
+- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Update<Entity>` (user-editable fields only, never intent or status), `SoftDelete<Entity>`, `Restore<Entity>`, `Purge<Entity>`. `SoftDelete`, `Restore` and `Purge` set only fixed values (for example `intent` active to deleted) and put the allowed transition in the WHERE clause. Write no other lookup. The permission graph file `graph/queries.sql` is the exception: its names are `<Verb><Row>` with the verbs `Insert`, `Upsert`, `Select` and `Delete` on the graph rows (`InsertGraphNode`, `UpsertScopeMemberships`).
 - Admin search, scoped search and aggregate are not sqlc queries; the search frame (`store/postgres/search`) builds them.
-- Write parameters as named arguments (`@name`, or `sqlc.arg(name)` and `sqlc.narg(name)` where a cast or nullability needs it), never `$N`. `TestQueriesUseNamedArgs` (`-short`) fails on a positional parameter in `queries/` and `testdata/queries/`.
+- Write parameters as named arguments (`@name`, or `sqlc.arg(name)` and `sqlc.narg(name)` where a cast or nullability needs it), never `$N`. `TestQueriesUseNamedArgs` (`-short`) fails on a positional parameter in every `queries.sql` and in `testdata/queries/`.
 - Select and insert named columns; `SELECT *` and an `INSERT` without a column list are not allowed.
 - Call a generated query with the pool or transaction as the `db` argument: `sqlgen.New().GetDomain(ctx, db, id)`. A uuid column maps to `github.com/google/uuid.UUID`.
-- `sqlc.yaml` sets `omit_unused_structs: true` (`gen/models.go` holds only the types the queries use) and `analyzer.database: false`, so generation needs no database.
+- `sqlc.yaml` sets `omit_unused_structs: true` (`models.go` of a store holds only the types its queries use) and `analyzer.database: false`, so generation needs no database.
 
 Checks:
 
 - `sqlc vet` checks the queries against a database with the migrations applied: `sqlc/db-prepare` (the query is valid) and the EXPLAIN rule `no-seq-scan` in `sqlc.yaml` (the plan has no `Seq Scan`). A query that must scan a table takes the comment `/* @sqlc-vet-disable */`.
-- The tests are in `internal/store/postgres/sql` and run where the database tests run: on a push to `v2` and locally with `TEST_DATABASE_URL`, not in the pull request gate. `TestFrame` copies `sqlc.yaml` with the real migrations, generates a query of `testdata/queries` into a temp directory and vets it. `TestFrameVetRejectsSeqScan` checks that the rule fails a scan. `TestVetQueries` vets `queries/`.
+- The tests are in `internal/store/postgres/sql` and run where the database tests run: on a push to `v2` and locally with `TEST_DATABASE_URL`, not in the pull request gate. `TestFrame` copies `sqlc.yaml` with the real migrations, generates a query of `testdata/queries` into a temp directory and vets it. `TestFrameVetRejectsSeqScan` checks that the rule fails a scan. `TestVetQueries` vets every entry.
 - To vet by hand, set `SQLC_VET_DATABASE_URL` to a migrated database and run `go tool sqlc vet -f sqlc.yaml`.
 - `tools/dbschema` follows CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO). Another statement form leaves the constants wrong; `tools/dbschema` `TestMatchesDatabase` compares them with the database and fails then.
 
-`internal/store/postgres/sql/doc.go` holds the `go:generate` line. Run `go generate ./...` after a change to `queries/` and commit `sql/gen`; `generate-diff` fails on a difference.
+`internal/store/postgres/sql/doc.go` holds the `go:generate` line. Run `go generate ./...` after a change to a `queries.sql` and commit its `internal/sqlgen`; `generate-diff` fails on a difference.
 
 ## Search frame
 
@@ -86,7 +87,7 @@ The graph rows have the shape the Python write ops write (`graph_write.py`, `ent
 | `Writer.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
 
 - `graph.New()` builds the `Writer` once (it holds the sqlc `Queries`). An entity store calls its methods in its own transaction and passes the `pgx.Tx`. A create calls `ProvisionIn`, then `ProvisionPresetRoles` for a role-managed entity; a purge calls `Teardown`.
-- `graph` calls the sqlc queries of `queries/graph.sql` (`sql/gen`) with the transaction.
+- `graph` calls the sqlc queries of `graph/queries.sql` (`graph/internal/sqlgen`) with the transaction.
 - A role name template accepts `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}`. Another expression, or an empty result, gives the fallback name `<type>-<id[:8]>-role` (Python falls back the same way on a template it cannot render).
 - `rbacstore.Gate` (`store/postgres/rbac`) has one method per operation shape. `Single`, `Bulk`, `Scope` and `Relation` take the transaction (`Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `Relation(ctx, tx, op, Pair)`); `Global` and `Public` take `(ctx, op)`. An entity store method calls it first, in its transaction. A principal other than a superadmin is errcode Forbidden (`Bulk` returns an `rbac.BulkDecision`, with the ids in `Denied` and no error; both lists keep the input order and a repeated id keeps each position), a context without a principal is Unauthorized. The `PermissionReader` reads with the same transaction and is not called yet; own and govern decisions join `Gate.allowedIDs` (the `Bulk` set) and `decide` without changing the signatures.
 - `audit.Recorder.Record(ctx, tx, entry)` (`store/postgres/audit`) takes an `audit.Entry` (the `rbac.Operation`, the target ids, the result, the error) and writes in the transaction of the operation.

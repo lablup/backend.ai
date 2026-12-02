@@ -1,12 +1,17 @@
 version: "2"
+# One entry per store: its queries.sql and its generated package (internal/sqlgen).
+# The first entry holds the shared settings as anchors (&store, &go); a new entry
+# merges them and sets its own queries and out.
+# `go test ./internal/store/postgres/sql` fails when a queries.sql has no entry.
 sql:
-  - engine: postgresql
+  - &store
+    engine: postgresql
     schema: migrations
-    queries: internal/store/postgres/sql/queries
+    queries: internal/store/postgres/graph/queries.sql
     gen:
-      go:
+      go: &go
         package: sqlgen
-        out: internal/store/postgres/sql/gen
+        out: internal/store/postgres/graph/internal/sqlgen
         sql_package: pgx/v5
         emit_methods_with_db_argument: true
         emit_empty_slices: true

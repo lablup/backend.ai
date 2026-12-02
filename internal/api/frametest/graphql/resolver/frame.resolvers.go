@@ -20,7 +20,7 @@ func (r *queryResolver) Frame(ctx context.Context, id string) (*gen.Frame, error
 	if err != nil {
 		return nil, err
 	}
-	f, err := r.FrameService.Get(ctx, fid)
+	f, err := r.FrameOps.Get(ctx, fid)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*g
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.FrameService.Search(ctx, page)
+	res, err := r.FrameOps.Search(ctx, page)
 	if err != nil {
 		return nil, err
 	}

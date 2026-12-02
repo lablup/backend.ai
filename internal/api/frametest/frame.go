@@ -32,13 +32,13 @@ func BrokenID() FrameID {
 	return entity.NewID[FrameKind](uuid.MustParse("00000000-0000-7000-8000-00000000dead"))
 }
 
-// Service is the Service interface of the test entity that REST and GraphQL call.
-type Service interface {
+// Ops is the interface of the test entity that REST and GraphQL call.
+type Ops interface {
 	Get(ctx context.Context, id FrameID) (Frame, error)
 	Search(ctx context.Context, page query.Page) (query.Result[Frame], error)
 }
 
-// Memory is a Service over frames held in memory, ordered by id.
+// Memory implements Ops over frames held in memory, ordered by id.
 type Memory struct {
 	frames []Frame
 }
