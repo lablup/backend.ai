@@ -45,6 +45,13 @@ class TestWithServedModelName:
             == definition
         )
 
+    def test_appends_on_the_same_line_after_a_trailing_newline(self) -> None:
+        definition = _definition("vllm serve /models\n")
+        result = DeploymentController._with_served_model_name(definition, "vllm", SERVED_MODEL_NAME)
+        assert (
+            _start_command(result) == f"vllm serve /models --served-model-name {SERVED_MODEL_NAME}"
+        )
+
     def test_leaves_an_empty_start_command(self) -> None:
         definition = _definition(None)
         assert (

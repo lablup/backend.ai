@@ -505,7 +505,7 @@ class DeploymentController:
                 models.append(model)
                 continue
             command_with_served_name = (
-                f"{command} {served_model_name_flag} {shlex.quote(served_model_name)}"
+                f"{command.rstrip()} {served_model_name_flag} {shlex.quote(served_model_name)}"
             )
             new_service = service.model_copy(update={"start_command": command_with_served_name})
             models.append(model.model_copy(update={"service": new_service}))
