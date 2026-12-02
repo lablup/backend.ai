@@ -127,6 +127,10 @@ from ai.backend.manager.services.deployment.actions.destroy_deployment import (
     DestroyDeploymentAction,
     DestroyDeploymentActionResult,
 )
+from ai.backend.manager.services.deployment.actions.estimate_memory import (
+    EstimateDeploymentMemoryAction,
+    EstimateDeploymentMemoryActionResult,
+)
 from ai.backend.manager.services.deployment.actions.get_deployment_by_id import (
     GetDeploymentByIdAction,
     GetDeploymentByIdActionResult,
@@ -176,6 +180,9 @@ from ai.backend.manager.services.deployment.actions.sync_replicas import (
 from ai.backend.manager.services.deployment.actions.update_deployment import (
     UpdateDeploymentAction,
     UpdateDeploymentActionResult,
+)
+from ai.backend.manager.services.deployment.memory_estimate.estimator import (
+    DeploymentMemoryEstimator,
 )
 from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
 from ai.backend.manager.sokovan.deployment.types import DeploymentLifecycleType
@@ -327,6 +334,7 @@ class DeploymentService:
     _appproxy_client_pool: AppProxyClientPool
     _deployment_revision_preset_repository: DeploymentPresetRepository | None
     _runtime_variant_preset_repository: RuntimeVariantPresetRepository | None
+    _memory_estimator: DeploymentMemoryEstimator | None
 
     def __init__(
         self,
@@ -336,6 +344,7 @@ class DeploymentService:
         appproxy_client_pool: AppProxyClientPool,
         deployment_revision_preset_repository: DeploymentPresetRepository | None = None,
         runtime_variant_preset_repository: RuntimeVariantPresetRepository | None = None,
+        memory_estimator: DeploymentMemoryEstimator | None = None,
     ) -> None:
         """Initialize deployment service with controller and repository."""
         self._deployment_controller = deployment_controller
@@ -344,8 +353,33 @@ class DeploymentService:
         self._appproxy_client_pool = appproxy_client_pool
         self._deployment_revision_preset_repository = deployment_revision_preset_repository
         self._runtime_variant_preset_repository = runtime_variant_preset_repository
+        if memory_estimator is None and runtime_variant_preset_repository is not None:
+            memory_estimator = DeploymentMemoryEstimator(
+                deployment_repository, runtime_variant_preset_repository
+            )
+        self._memory_estimator = memory_estimator
 
     # ========== Deployment CRUD ==========
+
+    async def estimate_memory(
+        self, action: EstimateDeploymentMemoryAction
+    ) -> EstimateDeploymentMemoryActionResult:
+        """Estimate the memory a deployment revision needs, with the checks of creation."""
+        if self._memory_estimator is None:
+            raise InvalidAPIParameters("The memory estimate is not available.")
+        if action.designated_agents:
+            await self._ensure_agents_in_resource_group(
+                ResourceGroupName(action.resource_group_name),
+                action.designated_agents,
+                ActionOperationType.CREATE,
+            )
+        estimate = await self._memory_estimator.estimate(
+            requester_id=action.requester_id,
+            resource_group_name=action.resource_group_name,
+            designated_agent_ids=list(action.designated_agents),
+            revision=action.revision,
+        )
+        return EstimateDeploymentMemoryActionResult(estimate=estimate)
 
     async def create_deployment(
         self, action: CreateDeploymentAction
