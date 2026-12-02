@@ -4,7 +4,9 @@
 
 | Path | Content |
 |---|---|
-| `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. Empty until the first entity moves |
+| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `PageInfo`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls` |
+| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `PageResult`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
+| `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
 | `api/legacy/rest/v2/<tag>.yaml`, `components/<Schema>.yaml`, `root.yaml` | The `/v2` part of the REST snapshot split once. The entity's schema PR deletes its tag file and the schemas only that tag reached |
@@ -18,6 +20,7 @@ go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2,
 go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
 go run ./tools/apischema compat  # print the breaking changes against the snapshots; a report, exit 0
 go run ./tools/apischema relay-schema --out <file>   # write the schema the WebUI queries run against
+go run ./tools/apischema bundle --tag <tag> --out <file> [--src <dir>]   # one tag with the shared schemas it reaches, for oapi-codegen
 scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against that schema with the WebUI's relay-compiler
 ```
 
@@ -28,6 +31,34 @@ scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against th
 - A component schema may be defined in both `api/openapi` and `api/legacy/rest/v2` when the two definitions are identical (compared as parsed values). A different definition is a problem. An operation (path and method) on both sides is a problem.
 
 A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
+
+## Code generation
+
+`go generate ./...` runs gqlgen and oapi-codegen (both pinned by the `tool` directive of `go.mod`). The inputs are `api/graphql` and `api/openapi`; `api/legacy/` is never an input. CI `generate-diff` fails when the committed output differs. Generated files are collapsed in a PR by `.gitattributes`.
+
+| Side | Config and directive | Output |
+|---|---|---|
+| GraphQL | `internal/api/graphql/gqlgen.yml`, directive in `internal/api/graphql/doc.go`. Layout is follow-schema | `internal/api/graphql/gen/` (executor and models, generated). `internal/api/graphql/resolver/<file>.resolvers.go` (resolver bodies written by hand, signatures kept by gqlgen) |
+| REST | one `internal/api/rest/<tag>/oapi-codegen.yaml` and two directives in the tag's `doc.go`: `apischema bundle`, then `oapi-codegen` (`net/http` strict server) | `internal/api/rest/<tag>/gen/openapi.yaml` (the tag with the shared schemas it reaches, generated) and `gen/<tag>.gen.go` |
+
+- gqlgen moves code that is not a resolver out of a `*.resolvers.go` file. Put helpers in another file of the package.
+- gqlgen rejects a root type with no field. `common.graphqls` has `Query` only. The schema PR of the first entity with a mutation (or subscription) adds `type Mutation` (or `type Subscription`) to `common.graphqls`; the entity files then `extend` it.
+- oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
+- A GraphQL connection is per entity: `<X>Connection { pageInfo: PageInfo!, edges: [<X>Edge!]!, count: Int! }` and `<X>Edge { cursor: String!, node: <X>! }`. The page arguments are `before`, `after`, `first`, `last`, `limit`, `offset` on the field, in this order, each defaulting to `null`. A REST search body takes the `PageInput` schema and answers with `PageResult` plus `items`.
+- `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
+
+## Serving
+
+`internal/manager/app/routes.go` registers everything under `/api`. A path no registration covers answers 404 with the problem body.
+
+| What | Where | Addition for a moved entity |
+|---|---|---|
+| REST tag | `restMounts()` | `<tag>rest.Mount(mux, baseURL, service),` (the oapi-codegen strict server with `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
+| GraphQL | `executableSchema()` | the entity's Service field in `resolver.Resolver` |
+
+GraphQL is `POST /api/admin/gql` (the WebUI posts to `/admin/gql` today, so the WebUI change is the prefix only, as for REST); REST is `/api/v2/<entity>/...`. Request id, log, panic recovery and `middleware.Authenticate` run on every path. `app.Options.Authenticator` is the caller identification; when it is nil every `/api` request answers 401 (`auth_authenticate_unauthorized`). The real authenticators belong to the API common layer.
+
+Error shapes: REST answers `application/problem+json` (`type`, `title`, `error_code`, `msg`), GraphQL sets `errors[].extensions.code`, both from the `errcode.Error` in the error; a 4xx shows the message and a 5xx shows the title only. An error that is not an `errcode.Error` is `server_handle_internal`.
 
 ## Compatibility check
 
@@ -50,6 +81,24 @@ A schema PR runs two tools. Neither is a CI job. Both report nothing right after
 `relay-schema` writes the schema the WebUI runs against, without federation directives and types. Precedence: `api/graphql` > `api/legacy/graphql/v2` > the graphene part of the legacy schema (`api/legacy/graphql/schema.graphql`). A type a higher source defines replaces the lower definition whole, and a root field a higher source defines wins; distinct root fields are combined. The graphene (v1) fields are in it only so `relay-compiler` can compile the WebUI today; the Go server does not serve them.
 
 `scripts/check-webui-relay.sh` clones the WebUI at `--ref` (default `v2`, the WebUI branch that adapts to the Go API), writes that schema to its `data/schema.graphql` and runs the `relay-compiler` version of its `pnpm-lock.yaml`. It fails when a query, mutation or fragment of the WebUI does not compile, and when the ref does not exist. It does not use `--validate`: the generated files of the WebUI differ whenever the backend adds a field, which breaks no query.
+
+## Schema writing rules
+
+Order:
+
+- Each entity has `input <X>OrderBy @oneOf { <field>: OrderDirection, <relation>: <Y>OrderBy }`, requested as `orderBy: [<X>OrderBy!]`. REST takes the same JSON.
+- `OrderDirection` (`ASC`, `DESC`) is the only order type in `common.graphqls` and in the OpenAPI common components. Do not add an order type per value type.
+- An element has one key. The list order is the priority.
+- Order fields only on indexed columns. Give no order field to an id, a reference id, a JSON field or a list field.
+- An enum value has no request-side priority. An entity that needs one exposes an indexed rank field.
+- Nest `<relation>: <Y>OrderBy` only for a to-one relation where reading the parent implies reading the related row. Do not nest a to-many relation.
+- The default is `createdAt DESC`. The search frame appends the id as the last key.
+
+Enum:
+
+- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, intent, role, `OrderDirection`.
+- Write a value that grows by configuration or plugins, and a name a human chooses, as a string.
+- Adding a value to an output enum goes into the diff list of the schema PR and into the WebUI epic.
 
 ## Schema PR of an entity
 

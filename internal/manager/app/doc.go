@@ -5,6 +5,9 @@
 // There is no DI library, no init registration and no global service: New receives
 // everything through Completed and hands it down as arguments.
 //
+// routes.go registers the REST tags and the GraphQL endpoint under /api; a path no
+// registration covers answers 404.
+//
 // It may import the implementation packages, internal/assembly and the generated
 // GraphQL executor. It does not import internal/worker or a reconcile store.
 package app

@@ -1,0 +1,60 @@
+package resolver
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/google/uuid"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+
+	"github.com/lablup/backend.ai/internal/api/compat"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
+
+// relayDomain is the errcode domain of a Relay id error.
+const relayDomain errcode.ErrorDomain = "relay"
+
+// DecodeNodeID returns the GraphQL type name and the uuid in a Relay id. An id that
+// does not decode is an errcode.InvalidInput.
+func DecodeNodeID(id string) (string, uuid.UUID, error) {
+	typeName, u, err := compat.DecodeRelayID(id)
+	if err != nil {
+		return "", uuid.Nil, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+	}
+	return typeName, u, nil
+}
+
+// DecodeID returns the typed entity id in a Relay id of the GraphQL type typeName. An
+// id that does not decode or names another type is an errcode.InvalidInput.
+func DecodeID[K entity.Kind](typeName, id string) (entity.ID[K], error) {
+	v, err := compat.DecodeID[K](typeName, id)
+	if err != nil {
+		return entity.ID[K]{}, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+	}
+	return v, nil
+}
+
+// ErrorPresenter is the gqlgen error presenter: `extensions.code` is the error_code
+// of the errcode.Error in the error; an error of a resolver without one is an internal
+// error. The message shows the msg of a 4xx error and the title of a 5xx error, as the
+// problem response does. The error is logged once, as Log of problem does.
+func ErrorPresenter(ctx context.Context, err error) *gqlerror.Error {
+	out := graphql.DefaultErrorPresenter(ctx, err)
+	var e *errcode.Error
+	if !errors.As(err, &e) && len(out.Path) == 0 {
+		// A parse or validation error of the request, not an error of a resolver.
+		return out
+	}
+	status, body := problem.Of(err)
+	problem.Log(ctx, status, body.ErrorCode, err, "path", out.Path.String())
+	out.Message = body.Msg
+	if status >= http.StatusInternalServerError || body.Msg == "" {
+		out.Message = body.Title
+	}
+	out.Extensions = map[string]any{"code": body.ErrorCode}
+	return out
+}

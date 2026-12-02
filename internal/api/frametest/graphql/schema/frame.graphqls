@@ -1,0 +1,23 @@
+"""
+A test entity of the API frame.
+"""
+type Frame implements Node {
+  id: ID!
+  name: String!
+}
+
+type FrameEdge {
+  cursor: String!
+  node: Frame!
+}
+
+type FrameConnection {
+  pageInfo: PageInfo!
+  edges: [FrameEdge!]!
+  count: Int!
+}
+
+extend type Query {
+  frame(id: ID!): Frame
+  frames(before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): FrameConnection
+}

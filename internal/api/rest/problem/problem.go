@@ -1,0 +1,113 @@
+package problem
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
+
+// ContentType is the media type of a problem response.
+const ContentType = "application/problem+json"
+
+// TypePrefix starts the type of a problem; the error_code follows it.
+const TypePrefix = "https://api.backend.ai/probs/"
+
+const (
+	serverDomain  errcode.ErrorDomain = "server"
+	requestDomain errcode.ErrorDomain = "request"
+
+	opHandle errcode.Operation = "handle"
+	opParse  errcode.Operation = "parse"
+
+	// levelTrace is the log level of an error the caller caused (4xx).
+	levelTrace slog.Level = -8
+)
+
+// Body is the body of a problem response (RFC 7807).
+type Body struct {
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	ErrorCode string `json:"error_code"`
+	Msg       string `json:"msg,omitempty"`
+	Data      any    `json:"data,omitempty"`
+}
+
+// Status returns the HTTP status of an error kind.
+func Status(k errcode.Kind) int {
+	switch k {
+	case errcode.InvalidInput:
+		return http.StatusBadRequest
+	case errcode.Unauthorized:
+		return http.StatusUnauthorized
+	case errcode.Forbidden:
+		return http.StatusForbidden
+	case errcode.NotFound:
+		return http.StatusNotFound
+	case errcode.Conflict:
+		return http.StatusConflict
+	case errcode.NotImplemented:
+		return http.StatusNotImplemented
+	case errcode.Internal:
+		return http.StatusInternalServerError
+	}
+	return http.StatusInternalServerError
+}
+
+// Of returns the status and the body of err. An error that carries no errcode.Error
+// is an internal system error. A 5xx body has no msg.
+func Of(err error) (int, Body) {
+	var e *errcode.Error
+	if !errors.As(err, &e) {
+		e = errcode.NewSystem(serverDomain, opHandle, errcode.Internal)
+	}
+	status := Status(e.Kind)
+	b := Body{
+		Type:      TypePrefix + e.Code(),
+		Title:     http.StatusText(status),
+		ErrorCode: e.Code(),
+	}
+	if status < http.StatusInternalServerError {
+		b.Msg = e.Msg
+	}
+	return status, b
+}
+
+// Log logs a failed request once: at trace level for a 4xx and at error level for a
+// 5xx. attrs are added to the line.
+func Log(ctx context.Context, status int, code string, err error, attrs ...any) {
+	level := levelTrace
+	if status >= http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	slog.Log(ctx, level, "request failed", append(attrs, "status", status, "error_code", code, "error", err)...)
+}
+
+// Write writes err as a problem response and logs it once: at trace level for a 4xx
+// and at error level for a 5xx.
+func Write(w http.ResponseWriter, r *http.Request, err error) {
+	status, body := Of(err)
+	Log(r.Context(), status, body.ErrorCode, err, "method", r.Method, "path", r.URL.Path)
+	w.Header().Set("Content-Type", ContentType)
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// ResponseError is the ResponseErrorHandlerFunc of an oapi-codegen strict server: an
+// error a handler returned.
+func ResponseError(w http.ResponseWriter, r *http.Request, err error) { Write(w, r, err) }
+
+// RequestError is the RequestErrorHandlerFunc and the ErrorHandlerFunc of an
+// oapi-codegen server: a request that cannot be decoded or whose parameters do not
+// bind. It answers 400.
+func RequestError(w http.ResponseWriter, r *http.Request, err error) {
+	var e *errcode.Error
+	if errors.As(err, &e) {
+		Write(w, r, err)
+		return
+	}
+	Write(w, r, errcode.NewSystem(requestDomain, opParse, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err))
+}

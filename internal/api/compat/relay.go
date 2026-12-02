@@ -1,0 +1,57 @@
+package compat
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+)
+
+// ErrRelayID is returned for a Relay id that is not base64 of "<type name>:<uuid>"
+// or that names another type than the one expected.
+var ErrRelayID = errors.New("invalid relay id")
+
+// EncodeRelayID returns the Relay global id of a node: base64 of "<typeName>:<uuid>",
+// where typeName is the GraphQL type name.
+func EncodeRelayID(typeName string, id uuid.UUID) string {
+	return base64.StdEncoding.EncodeToString([]byte(typeName + ":" + id.String()))
+}
+
+// DecodeRelayID returns the GraphQL type name and the uuid in a Relay id.
+func DecodeRelayID(s string) (typeName string, id uuid.UUID, err error) {
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return "", uuid.Nil, fmt.Errorf("%w: %w", ErrRelayID, err)
+	}
+	typeName, rest, ok := strings.Cut(string(raw), ":")
+	if !ok || typeName == "" {
+		return "", uuid.Nil, ErrRelayID
+	}
+	id, err = uuid.Parse(rest)
+	if err != nil {
+		return "", uuid.Nil, fmt.Errorf("%w: %w", ErrRelayID, err)
+	}
+	return typeName, id, nil
+}
+
+// EncodeID returns the Relay id of a typed entity id.
+func EncodeID[K entity.Kind](typeName string, id entity.ID[K]) string {
+	return EncodeRelayID(typeName, id.UUID())
+}
+
+// DecodeID returns the typed entity id in a Relay id. It fails with ErrRelayID when
+// the id names another type than typeName.
+func DecodeID[K entity.Kind](typeName, s string) (entity.ID[K], error) {
+	got, id, err := DecodeRelayID(s)
+	if err != nil {
+		return entity.ID[K]{}, err
+	}
+	if got != typeName {
+		return entity.ID[K]{}, fmt.Errorf("%w: want type %q, got %q", ErrRelayID, typeName, got)
+	}
+	return entity.NewID[K](id), nil
+}
