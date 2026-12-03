@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
@@ -24,7 +25,7 @@ func NewHandler(es graphql.ExecutableSchema, v *validate.Validator) http.Handler
 	srv.Use(extension.Introspection{})
 	srv.SetErrorPresenter(ErrorPresenter)
 	srv.SetRecoverFunc(func(ctx context.Context, v any) error {
-		slog.ErrorContext(ctx, "graphql resolver panicked", "panic", v)
+		slog.ErrorContext(ctx, "graphql resolver panicked", "panic", v, "stack", string(debug.Stack()))
 		return errcode.NewSystem("server", "handle", errcode.Internal)
 	})
 	return srv

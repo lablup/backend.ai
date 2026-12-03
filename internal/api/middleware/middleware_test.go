@@ -1,8 +1,10 @@
 package middleware_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,6 +50,69 @@ func TestRecover(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "boom") {
 		t.Fatalf("the body shows the panic value: %s", rec.Body)
+	}
+}
+
+// captureLogs makes the default logger write to the returned buffer until the test ends.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+func TestRecoverLogsTheValueAndTheStack(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"string", "boom", "panic: boom"},
+		{"error", errors.New("kaboom"), "panic: kaboom"},
+		{"other value", 42, "panic: 42"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			h := middleware.Recover(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(tt.value) }))
+			rec := do(h, nil)
+
+			if rec.Code != http.StatusInternalServerError {
+				t.Errorf("status = %d, want 500", rec.Code)
+			}
+			if !strings.Contains(logs.String(), tt.want) {
+				t.Errorf("the log lacks %q:\n%s", tt.want, logs)
+			}
+			if !strings.Contains(logs.String(), "stack=") || !strings.Contains(logs.String(), "middleware_test.go") {
+				t.Errorf("the log lacks the stack of the panic:\n%s", logs)
+			}
+			if body := rec.Body.String(); strings.Contains(body, tt.want[len("panic: "):]) || strings.Contains(body, "goroutine") || strings.Contains(body, ".go:") {
+				t.Errorf("the response shows the panic value or the stack: %s", body)
+			}
+		})
+	}
+}
+
+func TestLogStatus(t *testing.T) {
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		want    string
+	}{
+		{"writes nothing", func(http.ResponseWriter, *http.Request) {}, "status=200"},
+		{"writes a body", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }, "status=200"},
+		{"sets a status", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }, "status=404"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureLogs(t)
+			do(middleware.Log(tt.handler), nil)
+			if !strings.Contains(logs.String(), tt.want) {
+				t.Errorf("the log lacks %q:\n%s", tt.want, logs)
+			}
+		})
 	}
 }
 
