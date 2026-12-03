@@ -32,7 +32,7 @@ store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 �
 
 ![store 의 의존 강제와 CI 검사](db-enforce.ko.svg)
 
-depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙(큰 table 순차 탐색 금지 등)을 적용합니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
+depguard 가 두 방식의 경계를 강제하고, 시험 DB 에서 sqlc vet 이 쿼리가 유효한지 보고, 검사 테스트가 EXPLAIN 실행 계획의 모든 단계에서 순차 탐색(Seq Scan)을 찾습니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
 
 | 강제 | 내용 |
 |---|---|
@@ -40,7 +40,7 @@ depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB
 | depguard | service store 와 reconcile store 는 서로 import 하지 않음 |
 | depguard | `service`, `reconcile` 은 DB driver 와 SQL 패키지를 직접 import 하지 않음 |
 | depguard | api 바이너리 조립은 service store 만, worker 조립은 reconcile store 만 사용 |
-| CI | sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙을 적용 |
+| 시험 DB | sqlc vet 이 쿼리 유효성을 보고, 검사 테스트가 실행 계획 전체에서 Seq Scan 을 찾음 |
 | 리뷰 | 정적 SQL 은 실행 계획과 함께, api 쿼리는 search 틀을 거쳤는지 확인 |
 
 | 항목 | 규칙 |

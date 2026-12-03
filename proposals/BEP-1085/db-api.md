@@ -32,7 +32,7 @@ Rejected alternative: write everything with one query builder. The dynamic queri
 
 ![Dependency enforcement and CI checks of the store](db-enforce.svg)
 
-depguard enforces the boundary between the two methods, and sqlc vet in CI applies rules (no sequential scan of a large table and so on) to the EXPLAIN result on a test DB. Review checks static SQL file by file with its execution plan, and checks that an api query went through the search frame.
+depguard enforces the boundary between the two methods, and on a test DB sqlc vet checks that a query is valid and a check test looks for a sequential scan (Seq Scan) at every step of the EXPLAIN plan. Review checks static SQL file by file with its execution plan, and checks that an api query went through the search frame.
 
 | Enforcement | Content |
 |---|---|
@@ -40,7 +40,7 @@ depguard enforces the boundary between the two methods, and sqlc vet in CI appli
 | depguard | The service store and the reconcile store do not import each other |
 | depguard | `service` and `reconcile` do not import the DB driver or SQL packages directly |
 | depguard | The api binary assembly uses only the service store and the worker assembly only the reconcile store |
-| CI | sqlc vet applies rules to the EXPLAIN result on a test DB |
+| Test DB | sqlc vet checks the query is valid; a check test looks for a Seq Scan in the whole plan |
 | Review | Static SQL with its execution plan, api queries for going through the search frame |
 
 | Item | Rule |
