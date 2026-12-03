@@ -1,7 +1,7 @@
 name: 'Auto Author Assign'
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   assign-author:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: toshimaru/auto-author-assign@ebd30f10fb56e46eb0759a14951f36991426fed0  # v2.1.0
