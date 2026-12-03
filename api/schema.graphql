@@ -16,7 +16,7 @@ input AdminDomainFilter {
   """
   intent: [LifecycleIntent!] = null@goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
-  modifiedAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
   AND: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
   OR: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
   NOT: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
@@ -81,9 +81,9 @@ type Domain implements Node {
   """
   createdAt: DateTime!
   """
-  Time the domain was last modified.
+  Time the domain was last updated.
   """
-  modifiedAt: DateTime!
+  updatedAt: DateTime!
 }
 
 """
@@ -94,7 +94,7 @@ input DomainFilter {
   description: StringFilter = null
   entityId: UUIDFilter = null
   createdAt: DateTimeFilter = null
-  modifiedAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
 }
 
 """
@@ -111,9 +111,9 @@ type DomainLifecycle {
 Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DomainOrderBy @oneOf {
-  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=ModifiedAt Name,excluded_with=ModifiedAt Name")
-  modifiedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name,excluded_with=CreatedAt Name")
-  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt,excluded_with=CreatedAt ModifiedAt")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name,excluded_with=CreatedAt Name")
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
 }
 
 """

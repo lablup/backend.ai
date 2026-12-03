@@ -38,10 +38,10 @@ components:
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
-        modified_at:
-          $ref: '#/components/schemas/DateTimeFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
       type: object
     AdminSearchDomainsInput:
       allOf:
@@ -132,12 +132,12 @@ components:
           type: boolean
         lifecycle:
           $ref: '#/components/schemas/DomainLifecycle'
-        modified_at:
-          description: Time the domain was last modified.
-          format: date-time
-          type: string
         name:
           description: Domain name, unique across the system.
+          type: string
+        updated_at:
+          description: Time the domain was last updated.
+          format: date-time
           type: string
       required:
         - id
@@ -145,7 +145,7 @@ components:
         - is_default
         - lifecycle
         - created_at
-        - modified_at
+        - updated_at
       type: object
     DomainLifecycle:
       description: The deletion lifecycle of a domain.
@@ -163,15 +163,15 @@ components:
         created_at:
           $ref: '#/components/schemas/OrderDirection'
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=ModifiedAt Name,excluded_with=ModifiedAt Name
-        modified_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=CreatedAt Name,excluded_with=CreatedAt Name
+            validate: required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name
         name:
           $ref: '#/components/schemas/OrderDirection'
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=CreatedAt ModifiedAt,excluded_with=CreatedAt ModifiedAt
+            validate: required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt Name,excluded_with=CreatedAt Name
       type: object
     DomainPage:
       description: One page of domains.

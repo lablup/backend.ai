@@ -182,7 +182,7 @@ func TestOrderByAcceptsExactlyOneKey(t *testing.T) {
 		{"none", gen.DomainOrderBy{}, false},
 		{"one", gen.DomainOrderBy{Name: &asc}, true},
 		{"two", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc}, false},
-		{"all", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc, ModifiedAt: &asc}, false},
+		{"all", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc, UpdatedAt: &asc}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {

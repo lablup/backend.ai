@@ -79,15 +79,15 @@ type AdminDomainFilter struct {
 	// Intent Intents to include. Without it only active domains match.
 	Intent *[]LifecycleIntent `json:"intent,omitempty" validate:"omitnil,min=1"`
 
-	// ModifiedAt Filter for datetime fields supporting range and equality operations.
-	ModifiedAt *DateTimeFilter `json:"modified_at,omitempty"`
-
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
 	Name *StringFilter `json:"name,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
@@ -143,11 +143,11 @@ type Domain struct {
 	// Lifecycle The deletion lifecycle of a domain.
 	Lifecycle DomainLifecycle `json:"lifecycle"`
 
-	// ModifiedAt Time the domain was last modified.
-	ModifiedAt time.Time `json:"modified_at"`
-
 	// Name Domain name, unique across the system.
 	Name string `json:"name"`
+
+	// UpdatedAt Time the domain was last updated.
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // DomainLifecycle The deletion lifecycle of a domain.
@@ -159,13 +159,13 @@ type DomainLifecycle struct {
 // DomainOrderBy Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	// CreatedAt Order direction for sorting.
-	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=ModifiedAt Name,excluded_with=ModifiedAt Name"`
-
-	// ModifiedAt Order direction for sorting.
-	ModifiedAt *OrderDirection `json:"modified_at,omitempty" validate:"required_without_all=CreatedAt Name,excluded_with=CreatedAt Name"`
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name"`
 
 	// Name Order direction for sorting.
-	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt ModifiedAt,excluded_with=CreatedAt ModifiedAt"`
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+
+	// UpdatedAt Order direction for sorting.
+	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=CreatedAt Name,excluded_with=CreatedAt Name"`
 }
 
 // DomainPage One page of domains.
