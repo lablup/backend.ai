@@ -44,12 +44,19 @@ CREATE TABLE other.skipped (id int);
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := tables{"members": {"id": "uuid", "name": "character varying", "email": "text", "years": "integer"}}
+	want := tables{"members": {"id": "uuid", "name": "varchar", "email": "text", "years": "int4"}}
 	if !slices.Equal(slices.Sorted(maps.Keys(got)), []string{"members"}) {
 		t.Fatalf("tables = %v, want only members", slices.Sorted(maps.Keys(got)))
 	}
 	if !maps.Equal(got["members"], want["members"]) {
 		t.Errorf("members columns = %v, want %v", got["members"], want["members"])
+	}
+}
+
+func TestParseDirSyntaxError(t *testing.T) {
+	fsys := fstest.MapFS{"0001_a.sql": {Data: []byte("-- +goose Up\nCREATE TABLE public.t (id int;\n")}}
+	if _, err := parseDir(fsys); err == nil || !strings.Contains(err.Error(), "0001_a.sql") {
+		t.Fatalf("err = %v, want a syntax error naming the file", err)
 	}
 }
 
@@ -88,7 +95,7 @@ func TestRenderCollision(t *testing.T) {
 }
 
 // TestMatchesDatabase checks the parsed tables and columns of the real migrations against
-// the database they create.
+// the database they create. The type is the name in pg_type, `enum` for an enum, `[]` for an array.
 func TestMatchesDatabase(t *testing.T) {
 	pool := dbtest.New(t)
 
@@ -98,10 +105,16 @@ func TestMatchesDatabase(t *testing.T) {
 	}
 
 	rows, err := pool.Query(t.Context(), `
-SELECT table_name, column_name, data_type
-FROM information_schema.columns
-WHERE table_schema = 'public' AND table_name <> 'goose_db_version'
-  AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE')`)
+SELECT c.relname, a.attname,
+       CASE WHEN b.typtype = 'e' THEN 'enum' ELSE b.typname END ||
+       CASE WHEN t.typcategory = 'A' THEN '[]' ELSE '' END
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_type t ON t.oid = a.atttypid
+JOIN pg_type b ON b.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
+WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'goose_db_version'
+  AND a.attnum > 0 AND NOT a.attisdropped`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,21 +143,9 @@ WHERE table_schema = 'public' AND table_name <> 'goose_db_version'
 			continue
 		}
 		for col, dataType := range cols {
-			if !sameType(got[name][col], dataType) {
+			if got[name][col] != dataType {
 				t.Errorf("column %s.%s: parsed type %q, database type %q", name, col, got[name][col], dataType)
 			}
 		}
 	}
-}
-
-// sameType compares the parsed SQL type with the data_type of information_schema, which
-// names an enum USER-DEFINED and an array ARRAY.
-func sameType(parsed, dataType string) bool {
-	switch dataType {
-	case "USER-DEFINED":
-		return parsed == "enum"
-	case "ARRAY":
-		return strings.HasSuffix(parsed, "[]")
-	}
-	return parsed == dataType
 }

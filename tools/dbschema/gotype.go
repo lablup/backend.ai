@@ -20,27 +20,27 @@ func goTypeOf(sqlType string) (goType, error) {
 		return g, nil
 	}
 	switch sqlType {
-	case "text", "character varying", "varchar", "character", "char", "bpchar", "citext", "name", "enum":
+	case "text", "varchar", "bpchar", "citext", "name", "enum":
 		return goType{Type: "string"}, nil
-	case "boolean", "bool":
+	case "bool":
 		return goType{Type: "bool"}, nil
 	case "uuid":
 		return goType{Type: "uuid.UUID", Import: "github.com/google/uuid"}, nil
-	case "smallint", "int2":
+	case "int2":
 		return goType{Type: "int16"}, nil
-	case "integer", "int", "int4":
+	case "int4":
 		return goType{Type: "int32"}, nil
-	case "bigint", "int8":
+	case "int8":
 		return goType{Type: "int64"}, nil
-	case "real", "float4":
+	case "float4":
 		return goType{Type: "float32"}, nil
-	case "double precision", "float8":
+	case "float8":
 		return goType{Type: "float64"}, nil
-	case "timestamp", "timestamp with time zone", "timestamp without time zone", "timestamptz", "date":
+	case "timestamp", "timestamptz", "date":
 		return goType{Type: "time.Time", Import: "time"}, nil
 	case "bytea", "json", "jsonb":
 		return goType{Type: "[]byte"}, nil
-	case "numeric", "decimal":
+	case "numeric":
 		return goType{Type: "pgtype.Numeric", Import: "github.com/jackc/pgx/v5/pgtype"}, nil
 	case "interval":
 		return goType{Type: "pgtype.Interval", Import: "github.com/jackc/pgx/v5/pgtype"}, nil
