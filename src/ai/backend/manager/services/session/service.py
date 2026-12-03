@@ -1073,6 +1073,15 @@ class SessionService:
                     result=resp, session_data=compute_session.to_dataclass()
                 )
 
+        kernel = (
+            compute_session.main_kernel
+            if kernel_id is None
+            else compute_session.get_kernel_by_id(kernel_id)
+        )
+        if kernel.container_id is None:
+            raise KernelNotReady(
+                f"Kernel of the session has no container (kernel: {kernel.id}, kernel status: {kernel.status.name})"
+            )
         registry = self._agent_registry
         resp["result"]["logs"] = await registry.get_logs_from_agent(
             session=compute_session, kernel_id=kernel_id
