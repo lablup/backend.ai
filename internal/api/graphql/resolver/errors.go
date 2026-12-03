@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -49,7 +50,7 @@ func ErrorPresenter(ctx context.Context, err error) *gqlerror.Error {
 		return out
 	}
 	status, body := problem.Of(err)
-	problem.Log(ctx, problem.Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []any{"path", out.Path.String()}})
+	problem.Log(ctx, problem.Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []slog.Attr{slog.String("path", out.Path.String())}})
 	out.Message = body.Msg
 	if status >= http.StatusInternalServerError || body.Msg == "" {
 		out.Message = body.Title

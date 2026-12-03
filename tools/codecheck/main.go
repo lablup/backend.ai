@@ -20,7 +20,10 @@
 // but a constant (a string literal or a `const`) is rejected, a conversion in
 // `Parse<Name>` itself excepted.
 // `errors.Is`, `errors.As` and `errcode.KindOf` are allowed only in the directories of
-// `errorBoundaries` and in test files. No file is exempt for the other checks,
+// `errorBoundaries` and in test files. `any` and `interface{}` (an interface with no method and
+// no type set) are allowed in non-test code of `internal/` and `cmd/` only as a generic
+// constraint (`[T any]`), as `Scan(any) error` (sql.Scanner) and in the directories of
+// `anyBoundaries`. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
 // (`// Code generated ... DO NOT EDIT.`), `testdata` directories and directories
 // starting with `.` or `_`.
@@ -61,7 +64,7 @@ type finding struct {
 func checks(test bool, names []string) []check {
 	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount, siblingImports, nameConversions(names)}
 	if !test {
-		list = append(list, goroutines, errorInspection)
+		list = append(list, goroutines, errorInspection, anyUse)
 	}
 	return list
 }
@@ -93,6 +96,21 @@ func errorBoundaries() (exact, trees []string) {
 		"internal/manager/app",
 		"internal/worker/app",
 	}, []string{"tools"}
+}
+
+// anyBoundaries lists the directories (slash-separated, relative to the root, exact match,
+// no subdirectory) of non-test code that may use `any` where an external API requires it.
+//
+//   - internal/store/postgres/search: the arguments and the scan targets of pgx.
+//   - internal/api/graphql/resolver: the extensions map of a gqlgen error and its recover function.
+//
+// No directory of `internal/domain`, `store/postgres/service/<entity>`,
+// `store/postgres/reconcile/<entity>` or an entity api package is listed.
+func anyBoundaries() []string {
+	return []string{
+		"internal/store/postgres/search",
+		"internal/api/graphql/resolver",
+	}
 }
 
 // embedDir is the only directory that may use `//go:embed`.
@@ -140,7 +158,7 @@ func find(root string) ([]string, error) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
+		file, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
 		if err != nil {
 			return err
 		}
@@ -826,4 +844,68 @@ func isConstString(e ast.Expr, consts map[string]bool) bool {
 		return e.Op == token.ADD && isConstString(e.X, consts) && isConstString(e.Y, consts)
 	}
 	return false
+}
+
+// anyUse reports `any` and `interface{}` in non-test code of internal/ and cmd/ outside
+// anyBoundaries. A generic constraint (`[T any]`) and a method `Scan(any) error` are
+// allowed. A name `any` that the file declares (a variable, a parameter) is not the type.
+func anyUse(file *ast.File, dir string) []finding {
+	if !inAnyScope(dir) || slices.Contains(anyBoundaries(), dir) {
+		return nil
+	}
+	allowed := map[ast.Node]bool{}
+	allowType := func(fields *ast.FieldList) {
+		if fields == nil {
+			return
+		}
+		for _, f := range fields.List {
+			allowed[f.Type] = true
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			allowType(n.Type.TypeParams)
+			if isScanner(n) {
+				allowType(n.Type.Params)
+			}
+		case *ast.TypeSpec:
+			allowType(n.TypeParams)
+		}
+		return true
+	})
+	var out []finding
+	for _, id := range file.Unresolved {
+		if id.Name == "any" && !allowed[id] {
+			out = append(out, finding{id.Pos(), "any outside a generic constraint and the any boundaries"})
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		if it, ok := n.(*ast.InterfaceType); ok && len(it.Methods.List) == 0 && !allowed[it] {
+			out = append(out, finding{it.Pos(), "interface{} outside a generic constraint and the any boundaries"})
+		}
+		return true
+	})
+	slices.SortFunc(out, func(a, b finding) int { return int(a.pos - b.pos) })
+	return out
+}
+
+// inAnyScope reports the directories of internal/ and cmd/.
+func inAnyScope(dir string) bool {
+	for _, root := range []string{"internal", "cmd"} {
+		if dir == root || strings.HasPrefix(dir, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// isScanner reports a method `Scan(src any) error`, the method of sql.Scanner.
+func isScanner(fn *ast.FuncDecl) bool {
+	t := fn.Type
+	if fn.Recv == nil || fn.Name.Name != "Scan" || t.Params == nil || len(t.Params.List) != 1 || len(t.Params.List[0].Names) > 1 {
+		return false
+	}
+	_, variadic := t.Params.List[0].Type.(*ast.Ellipsis)
+	return !variadic && t.Results != nil && len(t.Results.List) == 1 && isIdent(t.Results.List[0].Type, "error")
 }

@@ -54,8 +54,11 @@ func (id *FieldID[F]) UnmarshalText(b []byte) error {
 // Scan implements sql.Scanner for a uuid column. NULL is an error; read a nullable
 // column into a *FieldID.
 func (id *FieldID[F]) Scan(src any) error {
-	v, err := scanUUID(src)
-	if err != nil {
+	if src == nil {
+		return fmt.Errorf("scan %s field id: %w", fieldType[F](), ErrNullID)
+	}
+	var v uuid.UUID
+	if err := v.Scan(src); err != nil {
 		return fmt.Errorf("scan %s field id: %w", fieldType[F](), err)
 	}
 	id.v = v
