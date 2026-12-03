@@ -1,11 +1,54 @@
 components:
   schemas:
+    AdminDomainFilter:
+      description: Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+      properties:
+        AND:
+          items:
+            $ref: '#/components/schemas/AdminDomainFilter'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+        NOT:
+          items:
+            $ref: '#/components/schemas/AdminDomainFilter'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+        OR:
+          items:
+            $ref: '#/components/schemas/AdminDomainFilter'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,dive
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        description:
+          $ref: '#/components/schemas/StringFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        intent:
+          description: Intents to include. Without it only active domains match.
+          items:
+            $ref: '#/components/schemas/LifecycleIntent'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        modified_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
     AdminSearchDomainsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
         - properties:
             filter:
-              $ref: '#/components/schemas/DomainFilter'
+              $ref: '#/components/schemas/AdminDomainFilter'
             order_by:
               items:
                 $ref: '#/components/schemas/DomainOrderBy'
@@ -124,47 +167,18 @@ components:
         - modified_at
       type: object
     DomainFilter:
-      description: Filter for the domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+      description: Filter on the fields of a domain. The conditions that are set apply together.
       properties:
-        and:
-          items:
-            $ref: '#/components/schemas/DomainFilter'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,dive
         created_at:
           $ref: '#/components/schemas/DateTimeFilter'
         description:
           $ref: '#/components/schemas/StringFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
-        intent:
-          description: Intents to include. Without it only active domains match.
-          items:
-            $ref: '#/components/schemas/LifecycleIntent'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1
         modified_at:
           $ref: '#/components/schemas/DateTimeFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
-        not:
-          items:
-            $ref: '#/components/schemas/DomainFilter'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,dive
-        or:
-          items:
-            $ref: '#/components/schemas/DomainFilter'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,dive
       type: object
     DomainLifecycle:
       description: The deletion lifecycle of a domain.
@@ -199,12 +213,12 @@ components:
           items:
             $ref: '#/components/schemas/Domain'
           type: array
-        totalCount:
+        total_count:
           description: Number of domains that match the filter, not only those of the page.
           type: integer
       required:
         - nodes
-        - totalCount
+        - total_count
       type: object
     FieldError:
       description: An input field that broke a rule.

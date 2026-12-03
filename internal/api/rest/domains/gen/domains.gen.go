@@ -55,10 +55,45 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
+// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+type AdminDomainFilter struct {
+	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	NOT *[]AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+	OR  *[]AdminDomainFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// Description Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Description *StringFilter `json:"description,omitempty"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Intent Intents to include. Without it only active domains match.
+	Intent *[]LifecycleIntent `json:"intent,omitempty" validate:"omitnil,min=1"`
+
+	// ModifiedAt Filter for datetime fields supporting range and equality operations.
+	ModifiedAt *DateTimeFilter `json:"modified_at,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+}
+
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
-	Filter *DomainFilter `json:"filter,omitempty"`
+	// Filter Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
 	Limit *int `json:"limit,omitempty"`
@@ -123,41 +158,6 @@ type Domain struct {
 	Name string `json:"name"`
 }
 
-// DomainFilter Filter for the domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
-type DomainFilter struct {
-	And *[]DomainFilter `json:"and,omitempty" validate:"omitnil,min=1,dive"`
-
-	// CreatedAt Filter for datetime fields supporting range and equality operations.
-	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
-
-	// Description Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Description *StringFilter `json:"description,omitempty"`
-
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Intent Intents to include. Without it only active domains match.
-	Intent *[]LifecycleIntent `json:"intent,omitempty" validate:"omitnil,min=1"`
-
-	// ModifiedAt Filter for datetime fields supporting range and equality operations.
-	ModifiedAt *DateTimeFilter `json:"modified_at,omitempty"`
-
-	// Name Comprehensive string field filter supporting multiple match operations.
-	//
-	// Provides flexible string matching with four operation types (equals, contains,
-	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
-	// and negated variants for complete filtering control.
-	Name *StringFilter   `json:"name,omitempty"`
-	Not  *[]DomainFilter `json:"not,omitempty" validate:"omitnil,min=1,dive"`
-	Or   *[]DomainFilter `json:"or,omitempty" validate:"omitnil,min=1,dive"`
-}
-
 // DomainLifecycle The deletion lifecycle of a domain.
 type DomainLifecycle struct {
 	// Intent What the API recorded as the wanted lifetime of an entity: active (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
@@ -181,7 +181,7 @@ type DomainPage struct {
 	Nodes []Domain `json:"nodes"`
 
 	// TotalCount Number of domains that match the filter, not only those of the page.
-	TotalCount int `json:"totalCount"`
+	TotalCount int `json:"total_count"`
 }
 
 // FieldError An input field that broke a rule.

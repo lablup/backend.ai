@@ -63,12 +63,17 @@ func TestFilterRejectsEmptyIntent(t *testing.T) {
 	active := gen.LifecycleIntent("ACTIVE")
 	cases := []struct {
 		name string
-		in   gen.DomainFilter
+		in   gen.AdminDomainFilter
 		ok   bool
 	}{
-		{"unset", gen.DomainFilter{}, true},
-		{"one", gen.DomainFilter{Intent: &[]gen.LifecycleIntent{active}}, true},
-		{"empty", gen.DomainFilter{Intent: &[]gen.LifecycleIntent{}}, false},
+		{"unset", gen.AdminDomainFilter{}, true},
+		{"one", gen.AdminDomainFilter{Intent: &[]gen.LifecycleIntent{active}}, true},
+		{"empty", gen.AdminDomainFilter{Intent: &[]gen.LifecycleIntent{}}, false},
+		{"AND of one", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{{}}}, true},
+		{"empty AND", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{}}, false},
+		{"empty OR", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{}}, false},
+		{"empty NOT", gen.AdminDomainFilter{NOT: &[]gen.AdminDomainFilter{}}, false},
+		{"empty intent in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{{Intent: &[]gen.LifecycleIntent{}}}}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {

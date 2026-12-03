@@ -5,6 +5,24 @@ Server only. Adds a struct tag to the Go field generated from the input field: `
 directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 
 """
+Added in 26.10.0. Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+"""
+input AdminDomainFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  entityId: UUIDFilter = null
+  """
+  Intents to include. Without it only `ACTIVE` domains match.
+  """
+  intent: [LifecycleIntent!] = null@goTag(key: "validate", value: "omitnil,min=1")
+  createdAt: DateTimeFilter = null
+  modifiedAt: DateTimeFilter = null
+  AND: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
+  OR: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
+  NOT: [AdminDomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
 Added in 26.10.0. Input for creating a domain.
 """
 input CreateDomainInput {
@@ -79,21 +97,14 @@ type Domain implements Node {
 }
 
 """
-Added in 26.10.0. Filter for the domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+Added in 26.10.0. Filter on the fields of a domain. The conditions that are set apply together.
 """
 input DomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
-  """
-  Intents to include. Without it only `ACTIVE` domains match.
-  """
-  intent: [LifecycleIntent!] = null@goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
   modifiedAt: DateTimeFilter = null
-  and: [DomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
-  or: [DomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
-  not: [DomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
 }
 
 """
@@ -305,5 +316,5 @@ extend type Query {
   """
   Added in 26.10.0. Search domains (superadmin only). With no `limit` the page has 10 domains.
   """
-  adminDomains(filter: DomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
 }

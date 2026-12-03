@@ -69,9 +69,20 @@ type DomainPage {
 }
 
 """
-Added in 26.10.0. Filter for the domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+Added in 26.10.0. Filter on the fields of a domain. The conditions that are set apply together.
 """
 input DomainFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  entityId: UUIDFilter = null
+  createdAt: DateTimeFilter = null
+  modifiedAt: DateTimeFilter = null
+}
+
+"""
+Added in 26.10.0. Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+"""
+input AdminDomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
@@ -81,9 +92,9 @@ input DomainFilter {
   intent: [LifecycleIntent!] = null @goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
   modifiedAt: DateTimeFilter = null
-  and: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  or: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
-  not: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  AND: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  OR: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  NOT: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
 }
 
 """
@@ -146,7 +157,7 @@ extend type Query {
   """
   Added in 26.10.0. Search domains (superadmin only). With no `limit` the page has 10 domains.
   """
-  adminDomains(filter: DomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
 }
 
 type Mutation {
