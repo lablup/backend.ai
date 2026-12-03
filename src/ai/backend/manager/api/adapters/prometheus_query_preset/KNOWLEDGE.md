@@ -1,7 +1,7 @@
 ---
 name: prometheus-query-preset-adapter-scenarios
 type: reference
-description: what the prometheus query preset adapter guarantees; the catalog reads open to every authenticated caller, the superadmin role on create and preview, and the entity gate on execute, update and purge that no role reaches
+description: what the prometheus query preset adapter guarantees; the catalog reads open to every authenticated caller, the superadmin role on create, preview and execute, and the entity gate on update and purge that no role reaches
 scope: src/ai/backend/manager/api/adapters/prometheus_query_preset
 keywords: [prometheus query preset, scenario, adapter, superadmin, public, template, time window, prometheus]
 generated:
@@ -9,7 +9,7 @@ generated:
   at: 2026-09-11
 updated:
   by: claude-code/opus-5
-  at: 2026-10-16
+  at: 2026-12-02
 status: draft
 ---
 # prometheus_query_preset adapter: Knowledge
@@ -18,7 +18,7 @@ The rules are in `AGENTS.md` in the parent directory. When this document and a r
 
 Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 
-A `prometheus_query_preset` (preset below) stores a query template that reads metrics. A row belongs to both global and public. Getting and searching a stored preset checks READ in public: every account automatically receives the public membership role, so every signed-in user can see it. Create and preview check whether the caller is superadmin. The permission that update and delete need comes from global only, so only superadmin passes. Execute asks for the same permission as get. The point of this adapter is that the path that reads a stored preset differs from the path that queries Prometheus with that preset. A scenario that shares a preset into a scope is not in this document. It belongs to the sharing adapter document.
+A `prometheus_query_preset` (preset below) stores a query template that reads metrics. A row belongs to both global and public. Getting and searching a stored preset checks READ in public: every account automatically receives the public membership role, so every signed-in user can see it. Create, preview and execute check whether the caller is superadmin. The permission that update and delete need comes from global only, so only superadmin passes. The point of this adapter is that the path that reads a stored preset differs from the path that queries Prometheus with that preset. A scenario that shares a preset into a scope is not in this document. It belongs to the sharing adapter document.
 
 Execute and preview receive their response from Prometheus. The scenarios in the execute and preview sections run with a mock Prometheus. The mock server responds to every query with one sample and puts the received query into that sample value as it is. A scenario uses that value to check how the `time_window` value was reflected into the query. It responds to a range query in the range query response format and an instant query in the instant query response format, and rejects an empty query as the real Prometheus does. Create, get, search, several id get, update, delete, bulk update and bulk delete run with the database alone.
 
@@ -54,7 +54,7 @@ The template is checked only when the request specifies a template, and a stored
 
 ## Execute
 
-Execute asks for the same permission as get. A user who can read in public can therefore execute too, and only a user without any permission is rejected. The requester of "a user without any permission executes" is a user who did not receive that permission.
+Execute checks whether the caller is superadmin, like preview. A preset query reads the series of every user, so a user who can read the preset in public is still rejected, and the monitor role passes because execute is a read. The check stays when the permission check is turned off.
 
 The `time_window` value and the `time_range` value are different. The `time_window` value is a string that goes into a placeholder of the template, and the `time_range` value decides whether the query is an instant query or a range query. Both can be specified together and neither overrides the other.
 
@@ -62,7 +62,7 @@ Whether the `time_window` value comes from the request, the preset or the server
 
 The scenario where Prometheus rejects uses an empty query. A template with only label placeholders passes the renderer, but rendering it without labels makes an empty query, and Prometheus rejects an empty query as a syntax error.
 
-A non-existent id is rejected for different reasons for superadmin and for other users. The permission check runs first and a missing row has no granted permission either, so only superadmin, who passes that check, sees "missing target". The "missing target" of execute comes from the service reading the preset directly and is not the same kind as the "missing target" of update and delete.
+A non-existent id is rejected for different reasons for superadmin and for other users. The role check runs before the preset is read, so only superadmin, who passes that check, sees "missing target". The "missing target" of execute comes from the service reading the preset directly and is not the same kind as the "missing target" of update and delete.
 
 Execute propagates the Prometheus error as it is, and preview converts it to an evaluation failure before propagating. So "Prometheus rejects the query" in the execute and preview sections is rejected with different errors.
 
@@ -70,7 +70,7 @@ Execute propagates the Prometheus error as it is, and preview converts it to an 
 
 Preview reads only the template from the request. It accepts neither labels nor a `time_window` value, so the query the mock server receives always has empty labels and the server default `time_window` value. The scenario does not check that no row is created. Preview does not pass through the write path of the repository.
 
-Preview is the only read in this adapter that checks whether the caller is superadmin, so the scenario where a monitor role user succeeds is here only.
+Preview and execute are the reads in this adapter that check whether the caller is superadmin, so the scenarios where a monitor role user succeeds are in these two sections only.
 
 ## Delete
 

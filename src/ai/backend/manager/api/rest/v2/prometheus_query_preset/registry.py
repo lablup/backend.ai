@@ -19,8 +19,9 @@ def register_v2_prometheus_query_preset_routes(
 ) -> RouteRegistry:
     """Register all v2 prometheus query preset routes.
 
-    Create and preview are restricted to superadmins; the rest check the caller's
-    permission on each preset.
+    Create and preview are restricted to superadmins, and execute to superadmins and the
+    monitor role through the global gate; the rest check the caller's permission on each
+    preset.
     """
     reg = RouteRegistry.create("prometheus-query-presets", route_deps.cors_options)
 

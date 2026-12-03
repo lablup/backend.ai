@@ -1,4 +1,4 @@
-"""프리셋 실행 — 조회할 수 있어도 실행은 권한 그래프로 보호된다.
+"""프리셋 실행 — 질의가 모든 사용자의 지표를 읽으므로 superadmin 과 모니터 역할만 실행한다.
 
 실행은 저장된 프리셋을 읽어 Prometheus에 질의한다. 모의 서버가 응답하는 샘플의 값이 모의
 서버가 받은 질의라, 시간 창이 어떻게 들어갔는지를 응답에서 확인한다. 시간 창의 우선순위와
@@ -32,7 +32,7 @@ from ai.backend.common.exception import (
 from ai.backend.manager.api.adapters.prometheus_query_preset.adapter import (
     PrometheusQueryPresetAdapter,
 )
-from ai.backend.manager.errors.permission import NotEnoughPermission
+from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
     Configured,
@@ -216,27 +216,27 @@ class PrometheusRefusingTheQueryIsPassedOn(
 
 
 @dataclass(frozen=True)
-class AUserGrantedNothingMayNotRun(
+class AMonitorRunsToo(
     Scenario[TestSeedingSession, APresetAndACaller, PrometheusQueryPresetAdapter, Result]
 ):
     @override
     def summary(self) -> str:
-        return "a-user-granted-nothing-may-not-run-a-preset"
+        return "the-monitor-role-runs-a-preset"
 
     @override
     def describe(self) -> str:
         return Says(
-            "아무 권한도 없는 사용자가 프리셋을 실행하면 권한 부족으로 거부됩니다. 실행은 "
-            "조회와 같은 권한을 요구합니다",
+            "모니터 역할이 프리셋을 실행하면, 모의 서버가 응답한 결과가 반환됩니다. superadmin "
+            "검사는 읽기에 대해서만 모니터를 허용합니다",
             english=(
-                "when a user granted nothing runs a preset, it is rejected for lack of "
-                "permission. Run requires the same permission as read"
+                "when the monitor role runs a preset, the result the mock server answered "
+                "comes back. The superadmin check allows the monitor only for reads"
             ),
         )
 
     @override
     def given(self) -> Given[TestSeedingSession, APresetAndACaller]:
-        return APresetAndSomeone(reading_in_public=False)
+        return APresetAndSomeone(role=UserRole.MONITOR, time_window=PRESET_WINDOW)
 
     @override
     def when(self) -> When[APresetAndACaller, PrometheusQueryPresetAdapter, Result]:
@@ -244,24 +244,58 @@ class AUserGrantedNothingMayNotRun(
 
     @override
     def then(self) -> Then[APresetAndACaller, Result]:
-        return TheCallIsRefused(NotEnoughPermission)
+        return TheQueryAnswered(query="avg by () (rate(container_cpu_seconds_total{}[1h]))")
 
 
 @dataclass(frozen=True)
-class EnforcementOffLetsAnyoneRun(
+class APlainUserMayNotRun(
+    Scenario[TestSeedingSession, APresetAndACaller, PrometheusQueryPresetAdapter, Result]
+):
+    @override
+    def summary(self) -> str:
+        return "a-user-who-can-read-presets-may-not-run-one"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "프리셋을 읽을 수 있는 일반 사용자가 프리셋을 실행하면, 역할 부족으로 거부됩니다. "
+            "질의가 다른 사용자의 지표도 읽기 때문입니다",
+            english=(
+                "when a user who can read presets runs one, it is rejected for lack of role, "
+                "because the query also reads the series of other users"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, APresetAndACaller]:
+        return APresetAndSomeone()
+
+    @override
+    def when(self) -> When[APresetAndACaller, PrometheusQueryPresetAdapter, Result]:
+        return Executing()
+
+    @override
+    def then(self) -> Then[APresetAndACaller, Result]:
+        return TheCallIsRefused(InsufficientPrivilege)
+
+
+@dataclass(frozen=True)
+class EnforcementOffStillRefusesAPlainUser(
     Scenario[TestSeedingSession, APresetAndACaller, PrometheusQueryPresetAdapter, Result],
     Configured,
 ):
     @override
     def summary(self) -> str:
-        return "turning-enforcement-off-lets-a-user-run-a-preset"
+        return "turning-enforcement-off-still-refuses-a-user-running-a-preset"
 
     @override
     def describe(self) -> str:
         return Says(
-            "권한 검사를 끄면 아무 권한도 없는 사용자도 프리셋을 실행할 수 있습니다",
+            "권한 검사를 꺼도 일반 사용자의 프리셋 실행은 역할 부족으로 거부됩니다. 권한 검사를 "
+            "끄면 superadmin 과 모니터 역할만 통과합니다",
             english=(
-                "turning the permission check off lets even a user granted nothing run a preset"
+                "even with the permission check off, a user running a preset is rejected for "
+                "lack of role. With the check off, only the superadmin and the monitor role pass"
             ),
         )
 
@@ -279,26 +313,26 @@ class EnforcementOffLetsAnyoneRun(
 
     @override
     def then(self) -> Then[APresetAndACaller, Result]:
-        return TheQueryAnswered(query="avg by () (rate(container_cpu_seconds_total{}[1h]))")
+        return TheCallIsRefused(InsufficientPrivilege)
 
 
 @dataclass(frozen=True)
-class AnUnknownIdIsRefusedAsPermission(
+class AnUnknownIdIsRefusedAsRoleForAPlainUser(
     Scenario[TestSeedingSession, APresetAndACaller, PrometheusQueryPresetAdapter, Result]
 ):
     @override
     def summary(self) -> str:
-        return "running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user"
+        return "running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user"
 
     @override
     def describe(self) -> str:
         return Says(
-            "아무 권한도 없는 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 권한 "
-            "부족으로 거부됩니다. 없는 행에는 부여된 권한도 없기 때문입니다",
+            "일반 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 역할 부족으로 "
+            "거부됩니다. 역할 검사가 프리셋을 읽기 전에 거부하기 때문입니다",
             english=(
-                "when a user granted nothing runs an id that does not exist, it is rejected "
-                "for lack of permission rather than as not found, because a row that does "
-                "not exist has no permission granted"
+                "when a user runs an id that does not exist, it is rejected for lack of role "
+                "rather than as not found, because the role check refuses before the preset "
+                "is read"
             ),
         )
 
@@ -312,7 +346,7 @@ class AnUnknownIdIsRefusedAsPermission(
 
     @override
     def then(self) -> Then[APresetAndACaller, Result]:
-        return TheCallIsRefused(NotEnoughPermission)
+        return TheCallIsRefused(InsufficientPrivilege)
 
 
 @dataclass(frozen=True)
@@ -354,9 +388,10 @@ SCENARIOS: list[ExecutingStep] = [
     TheSuperadminRunsItWithoutARange(),
     RunningOverARangeIsARangeQuery(),
     PrometheusRefusingTheQueryIsPassedOn(),
-    AUserGrantedNothingMayNotRun(),
-    EnforcementOffLetsAnyoneRun(),
-    AnUnknownIdIsRefusedAsPermission(),
+    AMonitorRunsToo(),
+    APlainUserMayNotRun(),
+    EnforcementOffStillRefusesAPlainUser(),
+    AnUnknownIdIsRefusedAsRoleForAPlainUser(),
     AnUnknownIdIsNotFoundForASuperadmin(),
 ]
 

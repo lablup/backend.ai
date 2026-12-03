@@ -961,7 +961,8 @@ class Query:
     resource_slot_type = resource_slot_type
     resource_slot_types = resource_slot_types
     admin_image_aliases = admin_image_aliases
-    # Prometheus Query Preset APIs (read available to any authenticated user)
+    # Prometheus Query Preset APIs (get and list available to any authenticated user;
+    # the result needs superadmin or the monitor role, the preview superadmin)
     prometheus_query_preset = prometheus_query_preset
     prometheus_query_presets = prometheus_query_presets
     prometheus_query_preset_result = prometheus_query_preset_result
