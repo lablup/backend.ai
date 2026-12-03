@@ -22,6 +22,7 @@ jobs:
       - name: Check out the cleanup script
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           # The PR's merge ref may be gone once it is closed.
           ref: ${{ github.event.repository.default_branch }}
           lfs: false

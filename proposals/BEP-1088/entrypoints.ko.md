@@ -19,8 +19,8 @@ main 은 `BUILD` 에 선언한 entry point 그룹(`backendai_<이름>_v<번호>`
 |---|---|
 | `backendai_hook_v20` 의 인증 이벤트(`totp`, `openid`) | 인증 종류, 내장 Go |
 | `backendai_hook_v20` 의 `auth_keypair` | 삭제, v2 는 keypair HMAC 을 받지 않음(BEP-1084) |
-| `backendai_hook_v20` 의 세션 생성, heartbeat, 활성화 이벤트 | 이벤트, 알림 종류, webhook |
-| `backendai_event_dispatcher_v20` | 이벤트, 알림 종류, webhook |
+| `backendai_hook_v20` 의 세션 생성, 활성화 이벤트와 `backendai_event_dispatcher_v20` | 이벤트, 알림 종류, webhook |
+| `backendai_hook_v20` 의 heartbeat 이벤트 | 삭제, 상태 전이가 아니므로 지표로 확인 |
 | `backendai_webapp_v20` | 삭제, 인증 경로는 Manager api 의 handler 로 옮김 |
 | `backendai_stats_monitor_v20`, `backendai_error_monitor_v20` | 삭제, 지표는 Prometheus 수집(BEP-1084) |
 | `backendai_network_manager_v1` | 삭제, 주소 공간 할당은 worker 의 service(BEP-1079) |

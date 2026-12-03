@@ -7,10 +7,10 @@
 <rect class="bg" width="680" height="300" rx="12"/>
 <rect class="box" x="30" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="115.0" y="67.0" text-anchor="middle">Manager api</text>
-<text class="s" x="115.0" y="85.0" text-anchor="middle">의도 기록 + NOTIFY</text>
+<text class="s" x="115.0" y="85.0" text-anchor="middle">커밋 후 NOTIFY</text>
 <rect class="ext" x="255" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">Postgres</text>
-<text class="s" x="340.0" y="85.0" text-anchor="middle">같은 트랜잭션</text>
+<text class="s" x="340.0" y="85.0" text-anchor="middle">별도 트랜잭션</text>
 <rect class="acc" x="480" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="565.0" y="67.0" text-anchor="middle">worker</text>
 <text class="s" x="565.0" y="85.0" text-anchor="middle">LISTEN 직접 연결</text>
@@ -23,5 +23,5 @@
 <text class="s" x="340.0" y="205.0" text-anchor="middle">NOTIFY 를 놓친 경우</text>
 <path class="ln" d="M425 192 L565 192 L565 104"/>
 <polygon class="al" points="559,110 571,110 565,104"/>
-<text class="s" x="30" y="262" text-anchor="start">NOTIFY 에는 엔티티 종류와 id 만 실음, 연결이 끊긴 후 다시 연결하면 전체 확인</text>
+<text class="s" x="30" y="262" text-anchor="start">NOTIFY 에는 엔티티 종류만 실음, 연결이 끊긴 후 다시 연결하면 전체 확인</text>
 </svg>

@@ -18,7 +18,7 @@ Rewrite the v2 Manager api, worker, agent gateway, cluster gateway, node agent, 
 | Component layout, gateway connection and service registration | No separate api, worker, gateway, node agent or kernel entrypoint (`cmd/` has only `doc.go`) | Components start without Valkey, etcd or MQ and register over HTTP, and a worker inside the Manager network runs one session end to end through the gateway tunnel of the api on Kubernetes clusters (remote ones included) and bare-metal sites | BAI-1012, BAI-1013 |
 | Authentication between components | No component token authentication (Python uses ZeroMQ CURVE between manager and agent and a shared secret header from manager to Storage Proxy: `rpc_auth_manager_public_key` in `src/ai/backend/agent/config/unified.py` and the shared secret in the storage configuration) | A component registers with a join token and its connections authenticate with a component token | BAI-1013 |
 | Runtime interface and Kubernetes object mapping | No runtime interface or Kubernetes object mapping (`internal/` has only `doc.go`, `dbtest` and `example`) | Sessions of both runtimes run through the same sokovan calls and the objects are created as specified | BAI-1013 |
-| State model and worker execution | No columns that split intent, state and report, and no independent worker (`internal/` has only `doc.go`, `dbtest` and `example`) | Intent, state and report are split, and a worker wakes with Postgres alone and runs one at a time | BAI-1013 |
+| State model and worker execution | No columns that split request, state and report, and no independent worker (`internal/` has only `doc.go`, `dbtest` and `example`) | Request, state and report are split, and a worker wakes with Postgres alone and runs | BAI-1013 |
 | API, event delivery, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, several api replicas deliver the same event through a GQL subscription, and SSO login and TOTP work | BAI-1012, BAI-1013 |
 | App access | No Envoy configuration or ext_authz path (`cmd/` has only `doc.go`) | Apps are reached through Envoy Gateway per cluster on Kubernetes and the site Envoy on bare-metal | BAI-1013 |
 | Upload and download | No Go Storage Proxy (`cmd/` has only `doc.go`) | The Go Storage Proxy handles upload and download with file tokens the api signs | BAI-1014 |
@@ -61,7 +61,7 @@ The worker and Postgres stay inside the Manager network, and one gateway per exe
 | Authentication | Connections between components use a component token over TLS, an external webhook an HMAC of the body (BEP-1088). Registration and identity check: BEP-1089, kernel entrypoint: BEP-1090 |
 | Metrics | Prometheus scrape. A site behind NAT uses remote_write from a Prometheus agent inside the site |
 
-Rejected alternative: a separate RPC such as Callosum or gRPC, since one HTTP contract serves both bare-metal and Kubernetes.
+Rejected: a separate RPC such as Callosum or gRPC, since one HTTP contract serves both bare-metal and Kubernetes.
 
 ### Runtime interface and two implementations
 
@@ -87,32 +87,32 @@ sokovan makes the calls and receives the kernel reports, and only the implementa
 | deployment | HTTPRoute, the group ratio as backendRefs weight |
 | Revision | The ReplicaSet of the group Deployment, the revision id in a Pod template annotation |
 
-Rejected alternative: a CRD and an operator, since the Manager DB is the only source of truth and the stateless cluster gateway fits that principle.
+Rejected: a CRD and an operator, since the Manager DB is the only source of truth and the stateless cluster gateway fits that principle.
 
 ### State and events
 
 ![State and event path](BEP-1084/bep-events.svg)
 
-The Manager DB is the only source of truth, and the row of an asynchronous entity is split into the intent the api records, the state the worker records and the runtime report the reporter records. The worker changes the state only through allowed transition functions and conditional updates, the api writes only to the DB and reads only the DB when it answers a request, and an api replica receives the id through LISTEN/NOTIFY and reads the content from the DB.
+The Manager DB is the only source of truth, and entities are split into reversible resources (domain, project, user, vfolder, image) and runs (session, deployment). A user request changes only `desired_state` and the worker only `state`, both through allowed transition functions and conditional updates, and the report receipt path of the api writes reports of execution environments separately to the observation table. The api writes only to the DB and reads only the DB when it answers a request.
 
 | Item | Rule |
 |---|---|
-| Intent columns | Include `intent_seq` and `intent_changed_at`. The api writes them with one UPDATE and appends to history in the same transaction |
-| State columns | `status` and `reconciled_seq`. The worker writes them. There is no reason column, and the reason is a scheduling history row |
-| Runtime report | A 1:1 report table `<entity>_reports`. The reporter writes it: the agent gateway, cluster gateway and Storage Proxy all use the report receipt path of the api |
-| In-progress state and lifetime | `-ing` is the difference between intent and state. user, project and domain have only lifetime intent and lifetime state columns |
-| Deletion lifetime | Deletion request → restore grace (optional) → `terminating` → `deleted` → batch permanent deletion from the child tables after the retention period |
-| Restore grace | Set per entity (0 is immediate). session and deployment have no grace |
-| Permanent deletion failure | Orphan cleanup is a safety net. The only failure exit is force purge, recorded in the audit log |
+| `desired_state` | The state the user requested. Only on entities, written by the api. The worker writes it only for child entities on an owner purge. Fields (kernel, replica group, replica) have none |
+| `state` | The state the worker decides from the request and the observation. Only the worker writes it; the api inserts only the first value with the row on creation. The `health` of a replica is the same. domain, project, user and image have none |
+| Targets and attributes | Replica count, target revision and traffic are target value columns. A bool is an attribute, and detailed stages are computed, not stored (BEP-1087) |
+| Observation | Values sent by Kubernetes, the agent and Storage Proxy. One `runtime_objects` row per external object (the mapping of the external object to its target and the latest observed values), and `runtime_observations` accumulates when the observed state changes. Written by the report receipt path of the api (BEP-1087) |
+| Retry | The attempt count and the next attempt time are stored and not exposed by the API. The storage location is left to the implementation |
+| Transition history | The common table `transition_history` accumulates a row whenever the request or the state changes: target, previous and next state, requester, result and reason. The entity row is the reference for the current state |
+| Deletion lifecycle | `desired_state` of a resource: `ready`, `deleted`, `purged`. On `purged` the worker cleans up children and external resources and deletes the row. A failure is retried with a growing interval |
 
 | Item | Rule |
 |---|---|
-| Wake-up | NOTIFY. The worker uses LISTEN and a periodic check |
+| Wake-up | NOTIFY in a separate transaction after the commit. The worker uses LISTEN and a periodic check |
 | Single execution | One worker per lease runs by the `term` of the `leases` table. A reconciler that uses only the DB takes the global lease, and a reconciler that calls an execution environment takes a lease per environment (BEP-1087) |
-| Event rows, client events | Delivery rows are kept briefly, one GQL subscription (BEP-1086) |
+| Client events | An api replica periodically reads the state of the subscribed ids and delivers it by SSE. No event row (BEP-1086) |
 | Missed report | The worker takes the kernel list through the gateway and compares it with the DB (BEP-1087) |
 
-Rejected alternative: a single status, since splitting intent and state expresses the in-progress state as their difference.
+Rejected: the api transitions `state` directly. The requested value is not kept, so the worker cannot read the gap from the actual state, and `state` gets two writers.
 
 ### App access and authentication
 
@@ -123,12 +123,12 @@ On Kubernetes apps are reached through the Envoy Gateway of each registered clus
 | Item | Principle | Details |
 |---|---|---|
 | API format | GQL and REST v2 with the same DTO | BEP-1086 |
-| Credentials | A personal bearer token and a cookie login session. keypair HMAC is not accepted | BEP-1086 |
+| Credentials | A personal bearer token and a cookie login session. keypair HMAC is not accepted | BEP-1086, BEP-1093 |
 | SSO, TOTP | Implemented in the Manager api, authentication plugins in BEP-1088 | BEP-1086, BEP-1088 |
 | App access | Envoy, ext_authz, port mode, CLI tunnel, last access | BEP-1092 |
 | Envoy configuration file replacement | The agent gateway replaces the site Envoy configuration file | BEP-1089 |
 
-Rejected alternative: a Go App Proxy for bare-metal, since it adds a new Go proxy service to maintain (HTTP edge cases, WebSocket, TCP).
+Rejected: a Go App Proxy for bare-metal, since it adds a new Go proxy service to maintain (HTTP edge cases, WebSocket, TCP).
 
 ## Impact
 
@@ -141,7 +141,7 @@ Rejected alternative: a Go App Proxy for bare-metal, since it adds a new Go prox
 
 ## Implementation Order
 
-1. API (BAI-1012): every entity API records the intent in the DB and delivers events through a GQL subscription
+1. API (BAI-1012): every entity API records the request in the DB and delivers events through a GQL subscription
 2. Worker and runtime (BAI-1013): session execution through the api tunnel, component tokens, app access, SSO, TOTP
 3. Storage Proxy (BAI-1014): the Go Storage Proxy handles upload and download with file tokens the api signs
 

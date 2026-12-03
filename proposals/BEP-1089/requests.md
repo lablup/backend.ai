@@ -18,7 +18,7 @@ The worker does not request a gateway directly: it sends an internal HTTP reques
 | Request | Response | Note |
 |---|---|---|
 | Image pull | ack | Progress and result are reports |
-| Kernel create | ack | Idempotent by kernel id, success if it already exists |
+| Kernel create | ack | The object name in the request (made from the target id) is the container name and label. Idempotent by name, success if it already exists |
 | Kernel delete | ack | Success for a missing kernel too |
 | Kernel list | List | Self-describing by label, used for missed-report comparison and recovery (BEP-1087) |
 | Capability query | List | Whether optional features such as commit are supported |

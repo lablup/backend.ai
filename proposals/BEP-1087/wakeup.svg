@@ -7,10 +7,10 @@
 <rect class="bg" width="680" height="300" rx="12"/>
 <rect class="box" x="30" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="115.0" y="67.0" text-anchor="middle">Manager api</text>
-<text class="s" x="115.0" y="85.0" text-anchor="middle">Records the intent + NOTIFY</text>
+<text class="s" x="115.0" y="85.0" text-anchor="middle">NOTIFY after the commit</text>
 <rect class="ext" x="255" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">Postgres</text>
-<text class="s" x="340.0" y="85.0" text-anchor="middle">Same transaction</text>
+<text class="s" x="340.0" y="85.0" text-anchor="middle">Separate transaction</text>
 <rect class="acc" x="480" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="565.0" y="67.0" text-anchor="middle">worker</text>
 <text class="s" x="565.0" y="85.0" text-anchor="middle">Direct LISTEN connection</text>
@@ -23,5 +23,5 @@
 <text class="s" x="340.0" y="205.0" text-anchor="middle">When NOTIFY is missed</text>
 <path class="ln" d="M425 192 L565 192 L565 104"/>
 <polygon class="al" points="559,110 571,110 565,104"/>
-<text class="s" x="30" y="262" text-anchor="start">NOTIFY carries only the entity kind and id, after a reconnect everything is checked</text>
+<text class="s" x="30" y="262" text-anchor="start">NOTIFY carries only the entity kind. After a reconnect, everything is checked</text>
 </svg>

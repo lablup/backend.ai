@@ -28,7 +28,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
 | aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
-| Events and GQL subscription | No event row or delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
+| Events and GQL subscription | No delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
 | Auth frame and file token | No auth or token signing (`cmd/` holds `doc.go` only) | Requests work with a personal token and a cookie session, and api issues a signed file token | (issue TBD) |
 
 ## Non-goals
@@ -49,7 +49,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | [partial bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore and purge |
 | [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations |
 | [aggregate](./BEP-1086/aggregate.md) | Input, response and calculation of admin and scoped aggregate |
-| [Events and subscription](./BEP-1086/events.md) | Event recording and delivery, GQL subscription |
+| [Events and subscription](./BEP-1086/events.md) | Change reads and delivery, GQL subscription |
 | [Auth frame](./BEP-1086/auth.md) | Credentials, permission decision, where login methods attach, file token signing |
 
 ## Design
@@ -65,7 +65,7 @@ One entity sits in the layer packages of BEP-1085 as the table below shows. The 
 | `domain/<entity>` | Entity type, operation input types, pure rules. Read in the store, compute in a domain function, write in the store; a value the DB default filled is resolved at create time and stored |
 | `api/rest/<tag>` | handler. Conversion between the generated REST code and domain types |
 | `api/graphql/resolver` | Per-entity `<entity>.resolvers.go` (hand-written), passing the selected fields, DataLoader. `api/graphql/gen/` is generated code |
-| `store/postgres/service/<entity>` | One operation = one transaction: gate, guard, queries, SELECT of the requested fields, graph write, audit record, intent recording, event row append. No external calls inside a request |
+| `store/postgres/service/<entity>` | One operation = one transaction: gate, guard, queries, SELECT of the requested fields, graph write, audit record, state transition and history append. NOTIFY to the worker after the commit. No external calls inside a request |
 | `service/<entity>` (optional) | Exists only when a synchronous external call appears. None in the first scope |
 | `assembly/<entity>` | Assembly of the components above |
 
@@ -82,6 +82,16 @@ api is generated from the schema source in `api/graphql/` and `api/openapi/`, wh
 | offset default and totalCount | Same as Python. limit 10, totalCount is computed in the same SQL statement as the page |
 | GQL that ignored page arguments | `vfsStorages` and `objectStorages` follow the arguments and become work items of the WebUI epic |
 | Source of membership scope | Graph EXISTS over `entity_memberships`. `association_groups_users` is not read |
+
+| Item aligned when an entity moves | Rule |
+|---|---|
+| Fields | `modifiedAt` becomes `updatedAt`, and the time of an operation is `<operation>At`. Unused fields are left out of the new type, and fields to keep are checked one by one in the schema PR. The description of a new GQL item is `Added in 27.01.0` |
+| State names | The fields of the new API are `desiredState` (read only) and `state`, and the enums are `<X>DesiredState` and `<X>State`. The legacy API keeps `status` and serves converted values |
+| Existing inactive rows | A domain with `is_active = false` gets `desired_state = deleted` and `deleted_at` set to the migration time. No automatic purge |
+| Kernel id | A rerun creates a new kernel id (Python sets the same row back to `pending`). The kernel list of a session returns only the current kernels by default |
+| Columns that reference a name | Changed to the entity id. Until then, the name of a soft-deleted entity cannot be reused |
+| 5 existing history tables | The last 180 days are copied in parts after the start (BEP-1095) |
+| Relations with entities not moved yet | Relation operations stay in legacy files and change when that entity moves |
 
 ### Error format
 
@@ -116,9 +126,9 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 
 - WebUI: two GQL fields that ignored page arguments now follow them and become work items of the WebUI epic.
 - SDK, CLI: requests use a personal bearer token instead of the keypair HMAC signature.
-- Deletion request: purge of an entity with a lifecycle intent answers 202 without waiting.
-- Storage Proxy: tokens carry an asymmetric signature and user and permission claims.
-- Operators: events are delivered through Postgres instead of MQ and Valkey.
+- Deletion request: purge accepts only a soft-deleted entity and answers 202 without waiting.
+- Storage Proxy: tokens carry a signature of a key per Storage Proxy (BEP-1093) and user and permission claims.
+- Operators: events are delivered through Postgres reads instead of MQ and Valkey.
 
 ## Implementation Order
 

@@ -52,7 +52,7 @@ depguard enforces the boundary between the two methods, and the `sql-check` job 
 |---|---|
 | Query rules | No `SELECT *`, no `INSERT` without a column list and no `COPY` |
 | Transaction | The store owns it |
-| Connection | A connection pool cap per server, without PgBouncer |
+| Connection | A connection pool cap per server, without PgBouncer. The standby pool is optional, and an operation declares its read location (BEP-1094) |
 | Name uniqueness | Applies only to rows that are not deleted |
 
 ### API code generation and schema sources

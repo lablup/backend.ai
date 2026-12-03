@@ -36,8 +36,8 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | scoped search | `POST /v2/<엔티티>/scoped/search`, GQL `scoped<X>s`(my 는 `my<X>s`). scope 필수(BEP-1086 의 scope 절) |
 | offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
-| 응답과 총 개수 | GQL `<X>Page { nodes, totalCount }`, REST `{ nodes, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `nodes` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
-| soft delete | soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함. get 은 soft delete 한 행도 반환 |
+| 응답과 총 개수 | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `items` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
+| soft delete | 목록은 filter 밖의 인자로 `LIVE`(기본), `DELETED`(`deleted` 와 `purged`), `ANY` 를 받음. get 은 soft delete 한 행도 반환 |
 | 필터 타입 | 최상위는 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search). `AND`, `OR`, `NOT`(대문자)은 최상위에만 둠. `<X>Filter` 는 자기 필드만 펼쳐 담고(`own` 으로 감싸지 않음) nested 와 관계 필드에서 재사용 |
 
 cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
@@ -47,7 +47,7 @@ cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 �
 | REST | `POST /v2/<엔티티>/search`, `.../scoped/search` | `POST /v2/<엔티티>/search/cursor`, `.../scoped/search/cursor` |
 | GQL 필드 | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
 | 인자 | `limit`, `offset` | GQL 은 `first`, `after`, REST 는 `limit`, `after` |
-| 응답 | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. 총 개수 필드 없음 |
+| 응답 | `<X>Page { items, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. 총 개수 필드 없음 |
 | `pageInfo` | 없음 | Relay Cursor Connections 규격의 네 필드: `hasNextPage`, `hasPreviousPage`, `startCursor`, `endCursor` |
 | 정렬과 cursor | 요청한 `orderBy` | `created_at DESC, id DESC` 로 고정하고 `orderBy`, `last`, `before` 를 받지 않음. `(created_at, id)` index 필요. cursor 는 base64url JSON `{v, t, id}`(버전, 마지막 행의 정렬 시각, id). filter 와 scope 는 페이지 사이에 변경하지 않아야 하고 서버는 다른 조건의 cursor 를 거부할 수 있음. filter 해시는 넣지 않음 |
 | 동작 interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
@@ -56,17 +56,26 @@ cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 �
 
 ![삭제 수명 요청과 응답](lifecycle-api.ko.svg)
 
-BEP-1084 에 따라 api 는 삭제 요청을 수명 의도에만 기록하고 상태 진행은 worker 가 합니다(BEP-1087). 그래서 Go 의 응답은 BEP-1069 의 `purge_status` 대신 수명 의도와 수명 상태를 담고, 기존 API 의 완료 대기는 없습니다. 수명 의도가 없는 엔티티의 purge 는 요청 안에서 끝납니다.
+api 는 soft delete 와 restore 를 요청 안에서 끝내고, purge 는 `desired_state` 를 `purged` 로 변경해 202 로 답하며 정리와 row 삭제는 worker 가 합니다(BEP-1087). 이 규칙은 domain, project, 사용자, vfolder, image 가 같습니다.
 
 | 동작 | 응답 |
 |---|---|
 | soft delete, restore, update | 엔티티(GQL 은 대상 Node) |
-| 의도를 받은 purge | 202 와 엔티티. `purgedId` 없음 |
-| 요청 안에서 끝난 purge | 200 과 UUID. GQL 은 `purgedId` 와 `entityId` |
-| force purge | 기다리지 않음. 권한은 purge 와 같고 응답은 위 요청 안에서 끝난 purge 와 같음 |
+| purge | soft delete 한 엔티티만 받아 202 와 엔티티. 그 밖은 409 |
 | 진행 중 purge 에 update, delete, restore | 409. purge 를 다시 보내면 같은 엔티티 |
-| 완료와 실패 | `node` 가 없음을 반환하면 완료. 실패는 같은 엔티티의 실패 상태 |
-| GQL payload | `Purge<X>Payload` 를 따로 두고 `Delete*` payload 에 `purgedId` 를 두지 않음 |
+| 완료와 실패 | `node` 가 없음을 반환하면 완료. 실패하면 `purged` 를 유지한 채 재시도하고 사유는 history 로 조회 |
+| force purge | vfolder, image, session, deployment 만 제공. 권한은 purge 와 같음 |
+| session, deployment | 삭제 수명 대신 종료 요청. api 는 `desired_state` 만 변경하고 202 로 답함(BEP-1087) |
+| 소유자가 `LIVE` 가 아님 | 하위의 생성, 복원, 소유권 이동을 409 로 거부 |
+
+| 동작을 나누는 기준 | 규칙 |
+|---|---|
+| update | 되돌릴 수 있는 단순한 값 변경. 사용자의 비활성, replica 수 |
+| 별도 동작 | 삭제 수명, 종료, 다른 권한이나 선행 조건이 있는 변경 |
+| 상태의 요청 | `desired_state` 를 입력으로 받지 않음. session 은 stop, start, terminate, deployment 는 activate revision, terminate, 자원은 delete, restore, purge |
+| 상태의 표시 | `desiredState` 와 `state` 를 그대로 반환하고 둘을 섞은 값은 만들지 않음 |
+| 전이 history | 최상위 조회 하나. offset 과 cursor 를 모두 제공하고 cursor 를 권장. `totalCount` 가 필요하면 offset 을 쓰지만 row 가 많으면 느릴 수 있음. 전이 history 와 관측 history(`category` `observation`)를 `created_at`, `id` 순으로 합쳐 반환. 전체 시간순, `category`, 대상별 조회는 filter 로 나누고 엔티티 타입 아래의 필드로는 두지 않음 |
+| 이름 | 단건 동작의 id 는 인자로 받음. UUID 는 `entityId`, Relay global ID 는 `id` |
 
 ### 요청한 필드와 중첩 필터
 

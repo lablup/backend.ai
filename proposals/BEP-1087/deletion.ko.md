@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1087 (v2 Worker)
-scope: 삭제 수명 reconcile
+scope: 삭제 수명의 전이, purge 의 하위 정리와 row 삭제
 depends-on: [execution.ko.md]
 -->
 
@@ -9,17 +9,58 @@ depends-on: [execution.ko.md]
 
 ## 설계
 
-### terminating, deleted, 영구 삭제
+### 삭제 수명의 전이
 
-![삭제 수명 reconcile](deletion.ko.svg)
+![삭제 수명의 상태 전이](deletion.ko.svg)
 
-삭제 요청과 상태 값은 BEP-1084 가 정하고, 이 문서는 worker 의 reconcile 만 다룹니다. 복원 유예가 끝난 엔티티를 `terminating` 으로 전이하고 외부 자원을 각자의 종료 경로로 종료하며, 완료를 보고로 확인한 후에만 `deleted` 로 전이합니다. 보존 기간이 지나면 하위 table 부터 batch 로 영구 삭제합니다(BEP-1069, BEP-1063).
+domain, project, 사용자, vfolder, image 의 삭제 수명은 `desired_state`(`ready`, `deleted`, `purged`)입니다. 시스템이 스스로 시작하는 삭제가 없어 정리 중임을 나타내는 `state` 를 두지 않고, purge 가 실패하면 `purged` 를 유지한 채 간격을 늘려 재시도합니다. row 는 worker 만 삭제합니다.
 
-| 단계 | worker 의 일 |
+| `desired_state` 의 변경 | 기록 |
 |---|---|
-| `terminating` | 세션의 커널, vfolder 의 파일, 배포 엔드포인트의 route 같은 외부 자원마다 종료 요청 |
-| `deleted` | 외부 자원이 모두 종료된 후 전이 |
-| 영구 삭제 | 보존 기간 후 하위 table 부터 batch 삭제 |
-| 실패 | 재시도, 고아 정리는 안전망, 출구는 force purge 하나이고 감사 로그에 기록 |
+| `ready` ↔ `deleted` | api. delete, restore 요청 안에서 끝남 |
+| `deleted` → `purged` | api. purge 요청. 되돌릴 수 없고 다시 요청하면 같은 엔티티 |
+| `ready`, `deleted` → `purged` | worker. 소유자 purge 의 하위 |
+| `purged` 인 row 의 삭제 | worker |
 
-기각한 대안: 요청 안에서 동기 삭제. 외부 자원은 한 트랜잭션에 들어가지 않아 row 가 먼저 사라집니다.
+| 항목 | 규칙 |
+|---|---|
+| `deleted_at` | `desired_state` 와 같은 update 에서 기록. CHECK 로 `ready` 이면 NULL, 그 밖은 NOT NULL. 기본 목록은 `deleted_at IS NULL` 인 row |
+| 강제 purge | `force_requested_at` 을 함께 씀 |
+| 오래 걸리는 purge | `purged` 부분 index 로 조회하고, 시도 횟수와 경과 시간을 지표로 내보냄 |
+| role, role preset, artifact | 외부 정리가 없어 purge 가 요청 안에서 row 를 삭제. `desired_state` 는 `ready`, `deleted` |
+| keypair, 자원 그룹, container registry | `desired_state` 없음. soft delete 없이 purge |
+
+기각한 대안: `purge_status` 와 `purge_failed` 상태. 한 축의 값이 column 둘로 나뉘고, Kubernetes 의 Namespace 도 실패를 phase 가 아닌 condition 으로 둡니다.
+
+### 업무 상태와 속성
+
+![사용자와 vfolder 의 상태와 속성](state-entity-values.ko.svg)
+
+삭제 수명과 독립적인 값은 다른 column 에 두므로 복원한 후에도 남습니다.
+
+| 엔티티 | 규칙 |
+|---|---|
+| 사용자 | 비활성 여부와 이메일 확인은 속성. `desired_state` 가 `ready` 이고 활성이며 이메일을 확인한 경우만 로그인 |
+| vfolder 의 생성 | `state`: api 는 `creating` 을 기록하고 worker 가 storage 에 만들거나 복제해 `ready`, `failed` 로 전이 |
+| vfolder 의 delete | `state` 가 `ready`, `failed` 인 경우만 받음. mount 나 clone 중에는 409 |
+| image | registry 존재 여부를 상태로 두지 않음 |
+
+### purge 의 정리
+
+![purge 의 정리 순서](purging.ko.svg)
+
+worker 는 하위를 직접 삭제하지 않고 하위의 `desired_state` 를 `purged` 나 `terminated` 로 변경합니다. 남은 하위가 없으면 연결 row, 권한 node 와 역할, 재시도 기록, 자기 row 를 한 트랜잭션에서 삭제합니다.
+
+| 엔티티 | 정리 순서 |
+|---|---|
+| 사용자 | 배포, 세션, 소유 vfolder, 개인 project, 연결 row, 자기 row |
+| project | 배포, 세션, project vfolder, model card 와 network, 연결 row, 자기 row |
+| domain | project, 사용자, 연결 row, 자기 row |
+| vfolder | mount 가 끝날 때까지 대기한 후 storage 의 파일, 자기 row |
+
+| 실패와 검사 | 규칙 |
+|---|---|
+| 하위의 실패 | 하위가 재시도하고 상위는 기다림 |
+| FK 가 없는 참조 | `vfolders`, `networks` 의 domain, project 참조는 worker 가 직접 확인 |
+
+기각한 대안: 하위가 있으면 api 가 409 로 거부하는 방식. worker 도 다시 확인해야 하고 확인과 정리 사이에 하위가 생길 수 있습니다.
