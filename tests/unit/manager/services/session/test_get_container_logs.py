@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.types import AccessKey, KernelId
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
@@ -65,7 +64,6 @@ class TestGetContainerLogs:
     @pytest.fixture
     def action(self) -> GetContainerLogsAction:
         return GetContainerLogsAction(
-            session_id=SessionID(uuid.uuid4()),
             session_name="creating",
             owner_access_key=AccessKey("AKOWNER"),
             kernel_id=None,
