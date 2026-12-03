@@ -6,16 +6,16 @@
 </style>
 <rect class="bg" width="680" height="342" rx="12"/>
 <rect class="box" x="30" y="20" width="620" height="100" rx="10"/>
-<text class="t" x="340.0" y="47.0" text-anchor="middle">현재 subscription 6개</text>
-<text class="s" x="340.0" y="65.0" text-anchor="middle">artifactStatusChanged, artifactImportProgressUpdated</text>
-<text class="s" x="340.0" y="83.0" text-anchor="middle">deploymentStatusChanged, replicaStatusChanged</text>
-<text class="s" x="340.0" y="101.0" text-anchor="middle">schedulingEventsBySession, backgroundTaskEvents</text>
+<text class="t" x="340.0" y="47.0" text-anchor="middle">엔티티마다 &lt;x&gt;Changed(ids) 하나</text>
+<text class="s" x="340.0" y="65.0" text-anchor="middle">ids 최대 100개, 시작할 때 현재 값을 먼저 보냄</text>
+<text class="s" x="340.0" y="83.0" text-anchor="middle">삭제된 id 는 마지막 이벤트로 알림</text>
+<text class="s" x="340.0" y="101.0" text-anchor="middle">목록의 변경과 진행률은 후속</text>
 <rect class="acc" x="30" y="140" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="163.0" text-anchor="middle">Go 의 전송</text>
-<text class="s" x="340.0" y="181.0" text-anchor="middle">GQL subscription 하나(graphql-transport-ws), 이름과 payload 는 스키마 원본을 따름</text>
+<text class="t" x="340.0" y="163.0" text-anchor="middle">전송</text>
+<text class="s" x="340.0" y="181.0" text-anchor="middle">SSE, 값을 보낼 때마다 gate 로 확인</text>
 <rect class="box" x="30" y="216" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="239.0" text-anchor="middle">오류</text>
 <text class="s" x="340.0" y="257.0" text-anchor="middle">스트림 중 오류도 query 와 같은 extensions.code 로 변환</text>
 <rect class="ext" x="30" y="292" width="620" height="30" rx="10"/>
-<text class="t" x="340.0" y="311.0" text-anchor="middle">WebSocket 연결 요청은 다른 요청과 같은 인증 틀을 거침</text>
+<text class="t" x="340.0" y="311.0" text-anchor="middle">구독 요청은 다른 POST 요청과 같은 인증 미들웨어를 거침</text>
 </svg>

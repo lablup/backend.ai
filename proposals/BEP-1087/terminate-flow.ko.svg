@@ -1,0 +1,116 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1420' height='1070' viewBox='0 0 1420 1070' font-family='Pretendard, -apple-system, sans-serif'><defs><marker id='a' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0 L10 5 L0 10 z' fill='#2f5fd0'/></marker></defs><rect width='1420' height='1070' fill='#f6f7f9'/>
+<text x='20' y='32' text-anchor='start' font-size='17' font-weight='700' fill='#1c2230'>session 종료: 테이블의 상호작용과 사용자에게 보이는 값</text>
+<rect x='980' y='16' width='22' height='18' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='1010' y='30' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>쓰기</text>
+<rect x='1060' y='16' width='22' height='18' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='1090' y='30' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>읽기</text>
+<rect x='440' y='52' width='600' height='52' rx='8' fill='#e8ebf1' stroke='#c9ced8' stroke-width='1.5' />
+<rect x='50' y='52' width='140' height='52' rx='8' fill='#eef2ff' stroke='#3b4a6b' stroke-width='1.5' />
+<text x='120' y='83' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>사용자 화면</text>
+<path d='M 120 106 L 120 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<rect x='260' y='52' width='140' height='52' rx='8' fill='#eef2ff' stroke='#3b4a6b' stroke-width='1.5' />
+<text x='330' y='83' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>api</text>
+<path d='M 330 106 L 330 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<text x='530' y='76' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>sessions</text>
+<text x='530' y='94' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>현재 상태</text>
+<path d='M 530 106 L 530 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<text x='740' y='76' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>runtime_objects</text>
+<text x='740' y='94' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>외부 객체 관측 값</text>
+<path d='M 740 106 L 740 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<text x='950' y='76' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>transition_history</text>
+<text x='950' y='94' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>바뀐 기록</text>
+<path d='M 950 106 L 950 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<rect x='1090' y='52' width='140' height='52' rx='8' fill='#eef2ff' stroke='#3b4a6b' stroke-width='1.5' />
+<text x='1160' y='83' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>worker</text>
+<path d='M 1160 106 L 1160 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<rect x='1260' y='52' width='140' height='52' rx='8' fill='#eef2ff' stroke='#3b4a6b' stroke-width='1.5' />
+<text x='1330' y='76' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>실행 환경</text>
+<text x='1330' y='94' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>gateway</text>
+<path d='M 1330 106 L 1330 980' stroke='#d3d8e2' stroke-width='1.2' stroke-dasharray='3 4'/>
+<rect x='20' y='114' width='200' height='46' rx='8' fill='#fff7e6' stroke='#d9a441' stroke-width='1.5' />
+<text x='120' y='134' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>실행 중</text>
+<text x='120' y='151' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>desired running, state running</text>
+<path d='M 120 206 L 326 206' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='120' cy='206' r='11' fill='#2f5fd0'/>
+<text x='120' y='210' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>1</text>
+<text x='138' y='184' text-anchor='start' font-size='12' font-weight='600' fill='#1c2230'>종료 클릭</text>
+<path d='M 330 262 L 946 262' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='330' cy='262' r='11' fill='#2f5fd0'/>
+<text x='330' y='266' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>2</text>
+<text x='348' y='240' text-anchor='start' font-size='12' font-weight='600' fill='#1c2230'>요청을 한 트랜잭션에서 기록</text>
+<rect x='448.0' y='248' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='530' y='266' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>desired = terminated</text>
+<rect x='868.0' y='248' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='950' y='266' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>요청 row 추가</text>
+<rect x='20' y='242' width='200' height='46' rx='8' fill='#fff7e6' stroke='#d9a441' stroke-width='1.5' />
+<text x='120' y='262' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>종료 요청됨</text>
+<text x='120' y='279' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>desired terminated, state running</text>
+<path d='M 1160 340 L 534 340' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1160' cy='340' r='11' fill='#2f5fd0'/>
+<text x='1160' y='344' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>3</text>
+<text x='1142' y='318' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'>NOTIFY 로 깨어나 확인</text>
+<rect x='448.0' y='326' width='164' height='28' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='530' y='344' text-anchor='middle' font-size='11.5' font-weight='600' fill='#2f5fd0'>desired 와 state 비교</text>
+<path d='M 1160 410 L 534 410' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1160' cy='410' r='11' fill='#2f5fd0'/>
+<text x='1160' y='414' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>4</text>
+<text x='1142' y='388' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'>전이를 한 트랜잭션에서 기록</text>
+<rect x='868.0' y='396' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='950' y='414' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>running → terminating</text>
+<rect x='448.0' y='396' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='530' y='414' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>state = terminating</text>
+<path d='M 330 480 L 530 480' stroke='#2f5fd0' stroke-width='1.6'/>
+<path d='M 330 480 L 124 480' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='330' cy='480' r='11' fill='#2f5fd0'/>
+<text x='330' y='484' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>5</text>
+<text x='312' y='458' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'></text>
+<rect x='448.0' y='466' width='164' height='28' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='530' y='484' text-anchor='middle' font-size='11.5' font-weight='600' fill='#2f5fd0'>1초마다 조회</text>
+<rect x='20' y='460' width='200' height='46' rx='8' fill='#fff7e6' stroke='#d9a441' stroke-width='1.5' />
+<text x='120' y='480' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>종료 중</text>
+<text x='120' y='497' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>desired terminated, state terminating</text>
+<path d='M 1160 550 L 1326 550' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1160' cy='550' r='11' fill='#2f5fd0'/>
+<text x='1160' y='554' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>6</text>
+<text x='1178' y='528' text-anchor='start' font-size='12' font-weight='600' fill='#1c2230'>커널 삭제 요청</text>
+<text x='1142' y='540' text-anchor='end' font-size='12' font-weight='400' fill='#5d6677'>api 의 터널을 거침, 완료를 기다리지 않음</text>
+<path d='M 1330 620 L 334 620' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1330' cy='620' r='11' fill='#2f5fd0'/>
+<text x='1330' y='624' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>7</text>
+<text x='1312' y='598' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'>커널이 사라졌다고 보고</text>
+<path d='M 330 690 L 736 690' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='330' cy='690' r='11' fill='#2f5fd0'/>
+<text x='330' y='694' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>8</text>
+<text x='348' y='668' text-anchor='start' font-size='12' font-weight='600' fill='#1c2230'>보고를 기록</text>
+<rect x='658.0' y='676' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='740' y='694' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>커널 없음</text>
+<path d='M 1160 760 L 534 760' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1160' cy='760' r='11' fill='#2f5fd0'/>
+<text x='1160' y='764' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>9</text>
+<text x='1142' y='738' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'>다시 확인</text>
+<rect x='658.0' y='746' width='164' height='28' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='740' y='764' text-anchor='middle' font-size='11.5' font-weight='600' fill='#2f5fd0'>커널 없음</text>
+<rect x='448.0' y='746' width='164' height='28' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='530' y='764' text-anchor='middle' font-size='11.5' font-weight='600' fill='#2f5fd0'>state = terminating</text>
+<path d='M 1160 830 L 534 830' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='1160' cy='830' r='11' fill='#2f5fd0'/>
+<text x='1160' y='834' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>10</text>
+<text x='1142' y='808' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'>전이를 한 트랜잭션에서 기록</text>
+<rect x='868.0' y='816' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='950' y='834' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>terminating → terminated</text>
+<rect x='448.0' y='816' width='164' height='28' rx='8' fill='#2f5fd0' stroke='#2f5fd0' stroke-width='1.5' />
+<text x='530' y='834' text-anchor='middle' font-size='11.5' font-weight='600' fill='#fff'>state = terminated</text>
+<path d='M 330 900 L 530 900' stroke='#2f5fd0' stroke-width='1.6'/>
+<path d='M 330 900 L 124 900' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<circle cx='330' cy='900' r='11' fill='#2f5fd0'/>
+<text x='330' y='904' text-anchor='middle' font-size='11' font-weight='700' fill='#fff'>11</text>
+<text x='312' y='878' text-anchor='end' font-size='12' font-weight='600' fill='#1c2230'></text>
+<rect x='448.0' y='886' width='164' height='28' rx='8' fill='#fff' stroke='#2f5fd0' stroke-width='1.5' stroke-dasharray='4 3'/>
+<text x='530' y='904' text-anchor='middle' font-size='11.5' font-weight='600' fill='#2f5fd0'>1초마다 조회</text>
+<rect x='20' y='880' width='200' height='46' rx='8' fill='#fff7e6' stroke='#d9a441' stroke-width='1.5' />
+<text x='120' y='900' text-anchor='middle' font-size='13' font-weight='700' fill='#1c2230'>종료됨</text>
+<text x='120' y='917' text-anchor='middle' font-size='11' font-weight='400' fill='#5d6677'>desired terminated, state terminated</text>
+<text x='20' y='1004' text-anchor='start' font-size='12.5' font-weight='400' fill='#5d6677'>사용자에게 보이는 것: sessions 의 두 값(목록, 상세, 구독)과 history 조회(transition_history, runtime_observations). 보이지 않는 것: runtime_objects 의 매핑.</text>
+<text x='20' y='1026' text-anchor='start' font-size='12.5' font-weight='400' fill='#5d6677'>테이블끼리 직접 호출하지 않습니다. api 와 worker 가 한 트랜잭션에서 함께 쓰고, 다른 쪽이 나중에 읽습니다.</text>
+<text x='20' y='1048' text-anchor='start' font-size='12.5' font-weight='400' fill='#5d6677'>커널이 스스로 종료되면 1, 2 없이 7 부터 시작하고, desired 는 running 인 채로 state 만 terminating, terminated 로 바뀝니다.</text>
+</svg>

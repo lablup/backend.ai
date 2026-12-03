@@ -32,5 +32,5 @@
 <polygon class="al" points="159,334 171,334 165,340"/>
 <path class="ln" d="M515 296 L515 340"/>
 <polygon class="al" points="509,334 521,334 515,340"/>
-<text class="s" x="40" y="420" text-anchor="start">보고: agent gateway 와 cluster gateway 가 api 의 보고 수신 경로로 보냄 → 같은 보고 table</text>
+<text class="s" x="40" y="420" text-anchor="start">보고: agent gateway 와 cluster gateway 가 api 의 보고 수신 경로로 보냄 → 같은 관측 table</text>
 </svg>

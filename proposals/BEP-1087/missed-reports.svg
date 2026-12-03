@@ -10,14 +10,14 @@
 <text class="s" x="120.0" y="85.0" text-anchor="middle">List through the gateway</text>
 <rect class="acc" x="250" y="40" width="180" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">Compare with the DB</text>
-<text class="s" x="340.0" y="85.0" text-anchor="middle">Observed values in the report table</text>
+<text class="s" x="340.0" y="85.0" text-anchor="middle">Latest observed values</text>
 <path class="ac" d="M210 72 L250 72"/>
 <polygon class="ah" points="244,66 244,78 250,72"/>
 <rect class="box" x="470" y="40" width="180" height="64" rx="10"/>
-<text class="t" x="560.0" y="67.0" text-anchor="middle">Record the difference</text>
+<text class="t" x="560.0" y="67.0" text-anchor="middle">Record the differences</text>
 <text class="s" x="560.0" y="85.0" text-anchor="middle">Conditional upsert</text>
 <path class="ac" d="M430 72 L470 72"/>
 <polygon class="ah" points="464,66 464,78 470,72"/>
-<text class="s" x="30" y="150" text-anchor="start">Runs periodically and also when a gateway or node reconnects</text>
-<text class="s" x="30" y="172" text-anchor="start">The function that writes reports is the same one used by the report receive path of api</text>
+<text class="s" x="30" y="150" text-anchor="start">Runs periodically and when a gateway or node reconnects</text>
+<text class="s" x="30" y="172" text-anchor="start">Uses the same write function as the report receipt path of the api</text>
 </svg>

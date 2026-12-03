@@ -19,7 +19,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
 | aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 totalCount 와 같음 | (이슈 미정) |
-| 이벤트와 GQL subscription | 이벤트 row 와 전달 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | api replica 여럿이 같은 이벤트를 subscription 으로 전달 | (이슈 미정) |
+| 이벤트와 GQL subscription | 전달 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | api replica 여럿이 같은 이벤트를 subscription 으로 전달 | (이슈 미정) |
 | 인증 틀과 파일 토큰 | 인증과 토큰 서명이 없음(`cmd/` 는 `doc.go` 만) | 개인 토큰과 쿠키 세션으로 요청하고 api 가 서명한 파일 토큰을 발급 | (이슈 미정) |
 
 ## 목표가 아닌 것
@@ -40,7 +40,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | [partial bulk](./BEP-1086/bulk.ko.md) | partial bulk update, soft delete, restore, purge 의 요청, gate, 응답 |
 | [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산 |
 | [aggregate](./BEP-1086/aggregate.ko.md) | admin, scoped aggregate 의 입력, 응답, 계산 |
-| [이벤트와 subscription](./BEP-1086/events.ko.md) | 이벤트 기록과 전달, GQL subscription |
+| [이벤트와 subscription](./BEP-1086/events.ko.md) | 변경 조회와 전달, GQL subscription |
 | [인증 틀](./BEP-1086/auth.ko.md) | 자격 증명, 권한 판정, 로그인 방식을 붙이는 위치, 파일 토큰 서명 |
 
 ## 설계
@@ -56,7 +56,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | `domain/<엔티티>` | 엔티티 타입, 동작 입력 타입, 순수 규칙. store 에서 읽고 domain 함수로 계산해 store 에서 저장하며, DB 기본값으로 채우던 값은 생성할 때 정해 저장 |
 | `api/rest/<tag>` | handler. 생성한 REST 코드와 domain 타입 사이의 변환 |
 | `api/graphql/resolver` | 엔티티별 `<엔티티>.resolvers.go`(손으로 작성), 선택한 필드의 전달, DataLoader. `api/graphql/gen/` 은 생성 코드 |
-| `store/postgres/service/<엔티티>` | 동작 하나 = 트랜잭션 하나: gate, guard, 쿼리, 요청한 필드의 SELECT, graph 쓰기, 감사 기록, 의도 기록, 이벤트 row 추가. 요청 안에서 외부 호출 없음 |
+| `store/postgres/service/<엔티티>` | 동작 하나 = 트랜잭션 하나: gate, guard, 쿼리, 요청한 필드의 SELECT, graph 쓰기, 감사 기록, 상태 전이와 history 추가. 커밋 후 worker 에 NOTIFY. 요청 안에서 외부 호출 없음 |
 | `service/<엔티티>`(선택) | 동기 외부 호출이 생길 때만 둠. 첫 범위에는 없음 |
 | `assembly/<엔티티>` | 위 구성 요소의 조립 |
 
@@ -73,6 +73,16 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 | offset 기본값과 totalCount | Python 과 같음. limit 10, totalCount 는 페이지와 같은 SQL 한 문장에서 계산 |
 | 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 WebUI Epic 의 작업 항목이 됨 |
 | 멤버십 scope 의 원본 | `entity_memberships` 의 그래프 EXISTS. `association_groups_users` 는 읽지 않음 |
+
+| 엔티티를 옮길 때 맞추는 항목 | 규칙 |
+|---|---|
+| 필드 | `modifiedAt` 은 `updatedAt`, 동작의 시각은 `<동작>At`. 사용하지 않는 필드는 새 타입에서 빼고 남길 필드는 스키마 PR 에서 하나씩 확인. 새 GQL 항목의 설명은 `Added in 27.01.0` |
+| 상태 이름 | 새 API 의 필드는 `desiredState`(조회 전용)와 `state`, enum 은 `<X>DesiredState`, `<X>State`. 기존 API 의 `status` 는 유지하고 값은 변환해 제공 |
+| 기존 비활성 row | `is_active = false` 인 domain 은 `desired_state = deleted`, `deleted_at` 은 migration 시각. 자동 purge 없음 |
+| 커널 id | 다시 실행할 때 새 커널 id 를 만듦(Python 은 같은 row 를 `pending` 으로 되돌림). session 의 커널 목록은 기본으로 현재 커널만 반환 |
+| 이름을 참조하는 column | 엔티티 id 로 변경. 변경 전에는 soft delete 한 엔티티의 이름도 다시 사용하지 못함 |
+| 기존 history table 5개 | 시작 후 최근 180일을 나눠 복사(BEP-1095) |
+| 옮기지 않은 엔티티와의 관계 | 관계 동작은 legacy 파일에 두고 그 엔티티를 옮길 때 변경 |
 
 ### 오류 형식
 
@@ -107,9 +117,9 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 
 - WebUI: 페이지 인자를 무시하던 GQL 두 곳이 인자를 따르고 WebUI Epic 의 작업 항목이 됩니다.
 - SDK, CLI: keypair HMAC 서명 대신 개인 bearer 토큰으로 요청합니다.
-- 삭제 요청: 수명 의도를 가진 엔티티의 purge 는 기다리지 않고 202 로 답합니다.
+- 삭제 요청: purge 는 soft delete 한 엔티티만 받고 기다리지 않고 202 로 답합니다.
 - Storage Proxy: 토큰이 Storage Proxy 별 키의 서명(BEP-1093)과 user, 권한 claim 을 갖습니다.
-- 운영자: 이벤트가 MQ 와 Valkey 대신 Postgres 로 전달됩니다.
+- 운영자: 이벤트가 MQ 와 Valkey 대신 Postgres 조회로 전달됩니다.
 
 ## 구현 순서
 

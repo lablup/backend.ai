@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 276" width="680" height="276" role="img" aria-label="Cleanup order on purge"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="276" rx="12"/>
+<rect class="acc" x="30" y="20" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="44" text-anchor="middle">Entity in purged</text>
+<text class="s" x="340.0" y="62" text-anchor="middle">The worker checks children</text>
+<path class="ac" d="M175 76 L175 110"/>
+<polygon class="ah" points="169,104 181,104 175,110"/>
+<path class="ac" d="M505 76 L505 110"/>
+<polygon class="ah" points="499,104 511,104 505,110"/>
+<rect class="box" x="30" y="110" width="290" height="56" rx="10"/>
+<text class="t" x="175.0" y="134" text-anchor="middle">Children remain</text>
+<text class="s" x="175.0" y="152" text-anchor="middle">Changes desired_state of children</text>
+<rect class="box" x="360" y="110" width="290" height="56" rx="10"/>
+<text class="t" x="505.0" y="134" text-anchor="middle">No children</text>
+<text class="s" x="505.0" y="152" text-anchor="middle">Link rows, permissions, retry record, own row</text>
+<path class="ac" d="M175 166 L175 200"/>
+<polygon class="ah" points="169,194 181,194 175,200"/>
+<path class="ac" d="M505 166 L505 200"/>
+<polygon class="ah" points="499,194 511,194 505,200"/>
+<rect class="ext" x="30" y="200" width="290" height="56" rx="10"/>
+<text class="t" x="175.0" y="224" text-anchor="middle">Check again</text>
+<text class="s" x="175.0" y="242" text-anchor="middle">A failed child retries with a growing interval</text>
+<rect class="acc" x="360" y="200" width="290" height="56" rx="10"/>
+<text class="t" x="505.0" y="224" text-anchor="middle">Deleted in one transaction</text>
+<text class="s" x="505.0" y="242" text-anchor="middle">Row deleted</text>
+</svg>

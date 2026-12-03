@@ -28,26 +28,71 @@ depends-on: []
 
 ![깨우기](wakeup.ko.svg)
 
-api 는 의도를 기록하는 트랜잭션 안에서 NOTIFY 를 보내고, worker 는 LISTEN 전용 직접 연결로 받습니다. NOTIFY 는 연결이 끊긴 사이에 유실되므로 주기적 확인이 안전망이며, 연결을 다시 맺은 후에는 전체 후보를 확인합니다.
+api 는 쓰기 트랜잭션을 커밋한 후 별도 트랜잭션으로 NOTIFY 를 보내고, worker 는 LISTEN 전용 직접 연결로 받아 후보를 바로 조회합니다. 커밋과 NOTIFY 사이의 종료나 끊긴 연결로 신호가 유실되므로 주기적 확인이 안전망이며, 연결을 다시 맺은 후에는 전체 후보를 확인합니다. worker 의 모든 쿼리와 LISTEN 은 primary 에 연결합니다(BEP-1094).
 
 | 항목 | 규칙 |
 |---|---|
-| NOTIFY 내용 | 엔티티 종류와 id |
+| NOTIFY 내용 | 엔티티 종류만. api 서버마다 종류별로 50ms 안의 신호를 하나로 합침 |
 | LISTEN | 연결 pool 과 분리한 직접 연결 |
-| 주기적 확인 | 엔티티 종류마다 후보 조회 |
+| 주기적 확인 | 엔티티 종류마다 5초에 한 번 후보 조회 |
+
+기각한 대안: 쓰기 트랜잭션 안의 NOTIFY. 커밋이 직렬화되어 동시 64 쓰기의 처리량이 20,865 tps 에서 1,206 tps 로 낮아지고, 커밋 후 초당 200회는 19,303 tps 입니다(PostgreSQL 16.3, LISTEN 연결 없음).
 
 ### reconciler 루프와 전이 함수
 
 ![reconciler 루프](reconcile-loop.ko.svg)
 
-엔티티 종류마다 reconciler 가 `reconciled_seq` 가 `intent_seq` 보다 작은 row 를 찾아 하나씩 처리하며, 같은 row 는 한 번에 한 곳에서만 처리합니다. reconciler 는 runtime 호출 결과만 반환하고 재시도, 만료, 포기는 루프가 분류합니다(BEP-1030). 상태는 엔티티마다 선언한 허용 전이의 전이 함수로만 기록하고, 조건부 update 가 0행이면 다른 쪽이 먼저 변경한 것이므로 실패가 아닌 stale 로 처리합니다.
+![session 종료의 흐름](terminate-flow.ko.svg)
+
+worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB 에 있는 값(관측, 요청, worker 의 결정, 시간)으로만 판단해 먼저 커밋하고, 외부 호출은 커밋한 후 작업을 시작시킬 뿐 완료를 기다리지 않으며 그 응답으로 전이하지 않습니다. 상태마다 할 일은 하나이고, `running` → `terminating` 은 전이만 하고 커널 삭제는 `terminating` 에서 요청합니다.
+
+| 단계 | 규칙 |
+|---|---|
+| 후보 | 매번 현재 값으로 전이 조건을 다시 판단: 요청과 상태의 차이, 상태와 관측의 차이, 시간(timeout, 종료 유예, 다음 시도 시각). 전이마다 조건과 index 를 선언하고 상태별로 최대 100개를 조회 |
+| 전이 | `WHERE state = from` 조건의 묶음 update 와 바뀐 row 의 history 를 한 트랜잭션에서 기록. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
+| 트리거 | 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
+| 트리거 실패 | `state` 를 유지하고 다음 시도 시각에 다시 요청. 포기할 오류는 저장하고 다음 전이가 읽음 |
+| 관측 | gateway 의 보고를 api 가 관측 table 에 기록(runtime, BEP-1089) |
+| 이어서 처리 | 전이를 커밋한 worker 는 주기적 확인을 기다리지 않고 바로 다음 단계를 처리 |
+
+| 일괄 처리 | 규칙 |
+|---|---|
+| lock | `FOR UPDATE SKIP LOCKED` 로 잡고 전이 트랜잭션에서만 유지. 같은 row 는 동시에 한 곳에서만 처리 |
+| 묶음 update 의 실패 | 나눠서 다시 시도해 문제 있는 row 만 남김 |
+| 커널이 여럿인 session | 커널의 관측 값을 session 단위로 집계한 후 전이 |
+| 자원 할당 | 커널이 사라진 것을 관측한 후 해제 |
+| Kubernetes 의 삭제 | session 마다 label 로 `deletecollection` 을 호출. batch session 은 Job 을 삭제. 남은 Pod 는 관측으로 확인 |
+| Kubernetes 의 생성 | 객체 하나씩. 작은 묶음에서 시작해 성공하면 늘리고 실패하면 나머지를 미룸 |
+| 크기 | 묶음 크기와 동시 호출 수는 `Options` 값 |
+
+기각한 대안: 변경 순서 번호(`intent_seq`, `reconciled_seq`)와 별도의 진행 table. 부분 index 로 차이를 직접 찾는 비용이 더 작고(PostgreSQL 16.3, 100만 row 에서 0.3ms 이하), 조건을 매번 다시 판단하므로 순서 번호가 필요 없습니다. 전이 조건 없는 update 도 기각합니다. 늦게 도착한 보고나 둘째 worker 의 기록이 최신 상태보다 우선 적용되는 것을 거부하지 못합니다.
+
+### 실행 상태의 전이
+
+![session 의 상태 전이](state-session.ko.svg)
+
+![deployment 의 상태 전이](state-deployment.ko.svg)
+
+종료를 요청하면 api 는 `desired_state` 만 `terminated` 로 쓰고(update 조건에 `state` 포함), worker 가 `terminating` 을 거쳐 `terminated` 로 전이합니다. 이미 같은 값인 요청은 성공, 허용하지 않는 요청은 409 이고, 실패한 session 과 replica 는 `error` 상태 없이 `terminated` 와 결과 `failure` 로 구분합니다. 세부 단계는 저장하지 않고 worker 가 아래 값에서 계산하며, 다시 실행해도 결과가 같습니다.
+
+| 요청, 사건 | `desired_state` | `state` |
+|---|---|---|
+| session 생성 | `running` | `pending` → … → `running` |
+| session stop | `stopped` | `pending`, `reserved` 는 바로 `stopped`, 그 밖은 `stopping` → `stopped` |
+| session start | `running` | `stopped` → `pending`. `stopping` 이면 정리한 후 `pending` |
+| session 종료 | `terminated` | `pending`, `reserved` 는 `cancelled`, `stopped` 는 `terminated`, 그 밖은 `terminating` → `terminated` |
+| session 의 선점 후 재실행 | 그대로 | `stopping` → `pending` |
+| 선점 종료, idle 만료, 커널 종료 | 그대로 | `terminating` → `terminated` |
+| deployment 생성, 종료, 리비전 활성화 | `ready`, `terminated`. 활성화는 목표 리비전만 변경 | `pending` → `deploying` → `ready`, 실패하면 `rolling_back` → `ready`. 종료는 `terminating` → `terminated`. replica 수 변경은 replica group 이 처리 |
 
 | 항목 | 규칙 |
 |---|---|
-| 후보 | `reconciled_seq < intent_seq` 인 row, 의도, 상태, 보고 column 은 BEP-1084 |
-| row 단위 처리 | 후보 row 를 `FOR UPDATE SKIP LOCKED` 로 잡고 한 번에 하나만 처리 |
-| 결과 분류 | 성공, 재시도, 만료, 포기 |
-| 전이 함수 | 선언된 `(from, to)` 만 호출, `WHERE status = from` 조건부 update |
-| 기록 | history 와 이벤트 row 를 같은 트랜잭션에서 기록 |
+| `terminating`, `stopping` | 되돌릴 수 없는 정리를 시작했음을 뜻함. `terminating` 은 끝까지 진행하고 start, stop 을 거부. `stopping` 은 정리한 후 `desired_state` 에 따라 `stopped` 나 `pending` 으로, 종료 요청이 오면 `terminating` 으로 전이 |
+| 다시 실행 | stop 후 start, 선점 후 재실행, 실패 후 재시도 모두 이전 커널을 `terminated` 로 끝내고 새 커널 row 와 id 로 만듦. session id 는 유지. 이전 실행의 보고가 새 커널에 섞이지 않음 |
+| 강제 종료 | `force_requested_at` 을 함께 씀. worker 가 외부 호출 없이 session 과 커널을 `terminated` 로 끝내고 자원을 해제. 실행 환경의 정리는 남은 객체 정리가 맡음(runtime) |
+| session | stop, start 는 끝나지 않은 interactive session 이 대상이고 구현은 후속. `reserved` 는 자원을 예약하고 선점이 끝나기를 기다리며 끝낼 때 같은 트랜잭션에서 해제. Kubernetes 는 `preparing` 을 생략하고 image 는 kubelet 이 받음 |
+| deployment, replica group, replica | deployment 는 배포, replica group 은 scaling 을 담당. 종료를 요청한 deployment 는 활성화와 replica 수 변경을 거부. replica 의 `health` 는 확인 결과(관측)를 보고 worker 가 정한 상태, `traffic` 은 목표 값 |
+| 세부 단계 | session 준비: 모든 커널이 `prepared`. replica 준비: session 의 `state`, `runtime_objects` 에 기록된 접속 대상, health. replica 종료: traffic 목표 값, `state_changed_at` 부터의 종료 유예. 배포: 목표 replica group 의 `state`, traffic 비율, primary group. scaling: 목표 replica 수와 실제 수의 차이 |
+| timeout | 그 단계를 시작한 엔티티의 `state_changed_at`. history 로 판정하지 않음 |
 
-기각한 대안: 전이 조건 없는 update. 늦게 도착한 보고나 둘째 worker 의 기록이 최신 상태보다 우선 적용되는 것을 거부하지 못합니다.
+기각한 대안: `desired_state` 만 변경하고 종료 중인지 계산해 보여 주는 방식. 시스템이 시작한 종료는 `desired_state` 가 `running` 이어서 구분하지 못하고, 정리 중에 사라진 커널을 비정상 종료로 오인합니다.

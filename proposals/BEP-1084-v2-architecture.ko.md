@@ -9,7 +9,7 @@ v2 의 Manager api 와 worker, agent gateway, cluster gateway, node agent, Stora
 | 컴포넌트 구성, gateway 연결과 service 등록 | 분리된 api, worker, gateway, node agent, kernel entrypoint 가 없음(`cmd/` 는 `doc.go` 만) | 컴포넌트가 Valkey, etcd, MQ 없이 기동하고 HTTP 로 등록하며, Manager 네트워크 안의 worker 가 api 의 gateway 터널을 거쳐 원격을 포함한 Kubernetes 클러스터와 bare-metal 사이트에서 세션 하나를 끝까지 실행 | BAI-1012, BAI-1013 |
 | 컴포넌트 사이 인증 | 컴포넌트 토큰 인증이 없음(Python 은 manager ↔ agent 가 ZeroMQ CURVE, manager → Storage Proxy 가 공유 비밀 헤더. `src/ai/backend/agent/config/unified.py` 의 `rpc_auth_manager_public_key`, storage 설정의 공유 비밀) | 컴포넌트가 가입 토큰으로 등록하고 연결이 컴포넌트 토큰으로 인증됨 | BAI-1013 |
 | runtime interface 와 Kubernetes 객체 대응 | runtime interface 와 Kubernetes 객체 대응이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 같은 sokovan 호출로 두 runtime 의 세션이 실행되고 객체가 정한 대로 만들어짐 | BAI-1013 |
-| 상태 모델과 worker 실행 | 의도, 상태, 보고를 나눈 column 과 독립 worker 가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 의도, 상태, 보고가 나뉘고 worker 가 Postgres 만으로 깨어나 하나씩 실행됨 | BAI-1013 |
+| 상태 모델과 worker 실행 | 요청, 상태, 보고를 나눈 column 과 독립 worker 가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 요청, 상태, 보고가 나뉘고 worker 가 Postgres 만으로 깨어나 실행됨 | BAI-1013 |
 | API, 이벤트 전달, SSO 와 TOTP | 같은 DTO 의 GQL 과 REST v2, SSO 로그인을 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만, `cmd/` 는 `doc.go` 만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, api replica 여럿이 같은 이벤트를 GQL subscription 으로 전달하며, SSO 로그인과 TOTP 가 동작 | BAI-1012, BAI-1013 |
 | 앱 접근 | Envoy 설정과 ext_authz 경로가 없음(`cmd/` 는 `doc.go` 만) | Kubernetes 는 클러스터마다 Envoy Gateway, bare-metal 은 사이트 Envoy 로 접근 | BAI-1013 |
 | 업로드, 다운로드 | Go Storage Proxy 가 없음(`cmd/` 는 `doc.go` 만) | Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리 | BAI-1014 |
@@ -84,26 +84,26 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 
 ![상태와 이벤트 경로](BEP-1084/bep-events.ko.svg)
 
-기준 상태는 Manager DB 하나이고, 비동기 엔티티의 row 는 api 가 기록하는 의도, worker 가 기록하는 상태, reporter 가 기록하는 runtime 보고로 나뉩니다. worker 는 허용된 전이 함수와 조건부 update 로만 상태를 변경하고, api 는 DB 에만 기록하며 요청에 답할 때 DB 만 읽습니다. api replica 는 LISTEN/NOTIFY 로 id 를 받아 내용을 DB 에서 읽습니다.
+기준 상태는 Manager DB 하나이고, 엔티티는 되돌릴 수 있는 자원(domain, project, 사용자, vfolder, image)과 실행(session, deployment)으로 나뉩니다. 사용자 요청은 `desired_state` 만, worker 는 `state` 만 허용된 전이 함수와 조건부 update 로 변경하고, 실행 환경의 보고는 api 의 보고 수신 경로가 관측 table 에 따로 기록합니다. api 는 DB 에만 기록하며 요청에 답할 때 DB 만 읽습니다.
 
 | 항목 | 규칙 |
 |---|---|
-| 의도 column | `intent_seq`, `intent_changed_at` 포함. api 가 한 UPDATE 로 기록하고 같은 트랜잭션에서 history 에도 추가 |
-| 상태 column | `status`, `reconciled_seq`. worker 가 기록, 사유 column 은 없고 사유는 scheduling history row |
-| runtime 보고 | 1:1 보고 table `<엔티티>_reports`. reporter 가 기록: agent gateway, cluster gateway, Storage Proxy 모두 api 의 보고 수신 경로 |
-| 처리 중 상태와 수명 | `-ing` 은 의도와 상태의 차이로 표현. user, project, domain 은 수명 의도와 수명 상태 column 만 둠 |
-| 삭제 수명 | 삭제 요청 → 복원 유예(선택) → `terminating` → `deleted` → 보존 기간 후 하위 table 부터 batch 영구 삭제 |
-| 복원 유예 | 엔티티마다 설정(0 은 즉시), session 과 deployment 는 유예 없음 |
-| 영구 삭제 실패 | 고아 정리는 안전망. 실패 출구는 force purge 하나이고 감사 로그에 기록 |
+| `desired_state` | 사용자가 요청한 상태. 엔티티에만 있고 api 가 씀. 소유자 purge 의 하위 엔티티만 worker 가 씀. field(kernel, replica group, replica)에는 없음 |
+| `state` | 요청과 관측을 보고 worker 가 정한 상태. worker 만 쓰고 생성할 때의 첫 값만 api 가 row 와 함께 넣음. replica 의 `health` 도 같음. domain, project, 사용자, image 에는 없음 |
+| 목표와 속성 | replica 수, 목표 리비전, traffic 은 목표 값 column. bool 은 속성이고 세부 단계는 저장하지 않고 계산(BEP-1087) |
+| 관측 | Kubernetes, agent, Storage Proxy 가 보내온 값. 외부 객체 하나에 `runtime_objects` row 하나(외부 객체와 대상의 매핑, 최신 관측 값)를 두고, 관측 상태가 바뀌면 `runtime_observations` 에 쌓음. api 의 보고 수신 경로가 기록(BEP-1087) |
+| 재시도 | 시도 횟수와 다음 시도 시각을 저장하고 API 로 내보내지 않음. 저장 위치는 구현에서 정함 |
+| 전이 history | 공통 table `transition_history` 에 요청과 상태가 바뀔 때마다 쌓음: 대상, 이전과 이후 상태, 요청자, 결과와 사유. 현재 상태의 기준은 엔티티 row |
+| 삭제 수명 | 자원의 `desired_state`: `ready`, `deleted`, `purged`. `purged` 이면 worker 가 하위와 외부 자원을 정리하고 row 삭제. 실패하면 간격을 늘려 재시도 |
 
 | 항목 | 규칙 |
 |---|---|
-| 깨우기 | NOTIFY, worker 는 LISTEN 과 주기적 확인 |
+| 깨우기 | 커밋 후 별도 트랜잭션의 NOTIFY, worker 는 LISTEN 과 주기적 확인 |
 | 단일 실행 | `leases` table 의 `term` 으로 lease 마다 worker 하나만 실행. DB 만 쓰는 reconciler 는 전역 lease, 실행 환경을 호출하는 reconciler 는 환경마다 lease(BEP-1087) |
-| 이벤트 row, 클라이언트 이벤트 | 전달용 row 를 짧게 보존, GQL subscription 하나(BEP-1086) |
+| 클라이언트 이벤트 | api replica 가 구독 중인 id 의 상태를 주기적으로 조회해 SSE 로 전달. 이벤트 row 없음(BEP-1086) |
 | 놓친 보고 | worker 가 gateway 를 거친 커널 목록을 받아 DB 와 비교(BEP-1087) |
 
-기각한 대안: status 하나. 의도와 상태를 나눠 처리 중 상태를 둘의 차이로 표현합니다.
+기각한 대안: api 가 `state` 를 직접 전이하는 방식. 요청한 값이 남지 않아 worker 가 실제 상태와의 차이를 읽지 못하고, `state` 를 쓰는 쪽이 둘이 됩니다.
 
 ### 앱 접근과 인증
 
@@ -132,7 +132,7 @@ Kubernetes 는 등록한 클러스터마다 Envoy Gateway 와 worker 가 api 의
 
 ## 구현 순서
 
-1. API(BAI-1012): 모든 엔티티 API 가 의도를 DB 에 기록하고 이벤트를 GQL subscription 으로 전달
+1. API(BAI-1012): 모든 엔티티 API 가 요청을 DB 에 기록하고 이벤트를 GQL subscription 으로 전달
 2. worker 와 runtime(BAI-1013): api 터널 경유 세션 실행, 컴포넌트 토큰, 앱 접근, SSO, TOTP
 3. Storage Proxy(BAI-1014): Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리
 

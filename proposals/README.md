@@ -164,6 +164,7 @@ BEP numbers start from 1000.
 | [1092](BEP-1092-v2-app-access.md) | v2 App Access | HyeokJin Kim | Draft |
 | [1093](BEP-1093-v2-credentials.md) | v2 Credentials | HyeokJin Kim | Draft |
 | [1094](BEP-1094-v2-database-reads.md) | v2 Database Reads | HyeokJin Kim | Draft |
+| [1095](BEP-1095-v2-transition-history.md) | v2 Transition History | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure

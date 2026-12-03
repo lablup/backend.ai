@@ -10,7 +10,7 @@
 <text class="s" x="340.0" y="71.0" text-anchor="middle">quota, fair share, admission</text>
 <rect class="acc" x="200" y="130" width="280" height="56" rx="10"/>
 <text class="t" x="340.0" y="153.0" text-anchor="middle">runtime interface</text>
-<text class="s" x="340.0" y="171.0" text-anchor="middle">prepare, create, delete, list, commit</text>
+<text class="s" x="340.0" y="171.0" text-anchor="middle">prepare, create, delete, list, commit, events</text>
 <rect class="box" x="40" y="240" width="250" height="56" rx="10"/>
 <text class="t" x="165.0" y="263.0" text-anchor="middle">bare-metal implementation</text>
 <text class="s" x="165.0" y="281.0" text-anchor="middle">sokovan picks the node</text>
@@ -32,5 +32,5 @@
 <polygon class="al" points="159,334 171,334 165,340"/>
 <path class="ln" d="M515 296 L515 340"/>
 <polygon class="al" points="509,334 521,334 515,340"/>
-<text class="s" x="40" y="420" text-anchor="start">Report: agent gateway and cluster gateway → api report receipt path → same report table</text>
+<text class="s" x="40" y="420" text-anchor="start">Reports: both gateways send to the report receipt path of the api → the same observation table</text>
 </svg>

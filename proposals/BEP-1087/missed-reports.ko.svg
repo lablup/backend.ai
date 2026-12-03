@@ -10,7 +10,7 @@
 <text class="s" x="120.0" y="85.0" text-anchor="middle">gateway 를 거친 목록</text>
 <rect class="acc" x="250" y="40" width="180" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">DB 와 비교</text>
-<text class="s" x="340.0" y="85.0" text-anchor="middle">보고 table 의 관측값</text>
+<text class="s" x="340.0" y="85.0" text-anchor="middle">관측 table 의 최신 값</text>
 <path class="ac" d="M210 72 L250 72"/>
 <polygon class="ah" points="244,66 244,78 250,72"/>
 <rect class="box" x="470" y="40" width="180" height="64" rx="10"/>

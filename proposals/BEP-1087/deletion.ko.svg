@@ -1,32 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 330" width="680" height="330" role="img" aria-label="삭제 수명 reconcile"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 214" width="680" height="214" role="img" aria-label="삭제 수명의 상태 전이"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="330" rx="12"/>
-<rect class="box" x="30" y="40" width="130" height="64" rx="10"/>
-<text class="t" x="95.0" y="67.0" text-anchor="middle">삭제 요청</text>
-<text class="s" x="95.0" y="85.0" text-anchor="middle">api 가 의도 기록</text>
-<rect class="acc" x="190" y="40" width="130" height="64" rx="10"/>
-<text class="t" x="255.0" y="67.0" text-anchor="middle">terminating</text>
-<text class="s" x="255.0" y="85.0" text-anchor="middle">외부 자원 종료</text>
-<path class="ac" d="M160 72 L190 72"/>
-<polygon class="ah" points="184,66 184,78 190,72"/>
-<rect class="box" x="350" y="40" width="130" height="64" rx="10"/>
-<text class="t" x="415.0" y="67.0" text-anchor="middle">deleted</text>
-<text class="s" x="415.0" y="85.0" text-anchor="middle">종료 확인 완료</text>
-<path class="ac" d="M320 72 L350 72"/>
-<polygon class="ah" points="344,66 344,78 350,72"/>
-<rect class="acc" x="510" y="40" width="130" height="64" rx="10"/>
-<text class="t" x="575.0" y="67.0" text-anchor="middle">purge</text>
-<text class="s" x="575.0" y="85.0" text-anchor="middle">보존 후 batch</text>
-<path class="ac" d="M480 72 L510 72"/>
-<polygon class="ah" points="504,66 504,78 510,72"/>
-<text class="s" x="30" y="140" text-anchor="start">복원 유예(선택)가 끝나야 terminating 으로 전이</text>
-<rect class="ext" x="30" y="170" width="620" height="120" rx="10"/>
-<text class="t" x="44" y="207.0" text-anchor="start">worker 의 일</text>
-<text class="s" x="44" y="225.0" text-anchor="start">terminating: 엔티티의 외부 자원마다 종료 요청, 완료는 보고로 확인</text>
-<text class="s" x="44" y="243.0" text-anchor="start">deleted 이후: 보존 기간이 지나면 하위 table 부터 batch 로 영구 삭제</text>
-<text class="s" x="44" y="261.0" text-anchor="start">실패: 재시도, 고아 정리는 안전망, 출구는 force purge 하나(감사 로그)</text>
+<rect class="bg" width="680" height="214" rx="12"/>
+<rect class="acc" x="20" y="50" width="130" height="38" rx="10"/>
+<text class="t" x="85.0" y="74" text-anchor="middle">ready</text>
+<rect class="box" x="200" y="50" width="130" height="38" rx="10"/>
+<text class="t" x="265.0" y="74" text-anchor="middle">deleted</text>
+<rect class="box" x="380" y="50" width="130" height="38" rx="10"/>
+<text class="t" x="445.0" y="74" text-anchor="middle">purged</text>
+<rect class="ext" x="560" y="50" width="100" height="38" rx="10"/>
+<text class="t" x="610.0" y="74" text-anchor="middle">row 삭제</text>
+<path class="ac" d="M150 60 L200 60"/>
+<polygon class="ah" points="194,54 194,66 200,60"/>
+<path class="ac" d="M200 78 L150 78"/>
+<polygon class="ah" points="156,72 156,84 150,78"/>
+<path class="ac" d="M330 69 L380 69"/>
+<polygon class="ah" points="374,63 374,75 380,69"/>
+<path class="ac" d="M510 69 L560 69"/>
+<polygon class="ah" points="554,63 554,75 560,69"/>
+<text class="s" x="175" y="44" text-anchor="middle">delete</text>
+<text class="s" x="175" y="104" text-anchor="middle">restore</text>
+<text class="s" x="355" y="44" text-anchor="middle">purge</text>
+<text class="s" x="535" y="44" text-anchor="middle">정리</text>
+<rect class="box" x="20" y="122" width="310" height="56" rx="10"/>
+<text class="t" x="175.0" y="146" text-anchor="middle">api 가 desired_state 를 변경</text>
+<text class="s" x="175.0" y="164" text-anchor="middle">delete, restore, purge</text>
+<rect class="box" x="350" y="122" width="310" height="56" rx="10"/>
+<text class="t" x="505.0" y="146" text-anchor="middle">worker 가 변경</text>
+<text class="s" x="505.0" y="164" text-anchor="middle">소유자 purge 의 하위, row 삭제</text>
+<text class="s" x="340" y="200" text-anchor="middle">정리가 실패하면 purged 를 유지하고 간격을 늘려 재시도</text>
 </svg>
