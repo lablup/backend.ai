@@ -60,10 +60,12 @@ class ServiceOptions(TypedDict, total=False):
 class ServiceParser:
     variables: MutableMapping[str, str]
     services: dict[str, ServiceDefinition]
+    _model_services: set[str]
 
     def __init__(self, variables: MutableMapping[str, str]) -> None:
         self.variables = variables
         self.services = {}
+        self._model_services = set()
 
     async def parse(self, path: Path) -> None:
         for service_def_file in path.glob("*.json"):
@@ -96,6 +98,7 @@ class ServiceParser:
             prestart_actions=model_service_info["pre_start_actions"] or [],
         )
         self.services[name] = service_def
+        self._model_services.add(name)
 
     async def start_service(
         self,
@@ -108,7 +111,13 @@ class ServiceParser:
         service = self.services[service_name]
         if service.noop:
             return [], {}
-        delimiters = (opts.get("interpolation") or {}).get("delimiters")
+        # Only a model service follows the session's delimiters; an image service-def is
+        # written in the legacy syntax and keeps it.
+        delimiters = (
+            (opts.get("interpolation") or {}).get("delimiters")
+            if service_name in self._model_services
+            else None
+        )
         if delimiters is not None and not self._is_valid_delimiters(delimiters):
             log.warning(
                 "Invalid interpolation delimiters {!r}; using the legacy syntax", delimiters

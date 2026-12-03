@@ -138,11 +138,23 @@ class TestServiceParserInterpolation:
     async def test_command(
         self, service_parser: ServiceParser, opts: ServiceOptions, command: str, expected: str
     ) -> None:
-        service_parser.services["app"] = ServiceDefinition(command=[command])
+        service_parser.add_model_service(
+            "app", {"start_command": [command], "shell": None, "pre_start_actions": []}
+        )
 
         cmdargs, _ = await service_parser.start_service("app", set(), opts)
 
         assert cmdargs == [expected]
+
+    async def test_image_service_ignores_the_session_delimiters(
+        self, service_parser: ServiceParser
+    ) -> None:
+        service_parser.services["app"] = ServiceDefinition(command=["{runtime_path}"])
+        opts: ServiceOptions = {"interpolation": {"delimiters": [{"start": "${{", "end": "}}"}]}}
+
+        cmdargs, _ = await service_parser.start_service("app", set(), opts)
+
+        assert cmdargs == ["/usr/bin/python3"]
 
     async def test_model_service_keeps_json_in_delimiter_mode(
         self, service_parser: ServiceParser
@@ -195,17 +207,43 @@ class TestServiceParserInterpolation:
         line: str,
         expected: str,
     ) -> None:
-        service_parser.services["app"] = ServiceDefinition(
-            command=["true"],
-            prestart_actions=[
-                {
-                    "action": "write_file",
-                    "args": {"filename": filename, "body": [line]},
-                    "ref": None,
-                },
-            ],
+        service_parser.add_model_service(
+            "app",
+            {
+                "start_command": ["true"],
+                "shell": None,
+                "pre_start_actions": [
+                    {
+                        "action": "write_file",
+                        "args": {"filename": filename, "body": [line]},
+                        "ref": None,
+                    },
+                ],
+            },
         )
 
         await service_parser.start_service("app", set(), opts)
 
         assert (tmp_path / "cfg").read_text() == expected
+
+    async def test_image_service_prestart_args_keep_the_legacy_escape(
+        self, service_parser: ServiceParser, tmp_path: Path
+    ) -> None:
+        service_parser.services["app"] = ServiceDefinition(
+            command=["true"],
+            prestart_actions=[
+                {
+                    "action": "write_file",
+                    "args": {
+                        "filename": "{out_dir}/cfg",
+                        "body": ["c.settings = {{'python': '{runtime_path}'}}"],
+                    },
+                    "ref": None,
+                },
+            ],
+        )
+        opts: ServiceOptions = {"interpolation": {"delimiters": [{"start": "${{", "end": "}}"}]}}
+
+        await service_parser.start_service("app", set(), opts)
+
+        assert (tmp_path / "cfg").read_text() == "c.settings = {'python': '/usr/bin/python3'}\n"
