@@ -5,9 +5,10 @@ Request DTOs for auto-scaling rule DTO v2.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import SENTINEL, BaseRequestModel, Sentinel
 
@@ -41,6 +42,19 @@ class CreateAutoScalingRuleInput(BaseRequestModel):
         default=None,
         description="ID of Prometheus query preset (required when metric_source is PROMETHEUS)",
     )
+
+    @model_validator(mode="after")
+    def _check_replica_bounds(self) -> Self:
+        if (
+            self.min_replicas is not None
+            and self.max_replicas is not None
+            and self.min_replicas > self.max_replicas
+        ):
+            raise ValueError(
+                f"min_replicas ({self.min_replicas}) must not be greater than"
+                f" max_replicas ({self.max_replicas})."
+            )
+        return self
 
 
 class UpdateAutoScalingRuleInput(BaseRequestModel):
