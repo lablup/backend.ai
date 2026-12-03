@@ -23,14 +23,6 @@ type Domain implements Node {
   """
   isDefault: Boolean!
   """
-  Allowed container registry URLs. An empty list puts no restriction on the registries.
-  """
-  allowedDockerRegistries: [String!]!
-  """
-  External system integration identifier.
-  """
-  integrationName: String
-  """
   The deletion lifecycle of the domain.
   """
   lifecycle: DomainLifecycle!
@@ -115,8 +107,6 @@ input CreateDomainInput {
   """
   name: String! @goTag(key: "validate", value: "min=1,max=64")
   description: String = null @goTag(key: "validate", value: "omitnil,max=512")
-  allowedDockerRegistries: [String!] = null
-  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512")
 }
 
 """
@@ -125,8 +115,6 @@ Added in 26.10.0. Input for updating a domain. A field left out stays as it is a
 input UpdateDomainInput {
   name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
   description: String = null @goTag(key: "validate", value: "omitnil,max=512")
-  allowedDockerRegistries: [String!] = null
-  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512")
 }
 
 """

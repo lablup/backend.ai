@@ -60,16 +60,7 @@ components:
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
     CreateDomainInput:
       properties:
-        allowed_docker_registries:
-          items:
-            type: string
-          type: array
         description:
-          maxLength: 512
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=512
-        integration_name:
           maxLength: 512
           type: string
           x-oapi-codegen-extra-tags:
@@ -124,11 +115,6 @@ components:
     Domain:
       description: A domain, the top-level unit that groups projects and users.
       properties:
-        allowed_docker_registries:
-          description: Allowed container registry URLs. An empty list puts no restriction on the registries.
-          items:
-            type: string
-          type: array
         created_at:
           description: Time the domain was created.
           format: date-time
@@ -140,10 +126,6 @@ components:
         id:
           description: UUID of the domain.
           format: uuid
-          type: string
-        integration_name:
-          description: External system integration identifier.
-          nullable: true
           type: string
         is_default:
           description: Whether this is the default domain. At most one domain carries the marker.
@@ -161,7 +143,6 @@ components:
         - id
         - name
         - is_default
-        - allowed_docker_registries
         - lifecycle
         - created_at
         - modified_at
@@ -493,17 +474,7 @@ components:
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
-        allowed_docker_registries:
-          items:
-            type: string
-          type: array
         description:
-          maxLength: 512
-          nullable: true
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=512
-        integration_name:
           maxLength: 512
           nullable: true
           type: string

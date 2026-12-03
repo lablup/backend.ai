@@ -105,9 +105,7 @@ type AdminSearchDomainsInput struct {
 
 // CreateDomainInput defines model for CreateDomainInput.
 type CreateDomainInput struct {
-	AllowedDockerRegistries *[]string `json:"allowed_docker_registries,omitempty"`
-	Description             *string   `json:"description,omitempty" validate:"omitnil,max=512"`
-	IntegrationName         *string   `json:"integration_name,omitempty" validate:"omitnil,max=512"`
+	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
 
 	// Name Domain name. 1 to 64 characters, unique across the system.
 	Name string `json:"name" validate:"min=1,max=64"`
@@ -130,9 +128,6 @@ type DateTimeFilter struct {
 
 // Domain A domain, the top-level unit that groups projects and users.
 type Domain struct {
-	// AllowedDockerRegistries Allowed container registry URLs. An empty list puts no restriction on the registries.
-	AllowedDockerRegistries []string `json:"allowed_docker_registries"`
-
 	// CreatedAt Time the domain was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -141,9 +136,6 @@ type Domain struct {
 
 	// Id UUID of the domain.
 	Id openapi_types.UUID `json:"id"`
-
-	// IntegrationName External system integration identifier.
-	IntegrationName *string `json:"integration_name"`
 
 	// IsDefault Whether this is the default domain. At most one domain carries the marker.
 	IsDefault bool `json:"is_default"`
@@ -327,10 +319,8 @@ type UUIDFilter struct {
 
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
-	AllowedDockerRegistries *[]string `json:"allowed_docker_registries,omitempty"`
-	Description             *string   `json:"description" validate:"omitnil,max=512"`
-	IntegrationName         *string   `json:"integration_name" validate:"omitnil,max=512"`
-	Name                    *string   `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+	Description *string `json:"description" validate:"omitnil,max=512"`
+	Name        *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
 
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
