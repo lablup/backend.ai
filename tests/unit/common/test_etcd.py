@@ -807,7 +807,7 @@ class TestRequestRetry:
     async def test_unavailable_request_fails_after_the_retry_limit(
         self, etcd: AsyncEtcd, communicator: AsyncMock
     ) -> None:
-        communicator.put.side_effect = self._err(GRPCStatusCode.Unavailable, "tcp connect error")
+        communicator.put.side_effect = self._err(GRPCStatusCode.Unavailable, "transport error")
 
         with (
             patch("asyncio.sleep", new_callable=AsyncMock),
@@ -816,6 +816,32 @@ class TestRequestRetry:
             await etcd.put("k", "v")
 
         assert communicator.put.call_count == 4
+
+    async def test_connect_error_is_resent_more_often(
+        self, etcd: AsyncEtcd, communicator: AsyncMock
+    ) -> None:
+        communicator.put.side_effect = self._err(GRPCStatusCode.Unavailable, "tcp connect error")
+
+        with (
+            patch("asyncio.sleep", new_callable=AsyncMock),
+            pytest.raises(GRPCStatusError),
+        ):
+            await etcd.put("k", "v")
+
+        assert communicator.put.call_count == 11
+
+    async def test_replace_resends_only_the_failed_request(
+        self, etcd: AsyncEtcd, communicator: AsyncMock
+    ) -> None:
+        unavailable = self._err(GRPCStatusCode.Unavailable, "tcp connect error")
+        communicator.get_prefix.side_effect = [[], unavailable, unavailable, [], []]
+        communicator.txn.side_effect = [unavailable, self._txn_result(True)]
+
+        with patch("asyncio.sleep", new_callable=AsyncMock):
+            await etcd.atomic_replace_prefixes({"a": {"k": "v"}, "b": {"k": "v"}, "c": {"k": "v"}})
+
+        assert communicator.get_prefix.call_count == 5
+        assert communicator.txn.call_count == 2
 
     async def test_timed_out_get_is_resent(self, etcd: AsyncEtcd, communicator: AsyncMock) -> None:
         communicator.get.side_effect = [

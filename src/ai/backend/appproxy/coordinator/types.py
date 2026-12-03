@@ -19,6 +19,7 @@ from uuid import UUID
 
 import aiohttp_cors
 import attrs
+from etcd_client import ClientError as EtcdClientError
 from pydantic import AliasChoices, Field, TypeAdapter
 
 from ai.backend.appproxy.common.errors import ServerMisconfiguredError, ServiceUnavailable
@@ -30,6 +31,7 @@ from ai.backend.appproxy.common.events import (
     AppProxyWorkerCircuitAddedEvent,
 )
 from ai.backend.appproxy.common.types import ProxyProtocol, RouteInfo, SerializableCircuit
+from ai.backend.appproxy.coordinator.errors.ingress import TraefikEtcdRequestFailedError
 from ai.backend.common.clients.http_client.client_pool import ClientPool
 from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.clients.valkey_client.valkey_live.client import ValkeyLiveClient
@@ -156,7 +158,10 @@ class CircuitManager:
                     replacements[f"{etcd_prefix}/middlewares/{name}"] = convert_to_etcd_dict(body)
 
             log.debug("traefik_etcd atomic_replace_prefixes {}", replacements)
-            await self.traefik_etcd.atomic_replace_prefixes(replacements)
+            try:
+                await self.traefik_etcd.atomic_replace_prefixes(replacements)
+            except EtcdClientError as e:
+                raise TraefikEtcdRequestFailedError(str(e)) from e
             log.debug("initialize_traefik_circuits(): end")
 
     async def initialize_legacy_circuit(self, circuit: Circuit) -> None:
