@@ -8,10 +8,10 @@ from typing import override
 
 from ai.backend.common.types import MountInfoEntry
 from ai.backend.manager.data.deployment.types import ModelRevisionSpec
-from ai.backend.manager.data.vfolder.types import verify_mount_destination
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.models.deployment_revision.creators import (
-    DeploymentRevisionCreator,
+from ai.backend.manager.models.vfolder.row import verify_mount_destination
+from ai.backend.manager.repositories.deployment.creators.revision import (
+    DeploymentRevisionCreatorSpec,
 )
 from ai.backend.manager.sokovan.deployment.validators.base import (
     DeploymentRevisionValidationContext,
@@ -29,7 +29,7 @@ class MountDestinationRule(DeploymentRevisionValidatorRule):
     @override
     def validate(
         self,
-        spec: DeploymentRevisionCreator,
+        spec: DeploymentRevisionCreatorSpec,
         context: DeploymentRevisionValidationContext,
     ) -> None:
         self._check_mount_destinations(spec.model_mount_destination, spec.extra_mounts)

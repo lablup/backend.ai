@@ -7,16 +7,10 @@ from uuid import uuid4
 
 import pytest
 
-<<<<<<< HEAD
 from ai.backend.common.identifier.deployment import DeploymentID
 from ai.backend.common.identifier.image import ImageID
 from ai.backend.common.identifier.runtime_variant import RuntimeVariantID
 from ai.backend.common.identifier.vfolder import VFolderUUID
-from ai.backend.common.types import ClusterMode, MountPermission, ResourceSlot, SlotName
-=======
-from ai.backend.common.data.entity.image import ImageID
-from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
-from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.types import (
     ClusterMode,
     MountInfoEntry,
@@ -24,7 +18,6 @@ from ai.backend.common.types import (
     ResourceSlot,
     SlotName,
 )
->>>>>>> 1d23a755c (fix(BAI-1742): reject a deployment revision mounting at a reserved path (#17470))
 from ai.backend.manager.data.deployment.types import (
     ExecutionSpec,
     ModelRevisionSpec,
@@ -37,30 +30,18 @@ from ai.backend.manager.repositories.deployment.creators.revision import (
 )
 from ai.backend.manager.sokovan.deployment.validators import (
     DeploymentRevisionValidationContext,
-<<<<<<< HEAD
-=======
-)
-from ai.backend.manager.sokovan.deployment.validators.mount_destination_rule import (
     MountDestinationRule,
-)
-from ai.backend.manager.sokovan.deployment.validators.required_resource_slot_rule import (
->>>>>>> 1d23a755c (fix(BAI-1742): reject a deployment revision mounting at a reserved path (#17470))
     RequiredResourceSlotRule,
 )
 
 
-<<<<<<< HEAD
-def _creator_spec(resource_slots: dict[str, int]) -> DeploymentRevisionCreatorSpec:
-    return DeploymentRevisionCreatorSpec(
-        deployment_id=DeploymentID(uuid4()),
-=======
 def _creator_spec(
     resource_slots: dict[str, int],
     model_mount_destination: str = "/models",
     extra_mounts: Sequence[MountInfoEntry] = (),
-) -> DeploymentRevisionCreator:
-    return DeploymentRevisionCreator(
->>>>>>> 1d23a755c (fix(BAI-1742): reject a deployment revision mounting at a reserved path (#17470))
+) -> DeploymentRevisionCreatorSpec:
+    return DeploymentRevisionCreatorSpec(
+        deployment_id=DeploymentID(uuid4()),
         image_id=ImageID(uuid4()),
         resource_group="default",
         resource_slots=ResourceSlot(resource_slots),
