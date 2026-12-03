@@ -191,9 +191,6 @@ func eachPair(node *yaml.Node, fn func(key string, value *yaml.Node) error) erro
 }
 
 func rawValue(node *yaml.Node) (any, error) {
-	if node.Kind == yaml.AliasNode {
-		node = node.Alias
-	}
 	switch node.Kind {
 	case yaml.ScalarNode:
 		if node.Tag == "!!null" {
@@ -205,6 +202,9 @@ func rawValue(node *yaml.Node) (any, error) {
 	case yaml.SequenceNode:
 		items := []any{}
 		for _, child := range node.Content {
+			if child.Kind == yaml.SequenceNode {
+				return nil, &ParseError{child.Line, "a list holds scalars and flat mappings only"}
+			}
 			item, err := rawValue(child)
 			if err != nil {
 				return nil, err
