@@ -123,7 +123,7 @@ On Kubernetes apps are reached through the Envoy Gateway of each registered clus
 | Item | Principle | Details |
 |---|---|---|
 | API format | GQL and REST v2 with the same DTO | BEP-1086 |
-| Credentials | A personal bearer token and a cookie login session. keypair HMAC is not accepted | BEP-1086 |
+| Credentials | A personal bearer token and a cookie login session. keypair HMAC is not accepted | BEP-1086, BEP-1093 |
 | SSO, TOTP | Implemented in the Manager api, authentication plugins in BEP-1088 | BEP-1086, BEP-1088 |
 | App access | Envoy, ext_authz, port mode, CLI tunnel, last access | BEP-1092 |
 | Envoy configuration file replacement | The agent gateway replaces the site Envoy configuration file | BEP-1089 |

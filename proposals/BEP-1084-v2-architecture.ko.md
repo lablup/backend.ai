@@ -114,7 +114,7 @@ Kubernetes 는 등록한 클러스터마다 Envoy Gateway 와 worker 가 api 의
 | 항목 | 원칙 | 세부 |
 |---|---|---|
 | API 형식 | GQL 과 REST v2 를 같은 DTO 로 제공 | BEP-1086 |
-| 자격 증명 | 개인 bearer 토큰과 쿠키 로그인 세션, keypair HMAC 은 받지 않음 | BEP-1086 |
+| 자격 증명 | 개인 bearer 토큰과 쿠키 로그인 세션, keypair HMAC 은 받지 않음 | BEP-1086, BEP-1093 |
 | SSO, TOTP | Manager api 에 구현, 인증 plugin 은 BEP-1088 | BEP-1086, BEP-1088 |
 | 앱 접근 | Envoy, ext_authz, 포트 모드, CLI 터널, 마지막 접근 | BEP-1092 |
 | Envoy 설정 파일 교체 | agent gateway 가 사이트 Envoy 설정 파일을 교체 | BEP-1089 |
