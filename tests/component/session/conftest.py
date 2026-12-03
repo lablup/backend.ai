@@ -304,6 +304,7 @@ async def session_seed(
                 scaling_group=resource_group_name,
                 resource_group_id=resource_group_id,
                 agent=agent_fixture,
+                container_id=f"container-{unique}",
                 status=KernelStatus.RUNNING,
                 status_info="",
                 repl_in_port=0,
