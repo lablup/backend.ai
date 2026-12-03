@@ -38,6 +38,7 @@ wired list. Its output answers the entity type, shape, operation, gate and backi
 - A preset query has no user label, so its result holds the series of every user.
 - Every account reads a preset through public, so READ on the preset would let any user read every user's metrics.
 - The global gate passes superadmin, and the monitor role on these reads; domain admins and users are rejected.
+- Preview also requires superadmin at the API layer (`check_admin_only()`, `superadmin_required`), so execute is the only one the monitor role reaches.
 - The audit row of a global action records the global entity type, not the preset id.
 
 ## Only the template checks and the Prometheus calls keep a service method

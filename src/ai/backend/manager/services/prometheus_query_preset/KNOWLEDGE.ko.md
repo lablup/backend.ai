@@ -20,6 +20,7 @@ prometheus query preset 은 배포의 오토스케일링 규칙과 모니터링 
 - 프리셋 query 에는 사용자 label 이 없으므로 결과에 모든 사용자의 series 가 들어 있다.
 - 모든 계정이 public 을 통해 프리셋을 읽으므로, 프리셋의 READ 로 검사하면 모든 사용자가 모든 사용자의 지표를 읽을 수 있다.
 - global gate 는 superadmin 을 통과시키고, 이 읽기에서는 monitor 역할도 통과시킨다. 도메인 관리자와 일반 사용자는 거부된다.
+- preview 는 API 층에서도 superadmin 을 요구하므로(`check_admin_only()`, `superadmin_required`) monitor 역할이 실제로 사용할 수 있는 것은 실행뿐이다.
 - global action 의 감사 로그 row 에는 프리셋 id 가 아니라 global 엔티티 유형이 기록된다.
 
 ## template 검사와 Prometheus 호출만 service 메서드를 유지한다
