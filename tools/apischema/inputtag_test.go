@@ -1,0 +1,148 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// tagSource is a tag file with one request schema; prop is the property under test.
+func tagSource(prop string) string {
+	return `paths:
+  /v2/things:
+    post:
+      operationId: createThing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateThing'
+      responses:
+        "201":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Response'
+components:
+  schemas:
+    CreateThing:
+      type: object
+      properties:
+        name:
+` + prop + `
+    Item:
+      type: object
+      properties:
+        label:
+          type: string
+    Response:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 5
+`
+}
+
+func TestCheckRESTInputTags(t *testing.T) {
+	tests := []struct {
+		name string
+		prop string
+		want string
+	}{
+		{"same bounds", "          type: string\n          minLength: 1\n          maxLength: 64\n          x-oapi-codegen-extra-tags:\n            validate: min=1,max=64\n", ""},
+		{"omitnil is not a bound", "          type: string\n          maxLength: 64\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=64\n", ""},
+		{"len states both", "          type: string\n          minLength: 3\n          maxLength: 3\n          x-oapi-codegen-extra-tags:\n            validate: len=3\n", ""},
+		{"range", "          type: integer\n          minimum: 1\n          maximum: 100\n          x-oapi-codegen-extra-tags:\n            validate: min=1,max=100\n", ""},
+		{"max differs", "          type: string\n          maxLength: 64\n          x-oapi-codegen-extra-tags:\n            validate: max=65\n", "CreateThing.name: maxLength 64 differs from max=65"},
+		{"maxLength without a tag", "          type: string\n          maxLength: 64\n", "CreateThing.name: maxLength 64 has no max in the validate tag"},
+		{"tag without maxLength", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: max=64\n", "the validate tag has max=64 but the schema has no maxLength"},
+		{"minimum differs", "          type: integer\n          minimum: 0\n          x-oapi-codegen-extra-tags:\n            validate: min=1\n", "minimum 0 differs from min=1"},
+		{"list of objects without dive", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3\n          maxItems: 3\n", "a list of objects needs `dive`"},
+		{"list of objects with dive", "          type: array\n          maxItems: 3\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3,dive\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := setup(t)
+			writeNewREST(t, root, tagSource(tt.prop))
+			err := run([]string{"check", "--root", root})
+			switch {
+			case tt.want == "" && err != nil:
+				t.Fatalf("check failed: %v", err)
+			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+				t.Fatalf("check = %v, want a problem with %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckRESTInputTagsSkipResponses(t *testing.T) {
+	root := setup(t)
+	// Response.label states maxLength without a tag; no request body reaches it.
+	writeNewREST(t, root, tagSource("          type: string\n"))
+	if err := run([]string{"check", "--root", root}); err != nil {
+		t.Fatalf("a response schema is not checked: %v", err)
+	}
+}
+
+func TestCheckGQLInputListDives(t *testing.T) {
+	list := "input Thing {\n  label: String!\n}\n\ninput CreateThing {\n  things: [Thing!] %s\n}\n"
+	tests := []struct {
+		name string
+		tag  string
+		ok   bool
+	}{
+		{"without a tag", "", false},
+		{"tag without dive", `@goTag(key: "validate", value: "omitnil,max=3")`, false},
+		{"tag of another key", `@goTag(key: "json", value: "dive")`, false},
+		{"with dive", `@goTag(key: "validate", value: "omitnil,max=3,dive")`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := setup(t)
+			writeNewGQL(t, root, "thing.graphqls", `directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION`+"\n\n"+strings.Replace(list, "%s", tt.tag, 1))
+			err := run([]string{"check", "--root", root})
+			switch {
+			case tt.ok && err != nil:
+				t.Fatalf("check failed: %v", err)
+			case !tt.ok && (err == nil || !strings.Contains(err.Error(), "CreateThing.things: a list of input objects needs `dive`")):
+				t.Fatalf("check = %v, want the dive problem", err)
+			}
+		})
+	}
+}
+
+func TestRelaySchemaLeavesOutGoTag(t *testing.T) {
+	root := setup(t)
+	graphene := "type Query {\n  legacy: String\n}\n\ntype AgentNode implements Node {\n  id: ID!\n}\n\ninterface Node {\n  id: ID!\n}\n"
+	if err := os.WriteFile(filepath.Join(root, gqlGrapheneSchema), []byte(graphene), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeNewGQL(t, root, "thing.graphqls", "directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION\n\ninput CreateThing {\n  name: String! @goTag(key: \"validate\", value: \"min=1\")\n}\n")
+	out := filepath.Join(t.TempDir(), "relay.graphql")
+	if err := run([]string{"relay-schema", "--root", root, "--out", out}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "input CreateThing") || strings.Contains(text, "goTag") {
+		t.Fatalf("relay schema must keep the input and drop goTag:\n%s", text)
+	}
+}
+
+// The schema sources of the frame test entity pass the same checks.
+func TestFrameTestSchemasPassTheInputTagChecks(t *testing.T) {
+	root := filepath.Join("..", "..")
+	own, err := restMerge(filepath.Join(root, "internal/api/frametest/rest/schema"), filepath.Join(root, restNewDir, restComponents))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if problems := inputTagProblems(own.Doc); len(problems) != 0 {
+		t.Fatalf("problems: %v", problems)
+	}
+}

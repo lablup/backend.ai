@@ -1,0 +1,16 @@
+FieldError:
+  description: An input field that broke a rule.
+  properties:
+    field:
+      description: The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+      type: string
+    param:
+      description: The parameter of the rule, for example 64 for max.
+      type: string
+    rule:
+      description: The rule the field broke, for example min, max, email.
+      type: string
+  required:
+    - field
+    - rule
+  type: object

@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -21,11 +22,11 @@ const (
 )
 
 // restMount registers the routes of one REST tag on mux below baseURL.
-type restMount = func(mux *http.ServeMux, baseURL string)
+type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 
 // restMounts lists the REST tags that moved. A tag adds one line:
 //
-//	domainsrest.Mount(mux, baseURL, domainService),
+//	func(mux *http.ServeMux, baseURL string, v *validate.Validator) { domainsrest.Mount(mux, baseURL, domainService, v) },
 func restMounts() []restMount {
 	return []restMount{}
 }
@@ -47,15 +48,15 @@ func (noAuthenticator) Authenticate(*http.Request) (rbac.Principal, error) {
 // mounts and the GraphQL endpoint of es, behind the request id, log, panic recovery
 // and authentication middleware. A nil auth rejects every request with 401. A path no
 // tag registered answers 404 to an authenticated caller.
-func apiHandler(mounts []restMount, es graphql.ExecutableSchema, auth middleware.Authenticator) http.Handler {
+func apiHandler(mounts []restMount, es graphql.ExecutableSchema, auth middleware.Authenticator, v *validate.Validator) http.Handler {
 	if auth == nil {
 		auth = noAuthenticator{}
 	}
 	mux := http.NewServeMux()
 	for _, mount := range mounts {
-		mount(mux, apiPrefix)
+		mount(mux, apiPrefix, v)
 	}
-	mux.Handle("POST "+graphQLPath, resolver.NewHandler(es))
+	mux.Handle("POST "+graphQLPath, resolver.NewHandler(es, v))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})

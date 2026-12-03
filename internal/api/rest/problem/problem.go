@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -34,6 +35,13 @@ type Body struct {
 	Title     string `json:"title"`
 	ErrorCode string `json:"error_code"`
 	Msg       string `json:"msg,omitempty"`
+	Data      *Data  `json:"data,omitempty"`
+}
+
+// Data is the extra data of a problem. Errors lists the fields of an input validation
+// failure; GraphQL puts the same list in `extensions.errors`.
+type Data struct {
+	Errors []validate.FieldError `json:"errors"`
 }
 
 // Status returns the HTTP status of an error kind.
@@ -58,7 +66,8 @@ func Status(k errcode.Kind) int {
 }
 
 // Of returns the status and the body of err. An error that carries no errcode.Error
-// is an internal system error. A 5xx body has no msg.
+// is an internal system error. A 5xx body has no msg. An input validation failure
+// carries its field list in Data.
 func Of(err error) (int, Body) {
 	var e *errcode.Error
 	if !errors.As(err, &e) {
@@ -72,6 +81,10 @@ func Of(err error) (int, Body) {
 	}
 	if status < http.StatusInternalServerError {
 		b.Msg = e.Msg
+		var invalid *validate.Error
+		if errors.As(err, &invalid) {
+			b.Data = &Data{Errors: invalid.Fields}
+		}
 	}
 	return status, b
 }

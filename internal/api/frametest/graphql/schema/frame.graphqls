@@ -15,3 +15,29 @@ extend type Query {
   frame(id: ID!): Frame
   frames(limit: Int = null, offset: Int = null): FramePage
 }
+
+type Mutation {
+  createFrame(input: CreateFrameInput!): Frame!
+}
+
+input CreateFrameInput {
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  note: String @goTag(key: "validate", value: "omitnil,max=200")
+  size: Int @goTag(key: "validate", value: "omitnil,min=1,max=100")
+  owner: FrameOwnerInput
+  parts: [FramePartInput!] @goTag(key: "validate", value: "omitnil,max=3,dive")
+  target: FrameTargetInput
+}
+
+input FrameTargetInput @oneOf {
+  byName: String @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  byCode: String @goTag(key: "validate", value: "omitnil,min=1,max=16")
+}
+
+input FrameOwnerInput {
+  email: String! @goTag(key: "validate", value: "email,max=254")
+}
+
+input FramePartInput {
+  label: String! @goTag(key: "validate", value: "min=1,max=16")
+}

@@ -21,6 +21,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	Mutation() MutationResolver
 	Query() QueryResolver
 }
 
@@ -36,6 +37,10 @@ type ComplexityRoot struct {
 	FramePage struct {
 		Nodes      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	Mutation struct {
+		CreateFrame func(childComplexity int, input CreateFrameInput) int
 	}
 
 	Query struct {
@@ -85,6 +90,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FramePage.TotalCount(childComplexity), true
+
+	case "Mutation.createFrame":
+		if e.ComplexityRoot.Mutation.CreateFrame == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createFrame_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateFrame(childComplexity, args["input"].(CreateFrameInput)), true
 
 	case "Query.frame":
 		if e.ComplexityRoot.Query.Frame == nil {
@@ -140,7 +157,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	opCtx := graphql.GetOperationContext(ctx)
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
-		return graphql.NewInputUnmarshalerIndex()
+		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("CreateFrameInput", ec.unmarshalInputCreateFrameInput),
+			graphql.NewInputUnmarshaler("FrameOwnerInput", ec.unmarshalInputFrameOwnerInput),
+			graphql.NewInputUnmarshaler("FramePartInput", ec.unmarshalInputFramePartInput),
+			graphql.NewInputUnmarshaler("FrameTargetInput", ec.unmarshalInputFrameTargetInput),
+		)
 	}
 	first := true
 
@@ -175,6 +197,21 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 
 			return &response
 		}
+	case ast.Mutation:
+		return func(ctx context.Context) *graphql.Response {
+			if !first {
+				return nil
+			}
+			first = false
+			ctx = graphql.WithLazyInputUnmarshalerIndex(ctx, inputUnmarshalers)
+			data := ec._Mutation(ctx, opCtx.Operation.SelectionSet)
+			var buf bytes.Buffer
+			data.MarshalGQL(&buf)
+
+			return &graphql.Response{
+				Data: buf.Bytes(),
+			}
+		}
 
 	default:
 		return graphql.OneShot(graphql.ErrorResponse(ctx, "unsupported GraphQL operation"))
@@ -207,6 +244,11 @@ Date with time (isoformat)
 scalar DateTime
 
 scalar UUID
+
+"""
+Server only. Adds a struct tag to the Go field generated from the input field: ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
+"""
+directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 
 """
 An object with a Globally Unique ID
@@ -253,6 +295,32 @@ type FramePage {
 extend type Query {
   frame(id: ID!): Frame
   frames(limit: Int = null, offset: Int = null): FramePage
+}
+
+type Mutation {
+  createFrame(input: CreateFrameInput!): Frame!
+}
+
+input CreateFrameInput {
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  note: String @goTag(key: "validate", value: "omitnil,max=200")
+  size: Int @goTag(key: "validate", value: "omitnil,min=1,max=100")
+  owner: FrameOwnerInput
+  parts: [FramePartInput!] @goTag(key: "validate", value: "omitnil,max=3,dive")
+  target: FrameTargetInput
+}
+
+input FrameTargetInput @oneOf {
+  byName: String @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  byCode: String @goTag(key: "validate", value: "omitnil,min=1,max=16")
+}
+
+input FrameOwnerInput {
+  email: String! @goTag(key: "validate", value: "email,max=254")
+}
+
+input FramePartInput {
+  label: String! @goTag(key: "validate", value: "min=1,max=16")
 }
 `, BuiltIn: false},
 }

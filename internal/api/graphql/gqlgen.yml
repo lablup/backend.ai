@@ -17,3 +17,6 @@ models:
     model: github.com/google/uuid.UUID
   DateTime:
     model: github.com/99designs/gqlgen/graphql.Time
+directives:
+  goTag:
+    skip_runtime: true
