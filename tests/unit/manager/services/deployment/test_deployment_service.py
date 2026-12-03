@@ -17,7 +17,6 @@ import pytest
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.common.contexts.user import with_user
 from ai.backend.common.data.endpoint.types import EndpointLifecycle, ScalingState
-from ai.backend.common.data.entity.auto_scaling_rule import AutoScalingRuleID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
@@ -74,17 +73,10 @@ from ai.backend.manager.repositories.deployment import DeploymentRepository
 from ai.backend.manager.services.deployment.actions.access_token.create_access_token import (
     CreateAccessTokenAction,
 )
-<<<<<<< HEAD
-from ai.backend.manager.services.deployment.actions.deployment_policy import (
-=======
-from ai.backend.manager.services.deployment.actions.auto_scaling_rule.partial_bulk_update_auto_scaling_rules import (
-    PartialBulkUpdateAutoScalingRulesAction,
-)
 from ai.backend.manager.services.deployment.actions.auto_scaling_rule.update_auto_scaling_rule import (
     UpdateAutoScalingRuleAction,
 )
-from ai.backend.manager.services.deployment.actions.deployment_policy.upsert_deployment_policy import (
->>>>>>> e5fe5d97 (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
+from ai.backend.manager.services.deployment.actions.deployment_policy import (
     UpsertDeploymentPolicyAction,
 )
 from ai.backend.manager.services.deployment.actions.model_revision.add_model_revision import (
@@ -95,12 +87,8 @@ from ai.backend.manager.services.deployment.service import (
     _convert_deployment_info_to_data,
     _convert_deployment_info_to_legacy_data,
 )
-<<<<<<< HEAD
 from ai.backend.manager.sokovan.deployment import DeploymentController
-=======
-from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
 from ai.backend.manager.types import OptionalState, TriState
->>>>>>> e5fe5d97 (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
 
 
 class DeploymentServiceBaseFixtures:
@@ -787,29 +775,3 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
         )
 
         repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once()
-
-    async def test_bulk_update_refuses_only_the_rule_whose_bounds_cross(
-        self,
-        deployment_service: DeploymentService,
-        repository_with_rule: MagicMock,
-    ) -> None:
-        crossing = AutoScalingRuleID(uuid.uuid4())
-        valid = AutoScalingRuleID(uuid.uuid4())
-        valid_modifier = ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(3))
-
-        result = await deployment_service.partial_bulk_update_auto_scaling_rules(
-            PartialBulkUpdateAutoScalingRulesAction(
-                modifiers={
-                    crossing: ModelDeploymentAutoScalingRuleModifier(
-                        min_replicas=TriState.update(4)
-                    ),
-                    valid: valid_modifier,
-                }
-            )
-        )
-
-        assert isinstance(result.errors[crossing], InvalidAPIParameters)
-        assert set(result.successes) == {valid}
-        repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once_with(
-            valid, valid_modifier
-        )
