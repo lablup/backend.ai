@@ -28,24 +28,28 @@ depends-on: []
 
 ![search 두 가지와 pagination](search.ko.svg)
 
-search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다. pagination 은 offset 방식(`limit`, `offset`)만 받으며, 인자가 없으면 limit 10, offset 0 입니다. soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함하며, get 은 soft delete 한 행도 반환합니다.
+search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다. soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함하며, get 은 soft delete 한 행도 반환합니다.
 
 | 항목 | 규칙 |
 |---|---|
-| admin search | `POST /v2/<엔티티>/search`. superadmin, scope 없음 |
-| scoped search | `POST /v2/<엔티티>/scoped/search`. scope 필수(BEP-1086 의 scope 절) |
-| offset | `limit`, `offset`. 요청한 정렬을 적용. NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
-| 결과 | `nodes`, `totalCount` |
-| GQL | `admin`, `scoped`, `my` 접두사. `limit`, `offset` 인자를 받음 |
+| admin search | `POST /v2/<엔티티>/search`, GQL `admin<X>s`. superadmin, scope 없음 |
+| scoped search | `POST /v2/<엔티티>/scoped/search`, GQL `scoped<X>s`(my 는 `my<X>s`). scope 필수(BEP-1086 의 scope 절) |
+| offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
+| 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
+| 응답 | GQL `<X>Page { nodes, totalCount }`, REST `{ nodes, total_count }` |
+| 총 개수 | 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `nodes` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
+| 필터 타입 | 최상위는 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search). `AND`, `OR`, `NOT`(대문자)은 최상위에만 둠. `<X>Filter` 는 자기 필드만 펼쳐 담고(`own` 으로 감싸지 않음) nested 와 관계 필드에서 재사용 |
 
-offset search 와 cursor search 의 이름 (cursor search 는 구현하지 않음)
+cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고(구현하지 않음) cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다.
 
 | 계층 | offset (기본, 모든 엔티티) | cursor (필요한 엔티티만) |
 |---|---|---|
 | REST | `POST /v2/<엔티티>/search`, `.../scoped/search` | `POST /v2/<엔티티>/search/cursor`, `.../scoped/search/cursor` |
 | GQL 필드 | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
 | 인자 | `limit`, `offset` | GQL 은 `first`, `after`, REST 는 `limit`, `after` |
-| 응답 | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (Relay Cursor Connections 규격) |
+| 응답 | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. 총 개수 필드 없음 |
+| `pageInfo` | 없음 | Relay Cursor Connections 규격의 네 필드: `hasNextPage`, `hasPreviousPage`, `startCursor`, `endCursor` |
+| 정렬과 cursor | 요청한 `orderBy` | `created_at DESC, id DESC` 로 고정하고 `orderBy`, `last`, `before` 를 받지 않음. `(created_at, id)` index 필요. cursor 는 base64url JSON `{v, t, id}`(버전, 마지막 행의 정렬 시각, id). filter 와 scope 는 페이지 사이에 변경하지 않아야 하고 서버는 다른 조건의 cursor 를 거부할 수 있음. filter 해시는 넣지 않음 |
 | 동작 interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### 삭제 수명 요청과 응답
@@ -68,11 +72,22 @@ BEP-1084 에 따라 api 는 삭제 요청을 수명 의도에만 기록하고 �
 
 ![요청한 필드 조회와 중첩 필터](read-shape.ko.svg)
 
-GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. 선택하지 않은 필드를 읽으면 오류를 반환합니다.
+GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회하며, 선택하지 않은 필드를 읽으면 오류를 반환합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. scoped search 의 nested 규칙은 구현하지 않았습니다(`Gate.Scope` 는 superadmin 만 통과하고 `search.Exists` 는 한 단계).
 
 | 항목 | 규칙 |
 |---|---|
 | 조회 필드 | id 는 항상, 나머지는 선택한 필드 |
 | DataLoader | batch 읽기는 모든 필드를 조회하고 id 마다 gate 결과를 따로 반환 |
 | 필터 이름 | 복수형 to-many 관계 이름(`replicas`, `aliases`) |
+| 필터 타입 | `<X>RelationFilter { some, every, none, exists }` 를 대상 엔티티마다 하나 둠. nested 는 한 단계 |
 | `every` | 자식이 없는 부모도 참. 존재 여부는 `exists` |
+| soft delete | 행의 기본 제외는 최상위 search 에만 적용 |
+
+| scoped search 의 nested 필터와 정렬 | 규칙 |
+|---|---|
+| 권한 | 지정한 모든 scope 에서 nested 대상 엔티티 종류의 READ 권한을 검사 |
+| scope 조건 | search 틀이 사용자 조건 밖에 "그 scope 안의 행" 조건을 더함 |
+| 부모에 속한 행 | keypair, replica, label 등은 부모 권한을 쓰고 민감한 column 은 빼고 제공 |
+| scope 밖 대상 | 그 대상으로 가는 관계는 제공하지 않고 `domainId` 같은 id 필터를 씀 |
+| `none`, `every` | "이 scope 안에서" 의 뜻 |
+| 추가 | 관계는 하나씩 추가 |
