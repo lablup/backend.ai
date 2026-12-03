@@ -16,7 +16,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 |---|---|---|---|
 | 엔티티별 패키지 배치 | api, store 패키지가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 REST, GQL, store 로 요청에 응답 | BAI-1012 |
 | 기존 REST, GQL 호환 | 스키마에서 생성한 Go 코드가 없음(`api/legacy/` 는 스키마 파일만) | WebUI `v2` 브랜치가 생성한 스키마에 대해 relay-compiler 로 컴파일됨 | BAI-1012 |
-| 표준 동작과 partial bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
+| 표준 동작과 bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
 | aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 totalCount 와 같음 | (이슈 미정) |
 | 이벤트와 GQL subscription | 이벤트 row 와 전달 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | api replica 여럿이 같은 이벤트를 subscription 으로 전달 | (이슈 미정) |
@@ -37,8 +37,8 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | 문서 | 내용 |
 |---|---|
 | [표준 동작](./BEP-1086/operations.ko.md) | create, get, search, update, soft delete, restore, purge, 요청한 필드, 중첩 필터 |
-| [partial bulk](./BEP-1086/bulk.ko.md) | partial bulk update, soft delete, restore, purge 의 요청, gate, 응답 |
-| [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산 |
+| [bulk](./BEP-1086/bulk.ko.md) | partial bulk update, soft delete, restore, purge, bulk get, bulk create, 전체 교체의 요청, gate, 응답 |
+| [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산과 bulk link, unlink |
 | [aggregate](./BEP-1086/aggregate.ko.md) | admin, scoped aggregate 의 입력, 응답, 계산 |
 | [이벤트와 subscription](./BEP-1086/events.ko.md) | 이벤트 기록과 전달, GQL subscription |
 | [인증 틀](./BEP-1086/auth.ko.md) | 자격 증명, 권한 판정, 로그인 방식을 붙이는 위치, 파일 토큰 서명 |
@@ -114,8 +114,8 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 ## 구현 순서
 
 1. 공통 층과 오류 형식: gate, 감사 기록, guard, 오류 코드, page 가 엔티티 하나에서 동작(이슈 미정)
-2. 표준 동작과 partial bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
-3. scope 쓰기와 관계 연산: scope 를 붙인 bulk 쓰기와 link, unlink 가 동작(이슈 미정)
+2. 표준 동작과 bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
+3. scope 쓰기와 관계 연산: scope 쓰기, link, unlink, bulk link, bulk unlink 동작(이슈 미정)
 4. aggregate: admin, scoped aggregate 가 동작(이슈 미정)
 5. 이벤트와 GQL subscription: api replica 여럿이 같은 이벤트를 전달(이슈 미정)
 6. 인증 틀과 파일 토큰: 개인 토큰, 쿠키 세션, 서명 토큰이 동작(이슈 미정)
