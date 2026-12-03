@@ -52,7 +52,7 @@ depguard 가 두 방식의 경계를 강제하고, pull request 의 `sql-check` 
 |---|---|
 | 쿼리 규칙 | `SELECT *`, column 목록 없는 `INSERT`, `COPY` 를 만들지 않음 |
 | 트랜잭션 | store 가 맡음 |
-| 연결 | PgBouncer 없이 서버마다 연결 풀 상한을 둠 |
+| 연결 | PgBouncer 없이 서버마다 연결 풀 상한을 둠. standby 연결 풀은 선택이고 동작이 읽기 위치를 선언함(BEP-1094) |
 | 이름 유일성 | 삭제하지 않은 row 에만 적용 |
 
 ### API 코드 생성과 스키마 원본

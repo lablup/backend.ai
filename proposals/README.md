@@ -162,6 +162,8 @@ BEP numbers start from 1000.
 | [1090](BEP-1090-v2-kernel-entrypoint.md) | v2 Kernel Entrypoint | HyeokJin Kim | Draft |
 | [1091](BEP-1091-v2-accelerator-plugins.md) | v2 Accelerator Plugins | HyeokJin Kim | Draft |
 | [1092](BEP-1092-v2-app-access.md) | v2 App Access | HyeokJin Kim | Draft |
+| [1093](BEP-1093-v2-credentials.md) | v2 Credentials | HyeokJin Kim | Draft |
+| [1094](BEP-1094-v2-database-reads.md) | v2 Database Reads | HyeokJin Kim | Draft |
 | _next_ | _(reserve your number here)_ | | |
 
 ## File Structure

@@ -12,22 +12,22 @@
 <rect class="acc" x="250" y="20" width="200" height="70" rx="10"/>
 <text class="t" x="350.0" y="41.0" text-anchor="middle">Manager api</text>
 <text class="s" x="350.0" y="59.0" text-anchor="middle">Decides vfolder permission with a gate</text>
-<text class="s" x="350.0" y="77.0" text-anchor="middle">Signs with an asymmetric key</text>
+<text class="s" x="350.0" y="77.0" text-anchor="middle">Signs with its Storage Proxy key</text>
 <rect class="box" x="470" y="20" width="180" height="70" rx="10"/>
 <text class="t" x="560.0" y="41.0" text-anchor="middle">Storage Proxy</text>
-<text class="s" x="560.0" y="59.0" text-anchor="middle">Verifies with the public key</text>
+<text class="s" x="560.0" y="59.0" text-anchor="middle">Verifies with its own key</text>
 <text class="s" x="560.0" y="77.0" text-anchor="middle">No DB connection</text>
 <path class="ac" d="M230 55 L250 55"/>
 <polygon class="ah" points="244,49 244,61 250,55"/>
 <path class="ln" d="M340 90 L340 130 L560 130 L560 90"/>
 <polygon class="al" points="554,96 566,96 560,90"/>
-<text class="s" x="450" y="124" text-anchor="middle">Fetches the public key over HTTP (kid)</text>
+<text class="s" x="450" y="124" text-anchor="middle">Receives its own key (kid)</text>
 <path class="ac" d="M130 90 L130 160 L470 160"/>
 <polygon class="ah" points="464,154 464,166 470,160"/>
 <text class="s" x="300" y="152" text-anchor="middle">Attaches the token to file requests</text>
 <rect class="box" x="30" y="190" width="620" height="90" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">claim</text>
-<text class="s" x="340.0" y="239.0" text-anchor="middle">vfolder id, volume, allowed op list, path prefix, read-only flag, user id, exp, kid</text>
+<text class="s" x="340.0" y="239.0" text-anchor="middle">vfolder id, volume, allowed op list, path prefix, read-only flag, user id, aud, exp, kid</text>
 <text class="s" x="340.0" y="257.0" text-anchor="middle">Issued per op. Reads last a few minutes, destructive ops such as delete are shorter</text>
 <rect class="ext" x="30" y="300" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="323.0" text-anchor="middle">api does not call Storage Proxy synchronously</text>

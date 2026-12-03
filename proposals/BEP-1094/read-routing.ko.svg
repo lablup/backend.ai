@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 280" width="680" height="280" role="img" aria-label="요청 하나의 인증과 권한 판정"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="280" rx="12"/>
+<rect class="acc" x="20" y="20" width="640" height="54" rx="10"/>
+<text class="t" x="340.0" y="42" text-anchor="middle">인증: 항상 primary</text>
+<text class="s" x="340.0" y="60" text-anchor="middle">자격 증명, 사용자 상태, 사용자 LSN, 권한 LSN 을 한 쿼리로 읽음</text>
+<path class="ac" d="M180 74 L180 104"/>
+<polygon class="ah" points="174,98 186,98 180,104"/>
+<path class="ac" d="M500 74 L500 104"/>
+<polygon class="ah" points="494,98 506,98 500,104"/>
+<rect class="box" x="20" y="104" width="310" height="54" rx="10"/>
+<text class="t" x="175.0" y="126" text-anchor="middle">쓰기, primary 조회</text>
+<text class="s" x="175.0" y="144" text-anchor="middle">primary 에서 판정과 데이터</text>
+<rect class="box" x="350" y="104" width="310" height="54" rx="10"/>
+<text class="t" x="505.0" y="126" text-anchor="middle">standby 를 선언한 조회</text>
+<text class="s" x="505.0" y="144" text-anchor="middle">두 LSN 을 모두 재생했는지 확인</text>
+<path class="ac" d="M430 158 L430 188"/>
+<polygon class="ah" points="424,182 436,182 430,188"/>
+<path class="ac" d="M590 158 L590 188"/>
+<polygon class="ah" points="584,182 596,182 590,188"/>
+<rect class="acc" x="350" y="188" width="150" height="72" rx="10"/>
+<text class="t" x="425.0" y="210" text-anchor="middle">재생함</text>
+<text class="s" x="425.0" y="228" text-anchor="middle">같은 standby 의</text>
+<text class="s" x="425.0" y="246" text-anchor="middle">한 트랜잭션</text>
+<rect class="box" x="510" y="188" width="150" height="72" rx="10"/>
+<text class="t" x="585.0" y="210" text-anchor="middle">뒤처짐</text>
+<text class="s" x="585.0" y="228" text-anchor="middle">primary 의</text>
+<text class="s" x="585.0" y="246" text-anchor="middle">한 트랜잭션</text>
+</svg>

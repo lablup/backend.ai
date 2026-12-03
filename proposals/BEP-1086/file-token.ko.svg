@@ -12,22 +12,22 @@
 <rect class="acc" x="250" y="20" width="200" height="70" rx="10"/>
 <text class="t" x="350.0" y="41.0" text-anchor="middle">Manager api</text>
 <text class="s" x="350.0" y="59.0" text-anchor="middle">gate 로 vfolder 권한 판정</text>
-<text class="s" x="350.0" y="77.0" text-anchor="middle">비대칭 키로 서명</text>
+<text class="s" x="350.0" y="77.0" text-anchor="middle">Storage Proxy 의 키로 서명</text>
 <rect class="box" x="470" y="20" width="180" height="70" rx="10"/>
 <text class="t" x="560.0" y="41.0" text-anchor="middle">Storage Proxy</text>
-<text class="s" x="560.0" y="59.0" text-anchor="middle">공개 키로 검증</text>
+<text class="s" x="560.0" y="59.0" text-anchor="middle">자신의 키로 검증</text>
 <text class="s" x="560.0" y="77.0" text-anchor="middle">DB 연결 없음</text>
 <path class="ac" d="M230 55 L250 55"/>
 <polygon class="ah" points="244,49 244,61 250,55"/>
 <path class="ln" d="M340 90 L340 130 L560 130 L560 90"/>
 <polygon class="al" points="554,96 566,96 560,90"/>
-<text class="s" x="450" y="124" text-anchor="middle">공개 키를 HTTP 로 받음(kid)</text>
+<text class="s" x="450" y="124" text-anchor="middle">자신의 키를 받음(kid)</text>
 <path class="ac" d="M130 90 L130 160 L470 160"/>
 <polygon class="ah" points="464,154 464,166 470,160"/>
 <text class="s" x="300" y="152" text-anchor="middle">파일 요청에 토큰을 붙임</text>
 <rect class="box" x="30" y="190" width="620" height="90" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">claim</text>
-<text class="s" x="340.0" y="239.0" text-anchor="middle">vfolder id, volume, 허용 op 목록, 경로 prefix, 읽기 전용 여부, user id, exp, kid</text>
+<text class="s" x="340.0" y="239.0" text-anchor="middle">vfolder id, volume, 허용 op 목록, 경로 prefix, 읽기 전용 여부, user id, aud, exp, kid</text>
 <text class="s" x="340.0" y="257.0" text-anchor="middle">op 별로 발급. 읽기는 몇 분, 삭제 같은 파괴 op 는 더 짧게</text>
 <rect class="ext" x="30" y="300" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="323.0" text-anchor="middle">api 는 Storage Proxy 를 동기 호출하지 않음</text>
