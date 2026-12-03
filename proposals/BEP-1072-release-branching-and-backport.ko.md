@@ -189,7 +189,7 @@ rc 릴리스는 alpha 처럼 wheel 과 `supergraph.graphql` 을 담은 GitHub pr
 | 작업 | 내용 |
 |---|---|
 | **CI 의 버전 관리** | 새 `cut-release-branch.sh`(분기 PR 절차 전체. `release.sh` 에서 freeze/bump 를 흡수한다), release PR merge 시 `merge_commit_sha` 로 tag 와 브랜치를 생성하는 workflow, `main` 의 `VERSION` 정렬 |
-| **registry 기반 백포트 + 분류 skill** | `maintained-versions.yml` 도입, push 된 commit 이 아니라 merge 된 PR(`pull_request_target` + `/backport` comment)에서 `backport.yml` 을 실행, 접두사와 `Backport:` trailer 로 대상 결정, `-X theirs` 제거, 충돌 시 draft PR, `Backported-*` trailer 제거, edge 와 stable installer 채널 선택을 registry 로 이전, `pending:backport` PR 을 나열하고 각각을 처리하는 Claude skill(충돌을 해결하거나, fix 가 그 버전에 적용되지 않는 이유를 적어 닫는다) |
+| **registry 기반 백포트 + 분류 skill** | `maintained-versions.yml` 도입, `main` 으로의 push(와 `/backport` comment)로 `backport.yml` 을 시작하고 push 된 commit 이 속한 merge 된 PR 의 metadata 를 읽음, 접두사와 `Backport:` trailer 로 대상 결정, `-X theirs` 제거, 충돌 시 draft PR, `Backported-*` trailer 제거, edge 와 stable installer 채널 선택을 registry 로 이전, `pending:backport` PR 을 나열하고 각각을 처리하는 Claude skill(충돌을 해결하거나, fix 가 그 버전에 적용되지 않는 이유를 적어 닫는다) |
 | **WebUI 분리** | `release.sh` 에서 `webui_version` 을 제거해 bundle 을 자기 PR 로 고정, `graphql-inspector` 대상을 `supergraph.graphql` 로 변경, 버전 브랜치 PR 에서 새로 추가된 `NEXT_RELEASE_VERSION` 참조를 거부하는 CI check 추가, 선택적으로 `static/version.json` 이 릴리스 버전보다 뒤처지면 경고 |
 | **변경 기록 분리와 script 정리** | 임시 towncrier config 로 버전 브랜치별 파일 생성(상대 `directory`/`template` 경로가 해석되도록 저장소 루트에 작성한다), towncrier skip guard, `extract-release-changelog.py` 의 hardcoding 과 prerelease 처리, 새 `changelog-sync.yml`, `daily-workflows.rst` 변경 |
 
