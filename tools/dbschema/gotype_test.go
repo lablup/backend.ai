@@ -11,31 +11,31 @@ import (
 
 func TestGoTypeOf(t *testing.T) {
 	cases := map[string]string{
-		"text":                     "string",
-		"character varying":        "string",
-		"character":                "string",
-		"enum":                     "string",
-		"boolean":                  "bool",
-		"uuid":                     "uuid.UUID",
-		"smallint":                 "int16",
-		"integer":                  "int32",
-		"bigint":                   "int64",
-		"real":                     "float32",
-		"double precision":         "float64",
-		"timestamp with time zone": "time.Time",
-		"timestamp":                "time.Time",
-		"date":                     "time.Time",
-		"bytea":                    "[]byte",
-		"jsonb":                    "[]byte",
-		"json":                     "[]byte",
-		"numeric":                  "pgtype.Numeric",
-		"interval":                 "pgtype.Interval",
-		"inet":                     "netip.Addr",
-		"cidr[]":                   "[]netip.Prefix",
-		"character varying[]":      "[]string",
-		"enum[]":                   "[]string",
-		"uuid[]":                   "[]uuid.UUID",
-		"integer[]":                "[]int32",
+		"text":        "string",
+		"varchar":     "string",
+		"bpchar":      "string",
+		"enum":        "string",
+		"bool":        "bool",
+		"uuid":        "uuid.UUID",
+		"int2":        "int16",
+		"int4":        "int32",
+		"int8":        "int64",
+		"float4":      "float32",
+		"float8":      "float64",
+		"timestamptz": "time.Time",
+		"timestamp":   "time.Time",
+		"date":        "time.Time",
+		"bytea":       "[]byte",
+		"jsonb":       "[]byte",
+		"json":        "[]byte",
+		"numeric":     "pgtype.Numeric",
+		"interval":    "pgtype.Interval",
+		"inet":        "netip.Addr",
+		"cidr[]":      "[]netip.Prefix",
+		"varchar[]":   "[]string",
+		"enum[]":      "[]string",
+		"uuid[]":      "[]uuid.UUID",
+		"int4[]":      "[]int32",
 	}
 	for sqlType, want := range cases {
 		got, err := goTypeOf(sqlType)
@@ -74,8 +74,8 @@ ALTER TABLE public.items RENAME COLUMN flag TO active;
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"id": "uuid", "name": "text", "price": "bigint", "at": "timestamp with time zone",
-		"kind": "enum", "kinds": "enum[]", "tags": "character varying[]", "active": "boolean",
+		"id": "uuid", "name": "text", "price": "int8", "at": "timestamptz",
+		"kind": "enum", "kinds": "enum[]", "tags": "varchar[]", "active": "bool",
 	}
 	for col, typ := range want {
 		if got["items"][col] != typ {
@@ -94,8 +94,8 @@ ALTER TABLE public.items RENAME COLUMN flag TO active;
 
 func TestRenderColumnTypes(t *testing.T) {
 	src, err := render("schema", tables{"items": {
-		"id": "uuid", "name": "character varying", "at": "timestamp with time zone",
-		"active": "boolean", "price": "numeric", "kind": "enum", "owner": "uuid", "doc": "jsonb", "tags": "text[]",
+		"id": "uuid", "name": "varchar", "at": "timestamptz",
+		"active": "bool", "price": "numeric", "kind": "enum", "owner": "uuid", "doc": "jsonb", "tags": "text[]",
 	}}, typedColumns{"items.owner": {Import: "example.com/entity", Type: "UserID"}, "items.kind": {Import: "example.com/entity", Type: "Kind"}})
 	if err != nil {
 		t.Fatal(err)

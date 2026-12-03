@@ -10,7 +10,7 @@
 //
 // The tool reads the Up section of every `*.sql` file in name order and follows
 // CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO).
-// It needs no database.
+// The SQL is read with the Postgres parser `go-pgquery`, which needs no cgo and no database.
 package main
 
 import (

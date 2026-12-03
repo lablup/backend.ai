@@ -2,9 +2,8 @@ package main
 
 import (
 	"io/fs"
-	"regexp"
-	"slices"
-	"strings"
+
+	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
 // foreignKey is a column that refers to a column of another table.
@@ -20,126 +19,90 @@ type foreignKey struct {
 type constraints struct {
 	foreignKeys []foreignKey
 	notNull     map[string]map[string]bool // table -> column -> NOT NULL
-	re          regexps
 }
 
 // parseConstraints applies the Up section of every `*.sql` file of fsys, in name order.
 func parseConstraints(fsys fs.FS) (*constraints, error) {
-	names, err := fs.Glob(fsys, "*.sql")
-	if err != nil {
-		return nil, err
-	}
-	slices.Sort(names)
-	c := &constraints{notNull: map[string]map[string]bool{}, re: newRegexps()}
-	for _, name := range names {
-		src, err := fs.ReadFile(fsys, name)
-		if err != nil {
-			return nil, err
-		}
-		for _, stmt := range statements(string(src)) {
-			c.apply(stmt)
-		}
-	}
-	return c, nil
+	c := &constraints{notNull: map[string]map[string]bool{}}
+	err := upStatements(fsys, func(stmt *pg.Node) error {
+		c.apply(stmt)
+		return nil
+	})
+	return c, err
 }
 
-type regexps struct {
-	create, alter, fk, inlineRef, pk, setNotNull, dropNotNull, addColumn *regexp.Regexp
-}
-
-func newRegexps() regexps {
-	return regexps{
-		create:      regexp.MustCompile(`(?is)^CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w."]+)\s*\(`),
-		alter:       regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?([\w."]+)\s+(.*)$`),
-		fk:          regexp.MustCompile(`(?is)FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+([\w."]+)\s*\(([^)]*)\)`),
-		inlineRef:   regexp.MustCompile(`(?is)\bREFERENCES\s+([\w."]+)\s*\(([^)]*)\)`),
-		pk:          regexp.MustCompile(`(?is)PRIMARY\s+KEY\s*\(([^)]*)\)`),
-		setNotNull:  regexp.MustCompile(`(?is)^ALTER\s+(?:COLUMN\s+)?("[^"]+"|\w+)\s+SET\s+NOT\s+NULL`),
-		dropNotNull: regexp.MustCompile(`(?is)^ALTER\s+(?:COLUMN\s+)?("[^"]+"|\w+)\s+DROP\s+NOT\s+NULL`),
-		addColumn:   regexp.MustCompile(`(?is)^ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?("[^"]+"|\w+)\s+(.*)$`),
-	}
-}
-
-func (c *constraints) apply(stmt string) {
-	stmt = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(stmt), ";"))
-	if m := c.re.create.FindStringSubmatchIndex(stmt); m != nil {
-		table, ok := tableName(stmt[m[2]:m[3]])
-		body, balancedOK := balanced(stmt[m[1]:])
-		if !ok || !balancedOK {
+func (c *constraints) apply(stmt *pg.Node) {
+	switch s := stmt.GetNode().(type) {
+	case *pg.Node_CreateStmt:
+		table, ok := tableName(s.CreateStmt.GetRelation())
+		if !ok || s.CreateStmt.GetPartbound() != nil || s.CreateStmt.GetOfTypename() != nil {
 			return
 		}
 		c.notNull[table] = map[string]bool{}
-		for _, elem := range splitTop(body) {
-			c.element(table, strings.TrimSpace(elem))
+		for _, elem := range s.CreateStmt.GetTableElts() {
+			if def := elem.GetColumnDef(); def != nil {
+				c.column(table, def)
+			} else {
+				c.constraint(table, elem.GetConstraint())
+			}
 		}
-		return
-	}
-	m := c.re.alter.FindStringSubmatch(stmt)
-	if m == nil {
-		return
-	}
-	table, ok := tableName(m[1])
-	if !ok || c.notNull[table] == nil {
-		return
-	}
-	for _, action := range splitTop(m[2]) {
-		action = strings.TrimSpace(action)
-		switch {
-		case c.re.setNotNull.MatchString(action):
-			c.notNull[table][unquote(c.re.setNotNull.FindStringSubmatch(action)[1])] = true
-		case c.re.dropNotNull.MatchString(action):
-			c.notNull[table][unquote(c.re.dropNotNull.FindStringSubmatch(action)[1])] = false
-		case c.re.addColumn.MatchString(action) && !isConstraint(c.re.addColumn.FindStringSubmatch(action)[1]):
-			add := c.re.addColumn.FindStringSubmatch(action)
-			c.element(table, add[1]+" "+add[2])
-		default:
-			c.constraint(table, action)
+	case *pg.Node_AlterTableStmt:
+		table, ok := tableName(s.AlterTableStmt.GetRelation())
+		if !ok || c.notNull[table] == nil {
+			return
+		}
+		for _, node := range s.AlterTableStmt.GetCmds() {
+			cmd := node.GetAlterTableCmd()
+			switch cmd.GetSubtype() {
+			case pg.AlterTableType_AT_SetNotNull:
+				c.notNull[table][cmd.GetName()] = true
+			case pg.AlterTableType_AT_DropNotNull:
+				c.notNull[table][cmd.GetName()] = false
+			case pg.AlterTableType_AT_AddColumn:
+				c.column(table, cmd.GetDef().GetColumnDef())
+			case pg.AlterTableType_AT_AddConstraint:
+				c.constraint(table, cmd.GetDef().GetConstraint())
+			}
 		}
 	}
 }
 
-// element reads one element of a column list: a column or a table constraint.
-func (c *constraints) element(table, elem string) {
-	fields := strings.Fields(elem)
-	if len(fields) == 0 {
-		return
-	}
-	if isConstraint(fields[0]) {
-		c.constraint(table, elem)
-		return
-	}
-	col := unquote(fields[0])
-	upper := strings.ToUpper(elem)
-	c.notNull[table][col] = strings.Contains(upper, "NOT NULL") || strings.Contains(upper, "PRIMARY KEY")
-	if m := c.re.inlineRef.FindStringSubmatch(elem); m != nil {
-		if rt, ok := tableName(m[1]); ok {
-			c.foreignKeys = append(c.foreignKeys, foreignKey{table, col, rt, unquote(strings.TrimSpace(m[2]))})
+// column reads a column definition: its NOT NULL and PRIMARY KEY, and its inline REFERENCES.
+func (c *constraints) column(table string, def *pg.ColumnDef) {
+	col := def.GetColname()
+	c.notNull[table][col] = false
+	for _, node := range def.GetConstraints() {
+		con := node.GetConstraint()
+		switch con.GetContype() {
+		case pg.ConstrType_CONSTR_NOTNULL, pg.ConstrType_CONSTR_PRIMARY:
+			c.notNull[table][col] = true
+		case pg.ConstrType_CONSTR_FOREIGN:
+			c.references(table, []string{col}, con)
 		}
 	}
 }
 
 // constraint reads a table constraint: FOREIGN KEY and PRIMARY KEY.
-func (c *constraints) constraint(table, text string) {
-	if m := c.re.fk.FindStringSubmatch(text); m != nil {
-		rt, ok := tableName(m[2])
-		cols, refs := splitNames(m[1]), splitNames(m[3])
-		if ok && len(cols) == len(refs) {
-			for i := range cols {
-				c.foreignKeys = append(c.foreignKeys, foreignKey{table, cols[i], rt, refs[i]})
-			}
-		}
-	}
-	if m := c.re.pk.FindStringSubmatch(text); m != nil {
-		for _, col := range splitNames(m[1]) {
+func (c *constraints) constraint(table string, con *pg.Constraint) {
+	switch con.GetContype() {
+	case pg.ConstrType_CONSTR_FOREIGN:
+		c.references(table, names(con.GetFkAttrs()), con)
+	case pg.ConstrType_CONSTR_PRIMARY:
+		for _, col := range names(con.GetKeys()) {
 			c.notNull[table][col] = true
 		}
 	}
 }
 
-func splitNames(s string) []string {
-	var out []string
-	for part := range strings.SplitSeq(s, ",") {
-		out = append(out, unquote(strings.TrimSpace(part)))
+// references records the foreign keys of columns to the columns the constraint lists. A
+// REFERENCES without a column list, and one with a count of columns that differs, is not recorded.
+func (c *constraints) references(table string, cols []string, con *pg.Constraint) {
+	refTable, ok := tableName(con.GetPktable())
+	refs := names(con.GetPkAttrs())
+	if !ok || len(cols) != len(refs) {
+		return
 	}
-	return out
+	for i, col := range cols {
+		c.foreignKeys = append(c.foreignKeys, foreignKey{table, col, refTable, refs[i]})
+	}
 }
