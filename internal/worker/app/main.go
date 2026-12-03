@@ -18,13 +18,29 @@ import (
 func Main(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return run(ctx, args, os.Getenv, os.Stderr)
+	return run(ctx, args, process{getenv: os.Getenv, stderr: os.Stderr, log: setupLogger(os.Stderr)})
+}
+
+// setupLogger returns the logger of the process and makes it the default logger, which
+// the packages log through (the request and error logs of the api layer). Main calls it,
+// not run, so a test that calls run leaves the global alone.
+func setupLogger(w io.Writer) *slog.Logger {
+	log := slog.New(slog.NewTextHandler(w, nil))
+	slog.SetDefault(log)
+	return log
+}
+
+// process is what run takes from the operating system.
+type process struct {
+	getenv func(string) string
+	stderr io.Writer
+	log    *slog.Logger
 }
 
 // run works until ctx ends. It is Main without the signal and the process globals.
-func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) int {
-	log := slog.New(slog.NewTextHandler(stderr, nil))
-	opts, err := parseOptions(args, getenv, stderr)
+func run(ctx context.Context, args []string, p process) int {
+	log := p.log
+	opts, err := parseOptions(args, p.getenv, p.stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}

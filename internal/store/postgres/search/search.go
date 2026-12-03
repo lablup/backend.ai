@@ -32,7 +32,7 @@ type Query struct {
 
 // Row is the current row of a search. The scan function calls Scan once.
 type Row struct {
-	rows    pgx.Rows
+	rows    pgx.Row
 	total   *int
 	scanned *bool
 }
@@ -272,7 +272,7 @@ func (r *Searcher[T]) run(ctx context.Context, db DB, st statement) (query.Resul
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
-	if len(pg.items) == 0 && (st.offset > 0 || pg.more) {
+	if !pg.counted && st.offset > 0 {
 		if err := db.QueryRow(ctx, st.countSQL, st.countArgs...).Scan(&pg.total); err != nil {
 			return res, r.spec.translate(err)
 		}
@@ -284,39 +284,42 @@ func (r *Searcher[T]) run(ctx context.Context, db DB, st statement) (query.Resul
 	return res, nil
 }
 
-// rowPage is the rows read for one page. more tells that a row follows them.
+// rowPage is the rows read for one page. more tells that a row follows them, and
+// counted that total was read from a row.
 type rowPage[T any] struct {
-	items []T
-	total int
-	more  bool
+	items   []T
+	total   int
+	more    bool
+	counted bool
 }
 
-// readRows reads up to st.limit rows.
+// readRows reads the rows of one page. The statement returns at most st.limit+1 rows;
+// the one past st.limit is not part of the page.
 func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (rowPage[T], error) {
-	defer rows.Close()
 	var pg rowPage[T]
-	for rows.Next() {
-		if len(pg.items) == st.limit {
-			pg.more = true
-			break
-		}
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
 		scanned := false
-		r := Row{rows: rows, total: new(int), scanned: &scanned}
-		item, err := scan(r)
+		total := 0
+		item, err := scan(Row{rows: row, total: &total, scanned: &scanned})
 		if err != nil {
-			return rowPage[T]{}, err
+			return item, err
 		}
 		if !scanned {
-			return rowPage[T]{}, errors.New("search: the scan function did not call Row.Scan")
+			return item, errors.New("search: the scan function did not call Row.Scan")
 		}
-		if len(pg.items) == 0 {
-			pg.total = *r.total
+		if !pg.counted {
+			pg.total, pg.counted = total, true
 		}
-		pg.items = append(pg.items, item)
-	}
-	if err := rows.Err(); err != nil {
+		return item, nil
+	})
+	if err != nil {
 		return rowPage[T]{}, err
 	}
+	if len(items) > st.limit {
+		pg.more = true
+		items = items[:st.limit]
+	}
+	pg.items = items
 	return pg, nil
 }
 

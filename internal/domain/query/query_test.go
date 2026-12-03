@@ -11,8 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-func ptr[T any](v T) *T { return &v }
-
 func TestPageValidate(t *testing.T) {
 	cases := []struct {
 		name string
@@ -20,10 +18,10 @@ func TestPageValidate(t *testing.T) {
 		want error
 	}{
 		{"empty", query.Page{}, nil},
-		{"limit and offset", query.Page{Limit: ptr(5), Offset: ptr(10)}, nil},
-		{"zero limit", query.Page{Limit: ptr(0)}, nil},
-		{"negative limit", query.Page{Limit: ptr(-1)}, query.ErrPageNegative},
-		{"negative offset", query.Page{Offset: ptr(-1)}, query.ErrPageNegative},
+		{"limit and offset", query.Page{Limit: new(5), Offset: new(10)}, nil},
+		{"zero limit", query.Page{Limit: new(0)}, nil},
+		{"negative limit", query.Page{Limit: new(-1)}, query.ErrPageNegative},
+		{"negative offset", query.Page{Offset: new(-1)}, query.ErrPageNegative},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -41,8 +39,8 @@ func TestPageEffective(t *testing.T) {
 		offset int
 	}{
 		{query.Page{}, query.DefaultLimit, 0},
-		{query.Page{Limit: ptr(3), Offset: ptr(6)}, 3, 6},
-		{query.Page{Offset: ptr(4)}, query.DefaultLimit, 4},
+		{query.Page{Limit: new(3), Offset: new(6)}, 3, 6},
+		{query.Page{Offset: new(4)}, query.DefaultLimit, 4},
 	}
 	for _, c := range cases {
 		if got := c.page.EffectiveLimit(); got != c.limit {

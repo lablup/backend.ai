@@ -4,41 +4,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Group runs routines that share one context. Build it with NewGroup.
 type Group struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-
-	once sync.Once
-	err  error
+	ctx context.Context
+	eg  *errgroup.Group
 }
 
 // NewGroup returns a group and the context its routines receive. The context ends
 // when a routine fails or Wait returns.
 func NewGroup(ctx context.Context) (*Group, context.Context) {
-	ctx, cancel := context.WithCancel(ctx)
-	return &Group{ctx: ctx, cancel: cancel}, ctx
+	eg, ctx := errgroup.WithContext(ctx)
+	return &Group{ctx: ctx, eg: eg}, ctx
 }
 
 // Go starts fn in a new goroutine. name appears in the error of fn.
 func (g *Group) Go(name string, fn func(ctx context.Context) error) {
-	g.wg.Add(1)
-	go g.run(name, fn)
-}
-
-func (g *Group) run(name string, fn func(ctx context.Context) error) {
-	defer g.wg.Done()
-	err := g.call(name, fn)
-	if err == nil || errors.Is(err, context.Canceled) && g.ctx.Err() != nil {
-		return
-	}
-	g.once.Do(func() {
-		g.err = err
-		g.cancel()
+	g.eg.Go(func() error {
+		err := g.call(name, fn)
+		if errors.Is(err, context.Canceled) && g.ctx.Err() != nil {
+			return nil
+		}
+		return err
 	})
 }
 
@@ -57,9 +47,7 @@ func (g *Group) call(name string, fn func(ctx context.Context) error) (err error
 
 // Wait blocks until every routine returns and returns the first error.
 func (g *Group) Wait() error {
-	g.wg.Wait()
-	g.cancel()
-	return g.err
+	return g.eg.Wait()
 }
 
 // WaitContext is Wait that gives up when ctx ends: it returns the result of the

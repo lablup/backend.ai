@@ -86,19 +86,7 @@ func OpenListener(ctx context.Context, c Config) (*pgx.Conn, error) {
 // InTx runs fn in a transaction. It commits when fn returns nil, and rolls back when
 // fn returns an error or panics. The error of fn is returned as is.
 func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
-	}
-	// Rollback after Commit is a no-op that returns pgx.ErrTxClosed.
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, pool, fn)
 }
 
 // InTxValue is InTx for a function that returns a value. The value is the zero value

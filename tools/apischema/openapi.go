@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -26,10 +25,6 @@ const (
 
 func httpMethods() []string {
 	return []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
-}
-
-func nameOK() *regexp.Regexp {
-	return regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 }
 
 type object = map[string]any
@@ -140,61 +135,6 @@ func isMethod(k string) bool {
 	return false
 }
 
-// tagFile maps a tag to its file name: `v2/deployments/revision-presets` is
-// `deployments-revision-presets`.
-func tagFile(tag string) string {
-	return strings.ReplaceAll(strings.TrimPrefix(tag, "v2/"), "/", "-")
-}
-
-// splitPaths groups the operations of the /v2 paths by their first tag.
-func splitPaths(paths object) (map[string]object, error) {
-	byTag := map[string]object{}
-	names := make([]string, 0, len(paths))
-	for p := range paths {
-		if isV2Path(p) {
-			names = append(names, p)
-		}
-	}
-	sort.Strings(names)
-	for _, p := range names {
-		item, ok := paths[p].(object)
-		if !ok {
-			return nil, fmt.Errorf("path %s is not an object", p)
-		}
-		shared := object{}
-		ops := map[string]object{}
-		for k, v := range item {
-			if !isMethod(k) {
-				shared[k] = v
-				continue
-			}
-			op, ok := v.(object)
-			if !ok {
-				return nil, fmt.Errorf("%s %s is not an object", k, p)
-			}
-			tags, _ := op["tags"].([]any)
-			if len(tags) == 0 {
-				return nil, fmt.Errorf("%s %s has no tag", strings.ToUpper(k), p)
-			}
-			tag, _ := tags[0].(string)
-			if ops[tag] == nil {
-				ops[tag] = object{}
-			}
-			ops[tag][k] = v
-		}
-		for tag, o := range ops {
-			for k, v := range shared {
-				o[k] = v
-			}
-			if byTag[tag] == nil {
-				byTag[tag] = object{}
-			}
-			byTag[tag][p] = o
-		}
-	}
-	return byTag, nil
-}
-
 func writeYAML(path string, v any) error {
 	data, err := encodeYAML(v)
 	if err != nil {
@@ -232,105 +172,6 @@ func readYAML(path string) (object, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return doc, nil
-}
-
-func restSplit(root string) error {
-	doc, err := readSnapshot(filepath.Join(root, restSnapshot))
-	if err != nil {
-		return err
-	}
-	paths, _ := doc["paths"].(object)
-	comps, _ := doc["components"].(object)
-	schemas, _ := comps["schemas"].(object)
-	byTag, err := splitPaths(paths)
-	if err != nil {
-		return err
-	}
-	tags := make([]string, 0, len(byTag))
-	for t := range byTag {
-		tags = append(tags, t)
-	}
-	sort.Strings(tags)
-
-	files := map[string]string{}
-	users := map[string]map[string]bool{}
-	for _, t := range tags {
-		f := tagFile(t)
-		if f == restRoot || !nameOK().MatchString(f) {
-			return fmt.Errorf("tag %q cannot be a file name", t)
-		}
-		if prev, dup := files[f]; dup {
-			return fmt.Errorf("tags %q and %q share the file %s", prev, t, f)
-		}
-		files[f] = t
-		seeds := map[string]bool{}
-		if err := schemaRefs(byTag[t], seeds); err != nil {
-			return fmt.Errorf("tag %s: %w", t, err)
-		}
-		closure, err := schemaClosure(schemas, seeds)
-		if err != nil {
-			return fmt.Errorf("tag %s: %w", t, err)
-		}
-		for n := range closure {
-			if users[n] == nil {
-				users[n] = map[string]bool{}
-			}
-			users[n][t] = true
-		}
-	}
-
-	dir := filepath.Join(root, restDir)
-	if err := removeGlob(filepath.Join(dir, "*.yaml")); err != nil {
-		return err
-	}
-	if err := removeGlob(filepath.Join(dir, restComponents, "*.yaml")); err != nil {
-		return err
-	}
-	own := map[string]object{}
-	shared := 0
-	for n, ts := range users {
-		if !nameOK().MatchString(n) {
-			return fmt.Errorf("schema %q cannot be a file name", n)
-		}
-		if len(ts) > 1 {
-			shared++
-			if err := writeYAML(filepath.Join(dir, restComponents, n+".yaml"), object{n: schemas[n]}); err != nil {
-				return err
-			}
-			continue
-		}
-		for t := range ts {
-			if own[t] == nil {
-				own[t] = object{}
-			}
-			own[t][n] = schemas[n]
-		}
-	}
-	for _, t := range tags {
-		content := object{"paths": byTag[t]}
-		if len(own[t]) > 0 {
-			content["components"] = object{"schemas": own[t]}
-		}
-		if err := writeYAML(filepath.Join(dir, tagFile(t)+".yaml"), content); err != nil {
-			return err
-		}
-	}
-	rootDoc := object{"openapi": doc["openapi"], "info": doc["info"]}
-	if sec, ok := comps["securitySchemes"]; ok {
-		rootDoc["components"] = object{"securitySchemes": sec}
-	}
-	if err := writeYAML(filepath.Join(dir, restRoot+".yaml"), rootDoc); err != nil {
-		return err
-	}
-	diffs, err := restRoundTrip(root)
-	if err != nil {
-		return err
-	}
-	if len(diffs) > 0 {
-		return fmt.Errorf("the split files do not merge into the snapshot\n%s", strings.Join(diffs, "\n"))
-	}
-	fmt.Printf("openapi: %d tag files and %d shared schemas in %s\n", len(tags), shared, restDir)
-	return nil
 }
 
 // restExpected is the part of the snapshot the split files cover: the /v2
@@ -477,33 +318,6 @@ func restMerge(dirs ...string) (mergeResult[object], error) {
 	return mergeResult[object]{Doc: merged, Problems: problems}, nil
 }
 
-// restRoundTrip compares the /v2 part of the snapshot with the merge of the
-// legacy split files.
-func restRoundTrip(root string) ([]string, error) {
-	snap, err := readSnapshot(filepath.Join(root, restSnapshot))
-	if err != nil {
-		return nil, err
-	}
-	want, err := restExpected(snap)
-	if err != nil {
-		return nil, err
-	}
-	res, err := restMerge(filepath.Join(root, restDir))
-	if err != nil {
-		return nil, err
-	}
-	merged, problems := res.Doc, res.Problems
-	wantText, err := canonicalREST(want)
-	if err != nil {
-		return nil, err
-	}
-	gotText, err := canonicalREST(normalize(merged).(object))
-	if err != nil {
-		return nil, err
-	}
-	return append(problems, diffTexts("openapi", wantText, gotText)...), nil
-}
-
 // validateREST checks the merged document: it names its OpenAPI version and
 // every schema reference resolves.
 func validateREST(doc object) []string {
@@ -534,44 +348,6 @@ func validateREST(doc object) []string {
 		problems = append(problems, fmt.Sprintf("openapi: schema %s is referenced but defined in no file", n))
 	}
 	return problems
-}
-
-// canonicalREST maps each element of the document to its JSON text.
-func canonicalREST(doc object) (map[string]string, error) {
-	out := map[string]string{}
-	put := func(key string, v any) error {
-		b, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return fmt.Errorf("%s: %w", key, err)
-		}
-		out[key] = string(b)
-		return nil
-	}
-	for _, k := range []string{"openapi", "info"} {
-		if err := put(k, doc[k]); err != nil {
-			return nil, err
-		}
-	}
-	paths, _ := doc["paths"].(object)
-	for p, v := range paths {
-		if err := put("path "+p, v); err != nil {
-			return nil, err
-		}
-	}
-	comps, _ := doc["components"].(object)
-	schemas, _ := comps["schemas"].(object)
-	for n, v := range schemas {
-		if err := put("schema "+n, v); err != nil {
-			return nil, err
-		}
-	}
-	sec, _ := comps["securitySchemes"].(object)
-	for n, v := range sec {
-		if err := put("securityScheme "+n, v); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }
 
 // restCheck validates the document merged from the new sources and the legacy files.

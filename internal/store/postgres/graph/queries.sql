@@ -61,17 +61,14 @@ WHERE scope_type = @scope_type
   AND (scope_id IS NULL OR scope_id = @scope_id)
 ORDER BY created_at, id;
 
--- name: SelectRolePresetPermissions :many
-SELECT entity_type, permission
-FROM role_permission_presets
-WHERE role_preset_id = @role_preset_id
-ORDER BY entity_type, permission;
-
 -- name: InsertPresetRole :one
 INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
 VALUES (@name, 'system', 'active', @auto_assign, @role_preset_id, @scope_type, @scope_id)
 RETURNING id;
 
--- name: InsertRolePermission :exec
+-- name: InsertPresetRolePermissions :exec
 INSERT INTO permissions (role_id, entity_type, permission)
-VALUES (@role_id, @entity_type, @permission);
+SELECT @role_id::uuid, entity_type, permission
+FROM role_permission_presets
+WHERE role_preset_id = @role_preset_id AND permission <> 0
+ORDER BY entity_type, permission;

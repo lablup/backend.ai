@@ -1,0 +1,33 @@
+"""
+A user.
+"""
+type UserV2 implements Node {
+  id: ID!
+  name: String!
+}
+
+input UserV2Filter {
+  name: String
+}
+
+type UserV2Connection {
+  edges: [UserV2]!
+  pageInfo: PageInfo!
+}
+
+input CreateUsersV2Input {
+  name: String!
+}
+
+type CreateUsersV2Payload {
+  user: UserV2!
+}
+
+extend type Query {
+  user(id: ID!): UserV2
+  users(filter: UserV2Filter): UserV2Connection
+}
+
+extend type Mutation {
+  createUsers(input: CreateUsersV2Input!): CreateUsersV2Payload
+}

@@ -1,0 +1,21 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "T", "version": "1"},
+  "paths": {
+    "/v2/users/search": {"post": {"tags": ["v2/users"], "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchInput"}}}},
+      "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/UserList"}}}}}}},
+    "/v2/projects/search": {"post": {"tags": ["v2/projects"], "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProjectList"}}}}}}},
+    "/v2/deployments/revision-presets/{id}": {"get": {"tags": ["v2/deployments/revision-presets"], "parameters": [{"name": "id", "in": "path"}]}},
+    "/folders": {"get": {"tags": ["legacy"], "responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Legacy"}}}}}}}
+  },
+  "components": {
+    "securitySchemes": {"TokenAuth": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "SearchInput": {"type": "object", "properties": {"limit": {"type": "integer", "maximum": 9223372036854775807, "default": 10}, "ratio": {"type": "number", "default": 0.5}}},
+      "UserList": {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Page"}}}},
+      "ProjectList": {"type": "object", "properties": {"page": {"$ref": "#/components/schemas/Page"}}},
+      "Page": {"type": "object", "properties": {"total": {"type": "integer"}}},
+      "Legacy": {"type": "string"}
+    }
+  }
+}

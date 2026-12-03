@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -82,7 +83,7 @@ func (w *Worker) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	loops := append(append([]loop(nil), w.runtimes...), w.reconcilers...)
+	loops := slices.Concat(w.runtimes, w.reconcilers)
 	for _, l := range loops {
 		group.Go(l.name, l.run)
 	}
