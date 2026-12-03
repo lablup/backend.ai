@@ -26,15 +26,21 @@ const (
 	groups schema.Table = "search_groups"
 	tags   schema.Table = "search_tags"
 
-	colID      schema.Column = "id"
-	colName    schema.Column = "name"
-	colRank    schema.Column = "rank"
-	colStatus  schema.Column = "status"
-	colOwner   schema.Column = "owner_id"
-	colGroup   schema.Column = "group_id"
-	colCreated schema.Column = "created_at"
-	colItem    schema.Column = "item_id"
-	colLabel   schema.Column = "label"
+	colID        schema.Col[uuid.UUID]     = "search_items.id"
+	colName      schema.Col[string]        = "search_items.name"
+	colRank      schema.Col[int]           = "search_items.rank"
+	colStatus    schema.Col[string]        = "search_items.status"
+	colOwner     schema.Col[uuid.UUID]     = "search_items.owner_id"
+	colGroup     schema.Col[uuid.UUID]     = "search_items.group_id"
+	colCreated   schema.Col[time.Time]     = "search_items.created_at"
+	colOwnerID   schema.Col[entity.UserID] = "search_items.owner_id"
+	colNote      schema.Col[string]        = "search_items.note"
+	colNotePtr   schema.Col[*string]       = "search_items.note"
+	colNoteAny   schema.Col[any]           = "search_items.note"
+	colTagItem   schema.Col[uuid.UUID]     = "search_tags.item_id"
+	colLabel     schema.Col[string]        = "search_tags.label"
+	colGroupID   schema.Col[uuid.UUID]     = "search_groups.id"
+	colGroupName schema.Col[string]        = "search_groups.name"
 
 	itemEntity  entity.Type = "item"
 	ownerEntity entity.Type = "owner"
@@ -52,10 +58,10 @@ const (
 
 func orderMap() search.OrderMap[orderField] {
 	return search.OrderMap[orderField]{
-		byCreated:   search.Col(items, colCreated),
-		byName:      search.Col(items, colName),
-		byRank:      search.Col(items, colRank),
-		byGroupName: search.Col(groups, colName),
+		byCreated:   search.Col(colCreated),
+		byName:      search.Col(colName),
+		byRank:      search.Col(colRank),
+		byGroupName: search.Col(colGroupName),
 	}
 }
 
@@ -66,7 +72,7 @@ func newSpec(t testing.TB, opts ...search.SpecOption) *search.Spec {
 		search.WithID(colID),
 		search.WithCreatedAt(colCreated),
 		search.WithScope(ownerEntity, colOwner),
-		search.WithJoin(search.Join{Table: groups, Local: colGroup, Remote: colID}),
+		search.WithJoin(search.Join{Local: colGroup, Remote: colGroupID}),
 	}
 	s, err := search.NewSpec(items, append(base, opts...)...)
 	if err != nil {
@@ -87,7 +93,7 @@ func scanItem(r search.Row) (item, error) {
 	return it, err
 }
 
-func itemColumns() []schema.Column { return []schema.Column{colID, colName, colRank} }
+func itemColumns() []schema.AnyCol { return []schema.AnyCol{colID, colName, colRank} }
 
 func ptr[T any](v T) *T { return &v }
 
@@ -275,7 +281,7 @@ func TestNullableOrderPutsNullsLast(t *testing.T) {
 		}
 	}
 	s := newSpec(t)
-	note := search.NullableCol(items, colNote())
+	note := search.NullableCol(colNote)
 	cases := []struct {
 		name string
 		dir  query.Direction
@@ -338,7 +344,7 @@ func TestFilters(t *testing.T) {
 	}{
 		{"no condition", s, search.Cond{}, []int{7, 6, 5, 4, 3, 2, 1}},
 		{"eq", s, search.Eq(colRank, 2), []int{4, 3}},
-		{"is null", s, search.IsNull(colNote()), []int{7, 6, 5, 4, 3, 2, 1}},
+		{"is null", s, search.IsNull(colNote), []int{7, 6, 5, 4, 3, 2, 1}},
 		{"is null of a filled column", s, search.IsNull(colName), []int{}},
 		{"not is null", s, search.Not(search.IsNull(colName)), []int{7, 6, 5, 4, 3, 2, 1}},
 		{"match contains", s, search.Match(colName, query.StringFilter{Contains: ptr("an")}), []int{7, 2}},
@@ -350,9 +356,9 @@ func TestFilters(t *testing.T) {
 		{"or", s, search.Or(search.Eq(colRank, 5), search.Eq(colRank, 4)), []int{7, 5}},
 		{"and drops an empty condition", s, search.And(search.Eq(colRank, 5), search.Cond{}), []int{5}},
 		{"not", s, search.Not(search.Or(search.Eq(colRank, 1), search.Eq(colRank, 2))), []int{7, 5, 1}},
-		{"exists", s, search.Exists(tags, colItem, search.Eq(colLabel, "red")), []int{3, 1}},
-		{"exists without where", s, search.Exists(tags, colItem, search.Cond{}), []int{5, 3, 1}},
-		{"not exists", s, search.Not(search.Exists(tags, colItem, search.Cond{})), []int{7, 6, 4, 2}},
+		{"exists", s, search.Exists(colTagItem, search.Eq(colLabel, "red")), []int{3, 1}},
+		{"exists without where", s, search.Exists(colTagItem, search.Cond{}), []int{5, 3, 1}},
+		{"not exists", s, search.Not(search.Exists(colTagItem, search.Cond{})), []int{7, 6, 4, 2}},
 		{"exclude", newSpec(t, search.WithExclude(search.Not(deleted))), search.Cond{}, []int{7, 6, 5, 3, 2, 1}},
 		{"exclude and condition", newSpec(t, search.WithExclude(search.Not(deleted))), search.Eq(colRank, 2), []int{3}},
 		{"value is a bind argument", s, search.Eq(colName, "x' OR '1'='1"), []int{}},
@@ -373,7 +379,19 @@ func TestFilters(t *testing.T) {
 	}
 }
 
-func colNote() schema.Column { return "note" }
+// A typed id is a bind argument like any other value.
+func TestEqWithATypedID(t *testing.T) {
+	pool := seed(t)
+	s := newSpec(t)
+	owner := entity.NewID[entity.UserKind](uid(101))
+	res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: ptr(20)}, search.Eq(colOwnerID, owner)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ordinals(res.Items); !slices.Equal(got, []int{5, 2, 1}) {
+		t.Errorf("items = %v, want [5 2 1]", got)
+	}
+}
 
 func TestScopedSearch(t *testing.T) {
 	pool := seed(t)
@@ -417,7 +435,7 @@ func TestOrderIndexCheck(t *testing.T) {
 	})
 
 	t.Run("an order without an index fails", func(t *testing.T) {
-		m := search.OrderMap[orderField]{byName: search.Col(items, colName), byNote: search.Col(items, colNote())}
+		m := search.OrderMap[orderField]{byName: search.Col(colName), byNote: search.Col(colNote)}
 		rec := &recorder{TB: t}
 		searchtest.CheckOrderIndexes(rec, pool, s, m)
 		if len(rec.errors) != 2 {

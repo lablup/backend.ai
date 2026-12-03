@@ -23,40 +23,45 @@ const (
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
-// condition: it matches every row. A column is a schema.Column; a value is always
-// a bind argument.
+// condition: it matches every row. A column is a schema.Col and a value is of its type T;
+// a value is always a bind argument. A column of another table fails the search before
+// the query runs (ErrForeignColumn).
 type Cond struct {
 	kind  condKind
+	table schema.Table
 	col   schema.Column
 	val   any
 	str   query.StringFilter
 	subs  []Cond
-	child schema.Table
-	join  schema.Column
-	msg   string // set when the request built an invalid condition
+	join  schema.Column // Exists: the column of the child table (table) that equals the row id
+	msg   string        // set when the request built an invalid condition
 }
 
 func invalidCond(msg string) Cond { return Cond{msg: msg} }
 
-// Eq matches the rows whose column equals v. A nil v, a nil pointer included, is an
-// invalid condition: use IsNull.
-func Eq(c schema.Column, v any) Cond {
-	if rv := reflect.ValueOf(v); v == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+// Eq matches the rows whose column equals v. The type of v is the value type of the
+// column: a DomainID for a column of Col[entity.DomainID]. A nil v, a nil pointer
+// included, is an invalid condition: use IsNull. A column of a slice type (json, an array,
+// bytea) is not comparable, so Eq does not compile for it.
+func Eq[T comparable](c schema.Col[T], v T) Cond {
+	if rv := reflect.ValueOf(v); any(v) == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
 		return invalidCond("Eq of a nil value; use IsNull")
 	}
-	return Cond{kind: condEq, col: c, val: v}
+	return Cond{kind: condEq, table: c.Table(), col: c.Name(), val: v}
 }
 
 // IsNull matches the rows whose column is NULL.
-func IsNull(c schema.Column) Cond { return Cond{kind: condIsNull, col: c} }
+func IsNull[T any](c schema.Col[T]) Cond {
+	return Cond{kind: condIsNull, table: c.Table(), col: c.Name()}
+}
 
 // Match matches a string column with every operator set in f. An empty filter is an
 // invalid condition.
-func Match(c schema.Column, f query.StringFilter) Cond {
+func Match[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 	if f == (query.StringFilter{}) {
 		return invalidCond("Match with an empty filter")
 	}
-	return Cond{kind: condMatch, col: c, str: f}
+	return Cond{kind: condMatch, table: c.Table(), col: c.Name(), str: f}
 }
 
 // And matches the rows every condition matches. A zero Cond is dropped.
@@ -92,11 +97,11 @@ func Not(c Cond) Cond {
 	return Cond{kind: condNot, subs: []Cond{c}}
 }
 
-// Exists matches the rows that have a row in child whose join column equals the id of
-// the row, and where matches that child row. It is the base of a to-many nested filter.
-// The where condition names the columns of child and holds no Exists.
-func Exists(child schema.Table, join schema.Column, where Cond) Cond {
-	return Cond{kind: condExists, child: child, join: join, subs: []Cond{where}}
+// Exists matches the rows that have a row in the table of join whose join column equals
+// the id of the row, and where matches that child row. It is the base of a to-many nested
+// filter. The where condition names the columns of the child table and holds no Exists.
+func Exists(join schema.AnyCol, where Cond) Cond {
+	return Cond{kind: condExists, table: join.Table(), join: join.Name(), subs: []Cond{where}}
 }
 
 func nonZero(cs []Cond) []Cond {
@@ -131,6 +136,12 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
+	case condEq, condIsNull, condMatch:
+		if c.table != sc.table {
+			return "", foreignColumn(c.table, c.col, sc.table)
+		}
+	}
+	switch c.kind {
 	case condNone:
 		return "", nil
 	case condEq:
@@ -163,9 +174,9 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		if sc.nested {
 			return "", sc.invalid("Exists inside Exists is not supported")
 		}
-		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.child) + " WHERE " +
-			ident(c.child, c.join) + " = " + ident(sc.table, sc.key)
-		where, err := c.subs[0].sql(b, condScope{table: c.child, nested: true, invalid: sc.invalid})
+		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
+			ident(c.table, c.join) + " = " + ident(sc.table, sc.key)
+		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, invalid: sc.invalid})
 		if err != nil {
 			return "", err
 		}

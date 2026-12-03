@@ -24,9 +24,13 @@ The store owns the transaction, and queries are written in two methods: the dyna
 |---|---|---|
 | `internal/store/postgres/service/<entity>/` | API server (`service` in the directory name means the store the API server uses, not a layer) | search and sql |
 | `internal/store/postgres/reconcile/<entity>/` | worker (reconcile) | sql only |
-| `internal/store/postgres/schema/` | both | Shares the table types generated from the migrations |
+| `internal/store/postgres/schema/` | both | Shares the table and column constants generated from the migrations. A column constant carries its table and the type of its values |
 
 Rejected alternative: write everything with one query builder. The dynamic queries of the api and the optimized queries of the worker have different review standards and checks, so one method cannot enforce both.
+
+### Typed ids and names
+
+The database code uses a type per entity for an id and a name. `sqlc.yaml` gives the id columns and the columns that refer to them by a foreign key `entity.ID[K]` and the name columns the name type (`entity.DomainName`), and every other column constant of search (`schema.Col[T]`) takes the Go type of its SQL type with no `any`, so a value of another type fails to compile in a sqlc function and in a search condition (`Eq` takes a comparable type, so a jsonb or array column does not compile) and a column of another table fails a search before the query runs. A name is made from a string only by its `Parse<Name>`, and a value read from the database is not checked again.
 
 ### Enforcement and checks
 
@@ -41,6 +45,7 @@ depguard enforces the boundary between the two methods, and sqlc vet in CI appli
 | depguard | `service` and `reconcile` do not import the DB driver or SQL packages directly |
 | depguard | The api binary assembly uses only the service store and the worker assembly only the reconcile store |
 | CI | sqlc vet applies rules to the EXPLAIN result on a test DB |
+| Test, codecheck | A `-short` test fails when a foreign key to the id or name of a typed entity has no override in `sqlc.yaml`; `codecheck` fails a direct conversion of a non-constant to a name type |
 | Review | Static SQL with its execution plan, api queries for going through the search frame |
 
 | Item | Rule |

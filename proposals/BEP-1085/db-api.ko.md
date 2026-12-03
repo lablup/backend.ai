@@ -24,9 +24,13 @@ store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 �
 |---|---|---|
 | `internal/store/postgres/service/<엔티티>/` | API 서버(디렉터리 이름의 `service` 는 API 서버가 쓰는 store 를 의미하며 계층이 아님) | search 와 sql |
 | `internal/store/postgres/reconcile/<엔티티>/` | worker(reconcile) | sql 만 |
-| `internal/store/postgres/schema/` | 둘 다 | migration 에서 생성한 table 타입을 공유 |
+| `internal/store/postgres/schema/` | 둘 다 | migration 에서 생성한 table 과 column 상수를 공유. column 상수는 table 과 값의 타입을 가짐 |
 
 기각한 대안: 쿼리 빌더 하나로 모두 작성. api 의 동적 쿼리와 worker 의 최적화 쿼리는 리뷰 기준과 검사가 달라 한 방식으로 강제할 수 없습니다.
+
+### id 와 이름의 타입
+
+DB 코드는 id 와 이름을 엔티티별 타입으로 다룹니다. `sqlc.yaml` 이 id column 과 그것을 참조하는 외래키 column 에 `entity.ID[K]` 를, 이름 column 에 이름 타입(`entity.DomainName`)을 주고 나머지 column 상수(`schema.Col[T]`)는 SQL 타입의 Go 타입을 `any` 없이 받으므로, 다른 타입의 값은 sqlc 함수와 search 조건에서 컴파일되지 않고(`Eq` 는 비교 가능한 타입만 받아 jsonb 와 배열 column 은 컴파일되지 않음) 다른 테이블의 column 은 쿼리를 실행하기 전에 search 가 실패합니다. 이름은 `Parse<Name>` 으로만 문자열에서 만들고, DB 에서 읽은 값은 다시 검사하지 않습니다.
 
 ### 강제와 검사
 
@@ -41,6 +45,7 @@ depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB
 | depguard | `service`, `reconcile` 은 DB driver 와 SQL 패키지를 직접 import 하지 않음 |
 | depguard | api 바이너리 조립은 service store 만, worker 조립은 reconcile store 만 사용 |
 | CI | sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙을 적용 |
+| 테스트, codecheck | 타입이 있는 엔티티의 id 나 이름을 참조하는 외래키 column 에 `sqlc.yaml` override 가 없으면 `-short` 테스트가 실패하고, 상수가 아닌 값을 이름 타입으로 직접 변환하면 `codecheck` 가 실패 |
 | 리뷰 | 정적 SQL 은 실행 계획과 함께, api 쿼리는 search 틀을 거쳤는지 확인 |
 
 | 항목 | 규칙 |
