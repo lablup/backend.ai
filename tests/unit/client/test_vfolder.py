@@ -1,13 +1,6 @@
-<<<<<<< HEAD
-import ssl
-from collections.abc import Iterator, Mapping
-=======
-from __future__ import annotations
-
 import asyncio
 import ssl
-from collections.abc import AsyncIterator, Iterator
->>>>>>> 85ce9f432 (fix(client): honor configured timeouts in vfolder download (#17449))
+from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -17,24 +10,15 @@ from uuid import UUID
 
 import aiohttp
 import pytest
-<<<<<<< HEAD
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from aioresponses import aioresponses
 from yarl import URL
 
-from ai.backend.client.config import API_VERSION, APIConfig
+from ai.backend.client.config import API_VERSION, APIConfig, set_config
 from ai.backend.client.exceptions import BackendClientError
 from ai.backend.client.func.vfolder import VFolderByName
-from ai.backend.client.session import Session
-=======
-from aiohttp import web
-from aiohttp.test_utils import TestServer
-from yarl import URL
-
-from ai.backend.client.config import APIConfig, set_config
-from ai.backend.client.exceptions import BackendConnectError
-from ai.backend.client.func.vfolder import VFolderByName
-from ai.backend.client.session import api_session
->>>>>>> 85ce9f432 (fix(client): honor configured timeouts in vfolder download (#17449))
+from ai.backend.client.session import Session, api_session
 
 _MAX_DOWNLOAD_RETRIES = 3
 

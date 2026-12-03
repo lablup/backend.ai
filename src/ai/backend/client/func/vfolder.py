@@ -23,22 +23,13 @@ from tqdm import tqdm
 from yarl import URL
 
 from ai.backend.client.compat import current_loop
-<<<<<<< HEAD
-from ai.backend.client.config import DEFAULT_CHUNK_SIZE, MAX_INFLIGHT_CHUNKS
-from ai.backend.client.exceptions import BackendClientError
-=======
 from ai.backend.client.config import DEFAULT_CHUNK_SIZE, MAX_INFLIGHT_CHUNKS, get_config
-from ai.backend.client.exceptions import BackendClientError, BackendConnectError
->>>>>>> 85ce9f432 (fix(client): honor configured timeouts in vfolder download (#17449))
+from ai.backend.client.exceptions import BackendClientError
 from ai.backend.client.output.fields import vfolder_fields
 from ai.backend.client.output.types import FieldSpec, PaginatedResult
 from ai.backend.client.pagination import fetch_paginated_result
 from ai.backend.client.request import Request
-<<<<<<< HEAD
-=======
 from ai.backend.client.session import api_session
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
->>>>>>> 85ce9f432 (fix(client): honor configured timeouts in vfolder download (#17449))
 from ai.backend.common.types import ResultSet
 
 from .base import BaseFunction, api_function
