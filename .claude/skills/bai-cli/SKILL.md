@@ -91,10 +91,22 @@ Check options with `--help`.
 - **audit-log**: user(search)
 - **fair-share**: sub domain / project / user — each (get, search)
 - **notification**: sub channel(get, search, delete), rule(get, search, delete)
+<<<<<<< HEAD
 - **prometheus-query-definition**: user(get, search, execute) · admin(create, update, delete, preview)
 - **prometheus-query-definition-category**: user(get, search) · admin(create, delete)
 - **app-config**: user(get-domain, get-user, get-merged, delete-domain, delete-user)
 - **export**: admin(list-reports, get-report, audit-logs, keypairs, projects, sessions, sessions-by-project, users, users-by-domain) · my(keypairs, sessions)
+=======
+- **prometheus-query-definition**: user(get, search, execute) | admin(create, update, delete, preview). `execute` sits in the user group but the server allows only superadmin and the monitor role
+- **prometheus-query-definition-category**: user(get, search) | admin(create, delete)
+- **app-config**: my(get) | public(get), the merged view. `public` is an app-config-only group for the pre-login read, needing no credentials
+- **app-config-definition**: admin(create, get, search, purge)
+- **app-config-allow-list**: admin(create, get, search, update, purge)
+- **app-config-fragment**: user(get, update, purge, bulk-purge) | my(get, update) | admin(search)
+- **auto-generated-file**: user(create, get, add-revision, revision-search, scoped-search, switch-default, purge) | my(search)
+- **idle-checker**: admin(create, search, update, purge)
+- **export**: admin(list-reports, get-report, audit-logs, keypairs, projects, sessions, sessions-by-project, users, users-by-domain) | my(keypairs, sessions)
+>>>>>>> dcc3d49e3 (fix(BAI-1744): allow only superadmin and the monitor role to execute a metric preset (#17501))
 
 ### Utilities (not entities)
 

@@ -87,7 +87,7 @@ async def prometheus_query_presets(
 @gql_root_field(
     BackendAIGQLMeta(
         added_version="26.4.2",
-        description="Execute a prometheus query preset by ID and return the result. Available to any authenticated user; the underlying preset query is the same regardless of who runs it.",
+        description="Execute a prometheus query preset by ID and return the result. Requires superadmin or the monitor role, since the query reads the series of every user.",
     )
 )  # type: ignore[misc]
 async def prometheus_query_preset_result(

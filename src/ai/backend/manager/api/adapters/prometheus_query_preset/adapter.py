@@ -197,6 +197,7 @@ class PrometheusQueryPresetAdapter(BaseAdapter):
             if time_range is not None
             else None
         )
+<<<<<<< HEAD
         action_result = (
             await self._processors.prometheus_query_preset.execute_preset.wait_for_complete(
                 ExecutePresetAction(
@@ -205,6 +206,14 @@ class PrometheusQueryPresetAdapter(BaseAdapter):
                     time_window=time_window,
                     time_range=qtr,
                 )
+=======
+        action_result = await self._prometheus_query_preset.global_execute_preset.run(
+            ExecutePresetAction(
+                preset_id=PrometheusQueryPresetID(preset_id),
+                options=execute_options,
+                time_window=time_window,
+                time_range=qtr,
+>>>>>>> dcc3d49e3 (fix(BAI-1744): allow only superadmin and the monitor role to execute a metric preset (#17501))
             )
         )
         return self._prometheus_response_to_result_info(action_result.response)

@@ -159,7 +159,11 @@ class PrometheusQueryPresetHandler:
             group_labels=body.parsed.options.group_labels,
         )
 
+<<<<<<< HEAD
         action_result = await self._processor.execute_preset.wait_for_complete(
+=======
+        action_result = await self._processor.global_execute_preset.run(
+>>>>>>> dcc3d49e3 (fix(BAI-1744): allow only superadmin and the monitor role to execute a metric preset (#17501))
             ExecutePresetAction(
                 preset_id=path.parsed.id,
                 options=options,
