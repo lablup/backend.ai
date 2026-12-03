@@ -27,10 +27,10 @@ func TestNewSpecRequiresOptions(t *testing.T) {
 		"no id":              {"search_items", []search.SpecOption{full[0], full[2]}},
 		"no created at":      {"search_items", full[:2]},
 		"no table":           {"", full},
-		"zero max limit":     {"search_items", append(append([]search.SpecOption{}, full...), search.WithMaxLimit(0))},
-		"join of the table":  {"search_items", append(append([]search.SpecOption{}, full...), search.WithJoin(search.Join{Local: colGroup, Remote: colID}))},
-		"join without cols":  {"search_items", append(append([]search.SpecOption{}, full...), search.WithJoin(search.Join{}))},
-		"exclude with error": {"search_items", append(append([]search.SpecOption{}, full...), search.WithExclude(search.Not(search.Cond{})))},
+		"zero max limit":     {"search_items", append(slices.Clone(full), search.WithMaxLimit(0))},
+		"join of the table":  {"search_items", append(slices.Clone(full), search.WithJoin(search.Join{Local: colGroup, Remote: colID}))},
+		"join without cols":  {"search_items", append(slices.Clone(full), search.WithJoin(search.Join{}))},
+		"exclude with error": {"search_items", append(slices.Clone(full), search.WithExclude(search.Not(search.Cond{})))},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -49,9 +49,9 @@ func TestRejections(t *testing.T) {
 		q    search.Query
 		kind errcode.Kind
 	}{
-		{"limit over the maximum", search.Query{Columns: itemColumns(), Page: query.Page{Limit: ptr(51)}}, errcode.InvalidInput},
-		{"negative offset", search.Query{Columns: itemColumns(), Page: query.Page{Offset: ptr(-1)}}, errcode.InvalidInput},
-		{"negative limit", search.Query{Columns: itemColumns(), Page: query.Page{Limit: ptr(-1)}}, errcode.InvalidInput},
+		{"limit over the maximum", search.Query{Columns: itemColumns(), Page: query.Page{Limit: new(51)}}, errcode.InvalidInput},
+		{"negative offset", search.Query{Columns: itemColumns(), Page: query.Page{Offset: new(-1)}}, errcode.InvalidInput},
+		{"negative limit", search.Query{Columns: itemColumns(), Page: query.Page{Limit: new(-1)}}, errcode.InvalidInput},
 		{"empty order", search.Query{Columns: itemColumns(), Order: []search.OrderBy{}}, errcode.InvalidInput},
 		{"duplicate order column", search.Query{Columns: itemColumns(), Order: []search.OrderBy{
 			{Ref: search.Col(colName)}, {Ref: search.Col(colName), Direction: query.Desc},
@@ -133,7 +133,7 @@ func TestForeignColumnsFailBeforeTheQuery(t *testing.T) {
 	cases := map[string]search.Query{
 		"Eq":            {Columns: itemColumns(), Where: search.Eq(colLabel, "red")},
 		"IsNull":        {Columns: itemColumns(), Where: search.IsNull(colLabel)},
-		"Match":         {Columns: itemColumns(), Where: search.Match(colLabel, query.StringFilter{Contains: ptr("r")})},
+		"Match":         {Columns: itemColumns(), Where: search.Match(colLabel, query.StringFilter{Contains: new("r")})},
 		"inside And":    {Columns: itemColumns(), Where: search.And(search.Eq(colRank, 1), groupName)},
 		"inside Not":    {Columns: itemColumns(), Where: search.Not(groupName)},
 		"inside Exists": {Columns: itemColumns(), Where: search.Exists(colTagItem, search.Eq(colRank, 1))},

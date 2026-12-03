@@ -95,8 +95,6 @@ func scanItem(r search.Row) (item, error) {
 
 func itemColumns() []schema.AnyCol { return []schema.AnyCol{colID, colName, colRank} }
 
-func ptr[T any](v T) *T { return &v }
-
 func uid(n int) uuid.UUID { return uuid.MustParse(fmt.Sprintf("00000000-0000-0000-0000-%012d", n)) }
 
 func wantKind(t *testing.T, err error, kind errcode.Kind) {
@@ -225,7 +223,7 @@ func TestOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(c.order, query.Page{Limit: ptr(20)}, search.Cond{}))
+			res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(c.order, query.Page{Limit: new(20)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -249,12 +247,12 @@ func TestOffsetPage(t *testing.T) {
 		hasNext, hasPrevious bool
 	}{
 		{"default limit holds all", query.Page{}, []int{7, 6, 5, 4, 3, 2, 1}, false, false},
-		{"first page", query.Page{Limit: ptr(3)}, []int{7, 6, 5}, true, false},
-		{"middle page", query.Page{Limit: ptr(3), Offset: ptr(3)}, []int{4, 3, 2}, true, true},
-		{"last page", query.Page{Limit: ptr(3), Offset: ptr(6)}, []int{1}, false, true},
-		{"exact end", query.Page{Limit: ptr(7)}, []int{7, 6, 5, 4, 3, 2, 1}, false, false},
-		{"offset past the end keeps the total", query.Page{Limit: ptr(3), Offset: ptr(50)}, []int{}, false, true},
-		{"limit zero", query.Page{Limit: ptr(0)}, []int{}, true, false},
+		{"first page", query.Page{Limit: new(3)}, []int{7, 6, 5}, true, false},
+		{"middle page", query.Page{Limit: new(3), Offset: new(3)}, []int{4, 3, 2}, true, true},
+		{"last page", query.Page{Limit: new(3), Offset: new(6)}, []int{1}, false, true},
+		{"exact end", query.Page{Limit: new(7)}, []int{7, 6, 5, 4, 3, 2, 1}, false, false},
+		{"offset past the end keeps the total", query.Page{Limit: new(3), Offset: new(50)}, []int{}, false, true},
+		{"limit zero", query.Page{Limit: new(0)}, []int{}, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -269,6 +267,18 @@ func TestOffsetPage(t *testing.T) {
 				t.Errorf("total=%d next=%v previous=%v, want 7 %v %v", res.Total, res.HasNext, res.HasPrevious, c.hasNext, c.hasPrevious)
 			}
 		})
+	}
+}
+
+func TestNoMatchingRow(t *testing.T) {
+	pool := seed(t)
+	s := newSpec(t)
+	res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{}, search.Match(colName, query.StringFilter{Contains: new("zzz")})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Items == nil || len(res.Items) != 0 || res.Total != 0 || res.HasNext || res.HasPrevious {
+		t.Errorf("result = %+v, want an empty non-nil page with total 0 and no neighbor", res)
 	}
 }
 
@@ -293,7 +303,7 @@ func TestNullableOrderPutsNullsLast(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			q := adminQuery([]search.OrderBy{{Ref: note, Direction: c.dir}}, query.Page{Limit: ptr(20)}, search.Cond{})
+			q := adminQuery([]search.OrderBy{{Ref: note, Direction: c.dir}}, query.Page{Limit: new(20)}, search.Cond{})
 			stmt, err := s.Statement(q)
 			if err != nil {
 				t.Fatal(err)
@@ -309,7 +319,7 @@ func TestNullableOrderPutsNullsLast(t *testing.T) {
 			if got := ordinals(res.Items); !slices.Equal(got, c.want) {
 				t.Errorf("order = %v, want %v", got, c.want)
 			}
-			paged, err := search.New(s, scanItem).Admin(ctx, pool, adminQuery(q.Order, query.Page{Limit: ptr(3), Offset: ptr(2)}, search.Cond{}))
+			paged, err := search.New(s, scanItem).Admin(ctx, pool, adminQuery(q.Order, query.Page{Limit: new(3), Offset: new(2)}, search.Cond{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -347,11 +357,11 @@ func TestFilters(t *testing.T) {
 		{"is null", s, search.IsNull(colNote), []int{7, 6, 5, 4, 3, 2, 1}},
 		{"is null of a filled column", s, search.IsNull(colName), []int{}},
 		{"not is null", s, search.Not(search.IsNull(colName)), []int{7, 6, 5, 4, 3, 2, 1}},
-		{"match contains", s, search.Match(colName, query.StringFilter{Contains: ptr("an")}), []int{7, 2}},
-		{"match case sensitive misses", s, search.Match(colName, query.StringFilter{Contains: ptr("APPLE")}), []int{}},
-		{"match icontains", s, search.Match(colName, query.StringFilter{IContains: ptr("APPLE")}), []int{3, 1}},
-		{"match wildcard is literal", s, search.Match(colName, query.StringFilter{Contains: ptr("%_")}), []int{5}},
-		{"match starts and not ends", s, search.Match(colName, query.StringFilter{StartsWith: ptr("a"), NotEndsWith: ptr("x")}), []int{3, 1}},
+		{"match contains", s, search.Match(colName, query.StringFilter{Contains: new("an")}), []int{7, 2}},
+		{"match case sensitive misses", s, search.Match(colName, query.StringFilter{Contains: new("APPLE")}), []int{}},
+		{"match icontains", s, search.Match(colName, query.StringFilter{IContains: new("APPLE")}), []int{3, 1}},
+		{"match wildcard is literal", s, search.Match(colName, query.StringFilter{Contains: new("%_")}), []int{5}},
+		{"match starts and not ends", s, search.Match(colName, query.StringFilter{StartsWith: new("a"), NotEndsWith: new("x")}), []int{3, 1}},
 		{"and", s, search.And(search.Eq(colRank, 2), search.Eq(colStatus, "active")), []int{3}},
 		{"or", s, search.Or(search.Eq(colRank, 5), search.Eq(colRank, 4)), []int{7, 5}},
 		{"and drops an empty condition", s, search.And(search.Eq(colRank, 5), search.Cond{}), []int{5}},
@@ -365,7 +375,7 @@ func TestFilters(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res, err := search.New(c.spec, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: ptr(20)}, c.cond))
+			res, err := search.New(c.spec, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: new(20)}, c.cond))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -384,7 +394,7 @@ func TestEqWithATypedID(t *testing.T) {
 	pool := seed(t)
 	s := newSpec(t)
 	owner := entity.NewID[entity.UserKind](uid(101))
-	res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: ptr(20)}, search.Eq(colOwnerID, owner)))
+	res, err := search.New(s, scanItem).Admin(t.Context(), pool, adminQuery(nil, query.Page{Limit: new(20)}, search.Eq(colOwnerID, owner)))
 	if err != nil {
 		t.Fatal(err)
 	}

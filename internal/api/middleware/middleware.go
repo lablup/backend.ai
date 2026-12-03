@@ -2,8 +2,10 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,10 +85,15 @@ func Log(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		defer func() {
+			// A handler that writes nothing answers 200.
+			status := sw.status
+			if status == 0 {
+				status = http.StatusOK
+			}
 			slog.InfoContext(r.Context(), "request",
 				"method", r.Method,
 				"path", r.URL.Path,
-				"status", sw.status,
+				"status", status,
 				"duration", time.Since(start),
 				"request_id", RequestIDFrom(r.Context()))
 		}()
@@ -94,8 +101,9 @@ func Log(next http.Handler) http.Handler {
 	})
 }
 
-// Recover turns a panic of the handler into a 500 problem response and logs it. A
-// panic with http.ErrAbortHandler is passed on.
+// Recover turns a panic of the handler into a 500 problem response and logs it with
+// the panic value and the stack. The response has neither. A panic with
+// http.ErrAbortHandler is passed on.
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -106,21 +114,12 @@ func Recover(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			cause, _ := v.(error)
-			problem.Write(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(panicError{cause}))
+			err := fmt.Errorf("panic: %v", v)
+			slog.ErrorContext(r.Context(), "handler panicked", "error", err, "stack", string(debug.Stack()))
+			problem.Write(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(err))
 		}()
 		next.ServeHTTP(w, r)
 	})
-}
-
-// panicError carries the error a panic raised, if the panic value is an error.
-type panicError struct{ cause error }
-
-func (e panicError) Error() string {
-	if e.cause != nil {
-		return "panic: " + e.cause.Error()
-	}
-	return "panic"
 }
 
 // Authenticator identifies the caller of a request.

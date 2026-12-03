@@ -1,7 +1,6 @@
 package sql_test
 
 import (
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,59 @@ import (
 )
 
 const repoRoot = "../../../.."
+
+// sqlcConfig is the root sqlc.yaml read for a copy in a temp directory. sqlc resolves
+// every path of a config against the directory of the file, so rel turns a path into
+// one relative to that directory.
+type sqlcConfig struct {
+	t    *testing.T
+	root string
+	dir  string
+	cfg  map[string]any
+}
+
+func loadSqlcConfig(t *testing.T) *sqlcConfig {
+	t.Helper()
+	root, err := filepath.Abs(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(filepath.Join(root, "sqlc.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &sqlcConfig{t: t, root: root, dir: t.TempDir()}
+	if err := yaml.Unmarshal(src, &c.cfg); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func (c *sqlcConfig) rel(target string) string {
+	c.t.Helper()
+	r, err := filepath.Rel(c.dir, target)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return r
+}
+
+// migrations is the path of the real migrations, relative to the config copy.
+func (c *sqlcConfig) migrations() string { return c.rel(filepath.Join(c.root, "migrations")) }
+
+// write saves the config as sqlc.yaml of the temp directory and returns its path.
+func (c *sqlcConfig) write() string {
+	c.t.Helper()
+	out, err := yaml.Marshal(c.cfg)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	path := filepath.Join(c.dir, "sqlc.yaml")
+	if err := os.WriteFile(path, out, 0o644); err != nil {
+		c.t.Fatal(err)
+	}
+	return path
+}
 
 // project is a copy of the root sqlc.yaml whose schema, queries and output paths point
 // at the real migrations, a queries directory and a temp output directory.
@@ -28,44 +80,17 @@ type project struct {
 
 func newProject(t *testing.T, queriesDir string) *project {
 	t.Helper()
-	root, err := filepath.Abs(repoRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, err := os.ReadFile(filepath.Join(root, "sqlc.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg map[string]any
-	if err := yaml.Unmarshal(src, &cfg); err != nil {
-		t.Fatal(err)
-	}
-
-	p := &project{t: t, dir: t.TempDir()}
+	c := loadSqlcConfig(t)
+	p := &project{t: t, dir: c.dir}
 	p.queries = filepath.Join(p.dir, "queries")
 	p.gen = filepath.Join(p.dir, "gen")
-	p.config = filepath.Join(p.dir, "sqlc.yaml")
 
-	entry := cfg["sql"].([]any)[0].(map[string]any)
-	// sqlc resolves every path against the directory of the config file.
-	rel := func(target string) string {
-		r, err := filepath.Rel(p.dir, target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return r
-	}
-	entry["schema"] = rel(filepath.Join(root, "migrations"))
-	entry["queries"] = rel(p.queries)
-	entry["gen"].(map[string]any)["go"].(map[string]any)["out"] = rel(p.gen)
+	entry := c.cfg["sql"].([]any)[0].(map[string]any)
+	entry["schema"] = c.migrations()
+	entry["queries"] = c.rel(p.queries)
+	entry["gen"].(map[string]any)["go"].(map[string]any)["out"] = c.rel(p.gen)
+	p.config = c.write()
 
-	out, err := yaml.Marshal(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p.config, out, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.Mkdir(p.queries, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -97,13 +122,7 @@ func (p *project) sqlc(sub string) (string, error) {
 // migratedDatabaseURL returns the URL of a database with the migrations applied.
 func migratedDatabaseURL(t *testing.T) string {
 	t.Helper()
-	pool := dbtest.New(t)
-	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + pool.Config().ConnConfig.Database
-	return u.String()
+	return dbtest.URL(t, dbtest.New(t))
 }
 
 // TestFrame runs sqlc on a query of the standard shape (testdata/queries): it generates the

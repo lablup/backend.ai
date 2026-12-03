@@ -2,14 +2,15 @@
 package searchtest
 
 import (
-	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/postgres/plan"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
 )
@@ -28,7 +29,7 @@ func CheckOrderIndexes[F comparable](t testing.TB, pool *pgxpool.Pool, s *search
 	for f := range m {
 		fields = append(fields, named{name: fmt.Sprint(f), field: f})
 	}
-	sort.Slice(fields, func(i, j int) bool { return fields[i].name < fields[j].name })
+	slices.SortFunc(fields, func(a, b named) int { return strings.Compare(a.name, b.name) })
 
 	for _, f := range fields {
 		for _, dir := range []query.Direction{query.Asc, query.Desc} {
@@ -66,32 +67,12 @@ func seqScan(t testing.TB, pool *pgxpool.Pool, stmt search.Statement) string {
 	if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+stmt.SQL, stmt.Args...).Scan(&raw); err != nil {
 		t.Fatalf("explain: %v\n%s", err, stmt.SQL)
 	}
-	var plans []struct{ Plan planNode }
-	if err := json.Unmarshal(raw, &plans); err != nil {
-		t.Fatalf("parse the plan: %v", err)
+	rels, err := plan.SeqScans(raw)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, p := range plans {
-		if rel, found := p.Plan.seqScan(); found {
-			return rel
-		}
+	if len(rels) == 0 {
+		return ""
 	}
-	return ""
-}
-
-type planNode struct {
-	NodeType     string     `json:"Node Type"`
-	RelationName string     `json:"Relation Name"`
-	Plans        []planNode `json:"Plans"`
-}
-
-func (n planNode) seqScan() (string, bool) {
-	if n.NodeType == "Seq Scan" {
-		return n.RelationName, true
-	}
-	for _, c := range n.Plans {
-		if rel, ok := c.seqScan(); ok {
-			return rel, true
-		}
-	}
-	return "", false
+	return rels[0]
 }
