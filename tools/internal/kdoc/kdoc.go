@@ -1,8 +1,8 @@
 // Package kdoc parses the frontmatter of knowledge documents and validates it against the
 // schema of doclint.yaml.
 //
-// The parser accepts only the YAML subset the schema uses: scalars, inline lists, block lists
-// (of scalars or flat mappings) and one level of nested mapping. Anything else is a parse error.
+// The frontmatter is YAML read with yaml/v3. It holds scalars, lists of scalars or flat
+// mappings, and flat mappings; a deeper nesting is a parse error.
 package kdoc
 
 import (
@@ -10,18 +10,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"sort"
 	"strings"
-	"unicode"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/lablup/backend.ai/tools/internal/spec"
 )
-
-func keyValue() *regexp.Regexp {
-	return regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$`)
-}
 
 // Signature is an actor and the date they acted.
 type Signature struct {
@@ -57,10 +52,13 @@ type ParseError struct {
 }
 
 func (e *ParseError) Error() string {
+	if e.Line == 0 {
+		return "frontmatter " + e.Message
+	}
 	return fmt.Sprintf("frontmatter line %d: %s", e.Line, e.Message)
 }
 
-// Raw is the parsed frontmatter. A value is a string, a []any of strings or
+// Raw is the parsed frontmatter. A value is nil, a string, a []any of strings or
 // map[string]string, or a map[string]string.
 type Raw map[string]any
 
@@ -151,143 +149,84 @@ func SplitLines(text string) []string {
 	return strings.Split(text, "\n")
 }
 
-func isIndented(line string) bool {
-	for _, r := range line {
-		return unicode.IsSpace(r)
-	}
-	return false
-}
-
+// parseFrontmatter reads the lines between the fences with yaml/v3. The values are the
+// text of the scalars (a date stays a string), a []any of them and flat mappings, or a
+// flat map[string]string. A null value is nil.
 func parseFrontmatter(lines []string) (Raw, error) {
-	data := Raw{}
-	index := 0
-	for index < len(lines) {
-		line := lines[index]
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimLeftFunc(line, unicode.IsSpace), "#") {
-			index++
-			continue
-		}
-		if isIndented(line) {
-			return nil, &ParseError{index + 1, fmt.Sprintf("unexpected indentation: %s", pyRepr(strings.TrimSpace(line)))}
-		}
-		matched := keyValue().FindStringSubmatch(line)
-		if matched == nil {
-			return nil, &ParseError{index + 1, fmt.Sprintf("expected 'key: value', got %s", pyRepr(strings.TrimSpace(line)))}
-		}
-		key, rest := matched[1], strings.TrimSpace(matched[2])
-		if rest != "" {
-			data[key] = parseInline(rest)
-			index++
-			continue
-		}
-		block, err := parseBlock(lines, index+1)
-		if err != nil {
-			return nil, err
-		}
-		data[key] = block.value
-		index = block.next
+	// A leading newline makes the line numbers of the errors those of the document.
+	var root yaml.Node
+	if err := yaml.Unmarshal([]byte("\n"+strings.Join(lines, "\n")), &root); err != nil {
+		return nil, &ParseError{Message: err.Error()}
 	}
-	return data, nil
+	raw := Raw{}
+	if root.Kind == 0 {
+		return raw, nil
+	}
+	err := eachPair(root.Content[0], func(key string, value *yaml.Node) error {
+		var err error
+		raw[key], err = rawValue(value)
+		return err
+	})
+	return raw, err
 }
 
-func parseInline(raw string) any {
-	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
-		inner := strings.TrimSpace(raw[1 : len(raw)-1])
-		if inner == "" {
-			return []any{}
+// eachPair calls fn for every entry of a mapping node. A node of another kind and a
+// repeated key are errors.
+func eachPair(node *yaml.Node, fn func(key string, value *yaml.Node) error) error {
+	if node.Kind != yaml.MappingNode {
+		return &ParseError{node.Line, "expected 'key: value' lines"}
+	}
+	seen := map[string]bool{}
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if seen[key.Value] {
+			return &ParseError{key.Line, fmt.Sprintf("duplicate key %q", key.Value)}
 		}
+		seen[key.Value] = true
+		if err := fn(key.Value, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rawValue(node *yaml.Node) (any, error) {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if node.Tag == "!!null" {
+			return nil, nil
+		}
+		return node.Value, nil
+	case yaml.MappingNode:
+		return flatMapping(node)
+	case yaml.SequenceNode:
 		items := []any{}
-		for item := range strings.SplitSeq(inner, ",") {
-			items = append(items, unquote(item))
-		}
-		return items
-	}
-	return unquote(raw)
-}
-
-func unquote(raw string) string {
-	value := strings.TrimSpace(raw)
-	if len(value) >= 2 && value[0] == value[len(value)-1] && (value[0] == '\'' || value[0] == '"') {
-		value = value[1 : len(value)-1]
-	}
-	return value
-}
-
-// parsedValue is a parsed value and the index of the line after it.
-type parsedValue struct {
-	value any
-	next  int
-}
-
-// parseBlock parses the indented block after a bare "key:" line.
-func parseBlock(lines []string, start int) (parsedValue, error) {
-	items := []any{}
-	mapping := map[string]string{}
-	index := start
-	for index < len(lines) {
-		line := lines[index]
-		if strings.TrimSpace(line) == "" {
-			index++
-			continue
-		}
-		if !isIndented(line) {
-			break
-		}
-		stripped := strings.TrimSpace(line)
-		if strings.HasPrefix(stripped, "- ") {
-			entry, err := parseListItem(lines, index)
-			if err != nil {
-				return parsedValue{}, err
+		for _, child := range node.Content {
+			if child.Kind == yaml.SequenceNode {
+				return nil, &ParseError{child.Line, "a list inside a list is not supported"}
 			}
-			items = append(items, entry.value)
-			index = entry.next
-			continue
+			item, err := rawValue(child)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
 		}
-		matched := keyValue().FindStringSubmatch(stripped)
-		if matched == nil || strings.TrimSpace(matched[2]) == "" {
-			return parsedValue{}, &ParseError{index + 1, fmt.Sprintf(
-				"expected '- item' or 'key: value' (one nesting level only), got %s", pyRepr(stripped))}
-		}
-		mapping[matched[1]] = unquote(matched[2])
-		index++
+		return items, nil
 	}
-	if len(items) > 0 && len(mapping) > 0 {
-		return parsedValue{}, &ParseError{index, "a block cannot mix list items and mapping entries"}
-	}
-	if len(items) > 0 {
-		return parsedValue{value: items, next: index}, nil
-	}
-	return parsedValue{value: mapping, next: index}, nil
+	return nil, &ParseError{node.Line, "unsupported value"}
 }
 
-// parseListItem parses one "- item" entry, consuming the continuation lines of a flat mapping.
-func parseListItem(lines []string, start int) (parsedValue, error) {
-	item := strings.TrimSpace(strings.TrimSpace(lines[start])[2:])
-	matched := keyValue().FindStringSubmatch(item)
-	if matched == nil || strings.TrimSpace(matched[2]) == "" {
-		return parsedValue{value: unquote(item), next: start + 1}, nil
-	}
-	entry := map[string]string{matched[1]: unquote(matched[2])}
-	index := start + 1
-	for index < len(lines) {
-		line := lines[index]
-		if strings.TrimSpace(line) == "" {
-			index++
-			continue
+// flatMapping reads a mapping whose values are scalars.
+func flatMapping(node *yaml.Node) (map[string]string, error) {
+	mapping := map[string]string{}
+	err := eachPair(node, func(key string, value *yaml.Node) error {
+		if value.Kind != yaml.ScalarNode {
+			return &ParseError{value.Line, fmt.Sprintf("the value of %q must be a scalar (one nesting level only)", key)}
 		}
-		stripped := strings.TrimSpace(line)
-		if !isIndented(line) || strings.HasPrefix(stripped, "- ") {
-			break
-		}
-		continued := keyValue().FindStringSubmatch(stripped)
-		if continued == nil || strings.TrimSpace(continued[2]) == "" {
-			return parsedValue{}, &ParseError{index + 1, fmt.Sprintf(
-				"expected 'key: value' inside a list entry, got %s", pyRepr(stripped))}
-		}
-		entry[continued[1]] = unquote(continued[2])
-		index++
-	}
-	return parsedValue{value: entry, next: index}, nil
+		mapping[key] = value.Value
+		return nil
+	})
+	return mapping, err
 }
 
 // Build validates raw frontmatter against the schema. It returns the document (nil when a
@@ -339,7 +278,7 @@ func (b *builder) field(field spec.Field) {
 		text = strings.TrimSpace(text)
 		b.document[field.Name] = text
 		if field.Pattern != nil && !field.Pattern.MatchString(text) {
-			b.problem("%s %s is not %s", field.Name, pyRepr(text), field.PatternName)
+			b.problem("%s %q is not %s", field.Name, text, field.PatternName)
 		}
 	case spec.KindEnum:
 		if !present {
@@ -349,7 +288,7 @@ func (b *builder) field(field spec.Field) {
 		text, _ := value.(string)
 		if !slices.Contains(field.Values, text) {
 			values := slices.Sorted(slices.Values(field.Values))
-			b.problem("%s %s is not one of %s", field.Name, pyRepr(value), pyRepr(anyStrings(values)))
+			b.problem("%s %q is not one of %q", field.Name, fmt.Sprint(value), values)
 			text = field.Default
 		}
 		b.document[field.Name] = text
@@ -366,14 +305,14 @@ func (b *builder) field(field spec.Field) {
 		}
 		b.problem("'%s' must be a list of strings", field.Name)
 	case spec.KindSignature:
-		if value == nil && !field.Required {
+		if !present && !field.Required {
 			return
 		}
 		if sig := b.signature(value, field.Name); sig != nil {
 			b.document[field.Name] = *sig
 		}
 	case spec.KindSignatures:
-		if value == nil {
+		if !present {
 			if field.Required {
 				b.signature(value, field.Name)
 			}
@@ -438,7 +377,7 @@ func (b *builder) signature(value any, key string) *Signature {
 		return nil
 	}
 	if !keys.DatePattern.MatchString(mapping[keys.Date]) {
-		b.problem("%s.%s must be %s, got %s", key, keys.Date, keys.DateFormat, pyRepr(mapping[keys.Date]))
+		b.problem("%s.%s must be %s, got %q", key, keys.Date, keys.DateFormat, mapping[keys.Date])
 		return nil
 	}
 	return &Signature{By: mapping[keys.Actor], At: mapping[keys.Date]}
@@ -458,49 +397,4 @@ func (b *builder) signatures(value any, key string) []Signature {
 		result = append(result, *sig)
 	}
 	return result
-}
-
-func anyStrings(values []string) []any {
-	result := make([]any, len(values))
-	for i, value := range values {
-		result[i] = value
-	}
-	return result
-}
-
-// pyRepr renders a value the way Python's repr does for strings, lists and dicts.
-func pyRepr(value any) string {
-	switch v := value.(type) {
-	case string:
-		quote := "'"
-		if strings.Contains(v, "'") && !strings.Contains(v, `"`) {
-			quote = `"`
-		}
-		escaped := strings.ReplaceAll(v, `\`, `\\`)
-		if quote == "'" {
-			escaped = strings.ReplaceAll(escaped, "'", `\'`)
-		}
-		escaped = strings.ReplaceAll(escaped, "\n", `\n`)
-		escaped = strings.ReplaceAll(escaped, "\t", `\t`)
-		return quote + escaped + quote
-	case []any:
-		parts := make([]string, len(v))
-		for i, item := range v {
-			parts[i] = pyRepr(item)
-		}
-		return "[" + strings.Join(parts, ", ") + "]"
-	case map[string]string:
-		keys := make([]string, 0, len(v))
-		for key := range v {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		parts := make([]string, len(keys))
-		for i, key := range keys {
-			parts[i] = pyRepr(key) + ": " + pyRepr(v[key])
-		}
-		return "{" + strings.Join(parts, ", ") + "}"
-	default:
-		return fmt.Sprint(v)
-	}
 }

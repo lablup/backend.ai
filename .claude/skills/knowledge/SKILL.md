@@ -44,6 +44,8 @@ The `knowledge` values of `doclint.yaml` define the schema the check reads: chan
 
 Actor convention: `<producer>/<version>` for agents (for example `claude-code/fable-5`), `human:<id>` for people (for example `human:hyeokjin`).
 
+The frontmatter is YAML. Quote a value that contains `: `, such as a `description` with a colon; the check reports a parse error otherwise.
+
 ## Lifecycle rules
 
 - A meaningful change (content, judgment, table) sets `updated` and

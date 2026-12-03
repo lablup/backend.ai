@@ -426,12 +426,12 @@ func TestCheckFrontmatter(t *testing.T) {
 	}{
 		{"valid with a broken link", valid, "KNOWLEDGE.md: broken body link: missing.md\n"},
 		{"no fence", "# Body\n", "KNOWLEDGE.md: frontmatter line 1: missing or unclosed '---' frontmatter fence\n"},
-		{"not kebab", strings.Replace(valid, "name: sample", "name: Sample_X", 1), "KNOWLEDGE.md: name 'Sample_X' is not kebab-case\nKNOWLEDGE.md: broken body link: missing.md\n"},
-		{"bad status", strings.Replace(valid, "keywords", "status: old\nkeywords", 1), "KNOWLEDGE.md: status 'old' is not one of ['deprecated', 'draft', 'stable']\nKNOWLEDGE.md: broken body link: missing.md\n"},
+		{"not kebab", strings.Replace(valid, "name: sample", "name: Sample_X", 1), "KNOWLEDGE.md: name \"Sample_X\" is not kebab-case\nKNOWLEDGE.md: broken body link: missing.md\n"},
+		{"bad status", strings.Replace(valid, "keywords", "status: old\nkeywords", 1), "KNOWLEDGE.md: status \"old\" is not one of [\"deprecated\" \"draft\" \"stable\"]\nKNOWLEDGE.md: broken body link: missing.md\n"},
 		{"missing scope path", strings.Replace(valid, "scope: src", "scope: nowhere", 1), "KNOWLEDGE.md: scope path does not exist: nowhere\nKNOWLEDGE.md: broken body link: missing.md\n"},
 		{"stale verified", strings.Replace(valid, "keywords", "verified:\n  - by: human:y\n    at: 2025-01-01\nkeywords", 1), "KNOWLEDGE.md: verified (2025-01-01) is older than the last change (2026-01-02) — a meaningful change must clear 'verified'\nKNOWLEDGE.md: broken body link: missing.md\n"},
 		{"missing generated", strings.Replace(valid, "generated:\n  by: human:x\n  at: 2026-01-02\n", "", 1), "KNOWLEDGE.md: missing 'generated' with 'by' and 'at'\nKNOWLEDGE.md: broken body link: missing.md\n"},
-		{"bad date", strings.Replace(valid, "2026-01-02", "26-1-2", 1), "KNOWLEDGE.md: generated.at must be YYYY-MM-DD, got '26-1-2'\nKNOWLEDGE.md: broken body link: missing.md\n"},
+		{"bad date", strings.Replace(valid, "2026-01-02", "26-1-2", 1), "KNOWLEDGE.md: generated.at must be YYYY-MM-DD, got \"26-1-2\"\nKNOWLEDGE.md: broken body link: missing.md\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
