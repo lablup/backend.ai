@@ -84,14 +84,7 @@ from ai.backend.manager.sokovan.deployment.types import (
 from ai.backend.manager.sokovan.deployment.validators import (
     DeploymentRevisionValidationContext,
     DeploymentRevisionValidator,
-<<<<<<< HEAD
-=======
-)
-from ai.backend.manager.sokovan.deployment.validators.mount_destination_rule import (
     MountDestinationRule,
-)
-from ai.backend.manager.sokovan.deployment.validators.required_resource_slot_rule import (
->>>>>>> 1d23a755 (fix(BAI-1742): reject a deployment revision mounting at a reserved path (#17470))
     RequiredResourceSlotRule,
 )
 from ai.backend.manager.sokovan.scheduling_controller import SchedulingController

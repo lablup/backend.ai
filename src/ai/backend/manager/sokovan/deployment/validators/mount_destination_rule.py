@@ -8,11 +8,11 @@ from typing import override
 
 from ai.backend.common.types import MountInfoEntry
 from ai.backend.manager.data.deployment.types import ModelRevisionSpec
-from ai.backend.manager.data.vfolder.types import verify_mount_destination
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.models.deployment_revision.creators import (
     DeploymentRevisionCreator,
 )
+from ai.backend.manager.models.vfolder.row import verify_mount_destination
 from ai.backend.manager.sokovan.deployment.validators.base import (
     DeploymentRevisionValidationContext,
     DeploymentRevisionValidatorRule,
