@@ -27,13 +27,13 @@ if [ ${#GO_FILES[@]} -eq 0 ]; then
 else
   echo "Running Go pre-commit checks..."
   echo "✓ Formatting Go..."
-  if ! go tool golangci-lint fmt --diff "${GO_FILES[@]}" >/dev/null; then
-    go tool golangci-lint fmt "${GO_FILES[@]}" || true
+  if ! go tool lint fmt --diff "${GO_FILES[@]}" >/dev/null; then
+    go tool lint fmt "${GO_FILES[@]}" || true
     echo "❌ Go files were reformatted. Review the changes, stage them with git add and commit again."
     GO_EXIT=1
   fi
   echo "✓ Linting Go..."
-  if ! go tool golangci-lint run --fast-only --new-from-rev HEAD; then
+  if ! go tool lint run --fast-only --new-from-rev HEAD; then
     echo "❌ Go linting failed"
     GO_EXIT=1
   fi
