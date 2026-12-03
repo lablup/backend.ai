@@ -71,7 +71,7 @@ Where documents go:
 - Do not use `SELECT *`, an `INSERT` without a column list or `COPY` in SQL.
 - Do not add an alembic migration to main.
 - Do not bypass a hook with `--no-verify`.
-- Fix a lint warning and a type error; do not suppress it. Do not use `//nolint`. This holds even when the change is unrelated to yours. `nolintlint` fails a `//nolint` without a linter name and a directive that hides nothing; a `//nolint:<linter>` that hides an issue passes, so review rejects it.
+- Fix a lint warning and a type error; do not suppress it. Do not use `//nolint`. The exception is a false report of a linter: write the linter name and the reason on the same line (`//nolint:<linter> // <why it is false>`). `nolintlint` checks the name and the reason; review decides whether the report is false.
 - Add a new code rule as a setting of an existing golangci-lint linter first (`forbidigo` for a function or a type, `depguard` for an import, and so on). Add an analyzer only when no linter expresses it (`tools/lint/AGENTS.md`). Do not create a separate check command or script.
 - Before you implement something yourself, check the standard library, the libraries in `go.mod` and the support the repository already has. Write in the PR description why you implemented it yourself.
 

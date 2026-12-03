@@ -66,7 +66,7 @@ func markLines(src string, lines ...int) string {
 }
 
 // fixtureFiles returns the files of the fixture module. A `// want <linter>` comment marks a line
-// with an issue of the linter; a file without one has none.
+// with an issue of the linter (`// want-below <linter>` on the line above); a file without one has none.
 func fixtureFiles() map[string]string {
 	rejected := markLines(errorsSrc, 10, 11, 12, 13)
 	rejectedKind := markLines(kindSrc, 5)
@@ -112,9 +112,10 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/embed.go":      "package p\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want bai\n",
 		"migrations/m.go":                  "package migrations\n\nimport \"embed\"\n\n//go:embed *.go\nvar FS embed.FS\n",
-		// A `//nolint` without a linter name fails; one that names a linter is not rejected.
-		"internal/service/x/nolint.go":       "package p\n\nvar N = 1 //nolint // want nolintlint\n",
-		"internal/service/x/nolint_named.go": "package p\n\nvar M = 1 //nolint:bai\n",
+		// A `//nolint` needs a linter name and an explanation.
+		"internal/service/x/nolint.go":       "package p\n\n// want-below nolintlint\nvar N = 1 //nolint\n",
+		"internal/service/x/nolint_named.go": "package p\n\n// want-below nolintlint\nvar M = 1 //nolint:bai\n",
+		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:bai // the analyzer reports a variable of a fixture\n",
 		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 	}
 }
@@ -147,19 +148,24 @@ func TestFixture(t *testing.T) {
 	}
 	write("go.mod", fixtureMod)
 
-	wantComment := regexp.MustCompile(`// want (\w+)`)
+	wantComment := regexp.MustCompile(`// want(-below)? (\w+)`)
 	var want []string
 	for name, content := range fixtureFiles() {
 		write(name, content)
 		for i, line := range strings.Split(content, "\n") {
 			if m := wantComment.FindStringSubmatch(line); m != nil {
-				want = append(want, fmt.Sprintf("%s:%d:%s", name, i+1, m[1]))
+				n := i + 1
+				if m[1] != "" {
+					n++
+				}
+				want = append(want, fmt.Sprintf("%s:%d:%s", name, n, m[2]))
 			}
 		}
 	}
 	got := lint(t, root)
 	slices.Sort(want)
 	slices.Sort(got)
+	got = slices.Compact(got) // nolintlint reports a missing name and a missing explanation separately
 	if !slices.Equal(got, want) {
 		t.Fatalf("issues differ\ngot:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}

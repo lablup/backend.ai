@@ -150,7 +150,7 @@ Run only the tests you changed or added.
 
 - Start the local database with `/halfstack` and use the `TEST_DATABASE_URL` written there.
 - The PR checks of CI are fmt, lint, build, `go test -short ./...` and the generated code diff. The database tests (`go test -race ./...` with PostgreSQL 16) run on a push to `v2` and on a release; they do not block a pull request.
-- Fix a warning and an error; do not suppress or skip it. Do not use `//nolint`.
+- Fix a warning and an error; do not suppress or skip it. Do not use `//nolint` except for a false report of a linter (root `AGENTS.md`).
 
 ## Related documents
 
