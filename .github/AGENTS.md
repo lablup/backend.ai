@@ -14,6 +14,7 @@
 - **Do not re-implement a rule that a script already owns.** Call it.
 - **Do not interpolate `${{ }}` into a shell command.** `env:` carries the value safely as far as the shell: from there hand it to the script as a quoted argument (`env: TAG: ${{ github.ref_name }}` → `run: scripts/foo.sh "$TAG"`), so the script never learns the variable's name. A tag name, a branch name and a comment body are all written by someone else.
 - **Pin every action outside this repository to a commit SHA with a `# vN` comment beside it.**
+- **Set `persist-credentials: false` on every `actions/checkout`.** A step that pushes uses the `GH_TOKEN` of that step with `gh auth setup-git`.
 
 ## Where a decision goes
 
