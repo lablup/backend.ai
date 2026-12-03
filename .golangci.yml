@@ -18,6 +18,7 @@ linters:
     - rowserrcheck
     - forbidigo
     - gochecknoinits
+    - nolintlint
     - revive
     # The analyzers of tools/lint/rules, built into `go tool lint`.
     - bai
@@ -51,6 +52,10 @@ linters:
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
         path: ^internal/(store/postgres|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
   settings:
+    nolintlint:
+      # A `//nolint` without a linter name is an issue that `//nolint` itself cannot hide.
+      require-specific: true
+      allow-unused: false
     custom:
       bai:
         type: module

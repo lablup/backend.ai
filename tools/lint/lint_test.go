@@ -112,7 +112,10 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/embed.go":      "package p\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 		"internal/service/x/embed_test.go": "package p\n\nimport \"embed\" // want depguard\n\nvar FS2 embed.FS // want bai\n",
 		"migrations/m.go":                  "package migrations\n\nimport \"embed\"\n\n//go:embed *.go\nvar FS embed.FS\n",
-		"migrations/sub/m.go":              "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
+		// A `//nolint` without a linter name fails; one that names a linter is not rejected.
+		"internal/service/x/nolint.go":       "package p\n\nvar N = 1 //nolint // want nolintlint\n",
+		"internal/service/x/nolint_named.go": "package p\n\nvar M = 1 //nolint:bai\n",
+		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 	}
 }
 
@@ -166,7 +169,7 @@ func TestFixture(t *testing.T) {
 func lint(t *testing.T, dir string) []string {
 	t.Helper()
 	out := filepath.Join(dir, "issues.json")
-	cmd := exec.Command(os.Args[0], "run", "--enable-only=forbidigo,depguard,gochecknoinits,bai", "--output.text.path=/dev/null", "--output.json.path="+out, "./...")
+	cmd := exec.Command(os.Args[0], "run", "--enable-only=forbidigo,depguard,gochecknoinits,nolintlint,bai", "--output.text.path=/dev/null", "--output.json.path="+out, "./...")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), helperEnv+"=1")
 	var stderr bytes.Buffer

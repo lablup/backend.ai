@@ -7,7 +7,7 @@
 //	go tool lint fmt
 //
 // It takes the arguments of `golangci-lint`. Plain `golangci-lint` cannot load `.golangci.yml`
-// because the plugin `bai` is not built into it. To add a rule, see `.github/AGENTS.md`.
+// because the plugin `bai` is not built into it. To add a rule, see `tools/lint/AGENTS.md`.
 package main
 
 import (
