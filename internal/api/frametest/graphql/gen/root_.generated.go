@@ -282,7 +282,7 @@ interface Node {
 }
 
 """
-Added in 24.09.0. Sort direction for ordering
+Added in 27.01.0. Sort direction for ordering
 """
 enum OrderDirection {
   ASC
@@ -290,7 +290,7 @@ enum OrderDirection {
 }
 
 """
-Added in 24.09.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
 """
 input StringFilter {
   contains: String = null
@@ -352,7 +352,7 @@ input StringFilter {
 }
 
 """
-Added in 26.1.0. Filter for UUID fields.
+Added in 27.01.0. Filter for UUID fields.
 """
 input UUIDFilter {
   equals: UUID = null
@@ -365,7 +365,7 @@ input UUIDFilter {
 }
 
 """
-Added in 24.09.0. Filter for datetime fields supporting range and equality operations.
+Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
 """
 input DateTimeFilter {
   before: DateTime = null
@@ -375,7 +375,7 @@ input DateTimeFilter {
 }
 
 """
-Added in 26.10.0. What the API recorded as the wanted lifetime of an entity: ` + "`" + `ACTIVE` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
+Added in 27.01.0. What the API recorded as the wanted lifetime of an entity: ` + "`" + `ACTIVE` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
 """
 enum LifecycleIntent {
   ACTIVE
@@ -384,7 +384,7 @@ enum LifecycleIntent {
 }
 
 """
-Added in 26.10.0. One entity a partial bulk operation named and did not process.
+Added in 27.01.0. One entity a partial bulk operation named and did not process.
 """
 type PartialBulkFailure {
   """

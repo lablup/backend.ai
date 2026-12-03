@@ -19,7 +19,7 @@ type Node interface {
 	GetID() string
 }
 
-// Added in 24.09.0. Filter for datetime fields supporting range and equality operations.
+// Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
 type DateTimeFilter struct {
 	Before    *time.Time `json:"before,omitempty"`
 	After     *time.Time `json:"after,omitempty"`
@@ -27,7 +27,7 @@ type DateTimeFilter struct {
 	NotEquals *time.Time `json:"notEquals,omitempty"`
 }
 
-// Added in 26.10.0. One entity a partial bulk operation named and did not process.
+// Added in 27.01.0. One entity a partial bulk operation named and did not process.
 type PartialBulkFailure struct {
 	// ID of the entity the failed item named.
 	ID uuid.UUID `json:"id"`
@@ -38,7 +38,7 @@ type PartialBulkFailure struct {
 type Query struct {
 }
 
-// Added in 24.09.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+// Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
 type StringFilter struct {
 	Contains      *string `json:"contains,omitempty"`
 	StartsWith    *string `json:"startsWith,omitempty"`
@@ -74,7 +74,7 @@ type StringFilter struct {
 	INotIn []string `json:"iNotIn,omitempty"`
 }
 
-// Added in 26.1.0. Filter for UUID fields.
+// Added in 27.01.0. Filter for UUID fields.
 type UUIDFilter struct {
 	Equals *uuid.UUID `json:"equals,omitempty"`
 	// Value is in the provided list.
@@ -83,7 +83,7 @@ type UUIDFilter struct {
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
 }
 
-// Added in 26.10.0. What the API recorded as the wanted lifetime of an entity: `ACTIVE` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
+// Added in 27.01.0. What the API recorded as the wanted lifetime of an entity: `ACTIVE` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
 type LifecycleIntent string
 
 const (
@@ -141,7 +141,7 @@ func (e LifecycleIntent) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 24.09.0. Sort direction for ordering
+// Added in 27.01.0. Sort direction for ordering
 type OrderDirection string
 
 const (
