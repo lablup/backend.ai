@@ -1,6 +1,7 @@
 package domainsrest_test
 
 import (
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -55,6 +56,50 @@ func TestNameLimitEqualsTheGoConstant(t *testing.T) {
 			}
 			if _, err := entity.ParseDomainName(strings.Repeat("a", hi+1)); err == nil {
 				t.Fatal("a name over the tag maximum is accepted by ParseDomainName")
+			}
+		})
+	}
+}
+
+// distinctIDs returns n different ids.
+func distinctIDs(n int) []uuid.UUID {
+	ids := make([]uuid.UUID, n)
+	for i := range ids {
+		ids[i] = uuid.MustParse(fmt.Sprintf("0192f4a0-0000-7000-8000-%012d", i+1))
+	}
+	return ids
+}
+
+// distinctItems returns n update items with different ids.
+func distinctItems(n int) []gen.PartialBulkUpdateDomainItemInput {
+	items := make([]gen.PartialBulkUpdateDomainItemInput, n)
+	for i, id := range distinctIDs(n) {
+		items[i] = gen.PartialBulkUpdateDomainItemInput{Id: id}
+	}
+	return items
+}
+
+// A partial bulk request takes at most 100 ids or items.
+func TestPartialBulkInputsMaximum(t *testing.T) {
+	cases := []struct {
+		name string
+		in   any
+		ok   bool
+	}{
+		{"delete 100", gen.PartialBulkDeleteDomainInput{Ids: distinctIDs(100)}, true},
+		{"delete 101", gen.PartialBulkDeleteDomainInput{Ids: distinctIDs(101)}, false},
+		{"restore 100", gen.PartialBulkRestoreDomainInput{Ids: distinctIDs(100)}, true},
+		{"restore 101", gen.PartialBulkRestoreDomainInput{Ids: distinctIDs(101)}, false},
+		{"purge 100", gen.PartialBulkPurgeDomainInput{Ids: distinctIDs(100)}, true},
+		{"purge 101", gen.PartialBulkPurgeDomainInput{Ids: distinctIDs(101)}, false},
+		{"update 100", gen.PartialBulkUpdateDomainInput{Items: distinctItems(100)}, true},
+		{"update 101", gen.PartialBulkUpdateDomainInput{Items: distinctItems(101)}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct = %v, want ok=%v", err, c.ok)
 			}
 		})
 	}

@@ -154,20 +154,21 @@ components:
     PartialBulkDeleteDomainInput:
       properties:
         ids:
-          description: UUIDs of the domains to soft delete. At least one, and a domain at most once.
+          description: UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
           items:
             format: uuid
             type: string
+          maxItems: 100
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: min=1,unique
+            validate: min=1,max=100,unique
       required:
       - ids
       type: object
     PartialBulkDomainPayload:
-      description: Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the
-        request.
+      description: 'Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the
+        request: the request succeeds even when some or all domains failed, so the client has to check failed.'
       properties:
         failed:
           description: The domains not processed, each with the reason.
@@ -186,41 +187,44 @@ components:
     PartialBulkPurgeDomainInput:
       properties:
         ids:
-          description: UUIDs of the domains to purge. At least one, and a domain at most once.
+          description: UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
           items:
             format: uuid
             type: string
+          maxItems: 100
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: min=1,unique
+            validate: min=1,max=100,unique
       required:
       - ids
       type: object
     PartialBulkRestoreDomainInput:
       properties:
         ids:
-          description: UUIDs of the domains to restore. At least one, and a domain at most once.
+          description: UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
           items:
             format: uuid
             type: string
+          maxItems: 100
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: min=1,unique
+            validate: min=1,max=100,unique
       required:
       - ids
       type: object
     PartialBulkUpdateDomainInput:
       properties:
         items:
-          description: The domains to update. At least one, and a domain at most once.
+          description: The domains to update. At least one and at most 100, and a domain at most once.
           items:
             $ref: '#/components/schemas/PartialBulkUpdateDomainItemInput'
+          maxItems: 100
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
-            validate: min=1,unique=Id,dive
+            validate: min=1,max=100,unique=Id,dive
       required:
       - items
       type: object
@@ -314,7 +318,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains deleted and the domains that failed, each with the reason.
+          description: The domains deleted and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
         '400':
           content:
             application/problem+json:
@@ -338,7 +343,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains with the intent purged and the domains that failed, each with the reason.
+          description: The domains with the intent purged and the domains that failed, each with the reason. The status is 202 even when some
+            or all failed, so check failed.
         '400':
           content:
             application/problem+json:
@@ -368,7 +374,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains restored and the domains that failed, each with the reason.
+          description: The domains restored and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
         '400':
           content:
             application/problem+json:
@@ -392,7 +399,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains updated and the domains that failed, each with the reason.
+          description: The domains updated and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
         '400':
           content:
             application/problem+json:

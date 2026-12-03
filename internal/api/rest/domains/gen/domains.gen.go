@@ -205,11 +205,11 @@ type PageInput struct {
 
 // PartialBulkDeleteDomainInput defines model for PartialBulkDeleteDomainInput.
 type PartialBulkDeleteDomainInput struct {
-	// Ids UUIDs of the domains to soft delete. At least one, and a domain at most once.
-	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+	// Ids UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
-// PartialBulkDomainPayload Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the request.
+// PartialBulkDomainPayload Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all domains failed, so the client has to check failed.
 type PartialBulkDomainPayload struct {
 	// Failed The domains not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
@@ -229,20 +229,20 @@ type PartialBulkFailure struct {
 
 // PartialBulkPurgeDomainInput defines model for PartialBulkPurgeDomainInput.
 type PartialBulkPurgeDomainInput struct {
-	// Ids UUIDs of the domains to purge. At least one, and a domain at most once.
-	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+	// Ids UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
 // PartialBulkRestoreDomainInput defines model for PartialBulkRestoreDomainInput.
 type PartialBulkRestoreDomainInput struct {
-	// Ids UUIDs of the domains to restore. At least one, and a domain at most once.
-	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+	// Ids UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
 // PartialBulkUpdateDomainInput defines model for PartialBulkUpdateDomainInput.
 type PartialBulkUpdateDomainInput struct {
-	// Items The domains to update. At least one, and a domain at most once.
-	Items []PartialBulkUpdateDomainItemInput `json:"items" validate:"min=1,unique=Id,dive"`
+	// Items The domains to update. At least one and at most 100, and a domain at most once.
+	Items []PartialBulkUpdateDomainItemInput `json:"items" validate:"min=1,max=100,unique=Id,dive"`
 }
 
 // PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.

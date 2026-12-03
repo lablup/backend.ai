@@ -156,9 +156,9 @@ Added in 26.10.0. Input for updating several domains, each answered for separate
 """
 input PartialBulkUpdateDomainInput {
   """
-  The domains to update. At least one, and a domain at most once.
+  The domains to update. At least one and at most 100, and a domain at most once.
   """
-  items: [PartialBulkUpdateDomainItemInput!]! @goTag(key: "validate", value: "min=1,unique=ID,dive")
+  items: [PartialBulkUpdateDomainItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
 }
 
 """
@@ -166,9 +166,9 @@ Added in 26.10.0. Input for soft deleting several domains, each answered for sep
 """
 input PartialBulkDeleteDomainInput {
   """
-  UUIDs of the domains to soft delete. At least one, and a domain at most once.
+  UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
   """
-  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
 }
 
 """
@@ -176,9 +176,9 @@ Added in 26.10.0. Input for restoring several soft deleted domains, each answere
 """
 input PartialBulkRestoreDomainInput {
   """
-  UUIDs of the domains to restore. At least one, and a domain at most once.
+  UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
   """
-  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
 }
 
 """
@@ -186,13 +186,13 @@ Added in 26.10.0. Input for requesting the permanent deletion of several domains
 """
 input PartialBulkPurgeDomainInput {
   """
-  UUIDs of the domains to purge. At least one, and a domain at most once.
+  UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
   """
-  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
 }
 
 """
-Added in 26.10.0. Result of a partial bulk operation on domains. A domain that could not be processed is in `failed` and is not an error of the request.
+Added in 26.10.0. Result of a partial bulk operation on domains. A domain that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all domains failed, so the client has to check `failed`.
 """
 type PartialBulkDomainPayload {
   """
