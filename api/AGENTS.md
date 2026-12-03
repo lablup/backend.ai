@@ -9,7 +9,7 @@
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
-| `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot split once by `apischema split`. The entity's schema PR deletes its file |
+| `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot, split once into these files (Legacy split rules below). The entity's schema PR deletes its file |
 | `api/legacy/rest/v2/<tag>.yaml`, `components/<Schema>.yaml`, `root.yaml` | The `/v2` part of the REST snapshot split once. The entity's schema PR deletes its tag file and the schemas only that tag reached |
 
 `api/legacy/appproxy/` and `api/legacy/graphql/{schema,supergraph,v2-public-schema}.graphql` are not split.
@@ -17,7 +17,6 @@
 ## Commands
 
 ```
-go run ./tools/apischema split   # one-shot: snapshots -> api/legacy/graphql/v2, api/legacy/rest/v2
 go run ./tools/apischema check   # validate the schemas merged from the sources and the legacy files; exit 1 on a problem
 go run ./tools/apischema compat  # print the breaking changes against the snapshots; a report, exit 0
 go run ./tools/apischema merge   # write api/schema.graphql and api/openapi.yaml from the new sources
@@ -137,9 +136,9 @@ Enum:
 4. Run `go run ./tools/apischema check`, `go run ./tools/apischema compat` and `scripts/check-webui-relay.sh` (WebUI `v2`). Paste the output of the last two into the PR body.
 5. Add one work item to the WebUI epic for each breaking change `compat` prints, including each old status value and deprecated field the new schema leaves out. The WebUI is fixed on its `v2` branch, with pull requests whose base is `v2`.
 
-## Split rules
+## Legacy split rules
 
-`split` assigns the GraphQL types as follows; `check` does not depend on them.
+The legacy files were split once from the snapshots as follows. No tool splits them again.
 
 - An entity is an object type that implements `Node`.
 - A type goes to the entity whose name its words spell, starting at any word: `CreateUsersV2Input` goes to `UserV2`. The longest name wins. A plural is the singular, case is ignored, and `V2` may be left out.
@@ -148,5 +147,3 @@ Enum:
 - Scalars, directives, `schema`, federation names and what is left over go to `common.graphqls`. The root types are defined there; each entity adds its fields with `extend type Query`, `extend type Mutation`, `extend type Subscription`.
 
 REST: an operation goes to the file of its first tag, and `v2/deployments/revision-presets` is `deployments-revision-presets.yaml`. A schema one tag reaches is in that tag's file, and one that two or more reach is in `components/`. `$ref` values stay `#/components/schemas/<Name>`. Keys are written sorted.
-
-`split` re-merges what it wrote and fails when the result differs from the snapshot.

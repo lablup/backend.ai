@@ -1,0 +1,35 @@
+components:
+  schemas:
+    SearchInput:
+      properties:
+        limit:
+          default: 10
+          maximum: 9223372036854775807
+          type: integer
+        ratio:
+          default: 0.5
+          type: number
+      type: object
+    UserList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Page'
+          type: array
+      type: object
+paths:
+  /v2/users/search:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchInput'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+      tags:
+        - v2/users

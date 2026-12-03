@@ -1,0 +1,29 @@
+schema @link(url: "https://example.com") {
+  query: Query
+  mutation: Mutation
+}
+
+directive @key(fields: String!) on OBJECT
+
+scalar UUID
+
+interface Node {
+  id: ID!
+}
+
+type PageInfo {
+  hasNext: Boolean!
+}
+
+type _Service {
+  sdl: String!
+}
+
+type Query {
+  _service: _Service!
+  ping: String!
+}
+
+type Mutation {
+  noop: Boolean
+}

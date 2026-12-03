@@ -1,0 +1,5 @@
+Page:
+  properties:
+    total:
+      type: integer
+  type: object

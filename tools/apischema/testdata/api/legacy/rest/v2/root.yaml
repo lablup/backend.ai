@@ -1,0 +1,9 @@
+components:
+  securitySchemes:
+    TokenAuth:
+      scheme: bearer
+      type: http
+info:
+  title: T
+  version: "1"
+openapi: 3.1.0
