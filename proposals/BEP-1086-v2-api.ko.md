@@ -69,8 +69,8 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 | 지점 | Go 의 동작 |
 |---|---|
 | 빈 scope 목록 | 거부(Python 과 같음). scope 없는 조회는 admin 동작만 |
-| 페이지 방식 | offset 만 제공(`limit`, `offset`). cursor 는 사용하지 않으며, 필요한 엔티티는 search 옆의 별도 동작(`operations.md` 의 이름 표)으로 그 엔티티의 이슈가 정함 |
-| offset 기본값과 totalCount | Python 과 같음. limit 10, totalCount 는 같은 쿼리에서 계산 |
+| 페이지 방식 | offset(`limit`, `offset`)은 모든 엔티티가 제공. cursor 는 필요한 엔티티만 별도 동작(`operations.md` 의 이름 표)으로 제공하고, 제공하는 엔티티는 offset 도 제공 |
+| offset 기본값과 totalCount | Python 과 같음. limit 10, totalCount 는 페이지와 같은 SQL 한 문장에서 계산 |
 | 페이지 인자를 무시하던 GQL | `vfsStorages`, `objectStorages` 가 인자를 따르고 WebUI Epic 의 작업 항목이 됨 |
 | 멤버십 scope 의 원본 | `entity_memberships` 의 그래프 EXISTS. `association_groups_users` 는 읽지 않음 |
 
