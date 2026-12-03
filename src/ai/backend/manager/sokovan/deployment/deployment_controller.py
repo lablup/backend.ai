@@ -84,6 +84,7 @@ from ai.backend.manager.sokovan.deployment.types import (
 from ai.backend.manager.sokovan.deployment.validators import (
     DeploymentRevisionValidationContext,
     DeploymentRevisionValidator,
+    MountDestinationRule,
     RequiredResourceSlotRule,
 )
 from ai.backend.manager.sokovan.scheduling_controller import SchedulingController
@@ -146,6 +147,7 @@ class DeploymentController:
         self._deployment_revision_preset_repository = args.deployment_revision_preset_repository
         self._deployment_revision_validator = DeploymentRevisionValidator([
             RequiredResourceSlotRule(),
+            MountDestinationRule(),
         ])
 
     async def create_deployment(
@@ -317,8 +319,8 @@ class DeploymentController:
         res = await self._deployment_repository.update_endpoint_with_spec(updater)
         try:
             await self.mark_lifecycle_needed(DeploymentLifecycleType.CHECK_REPLICA)
-        except Exception as e:
-            log.error("Failed to mark deployment lifecycle needed: {}", e)
+        except Exception:
+            log.exception("Failed to mark deployment lifecycle needed")
         return res
 
     async def destroy_deployment(
