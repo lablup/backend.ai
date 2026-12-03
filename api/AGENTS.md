@@ -47,12 +47,12 @@ A root type left with no field in the merge is dropped from the merged schema. A
 - `internal/api/graphql/gqlgen.yml` lists `common.graphqls` only. `domain.graphqls` joins it in the implementation PR of the domain: gqlgen writes a resolver that panics with "not implemented" for each new field, and the root `Resolver` does not compile without those methods, so the schema and its resolvers come together.
 - A scalar of `common.graphqls` maps to a type with the marshal functions of gqlgen (`UUID` to `github.com/99designs/gqlgen/graphql.UUID`, `DateTime` to `graphql.Time`); `uuid.UUID` has none.
 - oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
-- The offset search of an entity answers `<X>Page { nodes: [<X>!]!, totalCount: Int! }` in GraphQL and a `<X>Page` schema with `nodes` and `total_count` in REST. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`, and a REST search body takes the `PageInput` schema. The cursor search follows the Relay Cursor Connections shape in `proposals/BEP-1086/operations.md`.
+- The offset search of an entity answers `<X>Page { items: [<X>!]!, totalCount: Int! }` in GraphQL and a `<X>Page` schema with `items` and `total_count` in REST. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`, and a REST search body takes the `PageInput` schema. The cursor search follows the Relay Cursor Connections shape in `proposals/BEP-1086/operations.md`.
 - The partial bulk writes follow `proposals/BEP-1086/bulk.md`: one `PartialBulk<X>Payload { successes, failed: [PartialBulkFailure!]! }` (REST `PartialBulk<X>Payload`) answers all of them. The input list has `min=1,max=100` and no repeated id: `unique` on a list of ids, `unique=ID` (GraphQL) or `unique=Id` (REST) on a list of items, written before `dive`. `apischema check` tries the rule on the generated Go field names.
 - The descriptions of the new GraphQL schema say `Added in 27.01.0`. A type moved from the legacy files does not keep its old version.
 - The creation time is `createdAt` and the modification time is `updatedAt` (REST `created_at`, `updated_at`), as the database columns. The legacy `modifiedAt` is renamed when the entity moves.
 - Before writing the schema of an entity anew, check the requirement and the actual users of each existing field, decide to keep, move or delete it, and put the table in the body of the schema PR.
-- A filter is two input types. `<X>Filter` holds the fields of the entity, spread out, and is reused by nested and relation fields. REST defines `<X>Filter` only when a request uses it. `Admin<X>Filter` is the filter of the top-level admin search: the same fields, `intent` and `AND`, `OR`, `NOT` (each `[Admin<X>Filter!]` with `min=1,dive`), in upper case in GraphQL and REST.
+- A filter is two input types. `<X>Filter` holds the fields of the entity, spread out, and is reused by nested and relation fields. REST defines `<X>Filter` only when a request uses it. `Admin<X>Filter` is the filter of the top-level admin search: the same fields, `desiredState` (REST `desired_state`) and `AND`, `OR`, `NOT` (each `[Admin<X>Filter!]` with `min=1,dive`), in upper case in GraphQL and REST.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
 
 ## Serving
@@ -132,7 +132,7 @@ Order:
 
 Enum:
 
-- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, intent, role, `OrderDirection`.
+- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, desired state, role, `OrderDirection`.
 - Write a value that grows by configuration or plugins, and a name a human chooses, as a string.
 - Adding a value to an output enum goes into the diff list of the schema PR and into the WebUI epic.
 

@@ -89,7 +89,7 @@ func TestRESTSearchPages(t *testing.T) {
 	h := frameAPI()
 	nodes := func(m map[string]any) []string {
 		var names []string
-		for _, it := range m["nodes"].([]any) {
+		for _, it := range m["items"].([]any) {
 			names = append(names, it.(map[string]any)["name"].(string))
 		}
 		return names
@@ -197,9 +197,9 @@ func TestGraphQLOperationResponds(t *testing.T) {
 		t.Fatalf("response = %v", got)
 	}
 
-	page := gql(t, h, `{ frames(limit: 2) { totalCount nodes { name } } }`)
+	page := gql(t, h, `{ frames(limit: 2) { totalCount items { name } } }`)
 	frames := page["data"].(map[string]any)["frames"].(map[string]any)
-	nodes := frames["nodes"].([]any)
+	nodes := frames["items"].([]any)
 	if frames["totalCount"] != float64(5) || len(nodes) != 2 {
 		t.Fatalf("response = %v", page)
 	}

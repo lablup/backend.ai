@@ -35,7 +35,7 @@ type ComplexityRoot struct {
 	}
 
 	FramePage struct {
-		Nodes      func(childComplexity int) int
+		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
 	}
 
@@ -83,12 +83,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Frame.Name(childComplexity), true
 
-	case "FramePage.nodes":
-		if e.ComplexityRoot.FramePage.Nodes == nil {
+	case "FramePage.items":
+		if e.ComplexityRoot.FramePage.Items == nil {
 			break
 		}
 
-		return e.ComplexityRoot.FramePage.Nodes(childComplexity), true
+		return e.ComplexityRoot.FramePage.Items(childComplexity), true
 	case "FramePage.totalCount":
 		if e.ComplexityRoot.FramePage.TotalCount == nil {
 			break
@@ -375,15 +375,6 @@ input DateTimeFilter {
 }
 
 """
-Added in 27.01.0. What the API recorded as the wanted lifetime of an entity: ` + "`" + `ACTIVE` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
-"""
-enum LifecycleIntent {
-  ACTIVE
-  DELETED
-  PURGED
-}
-
-"""
 Added in 27.01.0. One entity a partial bulk operation named and did not process.
 """
 type PartialBulkFailure {
@@ -417,7 +408,7 @@ type Frame implements Node {
 }
 
 type FramePage {
-  nodes: [Frame!]!
+  items: [Frame!]!
   totalCount: Int!
 }
 
@@ -471,8 +462,8 @@ func (ec *executionContext) childFields_Frame(ctx context.Context, field graphql
 
 func (ec *executionContext) childFields_FramePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "nodes":
-		return ec.fieldContext_FramePage_nodes(ctx, field)
+	case "items":
+		return ec.fieldContext_FramePage_items(ctx, field)
 	case "totalCount":
 		return ec.fieldContext_FramePage_totalCount(ctx, field)
 	}

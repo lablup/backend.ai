@@ -23,9 +23,9 @@ type Domain implements Node {
   """
   isDefault: Boolean!
   """
-  The deletion lifecycle of the domain.
+  What the API recorded as the wanted lifetime of the domain. Read only.
   """
-  lifecycle: DomainLifecycle!
+  desiredState: DomainDesiredState!
   """
   Time the domain was created.
   """
@@ -37,13 +37,12 @@ type Domain implements Node {
 }
 
 """
-Added in 27.01.0. The deletion lifecycle of a domain.
+Added in 27.01.0. The wanted lifetime of a domain: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
 """
-type DomainLifecycle {
-  """
-  What the API recorded as the wanted lifetime of the domain.
-  """
-  intent: LifecycleIntent!
+enum DomainDesiredState {
+  READY
+  DELETED
+  PURGED
 }
 
 """
@@ -53,7 +52,7 @@ type DomainPage {
   """
   The domains of the page.
   """
-  nodes: [Domain!]!
+  items: [Domain!]!
   """
   Number of domains that match the filter, not only those of the page.
   """
@@ -72,16 +71,16 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+Added in 27.01.0. Filter for the top-level domain search. The conditions that are set apply together. A domain whose `desiredState` is `DELETED` is left out unless `desiredState` lists it.
 """
 input AdminDomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
   """
-  Intents to include. Without it only `ACTIVE` domains match.
+  Desired states to include. Without it only `READY` domains match.
   """
-  intent: [LifecycleIntent!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   AND: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
@@ -128,7 +127,7 @@ input PurgeDomainInput {
 }
 
 """
-Added in 27.01.0. Result of a purge request. The worker finishes the purge, so the domain is returned with the intent `PURGED`.
+Added in 27.01.0. Result of a purge request. The worker finishes the purge, so the domain is returned with `desiredState` `PURGED`.
 """
 type PurgeDomainPayload {
   """
@@ -196,7 +195,7 @@ Added in 27.01.0. Result of a partial bulk operation on domains. A domain that c
 """
 type PartialBulkDomainPayload {
   """
-  The domains processed, as they stand after the request. After a purge request the intent is `PURGED`.
+  The domains processed, as they stand after the request. After a purge request `desiredState` is `PURGED`.
   """
   successes: [Domain!]!
   """
@@ -234,7 +233,7 @@ type Mutation {
   """
   restoreDomain(id: UUID!): Domain!
   """
-  Added in 27.01.0. Request the permanent deletion of a domain and its data (superadmin only). The request does not wait for the worker. Sending it again returns the same domain.
+  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. A domain whose `desiredState` is not `DELETED` and not `PURGED` answers a conflict. Sending it again returns the same domain.
   """
   adminPurgeDomain(input: PurgeDomainInput!): PurgeDomainPayload!
   """
@@ -250,7 +249,7 @@ type Mutation {
   """
   partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
   """
-  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker.
+  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker, and a domain that is not soft deleted is in `failed` with a conflict.
   """
   adminPartialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
 }

@@ -139,13 +139,13 @@ components:
       type: object
     FramePage:
       properties:
-        nodes:
+        items:
           items:
             $ref: '#/components/schemas/Frame'
           type: array
         totalCount:
           type: integer
       required:
-        - nodes
+        - items
         - totalCount
       type: object

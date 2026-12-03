@@ -16,21 +16,21 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for LifecycleIntent.
+// Defines values for DomainDesiredState.
 const (
-	Active  LifecycleIntent = "active"
-	Deleted LifecycleIntent = "deleted"
-	Purged  LifecycleIntent = "purged"
+	Deleted DomainDesiredState = "deleted"
+	Purged  DomainDesiredState = "purged"
+	Ready   DomainDesiredState = "ready"
 )
 
-// Valid indicates whether the value is a known member of the LifecycleIntent enum.
-func (e LifecycleIntent) Valid() bool {
+// Valid indicates whether the value is a known member of the DomainDesiredState enum.
+func (e DomainDesiredState) Valid() bool {
 	switch e {
-	case Active:
-		return true
 	case Deleted:
 		return true
 	case Purged:
+		return true
+	case Ready:
 		return true
 	default:
 		return false
@@ -55,7 +55,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. A domain whose desired_state is deleted is left out unless desired_state lists it.
 type AdminDomainFilter struct {
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	NOT *[]AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
@@ -71,13 +71,13 @@ type AdminDomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
+	// DesiredState Desired states to include. Without it only ready domains match.
+	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Intent Intents to include. Without it only active domains match.
-	Intent *[]LifecycleIntent `json:"intent,omitempty" validate:"omitnil,min=1"`
 
 	// Name Comprehensive string field filter supporting multiple match operations.
 	//
@@ -92,7 +92,7 @@ type AdminDomainFilter struct {
 
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the top-level domain search. The conditions that are set apply together. A domain with the intent deleted is left out unless intent lists it.
+	// Filter Filter for the top-level domain search. The conditions that are set apply together. A domain whose desired_state is deleted is left out unless desired_state lists it.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -134,14 +134,14 @@ type Domain struct {
 	// Description Description of the domain.
 	Description *string `json:"description"`
 
+	// DesiredState The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
+	DesiredState DomainDesiredState `json:"desired_state"`
+
 	// Id UUID of the domain.
 	Id openapi_types.UUID `json:"id"`
 
 	// IsDefault Whether this is the default domain. At most one domain carries the marker.
 	IsDefault bool `json:"is_default"`
-
-	// Lifecycle The deletion lifecycle of a domain.
-	Lifecycle DomainLifecycle `json:"lifecycle"`
 
 	// Name Domain name, unique across the system.
 	Name string `json:"name"`
@@ -150,11 +150,8 @@ type Domain struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// DomainLifecycle The deletion lifecycle of a domain.
-type DomainLifecycle struct {
-	// Intent What the API recorded as the wanted lifetime of an entity: active (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
-	Intent LifecycleIntent `json:"intent"`
-}
+// DomainDesiredState The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
+type DomainDesiredState string
 
 // DomainOrderBy Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
@@ -170,7 +167,7 @@ type DomainOrderBy struct {
 
 // DomainPage One page of domains.
 type DomainPage struct {
-	Nodes []Domain `json:"nodes"`
+	Items []Domain `json:"items"`
 
 	// TotalCount Number of domains that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
@@ -187,9 +184,6 @@ type FieldError struct {
 	// Rule The rule the field broke, for example min, max, email.
 	Rule string `json:"rule"`
 }
-
-// LifecycleIntent What the API recorded as the wanted lifetime of an entity: active (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
-type LifecycleIntent string
 
 // OrderDirection Order direction for sorting.
 type OrderDirection string
@@ -214,7 +208,7 @@ type PartialBulkDomainPayload struct {
 	// Failed The domains not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The domains processed, as they stand after the request. After a purge request the intent is purged.
+	// Successes The domains processed, as they stand after the request. After a purge request desired_state is purged.
 	Successes []Domain `json:"successes"`
 }
 
@@ -406,7 +400,7 @@ type ServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain that is not soft deleted is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -415,7 +409,7 @@ type ServerInterface interface {
 	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-update)
 	PartialBulkUpdateDomain(w http.ResponseWriter, r *http.Request)
-	// AdminPurgeDomain Request the permanent deletion of a domain (superadmin only). The request does not wait for the worker.
+	// AdminPurgeDomain Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
 	// (POST /v2/domains/purge)
 	AdminPurgeDomain(w http.ResponseWriter, r *http.Request)
 	// AdminSearchDomains Search domains (superadmin only). With no limit the page has 10 domains.
@@ -1053,6 +1047,20 @@ func (response AdminPurgeDomain404ApplicationProblemPlusJSONResponse) VisitAdmin
 	return err
 }
 
+type AdminPurgeDomain409ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminPurgeDomain409ApplicationProblemPlusJSONResponse) VisitAdminPurgeDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminSearchDomainsRequestObject struct {
 	Body *AdminSearchDomainsJSONRequestBody
 }
@@ -1368,7 +1376,7 @@ type StrictServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain that is not soft deleted is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(ctx context.Context, request AdminPartialBulkPurgeDomainRequestObject) (AdminPartialBulkPurgeDomainResponseObject, error)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -1377,7 +1385,7 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-update)
 	PartialBulkUpdateDomain(ctx context.Context, request PartialBulkUpdateDomainRequestObject) (PartialBulkUpdateDomainResponseObject, error)
-	// AdminPurgeDomain Request the permanent deletion of a domain (superadmin only). The request does not wait for the worker.
+	// AdminPurgeDomain Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
 	// (POST /v2/domains/purge)
 	AdminPurgeDomain(ctx context.Context, request AdminPurgeDomainRequestObject) (AdminPurgeDomainResponseObject, error)
 	// AdminSearchDomains Search domains (superadmin only). With no limit the page has 10 domains.

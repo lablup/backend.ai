@@ -52,7 +52,7 @@ type FrameOwnerInput struct {
 }
 
 type FramePage struct {
-	Nodes      []*Frame `json:"nodes"`
+	Items      []*Frame `json:"items"`
 	TotalCount int      `json:"totalCount"`
 }
 
@@ -122,64 +122,6 @@ type UUIDFilter struct {
 	In        []uuid.UUID `json:"in,omitempty"`
 	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
-}
-
-// Added in 27.01.0. What the API recorded as the wanted lifetime of an entity: `ACTIVE` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
-type LifecycleIntent string
-
-const (
-	LifecycleIntentActive  LifecycleIntent = "ACTIVE"
-	LifecycleIntentDeleted LifecycleIntent = "DELETED"
-	LifecycleIntentPurged  LifecycleIntent = "PURGED"
-)
-
-var AllLifecycleIntent = []LifecycleIntent{
-	LifecycleIntentActive,
-	LifecycleIntentDeleted,
-	LifecycleIntentPurged,
-}
-
-func (e LifecycleIntent) IsValid() bool {
-	switch e {
-	case LifecycleIntentActive, LifecycleIntentDeleted, LifecycleIntentPurged:
-		return true
-	}
-	return false
-}
-
-func (e LifecycleIntent) String() string {
-	return string(e)
-}
-
-func (e *LifecycleIntent) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-
-	*e = LifecycleIntent(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid LifecycleIntent", str)
-	}
-	return nil
-}
-
-func (e LifecycleIntent) MarshalGQL(w io.Writer) {
-	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
-}
-
-func (e *LifecycleIntent) UnmarshalJSON(b []byte) error {
-	s, err := strconv.Unquote(string(b))
-	if err != nil {
-		return err
-	}
-	return e.UnmarshalGQL(s)
-}
-
-func (e LifecycleIntent) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	e.MarshalGQL(&buf)
-	return buf.Bytes(), nil
 }
 
 // Added in 27.01.0. Sort direction for ordering

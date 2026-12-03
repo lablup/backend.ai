@@ -143,22 +143,22 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
-// An empty intent list matches nothing, so the filter rejects it.
-func TestFilterRejectsEmptyIntent(t *testing.T) {
-	active := gen.LifecycleIntent("ACTIVE")
+// An empty desiredState list matches nothing, so the filter rejects it.
+func TestFilterRejectsEmptyDesiredState(t *testing.T) {
+	ready := gen.DomainDesiredState("ready")
 	cases := []struct {
 		name string
 		in   gen.AdminDomainFilter
 		ok   bool
 	}{
 		{"unset", gen.AdminDomainFilter{}, true},
-		{"one", gen.AdminDomainFilter{Intent: &[]gen.LifecycleIntent{active}}, true},
-		{"empty", gen.AdminDomainFilter{Intent: &[]gen.LifecycleIntent{}}, false},
+		{"one", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{ready}}, true},
+		{"empty", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{}}, false},
 		{"AND of one", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{{}}}, true},
 		{"empty AND", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{}}, false},
 		{"empty OR", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{}}, false},
 		{"empty NOT", gen.AdminDomainFilter{NOT: &[]gen.AdminDomainFilter{}}, false},
-		{"empty intent in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{{Intent: &[]gen.LifecycleIntent{}}}}, false},
+		{"empty desired state in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{{DesiredState: &[]gen.DomainDesiredState{}}}}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {

@@ -1,9 +1,0 @@
-LifecycleIntent:
-  description: >-
-    What the API recorded as the wanted lifetime of an entity: active (kept), deleted
-    (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
-  enum:
-    - active
-    - deleted
-    - purged
-  type: string

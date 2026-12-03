@@ -278,15 +278,6 @@ input DateTimeFilter {
 }
 
 """
-Added in 27.01.0. What the API recorded as the wanted lifetime of an entity: ` + "`" + `ACTIVE` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
-"""
-enum LifecycleIntent {
-  ACTIVE
-  DELETED
-  PURGED
-}
-
-"""
 Added in 27.01.0. One entity a partial bulk operation named and did not process.
 """
 type PartialBulkFailure {
