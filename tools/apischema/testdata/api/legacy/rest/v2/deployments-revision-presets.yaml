@@ -1,0 +1,8 @@
+paths:
+  /v2/deployments/revision-presets/{id}:
+    get:
+      parameters:
+        - in: path
+          name: id
+      tags:
+        - v2/deployments/revision-presets

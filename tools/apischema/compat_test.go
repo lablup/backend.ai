@@ -224,7 +224,7 @@ func TestCompatRESTNonBreaking(t *testing.T) {
 	}
 }
 
-func TestCompatZeroRightAfterSplit(t *testing.T) {
+func TestCompatZeroOnTheLegacyFiles(t *testing.T) {
 	root := setup(t)
 	changes, err := compatChanges(root)
 	if err != nil || len(changes) != 0 {

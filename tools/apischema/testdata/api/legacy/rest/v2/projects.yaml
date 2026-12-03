@@ -1,0 +1,18 @@
+components:
+  schemas:
+    ProjectList:
+      properties:
+        page:
+          $ref: '#/components/schemas/Page'
+      type: object
+paths:
+  /v2/projects/search:
+    post:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+      tags:
+        - v2/projects

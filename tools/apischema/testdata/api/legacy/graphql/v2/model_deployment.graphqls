@@ -1,0 +1,22 @@
+type ModelDeployment implements Node {
+  id: ID!
+  status: DeploymentStatus!
+  detail: DeploymentDetail
+  page: PageInfo
+  owner: UserV2
+}
+
+enum DeploymentStatus {
+  READY
+}
+
+"""
+Only the deployment refers to this.
+"""
+type DeploymentDetail {
+  note: String
+}
+
+extend type Query {
+  deployment(id: ID!): ModelDeployment
+}

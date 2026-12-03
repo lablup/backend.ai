@@ -1,10 +1,9 @@
-// Command apischema splits the legacy API schema snapshots into per-entity and
-// per-tag files, checks that the schema sources and the legacy files together
-// are valid, and compares them with the snapshots for breaking changes.
+// Command apischema checks that the schema sources and the legacy files
+// together are valid, and compares them with the snapshots for breaking
+// changes.
 //
 // Usage, from the repository root:
 //
-//	go run ./tools/apischema split [--root <dir>]
 //	go run ./tools/apischema check [--root <dir>]
 //	go run ./tools/apischema compat [--root <dir>]
 //	go run ./tools/apischema relay-schema --out <file> [--root <dir>]
@@ -33,7 +32,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: apischema split|check|compat|relay-schema|bundle|merge")
+		return fmt.Errorf("usage: apischema check|compat|relay-schema|bundle|merge")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	root := fs.String("root", ".", "repository root")
@@ -44,14 +43,6 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
-	case "split":
-		if err := gqlSplit(*root); err != nil {
-			return fmt.Errorf("graphql: %w", err)
-		}
-		if err := restSplit(*root); err != nil {
-			return fmt.Errorf("openapi: %w", err)
-		}
-		return nil
 	case "check":
 		return check(*root)
 	case "merge":
