@@ -17,23 +17,11 @@ import pytest
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.common.contexts.user import with_user
 from ai.backend.common.data.endpoint.types import EndpointLifecycle, ScalingState
-<<<<<<< HEAD
-=======
-from ai.backend.common.data.entity.auto_scaling_rule import AutoScalingRuleID
-from ai.backend.common.data.entity.deployment import DeploymentID
-from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
-from ai.backend.common.data.entity.domain import DomainID
-from ai.backend.common.data.entity.image import ImageID
-from ai.backend.common.data.entity.replica_group import ReplicaGroupID
-from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
-from ai.backend.common.data.entity.vfolder import VFolderUUID
->>>>>>> e5fe5d97a (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
 from ai.backend.common.data.model_deployment.types import DeploymentStrategy
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
     MintEndpointTokenResponse,
 )
-<<<<<<< HEAD
 from ai.backend.common.dto.manager.v2.deployment.types import IntOrPercent
 from ai.backend.common.identifier.deployment import DeploymentID
 from ai.backend.common.identifier.deployment_revision import DeploymentRevisionID
@@ -41,21 +29,18 @@ from ai.backend.common.identifier.image import ImageID
 from ai.backend.common.identifier.replica_group import ReplicaGroupID
 from ai.backend.common.identifier.runtime_variant import RuntimeVariantID
 from ai.backend.common.identifier.vfolder import VFolderUUID
-from ai.backend.common.types import ClusterMode, MountPermission, ResourceSlot
+from ai.backend.common.types import (
+    AutoScalingMetricSource,
+    ClusterMode,
+    MountPermission,
+    ResourceSlot,
+)
 from ai.backend.manager.actions.validators import ActionValidators
 from ai.backend.manager.actions.validators.rbac import RBACValidators
 from ai.backend.manager.actions.validators.rbac.bulk import BulkActionRBACValidator
 from ai.backend.manager.actions.validators.rbac.scope import ScopeActionRBACValidator
 from ai.backend.manager.actions.validators.rbac.single_entity import (
     SingleEntityActionRBACValidator,
-=======
-from ai.backend.common.schema.deployment import BlueGreenSpec, IntOrPercent, RollingUpdateSpec
-from ai.backend.common.types import (
-    AutoScalingMetricSource,
-    ClusterMode,
-    MountPermission,
-    ResourceSlot,
->>>>>>> e5fe5d97a (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
 )
 from ai.backend.manager.clients.appproxy.client import AppProxyClient, AppProxyClientPool
 from ai.backend.manager.data.deployment.access_token import ModelDeploymentAccessTokenCreator
@@ -85,9 +70,9 @@ from ai.backend.manager.data.deployment.types import (
     ResourceConfigData,
     ResourceSpec,
 )
-<<<<<<< HEAD
 from ai.backend.manager.data.deployment.upserter import DeploymentPolicyUpserter
 from ai.backend.manager.data.resource.types import ScalingGroupProxyTarget
+from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.models.deployment_policy import (
     BlueGreenSpec,
     RollingUpdateSpec,
@@ -99,28 +84,11 @@ from ai.backend.manager.repositories.deployment.creators import EndpointTokenCre
 from ai.backend.manager.services.deployment.actions.access_token.create_access_token import (
     CreateAccessTokenAction,
 )
-from ai.backend.manager.services.deployment.actions.deployment_policy import (
-    SearchDeploymentPoliciesAction,
-=======
-from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
-from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.models.deployment_policy.upserters import DeploymentPolicyUpserter
-from ai.backend.manager.models.endpoint.creators import EndpointTokenCreator
-from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.repositories.agent.repository import AgentRepository
-from ai.backend.manager.repositories.base.querier import BatchQuerier
-from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
-from ai.backend.manager.services.deployment.actions.access_token.create_access_token import (
-    CreateAccessTokenAction,
-)
-from ai.backend.manager.services.deployment.actions.auto_scaling_rule.partial_bulk_update_auto_scaling_rules import (
-    PartialBulkUpdateAutoScalingRulesAction,
-)
 from ai.backend.manager.services.deployment.actions.auto_scaling_rule.update_auto_scaling_rule import (
     UpdateAutoScalingRuleAction,
 )
-from ai.backend.manager.services.deployment.actions.deployment_policy.upsert_deployment_policy import (
->>>>>>> e5fe5d97a (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
+from ai.backend.manager.services.deployment.actions.deployment_policy import (
+    SearchDeploymentPoliciesAction,
     UpsertDeploymentPolicyAction,
 )
 from ai.backend.manager.services.deployment.actions.model_revision.add_model_revision import (
@@ -132,12 +100,8 @@ from ai.backend.manager.services.deployment.service import (
     _convert_deployment_info_to_data,
     _convert_deployment_info_to_legacy_data,
 )
-<<<<<<< HEAD
 from ai.backend.manager.sokovan.deployment import DeploymentController
-=======
-from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
 from ai.backend.manager.types import OptionalState, TriState
->>>>>>> e5fe5d97a (fix(BAI-1746): reject an auto-scaling rule with min_replicas above max_replicas (#17467))
 
 
 class DeploymentServiceBaseFixtures:
@@ -866,7 +830,6 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
     async def test_min_greater_than_max_after_the_update_is_rejected(
         self,
         deployment_service: DeploymentService,
-        endpoint_id: uuid.UUID,
         repository_with_rule: MagicMock,
         rule_id: uuid.UUID,
         modifier: ModelDeploymentAutoScalingRuleModifier,
@@ -874,7 +837,6 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
         with pytest.raises(InvalidAPIParameters):
             await deployment_service.update_auto_scaling_rule(
                 UpdateAutoScalingRuleAction(
-                    deployment_id=DeploymentID(endpoint_id),
                     auto_scaling_rule_id=rule_id,
                     modifier=modifier,
                 )
@@ -896,43 +858,15 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
     async def test_valid_bounds_after_the_update_are_saved(
         self,
         deployment_service: DeploymentService,
-        endpoint_id: uuid.UUID,
         repository_with_rule: MagicMock,
         rule_id: uuid.UUID,
         modifier: ModelDeploymentAutoScalingRuleModifier,
     ) -> None:
         await deployment_service.update_auto_scaling_rule(
             UpdateAutoScalingRuleAction(
-                deployment_id=DeploymentID(endpoint_id),
                 auto_scaling_rule_id=rule_id,
                 modifier=modifier,
             )
         )
 
         repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once()
-
-    async def test_bulk_update_refuses_only_the_rule_whose_bounds_cross(
-        self,
-        deployment_service: DeploymentService,
-        repository_with_rule: MagicMock,
-    ) -> None:
-        crossing = AutoScalingRuleID(uuid.uuid4())
-        valid = AutoScalingRuleID(uuid.uuid4())
-        valid_modifier = ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(3))
-
-        result = await deployment_service.partial_bulk_update_auto_scaling_rules(
-            PartialBulkUpdateAutoScalingRulesAction(
-                modifiers={
-                    crossing: ModelDeploymentAutoScalingRuleModifier(
-                        min_replicas=TriState.update(4)
-                    ),
-                    valid: valid_modifier,
-                }
-            )
-        )
-
-        assert isinstance(result.errors[crossing], InvalidAPIParameters)
-        assert set(result.successes) == {valid}
-        repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once_with(
-            valid, valid_modifier
-        )
