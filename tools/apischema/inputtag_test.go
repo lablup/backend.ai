@@ -61,6 +61,8 @@ func TestCheckRESTInputTags(t *testing.T) {
 		{"tag without maxLength", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: max=64\n", "the validate tag has max=64 but the schema has no maxLength"},
 		{"minimum differs", "          type: integer\n          minimum: 0\n          x-oapi-codegen-extra-tags:\n            validate: min=1\n", "minimum 0 differs from min=1"},
 		{"list of objects without dive", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3\n          maxItems: 3\n", "a list of objects needs `dive`"},
+		{"unknown rule name", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: mn=1\n", "is not usable"},
+		{"parameter that is not a number", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: min=1,max=abc\n", "is not usable"},
 		{"list of objects with dive", "          type: array\n          maxItems: 3\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3,dive\n", ""},
 	}
 	for _, tt := range tests {
@@ -109,6 +111,32 @@ func TestCheckGQLInputListDives(t *testing.T) {
 				t.Fatalf("check failed: %v", err)
 			case !tt.ok && (err == nil || !strings.Contains(err.Error(), "CreateThing.things: a list of input objects needs `dive`")):
 				t.Fatalf("check = %v, want the dive problem", err)
+			}
+		})
+	}
+}
+
+func TestCheckGQLTagSyntax(t *testing.T) {
+	tests := []struct {
+		name string
+		tag  string
+		ok   bool
+	}{
+		{"valid", "min=1,max=64", true},
+		{"unknown rule", "mn=1", false},
+		{"bad parameter", "min=1,max=abc", false},
+		{"valid format", "email,max=254", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := setup(t)
+			writeNewGQL(t, root, "thing.graphqls", "directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION\n\ninput CreateThing {\n  name: String! @goTag(key: \"validate\", value: \""+tt.tag+"\")\n}\n")
+			err := run([]string{"check", "--root", root})
+			switch {
+			case tt.ok && err != nil:
+				t.Fatalf("check failed: %v", err)
+			case !tt.ok && (err == nil || !strings.Contains(err.Error(), "is not usable")):
+				t.Fatalf("check = %v, want a tag problem", err)
 			}
 		})
 	}

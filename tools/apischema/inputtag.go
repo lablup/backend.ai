@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -89,6 +90,55 @@ func tagExempt() map[string]string {
 	}
 }
 
+// tagSyntaxProblem returns why validator cannot use the tag value, or "". validator panics
+// on a rule name it does not know and on a parameter it cannot read, at the first request;
+// here the panic is caught. sample is a value of the Go type of the field.
+func tagSyntaxProblem(tag string, sample any) (problem string) {
+	defer func() {
+		if r := recover(); r != nil {
+			problem = fmt.Sprint(r)
+		}
+	}()
+	_ = validator.New(validator.WithRequiredStructEnabled()).Var(sample, tag)
+	return ""
+}
+
+// restSample is a value of the Go type oapi-codegen makes of a property type.
+func restSample(typ string) any {
+	switch typ {
+	case "string":
+		return "a"
+	case "integer":
+		return 1
+	case "number":
+		return 1.5
+	case "boolean":
+		return true
+	case "array":
+		return []string{"a"}
+	}
+	return struct{}{}
+}
+
+// gqlSample is a value of the Go type gqlgen makes of an input field type.
+func gqlSample(doc *ast.SchemaDocument, t *ast.Type) any {
+	if t.Elem != nil {
+		return []string{"a"}
+	}
+	switch t.NamedType {
+	case "Int":
+		return 1
+	case "Float":
+		return 1.5
+	case "Boolean":
+		return true
+	}
+	if d := doc.Definitions.ForName(t.NamedType); d != nil && d.Kind == ast.InputObject {
+		return struct{}{}
+	}
+	return "a"
+}
+
 // inputTagProblems checks the properties of the schemas a request body reaches in the
 // new sources: a documented bound and the validate tag (`x-oapi-codegen-extra-tags`)
 // state the same bound, and a list of objects dives.
@@ -113,14 +163,20 @@ func inputTagProblems(doc object) []string {
 	exempt := tagExempt()
 	var out []string
 	for _, sn := range sortedKeys(schemas) {
-		if _, skip := exempt[sn]; skip || !reached[sn] {
-			continue
-		}
 		s, _ := schemas[sn].(object)
 		props, _ := s["properties"].(object)
+		_, skip := exempt[sn]
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
-			out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
+			extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+			if tag, ok := extra[tagKey].(string); ok {
+				if msg := tagSyntaxProblem(tag, restSample(fmt.Sprint(p["type"]))); msg != "" {
+					out = append(out, fmt.Sprintf("openapi: %s.%s: the %s tag %q is not usable: %s", sn, pn, tagKey, tag, msg))
+				}
+			}
+			if !skip && reached[sn] {
+				out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
+			}
 		}
 	}
 	return out
@@ -170,6 +226,11 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 			continue
 		}
 		for _, f := range d.Fields {
+			if tag, ok := gqlValidateTag(f); ok {
+				if msg := tagSyntaxProblem(tag, gqlSample(doc, f.Type)); msg != "" {
+					out = append(out, fmt.Sprintf("graphql: %s.%s: the @goTag %s %q is not usable: %s", d.Name, f.Name, tagKey, tag, msg))
+				}
+			}
 			if f.Type.Elem == nil {
 				continue
 			}
@@ -185,15 +246,21 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 	return out
 }
 
-func gqlTagDives(f *ast.FieldDefinition) bool {
+// gqlValidateTag returns the value of the @goTag(key: "validate") of an input field.
+func gqlValidateTag(f *ast.FieldDefinition) (string, bool) {
 	for _, dir := range f.Directives {
 		if dir.Name != "goTag" {
 			continue
 		}
 		key, value := dir.Arguments.ForName("key"), dir.Arguments.ForName("value")
-		if key != nil && value != nil && key.Value.Raw == tagKey && parseTag(value.Value.Raw).dive {
-			return true
+		if key != nil && value != nil && key.Value.Raw == tagKey {
+			return value.Value.Raw, true
 		}
 	}
-	return false
+	return "", false
+}
+
+func gqlTagDives(f *ast.FieldDefinition) bool {
+	tag, ok := gqlValidateTag(f)
+	return ok && parseTag(tag).dive
 }

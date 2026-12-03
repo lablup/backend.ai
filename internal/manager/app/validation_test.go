@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -288,5 +289,42 @@ func TestRejectionShowsNoInputValue(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "request_validate_bad-request") {
 		t.Fatalf("the failure was not logged: %s", logs.String())
+	}
+}
+
+// failingCreate returns an error without an errcode whose text must not reach the client.
+type failingCreate struct{ frametest.Ops }
+
+func (failingCreate) Create(context.Context, frametest.CreateInput) (frametest.Frame, error) {
+	return frametest.Frame{}, errors.New("INTERNAL dsn=postgres://u:pw@db")
+}
+
+// A client names the first element of the error path with an alias. An internal error
+// answers the same with or without an alias named `variable`.
+func TestAliasDoesNotChangeAnInternalError(t *testing.T) {
+	h := frameAPIWith(failingCreate{frametest.NewMemory()})
+	for _, alias := range []string{"", "variable: ", "input: "} {
+		got := gql(t, h, `mutation { `+alias+`createFrame(input: {name: "a"}) { id } }`)
+		e := got["errors"].([]any)[0].(map[string]any)
+		if code := e["extensions"].(map[string]any)["code"]; code != "server_handle_internal" {
+			t.Fatalf("alias %q: code = %v", alias, code)
+		}
+		if e["message"] != "Internal Server Error" {
+			t.Fatalf("alias %q: message = %v", alias, e["message"])
+		}
+	}
+}
+
+func TestVariableCoercionFailureIsARequestError(t *testing.T) {
+	h, spy := newSpyAPI()
+	for _, body := range []string{`{"name":"a","size":"x"}`, `{"name":{"k":"v"}}`, `{"name":"a","unknown":1}`} {
+		got := gqlCreate(t, h, body)
+		e := got["errors"].([]any)[0].(map[string]any)
+		if code := e["extensions"].(map[string]any)["code"]; code != "request_parse_bad-request" {
+			t.Fatalf("%s: code = %v", body, code)
+		}
+	}
+	if spy.creates != 0 {
+		t.Fatal("the operation ran")
 	}
 }

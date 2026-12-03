@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/99designs/gqlgen/graphql"
-	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
@@ -53,8 +52,9 @@ func ErrorPresenter(ctx context.Context, err error) *gqlerror.Error {
 		// A parse or validation error of the request, not an error of a resolver.
 		return out
 	}
-	if e == nil && out.Path[0] == ast.PathName("variable") {
-		// A variable that does not coerce to its type: a missing or null required input field.
+	if e == nil && graphql.GetFieldContext(ctx) == nil {
+		// No field is executing: a variable that does not coerce to its type (a missing or
+		// null required input field). The path is not a signal, a client names it with an alias.
 		err = errcode.NewSystem(validate.Domain, "parse", errcode.InvalidInput).WithMsg(out.Message).Wrap(err)
 	}
 	status, body := problem.Of(err)
