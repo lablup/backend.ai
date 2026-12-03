@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
+	"github.com/99designs/gqlgen/codegen/templates"
 	"github.com/go-playground/validator/v10"
+	"github.com/oapi-codegen/oapi-codegen/v2/pkg/codegen"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -103,8 +106,33 @@ func tagSyntaxProblem(tag string, sample any) (problem string) {
 	return ""
 }
 
-// restSample is a value of the Go type oapi-codegen makes of a property type.
-func restSample(typ string) any {
+// structSlice is a list of one struct whose fields carry the given Go names, so a rule
+// that names an element field (`unique=ID`) can be tried.
+func structSlice(names []string) any {
+	fields := make([]reflect.StructField, 0, len(names))
+	for _, n := range names {
+		fields = append(fields, reflect.StructField{Name: n, Type: reflect.TypeOf("")})
+	}
+	st := reflect.StructOf(fields)
+	return reflect.Append(reflect.MakeSlice(reflect.SliceOf(st), 0, 1), reflect.New(st).Elem()).Interface()
+}
+
+// restSample is a value of the Go type oapi-codegen makes of a property. A list of objects
+// has the fields of the object, named as oapi-codegen names them.
+func restSample(schemas object, p object) any {
+	typ := fmt.Sprint(p["type"])
+	if typ == "array" && itemsAreObjects(schemas, p) {
+		items, _ := p["items"].(object)
+		if ref, ok := items["$ref"].(string); ok {
+			items, _ = schemas[strings.TrimPrefix(ref, schemaRefPfx)].(object)
+		}
+		props, _ := items["properties"].(object)
+		names := make([]string, 0, len(props))
+		for _, n := range sortedKeys(props) {
+			names = append(names, codegen.SchemaNameToTypeName(n))
+		}
+		return structSlice(names)
+	}
 	switch typ {
 	case "string":
 		return "a"
@@ -123,6 +151,13 @@ func restSample(typ string) any {
 // gqlSample is a value of the Go type gqlgen makes of an input field type.
 func gqlSample(doc *ast.SchemaDocument, t *ast.Type) any {
 	if t.Elem != nil {
+		if d := doc.Definitions.ForName(t.Elem.NamedType); d != nil && d.Kind == ast.InputObject {
+			names := make([]string, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				names = append(names, templates.ToGo(f.Name))
+			}
+			return structSlice(names)
+		}
 		return []string{"a"}
 	}
 	switch t.NamedType {
@@ -173,7 +208,7 @@ func inputTagProblems(doc object) []string {
 			p, _ := props[pn].(object)
 			extra, _ := p["x-oapi-codegen-extra-tags"].(object)
 			if tag, ok := extra[tagKey].(string); ok {
-				if msg := tagSyntaxProblem(tag, restSample(fmt.Sprint(p["type"]))); msg != "" {
+				if msg := tagSyntaxProblem(tag, restSample(schemas, p)); msg != "" {
 					out = append(out, fmt.Sprintf("openapi: %s.%s: the %s tag %q is not usable: %s", sn, pn, tagKey, tag, msg))
 				}
 			}

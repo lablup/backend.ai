@@ -43,6 +43,11 @@ type ComplexityRoot struct {
 		CreateFrame func(childComplexity int, input CreateFrameInput) int
 	}
 
+	PartialBulkFailure struct {
+		ID      func(childComplexity int) int
+		Message func(childComplexity int) int
+	}
+
 	Query struct {
 		Frame  func(childComplexity int, id string) int
 		Frames func(childComplexity int, limit *int, offset *int) int
@@ -102,6 +107,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateFrame(childComplexity, args["input"].(CreateFrameInput)), true
+
+	case "PartialBulkFailure.id":
+		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.ID(childComplexity), true
+	case "PartialBulkFailure.message":
+		if e.ComplexityRoot.PartialBulkFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.Message(childComplexity), true
 
 	case "Query.frame":
 		if e.ComplexityRoot.Query.Frame == nil {
@@ -363,6 +381,20 @@ enum LifecycleIntent {
   ACTIVE
   DELETED
   PURGED
+}
+
+"""
+Added in 26.10.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
 }
 
 type Query {

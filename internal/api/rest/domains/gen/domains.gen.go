@@ -203,6 +203,57 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
+// PartialBulkDeleteDomainInput defines model for PartialBulkDeleteDomainInput.
+type PartialBulkDeleteDomainInput struct {
+	// Ids UUIDs of the domains to soft delete. At least one, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+}
+
+// PartialBulkDomainPayload Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the request.
+type PartialBulkDomainPayload struct {
+	// Failed The domains not processed, each with the reason.
+	Failed []PartialBulkFailure `json:"failed"`
+
+	// Successes The domains processed, as they stand after the request. After a purge request the intent is purged.
+	Successes []Domain `json:"successes"`
+}
+
+// PartialBulkFailure One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// Id ID of the entity the failed item named.
+	Id openapi_types.UUID `json:"id"`
+
+	// Message Reason the item failed.
+	Message string `json:"message"`
+}
+
+// PartialBulkPurgeDomainInput defines model for PartialBulkPurgeDomainInput.
+type PartialBulkPurgeDomainInput struct {
+	// Ids UUIDs of the domains to purge. At least one, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+}
+
+// PartialBulkRestoreDomainInput defines model for PartialBulkRestoreDomainInput.
+type PartialBulkRestoreDomainInput struct {
+	// Ids UUIDs of the domains to restore. At least one, and a domain at most once.
+	Ids []openapi_types.UUID `json:"ids" validate:"min=1,unique"`
+}
+
+// PartialBulkUpdateDomainInput defines model for PartialBulkUpdateDomainInput.
+type PartialBulkUpdateDomainInput struct {
+	// Items The domains to update. At least one, and a domain at most once.
+	Items []PartialBulkUpdateDomainItemInput `json:"items" validate:"min=1,unique=Id,dive"`
+}
+
+// PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.
+type PartialBulkUpdateDomainItemInput struct {
+	// Id UUID of the domain to update.
+	Id openapi_types.UUID `json:"id"`
+
+	// Input A field left out stays as it is and a field sent as null is cleared where the field allows it.
+	Input UpdateDomainInput `json:"input"`
+}
+
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
 	// Data Extra data of a problem.
@@ -326,6 +377,18 @@ type UpdateDomainInput struct {
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
 type AdminCreateDomainJSONRequestBody = CreateDomainInput
 
+// PartialBulkDeleteDomainJSONRequestBody defines body for PartialBulkDeleteDomain for application/json ContentType.
+type PartialBulkDeleteDomainJSONRequestBody = PartialBulkDeleteDomainInput
+
+// AdminPartialBulkPurgeDomainJSONRequestBody defines body for AdminPartialBulkPurgeDomain for application/json ContentType.
+type AdminPartialBulkPurgeDomainJSONRequestBody = PartialBulkPurgeDomainInput
+
+// PartialBulkRestoreDomainJSONRequestBody defines body for PartialBulkRestoreDomain for application/json ContentType.
+type PartialBulkRestoreDomainJSONRequestBody = PartialBulkRestoreDomainInput
+
+// PartialBulkUpdateDomainJSONRequestBody defines body for PartialBulkUpdateDomain for application/json ContentType.
+type PartialBulkUpdateDomainJSONRequestBody = PartialBulkUpdateDomainInput
+
 // AdminPurgeDomainJSONRequestBody defines body for AdminPurgeDomain for application/json ContentType.
 type AdminPurgeDomainJSONRequestBody = PurgeDomainInput
 
@@ -340,6 +403,18 @@ type ServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
+	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-delete)
+	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker.
+	// (POST /v2/domains/partial-bulk-purge)
+	AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request)
+	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-restore)
+	PartialBulkRestoreDomain(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-update)
+	PartialBulkUpdateDomain(w http.ResponseWriter, r *http.Request)
 	// AdminPurgeDomain Request the permanent deletion of a domain (superadmin only). The request does not wait for the worker.
 	// (POST /v2/domains/purge)
 	AdminPurgeDomain(w http.ResponseWriter, r *http.Request)
@@ -374,6 +449,62 @@ func (siw *ServerInterfaceWrapper) AdminCreateDomain(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminCreateDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkDeleteDomain operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkDeleteDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminPartialBulkPurgeDomain operation middleware
+func (siw *ServerInterfaceWrapper) AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminPartialBulkPurgeDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkRestoreDomain operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkRestoreDomain(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkRestoreDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUpdateDomain operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUpdateDomain(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUpdateDomain(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -640,6 +771,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.UpdateDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/delete", wrapper.DeleteDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/restore", wrapper.RestoreDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-delete", wrapper.PartialBulkDeleteDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-purge", wrapper.AdminPartialBulkPurgeDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-restore", wrapper.PartialBulkRestoreDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-update", wrapper.PartialBulkUpdateDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/purge", wrapper.AdminPurgeDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/search", wrapper.AdminSearchDomains)
 
@@ -706,6 +841,164 @@ func (response AdminCreateDomain409ApplicationProblemPlusJSONResponse) VisitAdmi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkDeleteDomainRequestObject struct {
+	Body *PartialBulkDeleteDomainJSONRequestBody
+}
+
+type PartialBulkDeleteDomainResponseObject interface {
+	VisitPartialBulkDeleteDomainResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkDeleteDomain200JSONResponse PartialBulkDomainPayload
+
+func (response PartialBulkDeleteDomain200JSONResponse) VisitPartialBulkDeleteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkDeleteDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkDeleteDomain400ApplicationProblemPlusJSONResponse) VisitPartialBulkDeleteDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminPartialBulkPurgeDomainRequestObject struct {
+	Body *AdminPartialBulkPurgeDomainJSONRequestBody
+}
+
+type AdminPartialBulkPurgeDomainResponseObject interface {
+	VisitAdminPartialBulkPurgeDomainResponse(w http.ResponseWriter) error
+}
+
+type AdminPartialBulkPurgeDomain202JSONResponse PartialBulkDomainPayload
+
+func (response AdminPartialBulkPurgeDomain202JSONResponse) VisitAdminPartialBulkPurgeDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminPartialBulkPurgeDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminPartialBulkPurgeDomain400ApplicationProblemPlusJSONResponse) VisitAdminPartialBulkPurgeDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminPartialBulkPurgeDomain403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminPartialBulkPurgeDomain403ApplicationProblemPlusJSONResponse) VisitAdminPartialBulkPurgeDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkRestoreDomainRequestObject struct {
+	Body *PartialBulkRestoreDomainJSONRequestBody
+}
+
+type PartialBulkRestoreDomainResponseObject interface {
+	VisitPartialBulkRestoreDomainResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkRestoreDomain200JSONResponse PartialBulkDomainPayload
+
+func (response PartialBulkRestoreDomain200JSONResponse) VisitPartialBulkRestoreDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkRestoreDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkRestoreDomain400ApplicationProblemPlusJSONResponse) VisitPartialBulkRestoreDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateDomainRequestObject struct {
+	Body *PartialBulkUpdateDomainJSONRequestBody
+}
+
+type PartialBulkUpdateDomainResponseObject interface {
+	VisitPartialBulkUpdateDomainResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUpdateDomain200JSONResponse PartialBulkDomainPayload
+
+func (response PartialBulkUpdateDomain200JSONResponse) VisitPartialBulkUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUpdateDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUpdateDomain400ApplicationProblemPlusJSONResponse) VisitPartialBulkUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1072,6 +1365,18 @@ type StrictServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
+	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-delete)
+	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker.
+	// (POST /v2/domains/partial-bulk-purge)
+	AdminPartialBulkPurgeDomain(ctx context.Context, request AdminPartialBulkPurgeDomainRequestObject) (AdminPartialBulkPurgeDomainResponseObject, error)
+	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-restore)
+	PartialBulkRestoreDomain(ctx context.Context, request PartialBulkRestoreDomainRequestObject) (PartialBulkRestoreDomainResponseObject, error)
+	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
+	// (POST /v2/domains/partial-bulk-update)
+	PartialBulkUpdateDomain(ctx context.Context, request PartialBulkUpdateDomainRequestObject) (PartialBulkUpdateDomainResponseObject, error)
 	// AdminPurgeDomain Request the permanent deletion of a domain (superadmin only). The request does not wait for the worker.
 	// (POST /v2/domains/purge)
 	AdminPurgeDomain(ctx context.Context, request AdminPurgeDomainRequestObject) (AdminPurgeDomainResponseObject, error)
@@ -1158,6 +1463,130 @@ func (sh *strictHandler) AdminCreateDomain(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminCreateDomainResponseObject); ok {
 		if err := validResponse.VisitAdminCreateDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkDeleteDomain operation middleware
+func (sh *strictHandler) PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkDeleteDomainRequestObject
+
+	var body PartialBulkDeleteDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkDeleteDomain(ctx, request.(PartialBulkDeleteDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkDeleteDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkDeleteDomainResponseObject); ok {
+		if err := validResponse.VisitPartialBulkDeleteDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminPartialBulkPurgeDomain operation middleware
+func (sh *strictHandler) AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request) {
+	var request AdminPartialBulkPurgeDomainRequestObject
+
+	var body AdminPartialBulkPurgeDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminPartialBulkPurgeDomain(ctx, request.(AdminPartialBulkPurgeDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminPartialBulkPurgeDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminPartialBulkPurgeDomainResponseObject); ok {
+		if err := validResponse.VisitAdminPartialBulkPurgeDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkRestoreDomain operation middleware
+func (sh *strictHandler) PartialBulkRestoreDomain(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkRestoreDomainRequestObject
+
+	var body PartialBulkRestoreDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkRestoreDomain(ctx, request.(PartialBulkRestoreDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkRestoreDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkRestoreDomainResponseObject); ok {
+		if err := validResponse.VisitPartialBulkRestoreDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUpdateDomain operation middleware
+func (sh *strictHandler) PartialBulkUpdateDomain(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUpdateDomainRequestObject
+
+	var body PartialBulkUpdateDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUpdateDomain(ctx, request.(PartialBulkUpdateDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUpdateDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUpdateDomainResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUpdateDomainResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

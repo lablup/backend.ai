@@ -151,6 +151,91 @@ components:
       - nodes
       - total_count
       type: object
+    PartialBulkDeleteDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to soft delete. At least one, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,unique
+      required:
+      - ids
+      type: object
+    PartialBulkDomainPayload:
+      description: Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the
+        request.
+      properties:
+        failed:
+          description: The domains not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The domains processed, as they stand after the request. After a purge request the intent is purged.
+          items:
+            $ref: '#/components/schemas/Domain'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to purge. At least one, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,unique
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to restore. At least one, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateDomainInput:
+      properties:
+        items:
+          description: The domains to update. At least one, and a domain at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateDomainItemInput'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateDomainItemInput:
+      properties:
+        id:
+          description: UUID of the domain to update.
+          format: uuid
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateDomainInput'
+      required:
+      - id
+      - input
+      type: object
     PurgeDomainInput:
       properties:
         id:
@@ -214,6 +299,108 @@ paths:
       summary: Create a domain (superadmin only).
       tags: &id001
       - domains
+  /v2/domains/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains deleted and the domains that failed, each with the reason.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+      summary: Soft delete several domains. Each item is answered for separately.
+      tags: *id001
+  /v2/domains/partial-bulk-purge:
+    post:
+      operationId: adminPartialBulkPurgeDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDomainInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains with the intent purged and the domains that failed, each with the reason.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker.
+      tags: *id001
+  /v2/domains/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains restored and the domains that failed, each with the reason.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+      summary: Restore several soft deleted domains. Each item is answered for separately.
+      tags: *id001
+  /v2/domains/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains updated and the domains that failed, each with the reason.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a domain is named twice.
+      summary: Update several domains. Each item is answered for separately.
+      tags: *id001
   /v2/domains/purge:
     post:
       operationId: adminPurgeDomain

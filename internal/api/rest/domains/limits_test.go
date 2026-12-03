@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/api/rest/domains/gen"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -53,6 +55,44 @@ func TestNameLimitEqualsTheGoConstant(t *testing.T) {
 			}
 			if _, err := entity.ParseDomainName(strings.Repeat("a", hi+1)); err == nil {
 				t.Fatal("a name over the tag maximum is accepted by ParseDomainName")
+			}
+		})
+	}
+}
+
+// The partial bulk requests take at least one id, a domain at most once, and check the
+// update input of each item.
+func TestPartialBulkInputs(t *testing.T) {
+	a := uuid.MustParse("0192f4a0-0000-7000-8000-000000000001")
+	b := uuid.MustParse("0192f4a0-0000-7000-8000-000000000002")
+	ok := "new-name"
+	long := strings.Repeat("a", entity.MaxDomainNameLength+1)
+	cases := []struct {
+		name string
+		in   any
+		ok   bool
+	}{
+		{"delete one", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a}}, true},
+		{"delete two", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a, b}}, true},
+		{"delete empty", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{}}, false},
+		{"delete unset", gen.PartialBulkDeleteDomainInput{}, false},
+		{"delete repeats an id", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a, b, a}}, false},
+		{"restore empty", gen.PartialBulkRestoreDomainInput{Ids: []uuid.UUID{}}, false},
+		{"restore repeats an id", gen.PartialBulkRestoreDomainInput{Ids: []uuid.UUID{a, a}}, false},
+		{"purge one", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{a}}, true},
+		{"purge empty", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{}}, false},
+		{"purge repeats an id", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{b, b}}, false},
+		{"update one", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: gen.UpdateDomainInput{Name: &ok}}}}, true},
+		{"update two", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a}, {Id: b}}}, true},
+		{"update empty", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{}}, false},
+		{"update repeats an id", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a}, {Id: a, Input: gen.UpdateDomainInput{Name: &ok}}}}, false},
+		{"update with a name over the limit", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: gen.UpdateDomainInput{Name: &long}}}}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct(%+v) = %v, want ok=%v", c.in, err, c.ok)
 			}
 		})
 	}

@@ -122,6 +122,20 @@ enum LifecycleIntent {
   PURGED
 }
 
+"""
+Added in 26.10.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
+}
+
 type Query {
   """
   Relay Global Object Identification: resolve any Node by its global ID. An ID matching no node, or one the caller may not read, is null.

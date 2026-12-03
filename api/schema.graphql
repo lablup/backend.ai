@@ -160,6 +160,22 @@ type Mutation {
   Added in 26.10.0. Request the permanent deletion of a domain and its data (superadmin only). The request does not wait for the worker. Sending it again returns the same domain.
   """
   adminPurgeDomain(input: PurgeDomainInput!): PurgeDomainPayload!
+  """
+  Added in 26.10.0. Update several domains. Each item is answered for separately.
+  """
+  partialBulkUpdateDomain(input: PartialBulkUpdateDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 26.10.0. Soft delete several domains. Each item is answered for separately.
+  """
+  partialBulkDeleteDomain(input: PartialBulkDeleteDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 26.10.0. Restore several soft deleted domains. Each item is answered for separately.
+  """
+  partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 26.10.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker.
+  """
+  adminPartialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
 }
 
 """
@@ -178,6 +194,88 @@ Added in 24.09.0. Sort direction for ordering
 enum OrderDirection {
   ASC
   DESC
+}
+
+"""
+Added in 26.10.0. Input for soft deleting several domains, each answered for separately.
+"""
+input PartialBulkDeleteDomainInput {
+  """
+  UUIDs of the domains to soft delete. At least one, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+}
+
+"""
+Added in 26.10.0. Result of a partial bulk operation on domains. A domain that could not be processed is in `failed` and is not an error of the request.
+"""
+type PartialBulkDomainPayload {
+  """
+  The domains processed, as they stand after the request. After a purge request the intent is `PURGED`.
+  """
+  successes: [Domain!]!
+  """
+  The domains not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+"""
+Added in 26.10.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
+}
+
+"""
+Added in 26.10.0. Input for requesting the permanent deletion of several domains, each answered for separately.
+"""
+input PartialBulkPurgeDomainInput {
+  """
+  UUIDs of the domains to purge. At least one, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+}
+
+"""
+Added in 26.10.0. Input for restoring several soft deleted domains, each answered for separately.
+"""
+input PartialBulkRestoreDomainInput {
+  """
+  UUIDs of the domains to restore. At least one, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,unique")
+}
+
+"""
+Added in 26.10.0. Input for updating several domains, each answered for separately.
+"""
+input PartialBulkUpdateDomainInput {
+  """
+  The domains to update. At least one, and a domain at most once.
+  """
+  items: [PartialBulkUpdateDomainItemInput!]! @goTag(key: "validate", value: "min=1,unique=ID,dive")
+}
+
+"""
+Added in 26.10.0. One domain of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDomainItemInput {
+  """
+  UUID of the domain to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the domain.
+  """
+  input: UpdateDomainInput!
 }
 
 """

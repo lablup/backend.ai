@@ -28,6 +28,11 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	PartialBulkFailure struct {
+		ID      func(childComplexity int) int
+		Message func(childComplexity int) int
+	}
+
 	Query struct {
 		Node  func(childComplexity int, id string) int
 		Nodes func(childComplexity int, ids []string) int
@@ -47,6 +52,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "PartialBulkFailure.id":
+		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.ID(childComplexity), true
+	case "PartialBulkFailure.message":
+		if e.ComplexityRoot.PartialBulkFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.Message(childComplexity), true
 
 	case "Query.node":
 		if e.ComplexityRoot.Query.Node == nil {
@@ -266,6 +284,20 @@ enum LifecycleIntent {
   ACTIVE
   DELETED
   PURGED
+}
+
+"""
+Added in 26.10.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
 }
 
 type Query {

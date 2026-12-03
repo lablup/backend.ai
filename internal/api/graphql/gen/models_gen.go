@@ -27,6 +27,14 @@ type DateTimeFilter struct {
 	NotEquals *time.Time `json:"notEquals,omitempty"`
 }
 
+// Added in 26.10.0. One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// ID of the entity the failed item named.
+	ID uuid.UUID `json:"id"`
+	// Reason the item failed.
+	Message string `json:"message"`
+}
+
 type Query struct {
 }
 
