@@ -106,18 +106,19 @@ func Recover(next http.Handler) http.Handler {
 			if v == http.ErrAbortHandler {
 				panic(v)
 			}
-			problem.Write(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(panicError{v}))
+			cause, _ := v.(error)
+			problem.Write(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(panicError{cause}))
 		}()
 		next.ServeHTTP(w, r)
 	})
 }
 
-// panicError carries the value of a panic.
-type panicError struct{ v any }
+// panicError carries the error a panic raised, if the panic value is an error.
+type panicError struct{ cause error }
 
 func (e panicError) Error() string {
-	if err, ok := e.v.(error); ok {
-		return "panic: " + err.Error()
+	if e.cause != nil {
+		return "panic: " + e.cause.Error()
 	}
 	return "panic"
 }

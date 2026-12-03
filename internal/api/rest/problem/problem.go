@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -33,7 +34,6 @@ type Body struct {
 	Title     string `json:"title"`
 	ErrorCode string `json:"error_code"`
 	Msg       string `json:"msg,omitempty"`
-	Data      any    `json:"data,omitempty"`
 }
 
 // Status returns the HTTP status of an error kind.
@@ -83,7 +83,7 @@ type Failure struct {
 	Code string
 	Err  error
 	// Attrs are added to the line.
-	Attrs []any
+	Attrs []slog.Attr
 }
 
 // Log logs a failed request once: at trace level for a 4xx and at error level for a
@@ -93,14 +93,15 @@ func Log(ctx context.Context, f Failure) {
 	if f.Status >= http.StatusInternalServerError {
 		level = slog.LevelError
 	}
-	slog.Log(ctx, level, "request failed", append(f.Attrs, "status", f.Status, "error_code", f.Code, "error", f.Err)...)
+	attrs := append(slices.Clone(f.Attrs), slog.Int("status", f.Status), slog.String("error_code", f.Code), slog.Any("error", f.Err))
+	slog.LogAttrs(ctx, level, "request failed", attrs...)
 }
 
 // Write writes err as a problem response and logs it once: at trace level for a 4xx
 // and at error level for a 5xx.
 func Write(w http.ResponseWriter, r *http.Request, err error) {
 	status, body := Of(err)
-	Log(r.Context(), Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []any{"method", r.Method, "path", r.URL.Path}})
+	Log(r.Context(), Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []slog.Attr{slog.String("method", r.Method), slog.String("path", r.URL.Path)}})
 	w.Header().Set("Content-Type", ContentType)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
