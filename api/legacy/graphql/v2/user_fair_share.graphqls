@@ -143,7 +143,7 @@ type UserFairShare implements Node {
   """
   Added in 26.2.0. The domain entity associated with this fair share record.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Added in 26.2.0. The project entity associated with this fair share record.
   """

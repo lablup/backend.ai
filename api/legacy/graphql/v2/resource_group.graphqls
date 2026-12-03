@@ -389,7 +389,7 @@ type ResourceGroup implements Node {
   """
   Added in 26.9.0. Domains this resource group serves.
   """
-  domains(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  domains(filter: DomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage
   """
   Added in 26.9.0. Projects this resource group serves.
   """

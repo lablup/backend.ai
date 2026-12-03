@@ -57,7 +57,7 @@ type DomainFairShare implements Node {
   """
   Added in 26.2.0. The domain entity associated with this fair share record.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Added in 26.2.0. The resource group associated with this fair share record.
   """
@@ -276,4 +276,18 @@ extend type Query {
   Added in 26.1.0. List domain fair shares (superadmin only).
   """
   domainFairShares(filter: DomainFairShareFilter = null, orderBy: [DomainFairShareOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainFairShareConnection @deprecated(reason: "Use admin_domain_fair_shares instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.")
+}
+
+"""
+Added in 26.1.0. Input item for a single domain weight in bulk upsert. Represents one domain's weight configuration.
+"""
+input DomainWeightInputItem {
+  """
+  Name of the domain to update weight for.
+  """
+  domainName: String!
+  """
+  Priority weight multiplier. Higher weight = higher priority allocation ratio. Set to null to use resource group's default_weight.
+  """
+  weight: Decimal = null
 }

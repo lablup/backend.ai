@@ -159,9 +159,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("CreateFrameInput", ec.unmarshalInputCreateFrameInput),
+			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
 			graphql.NewInputUnmarshaler("FrameOwnerInput", ec.unmarshalInputFrameOwnerInput),
 			graphql.NewInputUnmarshaler("FramePartInput", ec.unmarshalInputFramePartInput),
 			graphql.NewInputUnmarshaler("FrameTargetInput", ec.unmarshalInputFrameTargetInput),
+			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
+			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
 		)
 	}
 	first := true
@@ -266,6 +269,100 @@ Added in 24.09.0. Sort direction for ordering
 enum OrderDirection {
   ASC
   DESC
+}
+
+"""
+Added in 24.09.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+"""
+input StringFilter {
+  contains: String = null
+  startsWith: String = null
+  endsWith: String = null
+  equals: String = null
+  notContains: String = null
+  notStartsWith: String = null
+  notEndsWith: String = null
+  notEquals: String = null
+  """
+  The i contains field.
+  """
+  iContains: String = null
+  """
+  The i starts with field.
+  """
+  iStartsWith: String = null
+  """
+  The i ends with field.
+  """
+  iEndsWith: String = null
+  """
+  The i equals field.
+  """
+  iEquals: String = null
+  """
+  The i not contains field.
+  """
+  iNotContains: String = null
+  """
+  The i not starts with field.
+  """
+  iNotStartsWith: String = null
+  """
+  The i not ends with field.
+  """
+  iNotEndsWith: String = null
+  """
+  The i not equals field.
+  """
+  iNotEquals: String = null
+  """
+  Value is in the provided list (case-sensitive).
+  """
+  in: [String!] = null
+  """
+  Value is not in the provided list (case-sensitive).
+  """
+  notIn: [String!] = null
+  """
+  Value is in the provided list (case-insensitive).
+  """
+  iIn: [String!] = null
+  """
+  Value is not in the provided list (case-insensitive).
+  """
+  iNotIn: [String!] = null
+}
+
+"""
+Added in 26.1.0. Filter for UUID fields.
+"""
+input UUIDFilter {
+  equals: UUID = null
+  """
+  The in  field.
+  """
+  in: [UUID!] = null
+  notEquals: UUID = null
+  notIn: [UUID!] = null
+}
+
+"""
+Added in 24.09.0. Filter for datetime fields supporting range and equality operations.
+"""
+input DateTimeFilter {
+  before: DateTime = null
+  after: DateTime = null
+  equals: DateTime = null
+  notEquals: DateTime = null
+}
+
+"""
+Added in 26.10.0. What the API recorded as the wanted lifetime of an entity: ` + "`" + `ACTIVE` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
+"""
+enum LifecycleIntent {
+  ACTIVE
+  DELETED
+  PURGED
 }
 
 type Query {

@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 // An object with a Globally Unique ID
@@ -23,6 +26,14 @@ type CreateFrameInput struct {
 	Owner  *FrameOwnerInput  `json:"owner,omitempty"`
 	Parts  []*FramePartInput `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
 	Target *FrameTargetInput `json:"target,omitempty"`
+}
+
+// Added in 24.09.0. Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	Before    *time.Time `json:"before,omitempty"`
+	After     *time.Time `json:"after,omitempty"`
+	Equals    *time.Time `json:"equals,omitempty"`
+	NotEquals *time.Time `json:"notEquals,omitempty"`
 }
 
 // A test entity of the API frame.
@@ -58,6 +69,109 @@ type Mutation struct {
 }
 
 type Query struct {
+}
+
+// Added in 24.09.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+type StringFilter struct {
+	Contains      *string `json:"contains,omitempty"`
+	StartsWith    *string `json:"startsWith,omitempty"`
+	EndsWith      *string `json:"endsWith,omitempty"`
+	Equals        *string `json:"equals,omitempty"`
+	NotContains   *string `json:"notContains,omitempty"`
+	NotStartsWith *string `json:"notStartsWith,omitempty"`
+	NotEndsWith   *string `json:"notEndsWith,omitempty"`
+	NotEquals     *string `json:"notEquals,omitempty"`
+	// The i contains field.
+	IContains *string `json:"iContains,omitempty"`
+	// The i starts with field.
+	IStartsWith *string `json:"iStartsWith,omitempty"`
+	// The i ends with field.
+	IEndsWith *string `json:"iEndsWith,omitempty"`
+	// The i equals field.
+	IEquals *string `json:"iEquals,omitempty"`
+	// The i not contains field.
+	INotContains *string `json:"iNotContains,omitempty"`
+	// The i not starts with field.
+	INotStartsWith *string `json:"iNotStartsWith,omitempty"`
+	// The i not ends with field.
+	INotEndsWith *string `json:"iNotEndsWith,omitempty"`
+	// The i not equals field.
+	INotEquals *string `json:"iNotEquals,omitempty"`
+	// Value is in the provided list (case-sensitive).
+	In []string `json:"in,omitempty"`
+	// Value is not in the provided list (case-sensitive).
+	NotIn []string `json:"notIn,omitempty"`
+	// Value is in the provided list (case-insensitive).
+	IIn []string `json:"iIn,omitempty"`
+	// Value is not in the provided list (case-insensitive).
+	INotIn []string `json:"iNotIn,omitempty"`
+}
+
+// Added in 26.1.0. Filter for UUID fields.
+type UUIDFilter struct {
+	Equals *uuid.UUID `json:"equals,omitempty"`
+	// The in  field.
+	In        []uuid.UUID `json:"in,omitempty"`
+	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
+	NotIn     []uuid.UUID `json:"notIn,omitempty"`
+}
+
+// Added in 26.10.0. What the API recorded as the wanted lifetime of an entity: `ACTIVE` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
+type LifecycleIntent string
+
+const (
+	LifecycleIntentActive  LifecycleIntent = "ACTIVE"
+	LifecycleIntentDeleted LifecycleIntent = "DELETED"
+	LifecycleIntentPurged  LifecycleIntent = "PURGED"
+)
+
+var AllLifecycleIntent = []LifecycleIntent{
+	LifecycleIntentActive,
+	LifecycleIntentDeleted,
+	LifecycleIntentPurged,
+}
+
+func (e LifecycleIntent) IsValid() bool {
+	switch e {
+	case LifecycleIntentActive, LifecycleIntentDeleted, LifecycleIntentPurged:
+		return true
+	}
+	return false
+}
+
+func (e LifecycleIntent) String() string {
+	return string(e)
+}
+
+func (e *LifecycleIntent) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = LifecycleIntent(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid LifecycleIntent", str)
+	}
+	return nil
+}
+
+func (e LifecycleIntent) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *LifecycleIntent) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e LifecycleIntent) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // Added in 24.09.0. Sort direction for ordering

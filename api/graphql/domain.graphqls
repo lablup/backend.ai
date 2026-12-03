@@ -1,0 +1,184 @@
+"""
+Added in 26.10.0. A domain, the top-level unit that groups projects and users.
+"""
+type Domain implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  entityId: UUID!
+  """
+  Domain name, unique across the system.
+  """
+  name: String!
+  """
+  Description of the domain.
+  """
+  description: String
+  """
+  Whether the domain is active. An inactive domain cannot create new projects.
+  """
+  isActive: Boolean!
+  """
+  Whether this is the default domain. At most one domain carries the marker.
+  """
+  isDefault: Boolean!
+  """
+  Allowed container registry URLs. An empty list puts no restriction on the registries.
+  """
+  allowedDockerRegistries: [String!]!
+  """
+  External system integration identifier.
+  """
+  integrationName: String
+  """
+  The deletion lifecycle of the domain.
+  """
+  lifecycle: DomainLifecycle!
+  """
+  Time the domain was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the domain was last modified.
+  """
+  modifiedAt: DateTime!
+}
+
+"""
+Added in 26.10.0. The deletion lifecycle of a domain.
+"""
+type DomainLifecycle {
+  """
+  What the API recorded as the wanted lifetime of the domain.
+  """
+  intent: LifecycleIntent!
+}
+
+"""
+Added in 26.10.0. One page of domains.
+"""
+type DomainPage {
+  """
+  The domains of the page.
+  """
+  nodes: [Domain!]!
+  """
+  Number of domains that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 26.10.0. Filter for the domain search. The conditions that are set apply together. A domain with the intent `DELETED` is left out unless `intent` lists it.
+"""
+input DomainFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  entityId: UUIDFilter = null
+  isActive: Boolean = null
+  """
+  Intents to include. Without it only `ACTIVE` domains match.
+  """
+  intent: [LifecycleIntent!] = null
+  createdAt: DateTimeFilter = null
+  modifiedAt: DateTimeFilter = null
+  and: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  or: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  not: [DomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 26.10.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DomainOrderBy @oneOf {
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=ModifiedAt Name IsActive,excluded_with=ModifiedAt Name IsActive")
+  modifiedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name IsActive,excluded_with=CreatedAt Name IsActive")
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt IsActive,excluded_with=CreatedAt ModifiedAt IsActive")
+  isActive: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt Name,excluded_with=CreatedAt ModifiedAt Name")
+}
+
+"""
+Added in 26.10.0. Input for creating a domain.
+"""
+input CreateDomainInput {
+  """
+  Domain name. 1 to 64 characters, unique across the system.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  """
+  Whether the domain is active. Defaults to true.
+  """
+  isActive: Boolean = null
+  allowedDockerRegistries: [String!] = null
+  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512")
+}
+
+"""
+Added in 26.10.0. Input for updating a domain. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+"""
+input UpdateDomainInput {
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  isActive: Boolean = null
+  allowedDockerRegistries: [String!] = null
+  integrationName: String = null @goTag(key: "validate", value: "omitnil,max=512")
+}
+
+"""
+Added in 26.10.0. Input for purging a domain.
+"""
+input PurgeDomainInput {
+  """
+  UUID of the domain to purge.
+  """
+  id: UUID!
+}
+
+"""
+Added in 26.10.0. Result of a purge request. The worker finishes the purge, so the domain is returned with the intent `PURGED`.
+"""
+type PurgeDomainPayload {
+  """
+  The domain as it stands after the request.
+  """
+  domain: Domain!
+}
+
+extend type Query {
+  """
+  Added in 26.10.0. Get a domain by its UUID. A soft deleted domain is returned too.
+  """
+  domain(id: UUID!): Domain
+  """
+  Added in 26.10.0. Search domains (superadmin only). With no `limit` the page has 10 domains.
+  """
+  adminDomains(filter: DomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+}
+
+type Mutation {
+  """
+  Added in 26.10.0. Create a domain (superadmin only).
+  """
+  adminCreateDomain(input: CreateDomainInput!): Domain!
+  """
+  Added in 26.10.0. Update a domain. Only the fields sent are changed. A domain whose purge is in progress answers a conflict.
+  """
+  updateDomain(id: UUID!, input: UpdateDomainInput!): Domain!
+  """
+  Added in 26.10.0. Soft delete a domain. A domain whose purge is in progress answers a conflict.
+  """
+  deleteDomain(id: UUID!): Domain!
+  """
+  Added in 26.10.0. Restore a soft deleted domain. A domain whose purge is in progress answers a conflict.
+  """
+  restoreDomain(id: UUID!): Domain!
+  """
+  Added in 26.10.0. Request the permanent deletion of a domain and its data (superadmin only). The request does not wait for the worker. Sending it again returns the same domain.
+  """
+  adminPurgeDomain(input: PurgeDomainInput!): PurgeDomainPayload!
+}
