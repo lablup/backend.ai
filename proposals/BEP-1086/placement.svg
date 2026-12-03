@@ -16,18 +16,18 @@
 <path class="ac" d="M340 110 L340 130"/>
 <polygon class="ah" points="334,124 346,124 340,130"/>
 <rect class="box" x="30" y="130" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="153.0" text-anchor="middle">Service interface (defined by api)</text>
+<text class="t" x="340.0" y="153.0" text-anchor="middle">Operation interface (defined by api)</text>
 <text class="s" x="340.0" y="171.0" text-anchor="middle">Signatures use domain types only. REST and GQL call the same operation</text>
 <path class="ac" d="M340 186 L340 210"/>
 <polygon class="ah" points="334,204 346,204 340,210"/>
 <rect class="box" x="30" y="210" width="620" height="70" rx="10"/>
-<text class="t" x="340.0" y="240.0" text-anchor="middle">service</text>
-<text class="s" x="340.0" y="258.0" text-anchor="middle">gate, audit record, guard, business rules. Writes the intent and event row in one transaction</text>
+<text class="t" x="340.0" y="240.0" text-anchor="middle">store/postgres/&lt;entity&gt;</text>
+<text class="s" x="340.0" y="258.0" text-anchor="middle">One operation = one transaction: gate, guard, write, graph, audit record, intent, NOTIFY</text>
 <path class="ac" d="M340 280 L340 304"/>
 <polygon class="ah" points="334,298 346,298 340,304"/>
 <rect class="box" x="30" y="304" width="300" height="56" rx="10"/>
-<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres/service</text>
-<text class="s" x="180.0" y="345.0" text-anchor="middle">Owns transactions, does not know service</text>
+<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres</text>
+<text class="s" x="180.0" y="345.0" text-anchor="middle">pgx, sqlc queries, search frame</text>
 <rect class="ext" x="360" y="304" width="290" height="56" rx="10"/>
 <text class="t" x="505.0" y="327.0" text-anchor="middle">Postgres</text>
 <text class="s" x="505.0" y="345.0" text-anchor="middle">Only Manager connects</text>

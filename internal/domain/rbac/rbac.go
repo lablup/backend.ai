@@ -83,3 +83,9 @@ type Operation struct {
 	Permission Permission
 	ActionName string
 }
+
+// BulkDecision splits the entities of a bulk operation into those the principal may
+// run it on and those it may not.
+type BulkDecision struct {
+	Allowed, Denied []entity.RuntimeID
+}

@@ -16,18 +16,18 @@
 <path class="ac" d="M340 110 L340 130"/>
 <polygon class="ah" points="334,124 346,124 340,130"/>
 <rect class="box" x="30" y="130" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="153.0" text-anchor="middle">Service interface (api 가 정의)</text>
+<text class="t" x="340.0" y="153.0" text-anchor="middle">동작 interface (api 가 정의)</text>
 <text class="s" x="340.0" y="171.0" text-anchor="middle">시그니처는 domain 타입만. REST 와 GQL 이 같은 동작을 호출</text>
 <path class="ac" d="M340 186 L340 210"/>
 <polygon class="ah" points="334,204 346,204 340,210"/>
 <rect class="box" x="30" y="210" width="620" height="70" rx="10"/>
-<text class="t" x="340.0" y="240.0" text-anchor="middle">service</text>
-<text class="s" x="340.0" y="258.0" text-anchor="middle">gate(권한 판정), 감사 기록, guard, 업무 규칙. 의도를 기록하고 이벤트 row 를 같은 트랜잭션에 추가</text>
+<text class="t" x="340.0" y="240.0" text-anchor="middle">store/postgres/&lt;엔티티&gt;</text>
+<text class="s" x="340.0" y="258.0" text-anchor="middle">동작 하나 = 트랜잭션 하나: gate, guard, 쓰기, graph, 감사 기록, 의도 기록, NOTIFY</text>
 <path class="ac" d="M340 280 L340 304"/>
 <polygon class="ah" points="334,298 346,298 340,304"/>
 <rect class="box" x="30" y="304" width="300" height="56" rx="10"/>
-<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres/service</text>
-<text class="s" x="180.0" y="345.0" text-anchor="middle">트랜잭션을 맡고 service 를 모름</text>
+<text class="t" x="180.0" y="327.0" text-anchor="middle">store/postgres</text>
+<text class="s" x="180.0" y="345.0" text-anchor="middle">pgx, sqlc 쿼리, search 틀</text>
 <rect class="ext" x="360" y="304" width="290" height="56" rx="10"/>
 <text class="t" x="505.0" y="327.0" text-anchor="middle">Postgres</text>
 <text class="s" x="505.0" y="345.0" text-anchor="middle">Manager 만 연결</text>

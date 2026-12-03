@@ -28,7 +28,7 @@ Assembly is done by the code of `app` and `assembly`.
 |---|---|
 | DI library | |
 | `init()` registration | |
-| Package-global service | |
+| Package-global object | |
 | `common`, `util` packages | |
 | A `testutil` that imports every package | Replaced by per-layer helpers |
 

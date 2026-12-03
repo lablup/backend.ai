@@ -56,10 +56,10 @@ Each binary has an assembly package `app` and each entity an `assembly`, and imp
 
 | Layer package (under `internal/`) | Role | Interfaces it defines | May depend on |
 |---|---|---|---|
-| `domain/<entity>` | Entity types | None | None |
-| `api` | `rest/<tag>`, `graphql`. Request conversion and response. Generated code in `gen/` | Service, authentication | `domain` |
-| `service/<entity>` | Business rules. One subpackage per entity | Store | `domain` |
-| `store/postgres` | Postgres implementation, unaware of service. Split by the name of the layer that uses it | None | `domain` |
+| `domain/<entity>` | Entity types and pure rules (read in the store, compute in a domain function, write in the store). A value the DB default filled is resolved at create time and stored | None | None |
+| `api` | `rest/<tag>`, `graphql`. Request conversion and response. Generated code in `gen/` | The operation interface (the store implements it), authentication | `domain` |
+| `store/postgres` | Runs one operation as one transaction (permission decision, guard, write, graph, audit record, intent record, NOTIFY). Split by the name of the layer that uses it | None | `domain` |
+| `service/<entity>` (optional) | Exists only when a synchronous external call appears. None in the first scope | Store | `domain` |
 | `reconcile` | The reconcilers of the worker | Runtime, Store | `domain` |
 | `runtime` | Runtime implementations (including `runtime/fake`) | None | `domain` |
 | `contract/<contract>` | Request and report types between components | None | `domain` |
@@ -68,7 +68,7 @@ Each binary has an assembly package `app` and each entity an `assembly`, and imp
 |---|---|---|---|
 | `cmd/<binary>` | One per binary. Holds only `main`. Calls `app` | `app` | None |
 | `internal/<binary>/app` | Binary assembly, runtime implementation choice | Implementations, `assembly`, the gqlgen exec package | `cmd`, `tests/integration` |
-| `internal/assembly/<entity>` | Assembles the components of an entity | `domain`, `service`, `api`, `store/postgres` | `app` |
+| `internal/assembly/<entity>` | Assembles the components of an entity | `domain`, `api`, `store/postgres` | `app` |
 | `tests/integration` | Tests run against the assembled server | `app` | None |
 
 Rejected alternative: assembly in main, since `package main` cannot be imported and integration tests could not reuse the same assembly.

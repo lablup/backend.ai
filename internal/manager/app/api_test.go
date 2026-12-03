@@ -39,11 +39,11 @@ func frameAPI() http.Handler {
 	for n := 1; n <= 5; n++ {
 		frames = append(frames, frametest.Frame{ID: frameID(n), Name: fmt.Sprintf("frame-%d", n)})
 	}
-	svc := frametest.NewMemory(frames...)
+	ops := frametest.NewMemory(frames...)
 	mounts := []func(mux *http.ServeMux, baseURL string){
-		func(mux *http.ServeMux, baseURL string) { framerest.Mount(mux, baseURL, svc) },
+		func(mux *http.ServeMux, baseURL string) { framerest.Mount(mux, baseURL, ops) },
 	}
-	es := framegen.NewExecutableSchema(framegen.Config{Resolvers: &frameresolver.Resolver{FrameService: svc}})
+	es := framegen.NewExecutableSchema(framegen.Config{Resolvers: &frameresolver.Resolver{FrameOps: ops}})
 	return app.APIHandler(mounts, es, testAuth{})
 }
 

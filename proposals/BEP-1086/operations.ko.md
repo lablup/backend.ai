@@ -46,7 +46,7 @@ offset search 와 cursor search 의 이름 (cursor search 는 구현하지 않�
 | GQL 필드 | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
 | 인자 | `limit`, `offset` | GQL 은 `first`, `after`, REST 는 `limit`, `after` |
 | 응답 | `<X>Page { nodes, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo { hasNextPage, endCursor } }` (Relay Cursor Connections 규격) |
-| Service, Store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
+| 동작 interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
 
 ### 삭제 수명 요청과 응답
 

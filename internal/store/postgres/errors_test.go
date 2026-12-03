@@ -34,6 +34,30 @@ func TestTranslateErrorPassThrough(t *testing.T) {
 	}
 }
 
+func TestOptional(t *testing.T) {
+	boom := errors.New("boom")
+	tests := []struct {
+		name    string
+		v       int
+		err     error
+		want    int
+		found   bool
+		wantErr error
+	}{
+		{"row", 7, nil, 7, true, nil},
+		{"no rows", 0, fmt.Errorf("get: %w", pgx.ErrNoRows), 0, false, nil},
+		{"other error", 3, boom, 0, false, boom},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found, err := postgres.Optional(tt.v, tt.err)
+			if got != tt.want || found != tt.found || !errors.Is(err, tt.wantErr) {
+				t.Errorf("Optional() = (%v, %v, %v), want (%v, %v, %v)", got, found, err, tt.want, tt.found, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestTranslateErrorSQLState(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()

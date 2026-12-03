@@ -13,13 +13,13 @@ import (
 
 // Handler implements the generated strict server interface of the frame tag.
 type Handler struct {
-	svc frametest.Service
+	ops frametest.Ops
 }
 
 // Mount registers the routes of the frame tag on mux below baseURL. It is the line a
 // moved tag adds to the routes of the manager app.
-func Mount(mux *http.ServeMux, baseURL string, svc frametest.Service) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{svc: svc}, nil, gen.StrictHTTPServerOptions{
+func Mount(mux *http.ServeMux, baseURL string, ops frametest.Ops) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -32,7 +32,7 @@ func Mount(mux *http.ServeMux, baseURL string, svc frametest.Service) {
 
 // GetFrame returns one frame.
 func (h *Handler) GetFrame(ctx context.Context, req gen.GetFrameRequestObject) (gen.GetFrameResponseObject, error) {
-	f, err := h.svc.Get(ctx, entity.NewID[frametest.FrameKind](req.Id))
+	f, err := h.ops.Get(ctx, entity.NewID[frametest.FrameKind](req.Id))
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (h *Handler) SearchFrames(ctx context.Context, req gen.SearchFramesRequestO
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.svc.Search(ctx, page)
+	res, err := h.ops.Search(ctx, page)
 	if err != nil {
 		return nil, err
 	}

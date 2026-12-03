@@ -100,3 +100,22 @@ func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error 
 	}
 	return nil
 }
+
+// InTxValue is InTx for a function that returns a value. The value is the zero value
+// when the transaction does not commit.
+func InTxValue[T any](ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) (T, error)) (T, error) {
+	var out T
+	err := InTx(ctx, pool, func(tx pgx.Tx) error {
+		v, err := fn(tx)
+		if err != nil {
+			return err
+		}
+		out = v
+		return nil
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}

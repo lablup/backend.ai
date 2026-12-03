@@ -47,10 +47,10 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 
 | 계층 패키지(`internal/` 아래) | 역할 | 정의하는 interface | 의존할 수 있는 곳 |
 |---|---|---|---|
-| `domain/<엔티티>` | 엔티티 타입 | 없음 | 없음 |
-| `api` | `rest/<tag>`, `graphql`. 요청 변환과 응답. 생성 코드는 `gen/` | Service, 인증 | `domain` |
-| `service/<엔티티>` | 업무 규칙. 엔티티마다 하위 패키지 | Store | `domain` |
-| `store/postgres` | Postgres 구현, service 를 모름. 쓰는 계층 이름으로 나눔 | 없음 | `domain` |
+| `domain/<엔티티>` | 엔티티 타입과 순수 규칙(store 에서 읽고, domain 함수로 계산하고, store 에서 씀). DB 기본값으로 채우던 값은 생성할 때 정해 저장 | 없음 | 없음 |
+| `api` | `rest/<tag>`, `graphql`. 요청 변환과 응답. 생성 코드는 `gen/` | 동작 interface(store 가 구현), 인증 | `domain` |
+| `store/postgres` | 동작 하나를 트랜잭션 하나로 실행(권한 판정, guard, 쓰기, graph, 감사 기록, 의도 기록, NOTIFY). 쓰는 계층 이름으로 나눔 | 없음 | `domain` |
+| `service/<엔티티>`(선택) | 동기 외부 호출이 생길 때만 둠. 첫 범위에는 없음 | Store | `domain` |
 | `reconcile` | worker 의 reconciler | Runtime, Store | `domain` |
 | `runtime` | Runtime 구현(`runtime/fake` 포함) | 없음 | `domain` |
 | `contract/<계약>` | 컴포넌트 사이 요청, 보고 타입 | 없음 | `domain` |
@@ -59,7 +59,7 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 |---|---|---|---|
 | `cmd/<바이너리>` | 바이너리마다 하나. `main` 만 둠. `app` 을 호출 | `app` | 없음 |
 | `internal/<바이너리>/app` | 바이너리 조립, runtime 구현 선택 | 구현, `assembly`, gqlgen 실행 패키지 | `cmd`, `tests/integration` |
-| `internal/assembly/<엔티티>` | 엔티티의 구성 요소를 조립 | `domain`, `service`, `api`, `store/postgres` | `app` |
+| `internal/assembly/<엔티티>` | 엔티티의 구성 요소를 조립 | `domain`, `api`, `store/postgres` | `app` |
 | `tests/integration` | 조립한 서버로 실행하는 테스트 | `app` | 없음 |
 
 기각한 대안: main 에서 조립. `package main` 은 import 할 수 없어 integration 테스트가 같은 조립을 재사용하지 못합니다.

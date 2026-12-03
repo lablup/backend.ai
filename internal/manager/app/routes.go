@@ -31,7 +31,7 @@ func restMounts() []restMount {
 }
 
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
-// moved adds its Service to the Resolver here.
+// moved adds its Ops to the Resolver here.
 func executableSchema() graphql.ExecutableSchema {
 	return gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{}})
 }

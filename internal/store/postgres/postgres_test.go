@@ -204,3 +204,38 @@ func TestOpenListenerReceivesNotify(t *testing.T) {
 		t.Errorf("notification = %q %q, want bai_test hello", n.Channel, n.Payload)
 	}
 }
+
+func TestInTxValue(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "CREATE TABLE intx_t (id int PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := postgres.InTxValue(ctx, pool, func(tx pgx.Tx) (int, error) {
+		var id int
+		err := tx.QueryRow(ctx, "INSERT INTO intx_t (id) VALUES (5) RETURNING id").Scan(&id)
+		return id, err
+	})
+	if err != nil || got != 5 {
+		t.Fatalf("InTxValue() = %d, %v, want 5, nil", got, err)
+	}
+
+	errBoom := errors.New("boom")
+	got, err = postgres.InTxValue(ctx, pool, func(tx pgx.Tx) (int, error) {
+		if _, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (6)"); err != nil {
+			return 0, err
+		}
+		return 6, errBoom
+	})
+	if !errors.Is(err, errBoom) || got != 0 {
+		t.Fatalf("InTxValue() = %d, %v, want 0, boom", got, err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("rows = %d, want 1 after the rollback", n)
+	}
+}

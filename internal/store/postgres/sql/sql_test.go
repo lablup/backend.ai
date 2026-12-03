@@ -115,7 +115,7 @@ func TestFrame(t *testing.T) {
 	if out, err := p.sqlc("generate"); err != nil {
 		t.Fatalf("sqlc generate: %v\n%s", err, out)
 	}
-	code, err := os.ReadFile(filepath.Join(p.gen, "domain_service.sql.go"))
+	code, err := os.ReadFile(filepath.Join(p.gen, "domain.sql.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +157,7 @@ func TestFrameVetRejectsSeqScan(t *testing.T) {
 
 // TestVetQueries runs `sqlc vet` on the queries of the store. It is skipped while there is none.
 func TestVetQueries(t *testing.T) {
-	dir := filepath.Join(repoRoot, "internal/store/postgres/sql/queries")
-	files, _ := filepath.Glob(filepath.Join(dir, "*.sql"))
+	files := storeQueries(t)
 	if len(files) == 0 {
 		t.Skip("no query yet")
 	}

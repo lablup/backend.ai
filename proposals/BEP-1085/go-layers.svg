@@ -17,16 +17,16 @@
 <text class="s" x="34" y="214" text-anchor="start">Assembles the entity components. Imported only by app</text>
 <rect class="box" x="20.0" y="258" width="113" height="70" rx="10"/>
 <text class="t" x="76.5" y="279.0" text-anchor="middle">api</text>
-<text class="s" x="76.5" y="297.0" text-anchor="middle">defines Service</text>
+<text class="s" x="76.5" y="297.0" text-anchor="middle">defines operations</text>
 <text class="s" x="76.5" y="315.0" text-anchor="middle">includes gen/</text>
 <rect class="box" x="141.4" y="258" width="113" height="70" rx="10"/>
-<text class="t" x="197.9" y="279.0" text-anchor="middle">service</text>
-<text class="s" x="197.9" y="297.0" text-anchor="middle">defines Store</text>
+<text class="t" x="197.9" y="279.0" text-anchor="middle">domain</text>
+<text class="s" x="197.9" y="297.0" text-anchor="middle">pure rules</text>
 <text class="s" x="197.9" y="315.0" text-anchor="middle">per entity</text>
 <rect class="box" x="262.8" y="258" width="113" height="70" rx="10"/>
 <text class="t" x="319.3" y="279.0" text-anchor="middle">store/postgres</text>
-<text class="s" x="319.3" y="297.0" text-anchor="middle">implementation</text>
-<text class="s" x="319.3" y="315.0" text-anchor="middle">split by user layer</text>
+<text class="s" x="319.3" y="297.0" text-anchor="middle">one operation</text>
+<text class="s" x="319.3" y="315.0" text-anchor="middle">= one transaction</text>
 <rect class="box" x="384.2" y="258" width="113" height="70" rx="10"/>
 <text class="t" x="440.7" y="279.0" text-anchor="middle">reconcile</text>
 <text class="s" x="440.7" y="297.0" text-anchor="middle">Runtime,</text>
