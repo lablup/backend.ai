@@ -95,8 +95,8 @@ Errors are of three kinds, entity errors, field errors and system errors, and ea
 | `domain` | The entity kind for an entity error, `{owner}-{field}` for a field error, `ErrorDomain` for a system error |
 | `operation` | An operation name such as create, read, search, update, soft-delete, restore, purge |
 | `detail` | A cause name such as bad-request, not-found, conflict, forbidden, unauthorized |
-| REST body | `type`, `title`, `error_code`, `msg` (optional), `data` (optional) |
-| GQL | `extensions.code`. An input validation error adds `extensions.errors` |
+| REST body | `type`, `title`, `error_code`, `msg` (optional), `data` (optional). An input validation error puts a list of `{field, rule, param}` in `data.errors`; `field` is the JSON path (`parts[1].label`) |
+| GQL | `extensions.code`. An input validation error puts the same list in `extensions.errors`, with the same code `request_validate_bad-request` as REST. The input value is not in the response or the log |
 | Log | trace for 4xx, error for 5xx. A layer that re-raises does not log |
 
 ### scope

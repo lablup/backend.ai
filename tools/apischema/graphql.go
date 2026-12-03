@@ -821,5 +821,9 @@ func gqlCheck(root string) ([]string, error) {
 	if err := validateGQL(merged); err != nil {
 		problems = append(problems, "graphql: "+strings.ReplaceAll(err.Error(), "\n", "\ngraphql: "))
 	}
-	return problems, nil
+	own, err := mergeOptional(filepath.Join(root, gqlNewDir))
+	if err != nil || own.Doc == nil {
+		return problems, err
+	}
+	return append(problems, gqlInputTagProblems(own.Doc)...), nil
 }

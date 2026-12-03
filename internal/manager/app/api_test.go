@@ -16,6 +16,7 @@ import (
 	framegen "github.com/lablup/backend.ai/internal/api/frametest/graphql/gen"
 	frameresolver "github.com/lablup/backend.ai/internal/api/frametest/graphql/resolver"
 	framerest "github.com/lablup/backend.ai/internal/api/frametest/rest"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
@@ -39,12 +40,16 @@ func frameAPI() http.Handler {
 	for n := 1; n <= 5; n++ {
 		frames = append(frames, frametest.Frame{ID: frameID(n), Name: fmt.Sprintf("frame-%d", n)})
 	}
-	ops := frametest.NewMemory(frames...)
-	mounts := []func(mux *http.ServeMux, baseURL string){
-		func(mux *http.ServeMux, baseURL string) { framerest.Mount(mux, baseURL, ops) },
+	return frameAPIWith(frametest.NewMemory(frames...))
+}
+
+// frameAPIWith is frameAPI over the given operations.
+func frameAPIWith(ops frametest.Ops) http.Handler {
+	mounts := []func(mux *http.ServeMux, baseURL string, v *validate.Validator){
+		func(mux *http.ServeMux, baseURL string, v *validate.Validator) { framerest.Mount(mux, baseURL, ops, v) },
 	}
 	es := framegen.NewExecutableSchema(framegen.Config{Resolvers: &frameresolver.Resolver{FrameOps: ops}})
-	return app.APIHandler(mounts, es, testAuth{})
+	return app.APIHandler(mounts, es, testAuth{}, validate.New())
 }
 
 func serve(h http.Handler, method, path, body string) *httptest.ResponseRecorder {

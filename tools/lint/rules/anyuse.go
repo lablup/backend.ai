@@ -14,6 +14,8 @@ import (
 //
 //   - internal/store/postgres/search: the arguments and the scan targets of pgx.
 //   - internal/api/graphql/resolver: the extensions map of a gqlgen error and its recover function.
+//   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
+//     of oapi-codegen and the field middleware of gqlgen pass the request and the arguments as `any`.
 //
 // No directory of `internal/domain`, `store/postgres/service/<entity>`,
 // `store/postgres/reconcile/<entity>` or an entity api package is listed.
@@ -21,6 +23,7 @@ func anyBoundaries() []string {
 	return []string{
 		"internal/store/postgres/search",
 		"internal/api/graphql/resolver",
+		"internal/api/validate",
 	}
 }
 

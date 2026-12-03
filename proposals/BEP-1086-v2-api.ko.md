@@ -86,8 +86,8 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 | `domain` | entity 오류는 엔티티 종류, field 오류는 `{소유자}-{field}`, system 오류는 `ErrorDomain` |
 | `operation` | create, read, search, update, soft-delete, restore, purge 같은 동작 이름 |
 | `detail` | bad-request, not-found, conflict, forbidden, unauthorized 같은 원인 이름 |
-| REST 본문 | `type`, `title`, `error_code`, `msg`(선택), `data`(선택) |
-| GQL | `extensions.code`. 입력 검증 오류는 `extensions.errors` 추가 |
+| REST 본문 | `type`, `title`, `error_code`, `msg`(선택), `data`(선택). 입력 검증 오류는 `data.errors` 에 `{field, rule, param}` 목록을 담고 `field` 는 JSON 경로(`parts[1].label`) |
+| GQL | `extensions.code`. 입력 검증 오류는 `extensions.errors` 에 같은 목록을 담고, 코드는 REST 와 같은 `request_validate_bad-request`. 입력 값은 응답과 로그에 담지 않음 |
 | 로그 | 4xx 는 trace, 5xx 는 error. 다시 던지는 계층은 남기지 않음 |
 
 ### scope

@@ -3,6 +3,7 @@ package frametest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/google/uuid"
@@ -32,8 +33,14 @@ func BrokenID() FrameID {
 	return entity.NewID[FrameKind](uuid.MustParse("00000000-0000-7000-8000-00000000dead"))
 }
 
+// CreateInput is the input of Create.
+type CreateInput struct {
+	Name entity.DomainName
+}
+
 // Ops is the interface of the test entity that REST and GraphQL call.
 type Ops interface {
+	Create(ctx context.Context, in CreateInput) (Frame, error)
 	Get(ctx context.Context, id FrameID) (Frame, error)
 	Search(ctx context.Context, page query.Page) (query.Result[Frame], error)
 }
@@ -48,6 +55,14 @@ func NewMemory(frames ...Frame) *Memory {
 	sorted := append([]Frame(nil), frames...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID.String() < sorted[j].ID.String() })
 	return &Memory{frames: sorted}
+}
+
+// Create adds a frame named in.Name and returns it. The id is the next one after the
+// ids in memory.
+func (m *Memory) Create(_ context.Context, in CreateInput) (Frame, error) {
+	f := Frame{ID: entity.NewID[FrameKind](uuid.MustParse(fmt.Sprintf("0192b000-0000-7000-8000-%012d", len(m.frames)+1))), Name: string(in.Name)}
+	m.frames = append(m.frames, f)
+	return f, nil
 }
 
 // Get returns the frame, errcode.NotFound for an unknown id, and a plain error for BrokenID.

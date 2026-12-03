@@ -17,6 +17,9 @@ const (
 	sqlstateForeignKey = "23503"
 	sqlstateUnique     = "23505"
 	sqlstateCheck      = "23514"
+	// A NUL character in a text value, and in a jsonb value.
+	sqlstateInvalidByte    = "22021"
+	sqlstateUntranslatable = "22P05"
 )
 
 // Optional reads the result of a `:one` query that may match no row, as
@@ -37,7 +40,7 @@ func Optional[T any](v T, err error) (T, bool, error) {
 // error that wraps err. It maps nil to nil, pgx.ErrNoRows to NotFound, unique
 // violation to Conflict, foreign key violation to Conflict for SoftDelete and Purge
 // (the row is still referenced) and to InvalidInput for the other operations, and
-// check and not-null violation to InvalidInput. Any other error is returned unchanged.
+// check and not-null violation and a NUL character in a text or jsonb value to InvalidInput. Any other error is returned unchanged.
 func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 	if err == nil {
 		return nil
@@ -57,7 +60,7 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
 		}
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
-	case sqlstateCheck, sqlstateNotNull:
+	case sqlstateCheck, sqlstateNotNull, sqlstateInvalidByte, sqlstateUntranslatable:
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err
