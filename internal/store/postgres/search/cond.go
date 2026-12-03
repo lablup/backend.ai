@@ -41,8 +41,9 @@ func invalidCond(msg string) Cond { return Cond{msg: msg} }
 
 // Eq matches the rows whose column equals v. The type of v is the value type of the
 // column: a DomainID for a column of Col[entity.DomainID]. A nil v, a nil pointer
-// included, is an invalid condition: use IsNull.
-func Eq[T any](c schema.Col[T], v T) Cond {
+// included, is an invalid condition: use IsNull. A column of a slice type (json, an array,
+// bytea) is not comparable, so Eq does not compile for it.
+func Eq[T comparable](c schema.Col[T], v T) Cond {
 	if rv := reflect.ValueOf(v); any(v) == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
 		return invalidCond("Eq of a nil value; use IsNull")
 	}

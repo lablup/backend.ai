@@ -13,7 +13,8 @@ import (
 
 // render returns the Go source of the constants: `<Table> Table` per table and
 // `<Table><Column> Col[T]` per column, both sorted by name. T is the type of the column in
-// typed and `any` for a column without one. A typed column that no table has is an error.
+// typed, or else the Go type of its SQL type (goTypeOf). A typed column that no table has
+// and a column of an unknown SQL type are errors.
 func render(pkg string, t tables, typed typedColumns) ([]byte, error) {
 	seen := map[string]string{}
 	claim := func(ident, what string) error {
@@ -28,23 +29,37 @@ func render(pkg string, t tables, typed typedColumns) ([]byte, error) {
 	}
 	for _, key := range slices.Sorted(maps.Keys(typed)) {
 		table, col, _ := strings.Cut(key, ".")
-		if !t[table][col] {
+		if _, ok := t[table][col]; !ok {
 			return nil, fmt.Errorf("sqlc.yaml types the column %s that no migration creates", key)
 		}
 	}
 
 	imports := map[string]string{} // alias -> import path
-	typeOf := func(key string) (string, error) {
-		gt, ok := typed[key]
-		if !ok {
-			return "any", nil
+	use := func(importPath string) error {
+		alias := path.Base(importPath)
+		if prev, dup := imports[alias]; dup && prev != importPath {
+			return fmt.Errorf("imports %s and %s are both named %s", prev, importPath, alias)
 		}
-		alias := path.Base(gt.Import)
-		if prev, dup := imports[alias]; dup && prev != gt.Import {
-			return "", fmt.Errorf("imports %s and %s are both named %s", prev, gt.Import, alias)
+		imports[alias] = importPath
+		return nil
+	}
+	typeOf := func(key, sqlType string) (string, error) {
+		if gt, ok := typed[key]; ok {
+			if err := use(gt.Import); err != nil {
+				return "", err
+			}
+			return path.Base(gt.Import) + "." + gt.Type, nil
 		}
-		imports[alias] = gt.Import
-		return alias + "." + gt.Type, nil
+		g, err := goTypeOf(sqlType)
+		if err != nil {
+			return "", fmt.Errorf("column %s: %w", key, err)
+		}
+		if g.Import != "" {
+			if err := use(g.Import); err != nil {
+				return "", err
+			}
+		}
+		return g.Type, nil
 	}
 
 	var tableLines, columnLines []string
@@ -59,7 +74,7 @@ func render(pkg string, t tables, typed typedColumns) ([]byte, error) {
 			if err := claim(cident, "column "+name+"."+col); err != nil {
 				return nil, err
 			}
-			typ, err := typeOf(name + "." + col)
+			typ, err := typeOf(name+"."+col, t[name][col])
 			if err != nil {
 				return nil, err
 			}

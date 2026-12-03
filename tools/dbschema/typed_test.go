@@ -125,7 +125,7 @@ sql:
 }
 
 func TestRenderRejectsAnUnknownTypedColumn(t *testing.T) {
-	_, err := render("schema", tables{"a": {"id": true}}, typedColumns{"a.nope": {Import: "example.com/e", Type: "T"}})
+	_, err := render("schema", tables{"a": {"id": "uuid"}}, typedColumns{"a.nope": {Import: "example.com/e", Type: "T"}})
 	if err == nil || !strings.Contains(err.Error(), "a.nope") {
 		t.Fatalf("err = %v", err)
 	}

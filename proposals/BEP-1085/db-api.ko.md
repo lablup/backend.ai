@@ -30,7 +30,7 @@ store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 �
 
 ### id 와 이름의 타입
 
-DB 코드는 id 와 이름을 엔티티별 타입으로 다룹니다. `sqlc.yaml` 이 id column 과 그것을 참조하는 외래키 column 에 `entity.ID[K]` 를, 이름 column 에 이름 타입(`entity.DomainName`)을 주고 같은 목록이 search 의 column 상수(`schema.Col[T]`)에 값 타입을 주므로, 다른 타입의 값은 sqlc 함수와 search 조건에서 컴파일되지 않고 다른 테이블의 column 은 쿼리를 실행하기 전에 search 가 실패합니다. 이름은 `Parse<Name>` 으로만 문자열에서 만들고, DB 에서 읽은 값은 다시 검사하지 않습니다.
+DB 코드는 id 와 이름을 엔티티별 타입으로 다룹니다. `sqlc.yaml` 이 id column 과 그것을 참조하는 외래키 column 에 `entity.ID[K]` 를, 이름 column 에 이름 타입(`entity.DomainName`)을 주고 나머지 column 상수(`schema.Col[T]`)는 SQL 타입의 Go 타입을 `any` 없이 받으므로, 다른 타입의 값은 sqlc 함수와 search 조건에서 컴파일되지 않고(`Eq` 는 비교 가능한 타입만 받아 jsonb 와 배열 column 은 컴파일되지 않음) 다른 테이블의 column 은 쿼리를 실행하기 전에 search 가 실패합니다. 이름은 `Parse<Name>` 으로만 문자열에서 만들고, DB 에서 읽은 값은 다시 검사하지 않습니다.
 
 ### 강제와 검사
 

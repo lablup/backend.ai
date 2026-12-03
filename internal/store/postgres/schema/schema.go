@@ -5,8 +5,9 @@
 // A table constant is its name in CamelCase (`Domains`) and a column constant is
 // `<Table><Column>` (`DomainsName`). A column constant is a Col[T], which carries the
 // table and the type of the values the column holds. T is the Go type of the `column:`
-// override of `sqlc.yaml` (`entity.DomainName`) and `any` for a column without one. The
-// search frame takes these constants instead of strings.
+// override of `sqlc.yaml` (`entity.DomainName`), or else the Go type of the SQL type of the
+// column (text is string, jsonb is []byte, numeric is pgtype.Numeric); no column is `any`.
+// The search frame takes these constants instead of strings.
 package schema
 
 import "strings"

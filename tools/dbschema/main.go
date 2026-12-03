@@ -6,7 +6,7 @@
 //	go run github.com/lablup/backend.ai/tools/dbschema -migrations <dir> -sqlc <sqlc.yaml> -out <file>
 //
 // A column constant is a `schema.Col[T]`. T is the go_type of the `column:` override of
-// `sqlc.yaml` for the column and `any` without one.
+// `sqlc.yaml` for the column, or else the Go type of its SQL type (`goTypeOf`).
 //
 // The tool reads the Up section of every `*.sql` file in name order and follows
 // CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO).

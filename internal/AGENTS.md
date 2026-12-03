@@ -36,7 +36,7 @@ The manager and the worker are built from the layers below. A request flows from
 
 | Source | Generated | Command | Rule |
 |---|---|---|---|
-| `migrations/*.sql`, the `column:` overrides of `sqlc.yaml` | `store/postgres/schema/tables.go` | `go generate ./...` runs `tools/dbschema`, which reads the Up sections of the migrations and `sqlc.yaml` without a database | `Table` and `schema.Col[T]` constants only: a table is `Domains`, a column is `<Table><Column>` (`DomainsName`) holding `table.column`. T is the Go type of the column in `sqlc.yaml` (`entity.DomainName`) and `any` for a column without one. A new table or column appears with its migration |
+| `migrations/*.sql`, the `column:` overrides of `sqlc.yaml` | `store/postgres/schema/tables.go` | `go generate ./...` runs `tools/dbschema`, which reads the Up sections of the migrations and `sqlc.yaml` without a database | `Table` and `schema.Col[T]` constants only: a table is `Domains`, a column is `<Table><Column>` (`DomainsName`) holding `table.column`. T is the Go type of the column in `sqlc.yaml` (`entity.DomainName`), or else the Go type of its SQL type (`uuid.UUID`, `string`, `bool`, `int32`, `time.Time`, jsonb `[]byte`, text[] `[]string`, numeric `pgtype.Numeric`). No column is `any`, an unknown SQL type fails the generation, and `Eq` takes a comparable T, so a jsonb or array column does not compile there. A new table or column appears with its migration |
 | `sqlc.yaml`, `store/postgres/**/queries.sql` | `internal/sqlgen` (package `sqlgen`) next to each `queries.sql` | `go tool sqlc generate -f sqlc.yaml` (sqlc is pinned by the `tool` directive in `go.mod`) | `go generate ./...` must leave no difference; `generate-diff` checks it |
 
 Query rules:

@@ -30,7 +30,7 @@ Rejected alternative: write everything with one query builder. The dynamic queri
 
 ### Typed ids and names
 
-The database code uses a type per entity for an id and a name. `sqlc.yaml` gives the id columns and the columns that refer to them by a foreign key `entity.ID[K]` and the name columns the name type (`entity.DomainName`), and the same list gives the column constants of search (`schema.Col[T]`) their value type, so a value of another type fails to compile in a sqlc function and in a search condition and a column of another table fails a search before the query runs. A name is made from a string only by its `Parse<Name>`, and a value read from the database is not checked again.
+The database code uses a type per entity for an id and a name. `sqlc.yaml` gives the id columns and the columns that refer to them by a foreign key `entity.ID[K]` and the name columns the name type (`entity.DomainName`), and every other column constant of search (`schema.Col[T]`) takes the Go type of its SQL type with no `any`, so a value of another type fails to compile in a sqlc function and in a search condition (`Eq` takes a comparable type, so a jsonb or array column does not compile) and a column of another table fails a search before the query runs. A name is made from a string only by its `Parse<Name>`, and a value read from the database is not checked again.
 
 ### Enforcement and checks
 
