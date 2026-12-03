@@ -1,6 +1,6 @@
 ---
 name: bep-guide
-description: Guide for writing and managing BEPs (Backend.AI Enhancement Proposals) - creation workflow, template sections and length limits, document segmentation, context-for-ai blocks
+description: Guide for writing and managing BEPs (Backend.AI Enhancement Proposals) - creation workflow, template sections and length limits, the single-file rule
 version: 1.2.0
 tags:
   - bep
@@ -17,7 +17,7 @@ Guide for creating and managing Backend.AI Enhancement Proposals (BEPs).
 
 - Rules for the content: `proposals/AGENTS.md`.
 - The blank document to copy: `proposals/BEP-0000-template.md` (sections, placeholders and length limits).
-- This skill: the workflow, segmentation and the AI context block.
+- This skill: the workflow and the single-file rule.
 
 ## When to Write a BEP
 
@@ -54,7 +54,7 @@ cp proposals/BEP-0000-template.md proposals/BEP-XXXX-title.md
 cp proposals/BEP-0000-template.ko.md proposals/BEP-XXXX-title.ko.md
 ```
 
-Over `bep.max_lines` of `doclint.yaml`, use the segmented structure. See Document Segmentation below.
+Write one BEP in one file. See Single File below.
 
 ### Step 4: Fill Metadata
 
@@ -95,99 +95,32 @@ Write in the template order: Goals, Non-goals, Design, Impact, Implementation Or
 ## English and Korean Pairs
 
 A BEP is a pair in the same folder: English `BEP-NNNN-title.md` and Korean `BEP-NNNN-title.ko.md`.
-Each sub-document of a segmented BEP is a pair too, such as `component-a.md` and `component-a.ko.md`.
 
 - Frontmatter goes only in the English file.
 - Both files keep the same headings in the same order.
 - Update both files in the same change.
 - `go run ./tools/doclint check --only bilingual` validates the pairs.
 
-## Document Segmentation
+## Single File
 
-### When to Segment
-
-Segment a BEP when **any** of these apply:
-- Total document exceeds `bep.max_lines` of `doclint.yaml`
-- Design has 3+ distinct components
-- Implementation Order has 3+ independent steps
-- Document covers multiple subsystems
-
-### Segmented Structure
+Write one BEP in one file per language. Do not create sub-documents.
 
 ```
 proposals/
-├── BEP-XXXX-title.md              # Main: goals, non-goals, index (< 200 lines)
-└── BEP-XXXX/                     # Directory uses BEP number only
-    ├── component-a.md             # Component A design
-    ├── component-b.md             # Component B design
-    └── <diagram-name>.svg         # Diagrams
+├── BEP-XXXX-title.md              # The whole BEP, English
+├── BEP-XXXX-title.ko.md           # The whole BEP, Korean
+└── BEP-XXXX/                      # Figures only, BEP number only
+    ├── <diagram-name>.svg
+    └── <diagram-name>.ko.svg
 ```
 
-Directory name uses the BEP number only (e.g., `BEP-1046/`). Use descriptive file names without number prefixes.
+When the content does not fit in the `bep` limits of `doclint.yaml`, do the following in order.
 
-### Main Document (BEP-XXXX-title.md)
+1. Move implementation details to the PR (the "BEP and PR boundary" table in `proposals/AGENTS.md`).
+2. Merge the components that share a contract into one Design subsection.
+3. Split the topic into separate BEPs, each with its own number, goals and implementation order.
 
-The main file holds the context-for-ai block, Goals, Non-goals, the Document Index, Implementation Order and References:
-
-```markdown
-<!-- context-for-ai
-type: master-bep
-scope: One-line summary
-detail-docs: [component-a.md, component-b.md]
-key-constraints: [non-goal 1, constraint 1]
-phases: 3
--->
-
-# Title
-
-## Document Index
-
-| Document | Description |
-|----------|-------------|
-| [component-a](./BEP-XXXX/component-a.md) | Data model and queries |
-| [component-b](./BEP-XXXX/component-b.md) | API design and handlers |
-```
-
-### Sub-Document Template
-
-Each sub-document follows the Design section of the template for one work unit:
-
-```markdown
-<!-- context-for-ai
-type: detail-doc
-parent: BEP-XXXX (Title)
-scope: one-line scope description
-depends-on: [other-component.md]
--->
-
-# BEP-XXXX: Component Name
-
-## Design
-(Subsections as in the template's Design section)
-
-## Impact
-(Only when it applies)
-```
-
-### Sub-Document Guidelines
-
-- **Each sub-document = one work unit** that can be implemented independently
-- The same length limits apply to each sub-document
-- Include enough context to understand without reading other sub-documents
-- Cross-reference other sub-documents by relative link when needed
-
-## AI Context Block
-
-Add `<!-- context-for-ai -->` to the main document and each sub-document of a segmented BEP. AI agents read it to understand scope and constraints without parsing the whole document.
-
-| Key | Document | Purpose |
-|-----|---|---------|
-| `scope` | both | One-line summary |
-| `detail-docs` | main | Sub-document file names |
-| `key-constraints` | main | Non-goals and hard constraints |
-| `phases` | main | Number of implementation steps |
-| `parent` | sub | Parent BEP number and title |
-| `depends-on` | sub | Other sub-documents this depends on |
+The BEPs that already have sub-documents stay as they are. Edit their sub-documents and `context-for-ai` blocks in place, update the document index when the structure changes, and do not add new sub-documents. A new BEP has no `context-for-ai` block.
 
 ## Status Management
 
@@ -197,19 +130,18 @@ See `proposals/README.md` for the status lifecycle, transition rules and version
 
 ### Reading an Existing BEP
 
-1. **Read the main document first**: goals, non-goals, context-for-ai block and document index
-2. **Read only the relevant sub-document** for the task at hand
+1. **Read the goals and the non-goals first**
+2. **Read the Design subsections of the task at hand.** In a BEP with sub-documents, read the relevant sub-document
 
 ### Updating an Existing BEP
 
-1. Read the main document to locate the relevant sub-document
-2. Edit only the targeted sub-document, and both language files
-3. Update the main document index if the structure changed
+1. Edit the targeted subsection, in both language files
+2. Update the figure pair when the figure changes
 
 ### Receiving Implementation Tasks from a BEP
 
-1. **Read the main document**: goals, non-goals, Implementation Order
-2. **Read only the sub-documents of the assigned step**
+1. **Read the goals, the non-goals and the Implementation Order**
+2. **Read the Design subsections of the assigned step**
 3. **Follow the design.** If the task needs a decision the design does not make, raise it before proceeding
 
 ## Cross-References
