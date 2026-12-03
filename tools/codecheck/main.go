@@ -15,6 +15,10 @@
 // under `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/`
 // and under `internal/domain/` (the shared `entity`, `query`, `patch`, `errcode` and
 // `rbac` excepted) are siblings.
+// A name type of `internal/domain/entity` (a type with a `KeyName` method, `DomainName`) is
+// made from a string only by its `Parse<Name>` function: `entity.DomainName(s)` of anything
+// but a constant (a string literal or a `const`) is rejected, a conversion in
+// `Parse<Name>` itself excepted.
 // `errors.Is`, `errors.As` and `errcode.KindOf` are allowed only in the directories of
 // `errorBoundaries` and in test files. No file is exempt for the other checks,
 // a main package and a test file included. Skipped: generated files
@@ -29,6 +33,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -53,8 +58,8 @@ type finding struct {
 
 // checks returns the checks of a file. A test file is not checked for goroutines
 // and for error inspection.
-func checks(test bool) []check {
-	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount, siblingImports}
+func checks(test bool, names []string) []check {
+	list := []check{blankImports, initFuncs, packageVars, embeds, releaseDefer, resultCount, siblingImports, nameConversions(names)}
 	if !test {
 		list = append(list, goroutines, errorInspection)
 	}
@@ -116,8 +121,12 @@ func main() {
 func find(root string) ([]string, error) {
 	var found []string
 	fset := token.NewFileSet()
+	names, err := nameTypes(fset, filepath.Join(root, filepath.FromSlash(entityDir)))
+	if err != nil {
+		return nil, err
+	}
 	generated := regexp.MustCompile(`^// Code generated .* DO NOT EDIT\.$`)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -143,7 +152,7 @@ func find(root string) ([]string, error) {
 			rel = path
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
-		for _, c := range checks(strings.HasSuffix(path, "_test.go")) {
+		for _, c := range checks(strings.HasSuffix(path, "_test.go"), names) {
 			for _, f := range c(file, dir) {
 				found = append(found, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), fset.Position(f.pos).Line, f.msg))
 			}
@@ -685,4 +694,136 @@ func errorInspection(file *ast.File, dir string) []finding {
 		return true
 	})
 	return out
+}
+
+// entityDir is the directory of the entity kinds and the name types.
+const entityDir = "internal/domain/entity"
+
+// nameTypes returns the name types of dir: the receiver types of a `KeyName` method. A
+// directory that does not exist has none.
+func nameTypes(fset *token.FileSet, dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || fn.Name.Name != "KeyName" || len(fn.Recv.List) != 1 {
+				continue
+			}
+			if id, ok := fn.Recv.List[0].Type.(*ast.Ident); ok {
+				names = append(names, id.Name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// nameConversions reports a conversion of a non-constant to a name type of the entity
+// package, outside the `Parse<Name>` function of that type.
+func nameConversions(names []string) check {
+	return func(file *ast.File, dir string) []finding {
+		if len(names) == 0 {
+			return nil
+		}
+		qualifier := ""
+		for _, spec := range file.Imports {
+			if strings.Trim(spec.Path.Value, "\"`") != modulePath+entityDir {
+				continue
+			}
+			qualifier = "entity"
+			if spec.Name != nil {
+				qualifier = spec.Name.Name
+			}
+		}
+		inEntity := dir == entityDir
+		if qualifier == "" && !inEntity {
+			return nil
+		}
+		consts := constNames(file)
+		var out []finding
+		for _, decl := range file.Decls {
+			owner := ""
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+				owner = fn.Name.Name
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) != 1 {
+					return true
+				}
+				name := conversionTarget(call.Fun, qualifier, inEntity)
+				if name == "" || !slices.Contains(names, name) {
+					return true
+				}
+				if inEntity && owner == "Parse"+name || isConstString(call.Args[0], consts) {
+					return true
+				}
+				out = append(out, finding{call.Pos(), "conversion to " + name + " of a value that is not a constant; use Parse" + name})
+				return true
+			})
+		}
+		return out
+	}
+}
+
+// conversionTarget returns the type name of a call `qualifier.Name(x)`, or `Name(x)` in the
+// entity package itself.
+func conversionTarget(fun ast.Expr, qualifier string, inEntity bool) string {
+	switch f := fun.(type) {
+	case *ast.SelectorExpr:
+		if id, ok := f.X.(*ast.Ident); ok && qualifier != "" && id.Name == qualifier {
+			return f.Sel.Name
+		}
+	case *ast.Ident:
+		if inEntity {
+			return f.Name
+		}
+	}
+	return ""
+}
+
+// constNames returns the names a file declares with `const`, at any level.
+func constNames(file *ast.File) map[string]bool {
+	out := map[string]bool{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		if gen, ok := n.(*ast.GenDecl); ok && gen.Tok == token.CONST {
+			for _, spec := range gen.Specs {
+				for _, id := range spec.(*ast.ValueSpec).Names {
+					out[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// isConstString reports a string literal, a name declared with const and a sum or a
+// parenthesis of those.
+func isConstString(e ast.Expr, consts map[string]bool) bool {
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		return e.Kind == token.STRING
+	case *ast.Ident:
+		return consts[e.Name]
+	case *ast.ParenExpr:
+		return isConstString(e.X, consts)
+	case *ast.BinaryExpr:
+		return e.Op == token.ADD && isConstString(e.X, consts) && isConstString(e.Y, consts)
+	}
+	return false
 }

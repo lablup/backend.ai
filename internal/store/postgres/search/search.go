@@ -27,7 +27,7 @@ type Query struct {
 	Where   Cond
 	Order   []OrderBy // nil is the default order, created_at DESC
 	Page    query.Page
-	Columns []schema.Column
+	Columns []schema.AnyCol
 }
 
 // Row is the current row of a search. The scan function calls Scan once.
@@ -115,7 +115,12 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	}
 
 	b := &builder{}
-	root := condScope{table: s.table, key: s.id, invalid: s.invalid}
+	for _, c := range q.Columns {
+		if c.Table() != s.table {
+			return st, foreignColumn(c.Table(), c.Name(), s.table)
+		}
+	}
+	root := condScope{table: s.table, key: s.id.Name(), invalid: s.invalid}
 	var where []string
 	if scoped {
 		w, err := s.scopeSQL(b, scopes)
@@ -142,7 +147,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 
 	var sel []string
 	for _, c := range q.Columns {
-		sel = append(sel, ident(s.table, c))
+		sel = append(sel, ident(s.table, c.Name()))
 	}
 	sel = append(sel, "("+st.countSQL+")")
 
@@ -154,7 +159,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 		}
 		joined[k.Ref.Table] = true
 		j, _ := s.join(k.Ref.Table)
-		from += " LEFT JOIN " + tableIdent(j.Table) + " ON " + ident(j.Table, j.Remote) + " = " + ident(s.table, j.Local)
+		from += " LEFT JOIN " + tableIdent(j.table()) + " ON " + ident(j.table(), j.Remote.Name()) + " = " + ident(s.table, j.Local.Name())
 	}
 
 	orderBy := make([]string, 0, len(keys))
@@ -189,7 +194,7 @@ func (s *Spec) checkPage(p query.Page, st *statement) error {
 // orderKeys returns the keys of an order with the id as the last one.
 func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
 	if order == nil {
-		order = []OrderBy{{Ref: Col(s.table, s.createdAt), Direction: query.Desc}}
+		order = []OrderBy{{Ref: Col(s.createdAt), Direction: query.Desc}}
 	}
 	if len(order) == 0 {
 		return nil, s.invalid("order must not be empty")
@@ -201,10 +206,10 @@ func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
 		}
 		if o.Ref.Table != s.table {
 			if _, ok := s.join(o.Ref.Table); !ok {
-				return nil, s.invalid("order reaches table %s that the spec does not join", o.Ref.Table)
+				return nil, foreignColumn(o.Ref.Table, o.Ref.Column, s.table)
 			}
 		}
-		if o.Ref == Col(s.table, s.id) {
+		if o.Ref == Col(s.id) {
 			return nil, s.invalid("the id is the last order key already")
 		}
 		if seen[o.Ref] {
@@ -214,7 +219,7 @@ func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
 	}
 	keys := slices.Clone(order)
 	last := keys[len(keys)-1].Direction
-	return append(keys, OrderBy{Ref: Col(s.table, s.id), Direction: last}), nil
+	return append(keys, OrderBy{Ref: Col(s.id), Direction: last}), nil
 }
 
 func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
@@ -234,7 +239,7 @@ func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
 	}
 	parts := make([]string, 0, len(types))
 	for _, t := range types {
-		parts = append(parts, ident(s.table, s.scopes[t])+" = ANY("+b.arg(ids[t])+")")
+		parts = append(parts, ident(s.table, s.scopes[t].Name())+" = ANY("+b.arg(ids[t])+")")
 	}
 	return "(" + strings.Join(parts, " OR ") + ")", nil
 }

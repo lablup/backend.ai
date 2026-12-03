@@ -24,7 +24,9 @@ The store owns the transaction, and queries are written in two methods: the dyna
 |---|---|---|
 | `internal/store/postgres/service/<entity>/` | API server (`service` in the directory name means the store the API server uses, not a layer) | search and sql |
 | `internal/store/postgres/reconcile/<entity>/` | worker (reconcile) | sql only |
-| `internal/store/postgres/schema/` | both | Shares the table types generated from the migrations |
+| `internal/store/postgres/schema/` | both | Shares the table and column constants generated from the migrations. A column constant carries its table and the type of its values |
+
+Ids and names have a type per entity in the database code too. sqlc generates `entity.ID[K]` for an id column and the columns that refer to it by a foreign key, and the name type (`entity.DomainName`) for a name column, from the `column:` overrides of `sqlc.yaml`; the same overrides give the column constants of search (`schema.Col[T]`) their value type. An id of another kind, a `uuid.UUID` or a `string` variable does not compile in a sqlc function or a search condition, and a column of another table fails before the query runs. A name is made from a string only with `entity.Parse<Name>`, which checks the format, and `codecheck` rejects any other direct conversion. A value read from the database is not checked again. The permission graph and the gate, which mix kinds, use `entity.RuntimeID`.
 
 Rejected alternative: write everything with one query builder. The dynamic queries of the api and the optimized queries of the worker have different review standards and checks, so one method cannot enforce both.
 
@@ -41,6 +43,8 @@ depguard enforces the boundary between the two methods, and sqlc vet in CI appli
 | depguard | `service` and `reconcile` do not import the DB driver or SQL packages directly |
 | depguard | The api binary assembly uses only the service store and the worker assembly only the reconcile store |
 | CI | sqlc vet applies rules to the EXPLAIN result on a test DB |
+| Test | A `-short` test fails when a foreign key to the id or name of a typed entity lacks its override in `sqlc.yaml` |
+| codecheck | A direct conversion of a non-constant to a name type fails |
 | Review | Static SQL with its execution plan, api queries for going through the search frame |
 
 | Item | Rule |

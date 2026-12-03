@@ -2,6 +2,7 @@
 package entity
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -62,6 +63,31 @@ func (id *ID[K]) UnmarshalText(b []byte) error {
 	}
 	id.v = v
 	return nil
+}
+
+// Scan implements sql.Scanner for a uuid column. NULL is an error; read a nullable
+// column into a *ID.
+func (id *ID[K]) Scan(src any) error {
+	v, err := scanUUID(src)
+	if err != nil {
+		return fmt.Errorf("scan %s id: %w", kindType[K](), err)
+	}
+	id.v = v
+	return nil
+}
+
+// ErrNullID is the error of a NULL read into an ID or a FieldID.
+var ErrNullID = errors.New("NULL is not an id; read a nullable column into a pointer")
+
+func scanUUID(src any) (uuid.UUID, error) {
+	if src == nil {
+		return uuid.Nil, ErrNullID
+	}
+	var v uuid.UUID
+	if err := v.Scan(src); err != nil {
+		return uuid.Nil, err
+	}
+	return v, nil
 }
 
 // RuntimeID is an identifier whose kind is known only at runtime.
