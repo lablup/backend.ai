@@ -8,7 +8,9 @@ import (
 	"github.com/lablup/backend.ai/internal/api/frametest/rest/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // Handler implements the generated strict server interface of the frame tag.
@@ -16,10 +18,11 @@ type Handler struct {
 	ops frametest.Ops
 }
 
-// Mount registers the routes of the frame tag on mux below baseURL. It is the line a
-// moved tag adds to the routes of the manager app.
-func Mount(mux *http.ServeMux, baseURL string, ops frametest.Ops) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, nil, gen.StrictHTTPServerOptions{
+// Mount registers the routes of the frame tag on mux below baseURL. The strict server
+// checks the request body with v before a handler runs. It is the line a moved tag adds
+// to the routes of the manager app.
+func Mount(mux *http.ServeMux, baseURL string, ops frametest.Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -28,6 +31,20 @@ func Mount(mux *http.ServeMux, baseURL string, ops frametest.Ops) {
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
 	})
+}
+
+// CreateFrame adds a frame. The name type is made with its Parse function, as the
+// conversion code of an entity does.
+func (h *Handler) CreateFrame(ctx context.Context, req gen.CreateFrameRequestObject) (gen.CreateFrameResponseObject, error) {
+	name, err := entity.ParseDomainName(req.Body.Name)
+	if err != nil {
+		return nil, errcode.NewEntity(frametest.FrameKind{}.Type(), errcode.Create, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+	}
+	f, err := h.ops.Create(ctx, frametest.CreateInput{Name: name})
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateFrame201JSONResponse{Id: f.ID.UUID(), Name: f.Name}, nil
 }
 
 // GetFrame returns one frame.

@@ -14,9 +14,27 @@ import (
 
 // region    ************************** generated!.gotpl **************************
 
+type MutationResolver interface {
+	CreateFrame(ctx context.Context, input CreateFrameInput) (*Frame, error)
+}
+
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_Mutation_createFrame_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (CreateFrameInput, error) {
+			return ec.unmarshalNCreateFrameInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐCreateFrameInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
 
 // endregion ***************************** args.gotpl *****************************
 
@@ -123,9 +141,263 @@ func (ec *executionContext) fieldContext_FramePage_totalCount(_ context.Context,
 	return graphql.NewScalarFieldContext("FramePage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _Mutation_createFrame(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createFrame(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateFrame(ctx, fc.Args["input"].(CreateFrameInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Frame) graphql.Marshaler {
+			return ec.marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createFrame(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Frame(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createFrame_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
+
+func (ec *executionContext) unmarshalInputCreateFrameInput(ctx context.Context, obj any) (CreateFrameInput, error) {
+	var it CreateFrameInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "note", "size", "owner", "parts", "target"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "note":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("note"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Note = data
+		case "size":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("size"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Size = data
+		case "owner":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("owner"))
+			data, err := ec.unmarshalOFrameOwnerInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameOwnerInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Owner = data
+		case "parts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("parts"))
+			data, err := ec.unmarshalOFramePartInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePartInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Parts = data
+		case "target":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("target"))
+			data, err := ec.unmarshalOFrameTargetInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameTargetInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Target = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateFrameInput unmarshals raw into the CreateFrameInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateFrameInput(ctx context.Context, raw any) (CreateFrameInput, error) {
+	var out CreateFrameInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateFrameInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputFrameOwnerInput(ctx context.Context, obj any) (FrameOwnerInput, error) {
+	var it FrameOwnerInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"email"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "email":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("email"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Email = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalFrameOwnerInput unmarshals raw into the FrameOwnerInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalFrameOwnerInput(ctx context.Context, raw any) (FrameOwnerInput, error) {
+	var out FrameOwnerInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "FrameOwnerInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputFramePartInput(ctx context.Context, obj any) (FramePartInput, error) {
+	var it FramePartInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"label"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "label":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("label"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Label = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalFramePartInput unmarshals raw into the FramePartInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalFramePartInput(ctx context.Context, raw any) (FramePartInput, error) {
+	var out FramePartInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "FramePartInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputFrameTargetInput(ctx context.Context, obj any) (FrameTargetInput, error) {
+	var it FrameTargetInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"byName", "byCode"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "byName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("byName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ByName = data
+		case "byCode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("byCode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ByCode = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalFrameTargetInput unmarshals raw into the FrameTargetInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalFrameTargetInput(ctx context.Context, raw any) (FrameTargetInput, error) {
+	var out FrameTargetInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "FrameTargetInput", raw, &out)
+	return out, err
+}
 
 // endregion **************************** input.gotpl *****************************
 
@@ -211,9 +483,57 @@ func (ec *executionContext) _FramePage(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
+var mutationImplementors = []string{"Mutation"}
+
+func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mutationImplementors)
+	ctx = graphql.WithFieldContext(ctx, &graphql.FieldContext{
+		Object: "Mutation",
+	})
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		innerCtx := graphql.WithRootFieldContext(ctx, &graphql.RootFieldContext{
+			Object: field.Name,
+			Field:  field,
+		})
+
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Mutation")
+		case "createFrame":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createFrame(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
+
+func (ec *executionContext) unmarshalNCreateFrameInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐCreateFrameInput(ctx context.Context, v any) (CreateFrameInput, error) {
+	res, err := ec.unmarshalInputCreateFrameInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
 
 func (ec *executionContext) marshalNFrame2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameᚄ(ctx context.Context, sel ast.SelectionSet, v []*Frame) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
@@ -239,6 +559,11 @@ func (ec *executionContext) marshalNFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗa
 	return ec._Frame(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNFramePartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePartInput(ctx context.Context, v any) (*FramePartInput, error) {
+	res, err := ec.unmarshalInputFramePartInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrame(ctx context.Context, sel ast.SelectionSet, v *Frame) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -246,11 +571,44 @@ func (ec *executionContext) marshalOFrame2ᚖgithubᚗcomᚋlablupᚋbackendᚗa
 	return ec._Frame(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOFrameOwnerInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameOwnerInput(ctx context.Context, v any) (*FrameOwnerInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputFrameOwnerInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOFramePage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePage(ctx context.Context, sel ast.SelectionSet, v *FramePage) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	return ec._FramePage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOFramePartInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePartInputᚄ(ctx context.Context, v any) ([]*FramePartInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*FramePartInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNFramePartInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFramePartInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOFrameTargetInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋframetestᚋgraphqlᚋgenᚐFrameTargetInput(ctx context.Context, v any) (*FrameTargetInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputFrameTargetInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************

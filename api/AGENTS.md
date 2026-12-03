@@ -55,12 +55,30 @@ A root type left with no field in the merge is dropped from the merged schema. A
 
 | What | Where | Addition for a moved entity |
 |---|---|---|
-| REST tag | `restMounts()` | `<tag>rest.Mount(mux, baseURL, service),` (the oapi-codegen strict server with `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
+| REST tag | `restMounts()` | `<tag>rest.Mount(mux, baseURL, service, v),` (the oapi-codegen strict server with the `validate` middleware, `problem.RequestError` and `problem.ResponseError`, registered below `/api`) |
 | GraphQL | `executableSchema()` | the entity's Service field in `resolver.Resolver` |
 
 GraphQL is `POST /api/admin/gql` (the WebUI posts to `/admin/gql` today, so the WebUI change is the prefix only, as for REST); REST is `/api/v2/<entity>/...`. Request id, log, panic recovery and `middleware.Authenticate` run on every path. `app.Options.Authenticator` is the caller identification; when it is nil every `/api` request answers 401 (`auth_authenticate_unauthorized`). The real authenticators belong to the API common layer.
 
-Error shapes: REST answers `application/problem+json` (`type`, `title`, `error_code`, `msg`), GraphQL sets `errors[].extensions.code`, both from the `errcode.Error` in the error; a 4xx shows the message and a 5xx shows the title only. An error that is not an `errcode.Error` is `server_handle_internal`.
+Error shapes: REST answers `application/problem+json` (`type`, `title`, `error_code`, `msg`, `data`), GraphQL sets `errors[].extensions.code`, both from the `errcode.Error` in the error; a 4xx shows the message and a 5xx shows the title only. An error that is not an `errcode.Error` is `server_handle_internal`. A GraphQL variable that does not coerce (a required input field that is missing or null) is `request_parse_bad-request`.
+
+## Input validation
+
+The length, range and format of a plain input are in the schema. The server checks them before a handler or a resolver runs; an entity writes no validation code.
+
+| Side | Declare | Generated |
+|---|---|---|
+| OpenAPI | `x-oapi-codegen-extra-tags: {validate: <rules>}` on a property of a component schema | the `validate` tag of the Go field |
+| GraphQL | `@goTag(key: "validate", value: "<rules>")` on an input field. The directive is declared in `common.graphqls` and is server only: `relay-schema` leaves it out. A gqlgen config that uses it has `directives: {goTag: {skip_runtime: true}}` | the `validate` tag of the model field |
+
+- The rules are those of go-playground/validator. A required string is `min=1,max=64` (the length counts characters), an optional one (a pointer) `omitnil,max=200`, an optional number `omitnil,min=1,max=100`, a format `email`. A nested object needs no tag. A list of input objects takes `dive` (`omitnil,max=3,dive`); the rules after a failed one do not run.
+- OpenAPI also has the documented bound (`minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`). Write the same value in the tag. GraphQL has no documented bound, so its tag is the only source.
+- `apischema check` fails on: a tag value validator cannot use (an unknown rule name, a parameter it cannot read), a documented bound and a tag bound that are not both written or differ, and a list of objects without `dive`, for the schemas a request body reaches in `api/openapi` (`PageInput` is exempt: `pageinput` checks it), and for the input fields of `api/graphql`.
+- A name type (`entity.DomainName`) arrives as a `string`; do not use `@goField(type:)` (gqlgen then asks a resolver per field). The conversion code calls `entity.Parse<Name>`. Write the length limit in the tag equal to the Go constant and add a test that reads the generated tag and compares it (`frametest/limits_test.go`).
+- An update input is a pointer field in the API type (omitted and null are both nil). The conversion code builds `patch.Value`; the validator does not read it.
+- `internal/api/validate` does the check. REST: `Mount` takes the `*validate.Validator` and passes `v.Middleware()` to the strict server, which checks the request object (its `Body`). GraphQL: `resolver.NewHandler(es, v)` registers `v.FieldMiddleware()`, which checks every input object argument and list of input objects before the resolver; an operation takes one input object, named `input`. A path or query parameter, a scalar argument and a request body that is a top-level list have no check.
+- A NUL character in a string is not checked here: the store turns the database error (SQLSTATE `22021` text, `22P05` jsonb) into `InvalidInput` in `TranslateError`.
+- A failure is `request_validate_bad-request` in both: REST `data.errors`, GraphQL `extensions.errors`, a list of `{field, rule, param}` in no promised order. `field` is the JSON path (`parts[1].label`). The input value is in neither the response nor the log.
 
 ## Merged schema files
 

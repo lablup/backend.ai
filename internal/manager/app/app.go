@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 )
@@ -101,7 +102,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	api := apiHandler(restMounts(), executableSchema(), c.authenticator)
+	api := apiHandler(restMounts(), executableSchema(), c.authenticator, validate.New())
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return &Server{

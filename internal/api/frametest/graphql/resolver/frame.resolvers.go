@@ -12,7 +12,22 @@ import (
 	"github.com/lablup/backend.ai/internal/api/frametest/graphql/gen"
 	graphqlresolver "github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
+
+// CreateFrame is the resolver for the createFrame field.
+func (r *mutationResolver) CreateFrame(ctx context.Context, input gen.CreateFrameInput) (*gen.Frame, error) {
+	name, err := entity.ParseDomainName(input.Name)
+	if err != nil {
+		return nil, errcode.NewEntity(frametest.FrameKind{}.Type(), errcode.Create, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+	}
+	f, err := r.FrameOps.Create(ctx, frametest.CreateInput{Name: name})
+	if err != nil {
+		return nil, err
+	}
+	return toNode(f), nil
+}
 
 // Frame is the resolver for the frame field.
 func (r *queryResolver) Frame(ctx context.Context, id string) (*gen.Frame, error) {
@@ -43,3 +58,8 @@ func (r *queryResolver) Frames(ctx context.Context, limit *int, offset *int) (*g
 	}
 	return out, nil
 }
+
+// Mutation returns gen.MutationResolver implementation.
+func (r *Resolver) Mutation() gen.MutationResolver { return &mutationResolver{r} }
+
+type mutationResolver struct{ *Resolver }

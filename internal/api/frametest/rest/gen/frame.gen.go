@@ -15,16 +15,47 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// CreateFrameInput defines model for CreateFrameInput.
+type CreateFrameInput struct {
+	Name  string            `json:"name" validate:"min=1,max=64"`
+	Note  *string           `json:"note,omitempty" validate:"omitnil,max=200"`
+	Owner *FrameOwnerInput  `json:"owner,omitempty"`
+	Parts *[]FramePartInput `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
+	Size  *int              `json:"size,omitempty" validate:"omitnil,min=1,max=100"`
+}
+
+// FieldError An input field that broke a rule.
+type FieldError struct {
+	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
+	Field string `json:"field"`
+
+	// Param The parameter of the rule, for example 64 for max.
+	Param *string `json:"param,omitempty"`
+
+	// Rule The rule the field broke, for example min, max, email.
+	Rule string `json:"rule"`
+}
+
 // Frame defines model for Frame.
 type Frame struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 }
 
+// FrameOwnerInput defines model for FrameOwnerInput.
+type FrameOwnerInput struct {
+	Email string `json:"email" validate:"email,max=254"`
+}
+
 // FramePage defines model for FramePage.
 type FramePage struct {
 	Nodes      []Frame `json:"nodes"`
 	TotalCount int     `json:"totalCount"`
+}
+
+// FramePartInput defines model for FramePartInput.
+type FramePartInput struct {
+	Label string `json:"label" validate:"min=1,max=16"`
 }
 
 // PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
@@ -38,8 +69,8 @@ type PageInput struct {
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
-	// Data Extra data of the error.
-	Data *map[string]any `json:"data,omitempty"`
+	// Data Extra data of a problem.
+	Data *ProblemData `json:"data,omitempty"`
 
 	// ErrorCode {domain}_{operation}_{detail}, for example domain_read_not-found.
 	ErrorCode string `json:"error_code"`
@@ -54,11 +85,23 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// ProblemData Extra data of a problem.
+type ProblemData struct {
+	// Errors The fields that broke a rule, Present on an input validation error.
+	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// CreateFrameJSONRequestBody defines body for CreateFrame for application/json ContentType.
+type CreateFrameJSONRequestBody = CreateFrameInput
+
 // SearchFramesJSONRequestBody defines body for SearchFrames for application/json ContentType.
 type SearchFramesJSONRequestBody = PageInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (POST /v2/frames)
+	CreateFrame(w http.ResponseWriter, r *http.Request)
 
 	// (POST /v2/frames/search)
 	SearchFrames(w http.ResponseWriter, r *http.Request)
@@ -75,6 +118,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// CreateFrame operation middleware
+func (siw *ServerInterfaceWrapper) CreateFrame(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFrame(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // SearchFrames operation middleware
 func (siw *ServerInterfaceWrapper) SearchFrames(w http.ResponseWriter, r *http.Request) {
@@ -236,10 +293,47 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/frames", wrapper.CreateFrame)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/frames/{id}", wrapper.GetFrame)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/frames/search", wrapper.SearchFrames)
 
 	return m
+}
+
+type CreateFrameRequestObject struct {
+	Body *CreateFrameJSONRequestBody
+}
+
+type CreateFrameResponseObject interface {
+	VisitCreateFrameResponse(w http.ResponseWriter) error
+}
+
+type CreateFrame201JSONResponse Frame
+
+func (response CreateFrame201JSONResponse) VisitCreateFrameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFrame400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateFrame400ApplicationProblemPlusJSONResponse) VisitCreateFrameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SearchFramesRequestObject struct {
@@ -317,6 +411,9 @@ func (response GetFrame404ApplicationProblemPlusJSONResponse) VisitGetFrameRespo
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (POST /v2/frames)
+	CreateFrame(ctx context.Context, request CreateFrameRequestObject) (CreateFrameResponseObject, error)
+
 	// (POST /v2/frames/search)
 	SearchFrames(ctx context.Context, request SearchFramesRequestObject) (SearchFramesResponseObject, error)
 
@@ -364,6 +461,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// CreateFrame operation middleware
+func (sh *strictHandler) CreateFrame(w http.ResponseWriter, r *http.Request) {
+	var request CreateFrameRequestObject
+
+	var body CreateFrameJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateFrame(ctx, request.(CreateFrameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFrame")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFrameResponseObject); ok {
+		if err := validResponse.VisitCreateFrameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // SearchFrames operation middleware

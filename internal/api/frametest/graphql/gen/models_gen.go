@@ -16,6 +16,15 @@ type Node interface {
 	GetID() string
 }
 
+type CreateFrameInput struct {
+	Name   string            `json:"name" validate:"min=1,max=64"`
+	Note   *string           `json:"note,omitempty" validate:"omitnil,max=200"`
+	Size   *int              `json:"size,omitempty" validate:"omitnil,min=1,max=100"`
+	Owner  *FrameOwnerInput  `json:"owner,omitempty"`
+	Parts  []*FramePartInput `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
+	Target *FrameTargetInput `json:"target,omitempty"`
+}
+
 // A test entity of the API frame.
 type Frame struct {
 	ID   string `json:"id"`
@@ -27,9 +36,25 @@ func (Frame) IsNode() {}
 // The Globally Unique ID of this object
 func (this Frame) GetID() string { return this.ID }
 
+type FrameOwnerInput struct {
+	Email string `json:"email" validate:"email,max=254"`
+}
+
 type FramePage struct {
 	Nodes      []*Frame `json:"nodes"`
 	TotalCount int      `json:"totalCount"`
+}
+
+type FramePartInput struct {
+	Label string `json:"label" validate:"min=1,max=16"`
+}
+
+type FrameTargetInput struct {
+	ByName *string `json:"byName,omitempty" validate:"omitnil,min=1,max=64"`
+	ByCode *string `json:"byCode,omitempty" validate:"omitnil,min=1,max=16"`
+}
+
+type Mutation struct {
 }
 
 type Query struct {

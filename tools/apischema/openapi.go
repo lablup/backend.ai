@@ -581,5 +581,13 @@ func restCheck(root string) ([]string, error) {
 		return nil, err
 	}
 	merged, problems := res.Doc, res.Problems
-	return append(problems, validateREST(merged)...), nil
+	problems = append(problems, validateREST(merged)...)
+	if files, _ := filepath.Glob(filepath.Join(root, restNewDir, "*.yaml")); len(files) == 0 {
+		return problems, nil
+	}
+	own, err := restMerge(filepath.Join(root, restNewDir))
+	if err != nil {
+		return nil, err
+	}
+	return append(problems, inputTagProblems(own.Doc)...), nil
 }

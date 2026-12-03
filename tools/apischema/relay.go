@@ -23,6 +23,12 @@ func isFederationDirective(name string) bool {
 	return false
 }
 
+// isServerDirective reports a directive only the server reads (code generation). The
+// WebUI does not need it, so the relay schema leaves it out.
+func isServerDirective(name string) bool {
+	return name == "goTag"
+}
+
 // isFederationName reports a type or field that only federation uses.
 func isFederationName(name string) bool {
 	switch name {
@@ -35,7 +41,7 @@ func isFederationName(name string) bool {
 func stripDirectives(list ast.DirectiveList) ast.DirectiveList {
 	var out ast.DirectiveList
 	for _, d := range list {
-		if !isFederationDirective(d.Name) {
+		if !isFederationDirective(d.Name) && !isServerDirective(d.Name) {
 			out = append(out, d)
 		}
 	}
@@ -83,7 +89,7 @@ func mergeOptional(dir string) (mergeResult[*ast.SchemaDocument], error) {
 // files, and the graphene part of the legacy schema. A type a higher layer
 // defines replaces the lower layers' definition whole. The fields of the
 // operation types are combined, and a field a higher layer defines wins.
-// Federation names and directives are left out.
+// Federation names and directives, and the server-only directives, are left out.
 func composeRelay(root string) (*ast.SchemaDocument, error) {
 	data, err := os.ReadFile(filepath.Join(root, gqlGrapheneSchema))
 	if err != nil {
@@ -161,7 +167,7 @@ func composeRelay(root string) (*ast.SchemaDocument, error) {
 	seen := map[string]bool{}
 	for _, l := range layers {
 		for _, d := range l.Directives {
-			if isFederationDirective(d.Name) || seen[d.Name] {
+			if isFederationDirective(d.Name) || isServerDirective(d.Name) || seen[d.Name] {
 				continue
 			}
 			seen[d.Name] = true
