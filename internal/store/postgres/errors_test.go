@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -112,4 +113,35 @@ func TestTranslateErrorSQLState(t *testing.T) {
 			t.Errorf("TranslateError() = %v, want the error unchanged", got)
 		}
 	})
+}
+
+// A NUL character is rejected by the database: 22021 in text, 22P05 in jsonb. It is the
+// caller's input, so it is InvalidInput.
+func TestTranslateErrorNUL(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "CREATE TABLE tr_nul (t text, j jsonb)"); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		sql  string
+		arg  string
+		code string
+	}{
+		{"text", "INSERT INTO tr_nul (t) VALUES ($1)", "a\x00b", "22021"},
+		{"jsonb", "INSERT INTO tr_nul (j) VALUES ($1::jsonb)", `{"k":"a\u0000b"}`, "22P05"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(ctx, tt.sql, tt.arg)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != tt.code {
+				t.Fatalf("error = %v, want SQLSTATE %s", err, tt.code)
+			}
+			if got := postgres.TranslateError(err, owner, errcode.Create); !errors.Is(got, errcode.InvalidInput) {
+				t.Errorf("TranslateError() = %v, want InvalidInput", got)
+			}
+		})
+	}
 }

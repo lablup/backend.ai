@@ -37,6 +37,15 @@ func fe(field, rule, param string) validate.FieldError {
 	return validate.FieldError{Field: field, Rule: rule, Param: param}
 }
 
+// sameFields compares two field lists without regard to order.
+func sameFields(a, b []validate.FieldError) bool {
+	cmpField := func(x, y validate.FieldError) int { return strings.Compare(x.Field+" "+x.Rule, y.Field+" "+y.Rule) }
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.SortFunc(a, cmpField)
+	slices.SortFunc(b, cmpField)
+	return slices.Equal(a, b)
+}
+
 func repeat(s string, n int) string { return strings.Repeat(s, n) }
 
 func quote(s string) string {
@@ -105,11 +114,6 @@ func invalidInputs() []struct {
 		{"several fields", `{"name":"","size":0,"owner":{"email":"x"},"parts":[{"label":""}]}`, []validate.FieldError{
 			fe("name", "min", "1"), fe("owner.email", "email", ""), fe("parts[0].label", "min", "1"), fe("size", "min", "1"),
 		}},
-		{"NUL in a field", `{"name":"a\u0000b"}`, []validate.FieldError{fe("name", validate.RuleNUL, "")}},
-		{"NUL in an optional field and a list element", `{"name":"a","note":"\u0000","parts":[{"label":"x"},{"label":"\u0000"}]}`, []validate.FieldError{
-			fe("note", validate.RuleNUL, ""), fe("parts[1].label", validate.RuleNUL, ""),
-		}},
-		{"NUL and a length rule on one field", `{"name":` + quote(repeat("a", 64)+"\x00") + `}`, []validate.FieldError{fe("name", "max", "64"), fe("name", validate.RuleNUL, "")}},
 	}
 }
 
@@ -142,10 +146,10 @@ func TestInvalidInputIsRejectedBeforeTheOperation(t *testing.T) {
 			}
 			gqlFields := asFields(t, ext["errors"])
 
-			if !slices.Equal(restFields, tt.want) {
+			if !sameFields(restFields, tt.want) {
 				t.Fatalf("REST fields = %v, want %v", restFields, tt.want)
 			}
-			if !slices.Equal(gqlFields, tt.want) {
+			if !sameFields(gqlFields, tt.want) {
 				t.Fatalf("GraphQL fields = %v, want %v", gqlFields, tt.want)
 			}
 			if spy.creates != 0 {
@@ -195,7 +199,7 @@ func TestRequiredFieldMissingOrNull(t *testing.T) {
 				t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 			}
 			got := asFields(t, decode(t, rec)["data"].(map[string]any)["errors"])
-			if !slices.Equal(got, []validate.FieldError{fe("name", "min", "1")}) {
+			if !sameFields(got, []validate.FieldError{fe("name", "min", "1")}) {
 				t.Fatalf("fields = %v", got)
 			}
 			if spy.creates != 0 {
@@ -240,7 +244,7 @@ func TestGraphQLOneOfInput(t *testing.T) {
 				}
 			} else {
 				ext := got["errors"].([]any)[0].(map[string]any)["extensions"].(map[string]any)
-				if fields := asFields(t, ext["errors"]); !slices.Equal(fields, tt.want) {
+				if fields := asFields(t, ext["errors"]); !sameFields(fields, tt.want) {
 					t.Fatalf("fields = %v, want %v", fields, tt.want)
 				}
 			}
@@ -270,7 +274,7 @@ func TestRejectionShowsNoInputValue(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	const secret = "S3CR3T-pw"
-	body := `{"name":` + quote(secret+repeat("x", 70)) + `,"note":"` + secret + `\u0000","owner":{"email":"` + secret + `"},"parts":[{"label":` + quote(secret+secret) + `}]}`
+	body := `{"name":` + quote(secret+repeat("x", 70)) + `,"note":"` + secret + `","owner":{"email":"` + secret + `"},"parts":[{"label":` + quote(secret+secret) + `}]}`
 	h, _ := newSpyAPI()
 
 	rec := restCreate(h, body)

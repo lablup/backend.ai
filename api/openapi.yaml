@@ -62,7 +62,7 @@ components:
       description: Extra data of a problem.
       properties:
         errors:
-          description: The fields that broke a rule, sorted by field and rule. Present on an input validation error.
+          description: The fields that broke a rule, Present on an input validation error.
           items:
             $ref: '#/components/schemas/FieldError'
           type: array

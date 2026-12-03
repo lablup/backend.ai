@@ -1,9 +1,18 @@
 package validate_test
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -14,19 +23,21 @@ type part struct {
 }
 
 type input struct {
-	Name   string            `json:"name" validate:"min=1,max=64"`
-	Note   *string           `json:"note,omitempty" validate:"omitnil,max=10"`
-	Size   *int              `json:"size,omitempty" validate:"omitnil,min=1,max=100"`
-	Parts  []*part           `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
-	Owner  *part             `json:"owner,omitempty"`
-	Labels map[string]string `json:"labels,omitempty" validate:"omitnil,dive,max=3"`
+	Name  string  `json:"name" validate:"min=1,max=64"`
+	Note  *string `json:"note,omitempty" validate:"omitnil,max=10"`
+	Parts []*part `json:"parts,omitempty" validate:"omitnil,max=3,dive"`
+	Owner *part   `json:"owner,omitempty"`
+}
+
+// scalars hold the Go types gqlgen and oapi-codegen use for scalars.
+type scalars struct {
+	ID   uuid.UUID `json:"id"`
+	At   time.Time `json:"at"`
+	Tags []string  `json:"tags"`
 }
 
 func fields(t *testing.T, err error) []validate.FieldError {
 	t.Helper()
-	if err == nil {
-		return nil
-	}
 	var e *errcode.Error
 	if !errors.As(err, &e) || e.Kind != errcode.InvalidInput || e.Code() != "request_validate_bad-request" {
 		t.Fatalf("error = %v, want request_validate_bad-request", err)
@@ -38,145 +49,196 @@ func fields(t *testing.T, err error) []validate.FieldError {
 	return ve.Fields
 }
 
-func TestCheckLengthBoundaries(t *testing.T) {
+func fe(field, rule, param string) validate.FieldError {
+	return validate.FieldError{Field: field, Rule: rule, Param: param}
+}
+
+func TestStructLengthBoundaries(t *testing.T) {
 	v := validate.New()
 	tests := []struct {
 		name string
 		in   string
 		want []validate.FieldError
 	}{
-		{"length 0", "", []validate.FieldError{{Field: "name", Rule: "min", Param: "1"}}},
+		{"length 0", "", []validate.FieldError{fe("name", "min", "1")}},
 		{"length 1", "a", nil},
 		{"length max", strings.Repeat("a", 64), nil},
-		{"length max+1", strings.Repeat("a", 65), []validate.FieldError{{Field: "name", Rule: "max", Param: "64"}}},
+		{"length max+1", strings.Repeat("a", 65), []validate.FieldError{fe("name", "max", "64")}},
 		{"hangul max counts characters", strings.Repeat("가", 64), nil},
-		{"hangul max+1", strings.Repeat("가", 65), []validate.FieldError{{Field: "name", Rule: "max", Param: "64"}}},
+		{"hangul max+1", strings.Repeat("가", 65), []validate.FieldError{fe("name", "max", "64")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := fields(t, v.Check("", input{Name: tt.in}))
-			if len(got) != len(tt.want) || (len(got) == 1 && got[0] != tt.want[0]) {
+			err := v.Struct(&input{Name: tt.in})
+			if tt.want == nil {
+				if err != nil {
+					t.Fatalf("error = %v", err)
+				}
+				return
+			}
+			if got := fields(t, err); !slices.Equal(got, tt.want) {
 				t.Fatalf("fields = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestCheckAbsentNullAndEmpty(t *testing.T) {
+func TestStructAbsentAndEmpty(t *testing.T) {
 	v := validate.New()
 	empty := ""
-	tests := []struct {
-		name string
-		in   input
-		want []validate.FieldError
-	}{
-		{"optional fields absent or null", input{Name: "a"}, nil},
-		{"empty list", input{Name: "a", Parts: []*part{}}, nil},
-		{"null list element is skipped", input{Name: "a", Parts: []*part{nil}}, nil},
-		{"empty map", input{Name: "a", Labels: map[string]string{}}, nil},
-		{"optional given an empty value is checked by its rule", input{Name: "a", Note: &empty}, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := fields(t, v.Check("", tt.in)); len(got) != 0 {
-				t.Fatalf("fields = %v, want none", got)
+	for name, in := range map[string]input{
+		"optional fields absent":   {Name: "a"},
+		"empty list":               {Name: "a", Parts: []*part{}},
+		"null list element":        {Name: "a", Parts: []*part{nil}},
+		"optional given empty":     {Name: "a", Note: &empty},
+		"nested object is checked": {Name: "a", Owner: &part{Label: "ok"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := v.Struct(in); err != nil {
+				t.Fatalf("error = %v", err)
 			}
 		})
 	}
 }
 
-func TestCheckPathsAndSeveralFailures(t *testing.T) {
+func TestStructPathsAndSeveralFailures(t *testing.T) {
 	v := validate.New()
 	long := "0123456789a"
-	size := 0
-	in := &input{
-		Name:  "",
+	err := v.Struct(&input{
 		Note:  &long,
-		Size:  &size,
 		Parts: []*part{{Label: "ok"}, {Label: ""}, {Label: strings.Repeat("x", 17)}},
-		Owner: &part{Label: ""},
-	}
-	got := fields(t, v.Check("", in))
+		Owner: &part{},
+	})
 	want := []validate.FieldError{
-		{Field: "name", Rule: "min", Param: "1"},
-		{Field: "note", Rule: "max", Param: "10"},
-		{Field: "owner.label", Rule: "min", Param: "1"},
-		{Field: "parts[1].label", Rule: "min", Param: "1"},
-		{Field: "parts[2].label", Rule: "max", Param: "16"},
-		{Field: "size", Rule: "min", Param: "1"},
+		fe("name", "min", "1"), fe("note", "max", "10"), fe("owner.label", "min", "1"),
+		fe("parts[1].label", "min", "1"), fe("parts[2].label", "max", "16"),
 	}
+	got := fields(t, err)
 	if len(got) != len(want) {
 		t.Fatalf("fields = %v, want %v", got, want)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("fields[%d] = %v, want %v", i, got[i], want[i])
+	for _, w := range want {
+		if !slices.Contains(got, w) {
+			t.Fatalf("fields = %v, missing %v", got, w)
 		}
 	}
 }
 
-func TestCheckListOverTheLimit(t *testing.T) {
+func TestListPaths(t *testing.T) {
 	v := validate.New()
-	got := fields(t, v.Check("", input{Name: "a", Parts: []*part{{Label: "a"}, {Label: "b"}, {Label: "c"}, {Label: "d"}}}))
-	if len(got) != 1 || got[0] != (validate.FieldError{Field: "parts", Rule: "max", Param: "3"}) {
+	got := fields(t, v.List([]*part{{Label: "a"}, {Label: ""}}))
+	if !slices.Equal(got, []validate.FieldError{fe("[1].label", "min", "1")}) {
 		t.Fatalf("fields = %v", got)
+	}
+	if err := v.List([]*part(nil)); err != nil {
+		t.Fatalf("a nil list: %v", err)
 	}
 }
 
-func TestCheckPrefixAndList(t *testing.T) {
+func TestNoInputValueInTheError(t *testing.T) {
 	v := validate.New()
-	got := fields(t, v.Check("items", []input{{Name: "a"}, {Name: ""}}))
-	if len(got) != 1 || got[0].Field != "items[1].name" {
-		t.Fatalf("fields = %v", got)
-	}
-	got = fields(t, v.Check("arg", &input{}))
-	if len(got) != 1 || got[0].Field != "arg.name" {
-		t.Fatalf("fields = %v", got)
+	err := v.Struct(&input{Name: "hunter2-" + strings.Repeat("s", 70)})
+	if err == nil || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("error = %v", err)
 	}
 }
 
-func TestCheckRejectsNUL(t *testing.T) {
+func TestNotAValidationFailureIsAnInternalError(t *testing.T) {
 	v := validate.New()
-	nul := "a\x00b"
-	tests := []struct {
-		name  string
-		in    any
-		field string
-	}{
-		{"field", input{Name: "a\x00"}, "name"},
-		{"optional field", input{Name: "a", Note: &nul}, "note"},
-		{"list element", input{Name: "a", Parts: []*part{{Label: "\x00"}}}, "parts[0].label"},
-		{"nested object", input{Name: "a", Owner: &part{Label: "x\x00"}}, "owner.label"},
-		{"map value", input{Name: "a", Labels: map[string]string{"k": "\x00"}}, "labels[*]"},
-		{"map key", input{Name: "a", Labels: map[string]string{"\x00": "v"}}, "labels[*]"},
-		{"bare string", nul, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := fields(t, v.Check("", tt.in))
-			if len(got) == 0 || got[len(got)-1].Rule != validate.RuleNUL || got[len(got)-1].Field != tt.field {
-				t.Fatalf("fields = %v, want the rule nul on %q", got, tt.field)
-			}
-		})
-	}
-}
-
-func TestCheckNamesNoInput(t *testing.T) {
-	v := validate.New()
-	secret := "hunter2-" + strings.Repeat("s", 70)
-	err := v.Check("", input{
-		Name:   secret,
-		Labels: map[string]string{"key-" + secret: "value-" + secret},
-	})
+	err := v.Struct((*input)(nil))
 	if err == nil {
-		t.Fatal("want an error")
+		t.Fatal("a nil pointer must not pass silently")
 	}
-	if text := err.Error(); strings.Contains(text, "hunter2") {
-		t.Fatalf("the error text shows the input: %s", text)
+	if _, ok := errcode.KindOf(err); ok {
+		t.Fatalf("error %v has a kind, want a plain error", err)
 	}
-	for _, f := range fields(t, err) {
-		if strings.Contains(f.Field+f.Rule+f.Param, "hunter2") {
-			t.Fatalf("a field error shows the input: %v", f)
+}
+
+func TestScalarStructsPass(t *testing.T) {
+	v := validate.New()
+	in := scalars{ID: uuid.MustParse("0192a000-0000-7000-8000-000000000001"), At: time.Now(), Tags: []string{"a"}}
+	if err := v.Struct(in); err != nil {
+		t.Fatalf("Struct: %v", err)
+	}
+	if err := v.List([]time.Time{time.Now()}); err != nil {
+		t.Fatalf("List of time: %v", err)
+	}
+}
+
+// request has the shape of an oapi-codegen request object.
+type request struct {
+	ID   uuid.UUID
+	Body *input
+}
+
+type streamRequest struct {
+	Body io.Reader
+}
+
+type multipartRequest struct {
+	Body *multipart.Reader
+}
+
+type listRequest struct {
+	Body *[]part
+}
+
+// countingReader fails the test when it is read.
+type countingReader struct {
+	t *testing.T
+}
+
+func (r countingReader) Read([]byte) (int, error) {
+	r.t.Error("the validator read the stream")
+	return 0, io.EOF
+}
+
+func TestRequestObjects(t *testing.T) {
+	v := validate.New()
+	t.Run("body path has no type name or Body", func(t *testing.T) {
+		got := fields(t, v.Struct(request{Body: &input{Owner: &part{}}}))
+		if !slices.Contains(got, fe("name", "min", "1")) || !slices.Contains(got, fe("owner.label", "min", "1")) {
+			t.Fatalf("fields = %v", got)
 		}
+	})
+	t.Run("nil body", func(t *testing.T) {
+		if err := v.Struct(request{}); err != nil {
+			t.Fatalf("error = %v", err)
+		}
+	})
+	t.Run("streams are not read", func(t *testing.T) {
+		mr := multipart.NewReader(strings.NewReader(""), "b")
+		for name, in := range map[string]any{
+			"io.Reader":        streamRequest{Body: countingReader{t}},
+			"bytes.Reader":     streamRequest{Body: bytes.NewReader([]byte("x"))},
+			"nil reader":       streamRequest{},
+			"multipart.Reader": multipartRequest{Body: mr},
+		} {
+			if err := v.Struct(in); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	})
+	t.Run("a top-level list body is not followed", func(t *testing.T) {
+		body := []part{{Label: ""}}
+		if err := v.Struct(listRequest{Body: &body}); err != nil {
+			t.Fatalf("error = %v: the list body unexpectedly failed, so it is followed now", err)
+		}
+	})
+}
+
+func TestMiddlewareRunsBeforeTheHandler(t *testing.T) {
+	v := validate.New()
+	reached := false
+	next := func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {
+		reached = true
+		return nil, nil
+	}
+	h := v.Middleware()(next, "op")
+	if _, err := h(t.Context(), nil, nil, request{Body: &input{}}); err == nil || reached {
+		t.Fatalf("err = %v, reached = %v", err, reached)
+	}
+	if _, err := h(t.Context(), nil, nil, request{Body: &input{Name: "a"}}); err != nil || !reached {
+		t.Fatalf("err = %v, reached = %v", err, reached)
 	}
 }

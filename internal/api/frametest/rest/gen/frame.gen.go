@@ -87,7 +87,7 @@ type Problem struct {
 
 // ProblemData Extra data of a problem.
 type ProblemData struct {
-	// Errors The fields that broke a rule, sorted by field and rule. Present on an input validation error.
+	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
