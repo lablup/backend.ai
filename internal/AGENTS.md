@@ -72,7 +72,7 @@ An id or a name that finds or refers to another row has its own Go type per enti
 - `sqlc.yaml` types the columns with `column:` overrides in the settings shared by every entry: the id of a domain and of a user, the columns that refer to them by a foreign key, the domain name and the columns that refer to it. A nullable column has `pointer: true`. The same overrides give T of `schema.Col[T]`, so the sqlc type and the search type of a column come from one list.
 - `go test -short ./tools/dbschema` fails when a foreign key to a typed id or name has no override or the wrong `pointer`. For a new entity type, add its id and name columns to `typedRoots` in that test and the overrides to `sqlc.yaml`. A column that holds the id or name without a foreign key gets an override when a query uses it.
 - An array argument: sqlc generates `[]uuid.UUID` for `ANY(@ids::uuid[])`. Keep the cast; without it sqlc generates the type of one element. A store method takes `[]DomainID` and converts it at the sqlc call.
-- `TestTypedValuesFollowTheColumns` (`store/postgres/sql`) builds code with a wrong type and checks that the compiler refuses it.
+- `TestTypedValuesFollowTheColumns` (`store/postgres/sql`) builds code with a wrong type and checks that the compiler rejects it.
 
 ## Search frame
 
