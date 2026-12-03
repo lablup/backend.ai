@@ -13,13 +13,13 @@ depends-on: [requests.md]
 
 ![Report path](reports.svg)
 
-The node agent sends kernel transitions, image pull progress, app start results and lists to the agent gateway over the WebSocket, the agent gateway and the cluster gateway (watch results of managed-label objects) send reports over the tunnel they opened to the api first, and the api replica that holds that connection receives them. The worker does not receive reports; it reads the values the api recorded in the report table, using NOTIFY and periodic checks. A transition report follows the unified transition event fields of BEP-1061 (kernel id, from, to, reason, result, error).
+The node agent sends kernel transitions, image pull progress, app start results and lists to the agent gateway over the WebSocket, the agent gateway and the cluster gateway (watch results of managed-label objects) send reports over the tunnel they opened to the api first, and the api replica that holds that connection receives them. The worker does not receive reports; it reads the values the api recorded in the observation table, using NOTIFY and periodic checks. A transition report follows the unified transition event fields of BEP-1061 (kernel id, from, to, reason, result, error).
 
 | Item | Rule |
 |---|---|
-| Receiving | The Manager api replica that holds the gateway tunnel receives the report and records it in the report table |
+| Receiving | The Manager api replica that holds the gateway tunnel receives the report and records it in the observation table (BEP-1087) |
 | Reporter | The agent gateway and the cluster gateway. The api checks that the reporting gateway is responsible for that node or cluster, and drops reports of a connection whose generation is not current (the requests and connections, and registration and authentication documents) |
-| Idempotency | `observed_at` comparison and upsert apply the same report once even if it arrives several times |
+| Idempotency | `observed_at` comparison and a conditional update apply the same report once even if it arrives several times |
 | Delivery failure | The agent gateway holds reports while the tunnel is down and resends them. The cluster gateway has no state, so recovery is the list comparison of the worker |
 | State | A report carries facts only, and the worker decides state transitions |
 
@@ -35,4 +35,4 @@ A bare-metal site runs one Envoy process, and the agent gateway writes the confi
 | Replacement | Temporary file, then rename |
 | Apply check | Envoy stats, there is no ACK |
 
-Rejected alternative: Envoy Gateway standalone, whose official documentation marks it experimental and advises against production use.
+Rejected: Envoy Gateway standalone, whose official documentation marks it experimental and advises against production use.

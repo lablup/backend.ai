@@ -19,8 +19,8 @@ Main finds the entry point groups declared in `BUILD` (`backendai_<name>_v<numbe
 |---|---|
 | Authentication events of `backendai_hook_v20` (`totp`, `openid`) | Authentication kind, built-in Go |
 | `auth_keypair` of `backendai_hook_v20` | Removed, v2 does not accept keypair HMAC (BEP-1084) |
-| Session creation, heartbeat and activation events of `backendai_hook_v20` | Event, notification kind, webhook |
-| `backendai_event_dispatcher_v20` | Event, notification kind, webhook |
+| Session creation and activation events of `backendai_hook_v20`, and `backendai_event_dispatcher_v20` | Event, notification kind, webhook |
+| Heartbeat event of `backendai_hook_v20` | Removed; it is not a state transition, so check it with metrics |
 | `backendai_webapp_v20` | Removed, authentication paths move to handlers of the Manager api |
 | `backendai_stats_monitor_v20`, `backendai_error_monitor_v20` | Removed, metrics are collected by Prometheus (BEP-1084) |
 | `backendai_network_manager_v1` | Removed, address space allocation is a service of the worker (BEP-1079) |

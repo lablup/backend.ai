@@ -1,0 +1,72 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='560' viewBox='0 0 1200 560' font-family='Pretendard, -apple-system, sans-serif'>
+<defs><marker id='a' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0 L10 5 L0 10 z' fill='#2f5fd0'/></marker><marker id='w' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0 L10 5 L0 10 z' fill='#6b7280'/></marker></defs>
+<rect width='1200' height='560' fill='#f6f7f9'/>
+<text x='20' y='30' text-anchor='start' font-size='15' font-weight='700' fill='#1c2230'>deployment, replica group, replica 의 state</text>
+<path d='M 870 25 L 906 25' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<text x='914' y='30' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>사용자 요청을 보고 전이</text>
+<path d='M 1050 25 L 1086 25' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='1094' y='30' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>그 밖의 전이</text>
+<text x='20' y='76' text-anchor='start' font-size='13' font-weight='700' fill='#1c2230'>deployment</text>
+<rect x='30' y='90' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='100.0' y='117' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>pending</text>
+<rect x='220' y='90' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='290.0' y='117' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>deploying</text>
+<path d='M 170 112 L 218 112' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<text x='195' y='104' text-anchor='middle' font-size='11' font-weight='500' fill='#2f5fd0'>활성화</text>
+<rect x='410' y='90' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='480.0' y='117' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>ready</text>
+<path d='M 360 112 L 408 112' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='385' y='104' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>완료</text>
+<rect x='600' y='90' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='670.0' y='117' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminating</text>
+<path d='M 550 112 L 598 112' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<text x='575' y='104' text-anchor='middle' font-size='11' font-weight='500' fill='#2f5fd0'>종료</text>
+<rect x='790' y='90' width='140' height='44' rx='10' fill='#ffffff' stroke='#9aa1ad' stroke-width='1.8' stroke-dasharray="5 4"/>
+<text x='860.0' y='117' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminated</text>
+<path d='M 740 112 L 788 112' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='765' y='104' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>정리</text>
+<path d='M 520 134 L 520 150 L 330 150 L 330 136' fill='none' stroke='#2f5fd0' stroke-width='1.6' marker-end='url(#a)'/>
+<text x='425' y='164' text-anchor='middle' font-size='12' font-weight='500' fill='#2f5fd0'>활성화</text>
+<rect x='220' y='190' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='290.0' y='217' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>rolling_back</text>
+<path d='M 260 134 L 260 188' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='250' y='166' text-anchor='end' font-size='12' font-weight='500' fill='#6b7280'>실패</text>
+<path d='M 360 212 L 470 212 L 470 136' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='415' y='205' text-anchor='middle' font-size='12' font-weight='500' fill='#6b7280'>되돌림</text>
+<text x='800' y='166' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>종료 요청은 pending, deploying, rolling_back 에서도 받음</text>
+<text x='20' y='276' text-anchor='start' font-size='13' font-weight='700' fill='#1c2230'>replica group</text>
+<rect x='30' y='290' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='100.0' y='317' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>deploying</text>
+<rect x='220' y='290' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='290.0' y='317' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>ready</text>
+<path d='M 170 312 L 218 312' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='195' y='304' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>완료</text>
+<rect x='410' y='290' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='480.0' y='317' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminating</text>
+<path d='M 360 312 L 408 312' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='385' y='304' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>교체</text>
+<rect x='600' y='290' width='140' height='44' rx='10' fill='#ffffff' stroke='#9aa1ad' stroke-width='1.8' stroke-dasharray="5 4"/>
+<text x='670.0' y='317' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminated</text>
+<path d='M 550 312 L 598 312' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='575' y='304' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>정리</text>
+<text x='800' y='316' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>새 배포는 ready → deploying, 되돌리기는 deploying → ready, terminating</text>
+<text x='20' y='376' text-anchor='start' font-size='13' font-weight='700' fill='#1c2230'>replica</text>
+<rect x='30' y='390' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='100.0' y='417' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>creating</text>
+<rect x='220' y='390' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='290.0' y='417' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>running</text>
+<path d='M 170 412 L 218 412' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='195' y='404' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>준비됨</text>
+<rect x='410' y='390' width='140' height='44' rx='10' fill='#ffffff' stroke='#3b4a6b' stroke-width='1.8'/>
+<text x='480.0' y='417' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminating</text>
+<path d='M 360 412 L 408 412' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='385' y='404' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>정리</text>
+<rect x='600' y='390' width='140' height='44' rx='10' fill='#ffffff' stroke='#9aa1ad' stroke-width='1.8' stroke-dasharray="5 4"/>
+<text x='670.0' y='417' text-anchor='middle' font-size='13' font-weight='600' fill='#1c2230'>terminated</text>
+<path d='M 550 412 L 598 412' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='575' y='404' text-anchor='middle' font-size='11' font-weight='500' fill='#6b7280'>종료</text>
+<path d='M 100 434 L 100 456 L 670 456 L 670 436' fill='none' stroke='#6b7280' stroke-width='1.6' marker-end='url(#w)'/>
+<text x='385' y='472' text-anchor='middle' font-size='12' font-weight='500' fill='#6b7280'>session 을 시작하지 못함</text>
+<text x='20' y='510' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>준비 중 실패한 replica 는 terminating 으로 갑니다. 실패는 결과(failure)로 구분합니다.</text>
+<text x='20' y='532' text-anchor='start' font-size='12' font-weight='400' fill='#5d6677'>배포의 세부 단계, replica 의 준비와 종료 단계, scaling 여부는 저장하지 않고 계산합니다.</text>
+</svg>

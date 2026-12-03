@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 176" width="680" height="176" role="img" aria-label="기존 history 의 이전"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="176" rx="12"/>
+<rect class="box" x="30" y="20" width="190" height="56" rx="10"/>
+<text class="t" x="125.0" y="44" text-anchor="middle">전환</text>
+<text class="s" x="125.0" y="62" text-anchor="middle">빈 table 만 생성</text>
+<path class="ac" d="M220 48 L245 48"/>
+<polygon class="ah" points="239,42 239,54 245,48"/>
+<rect class="acc" x="245" y="20" width="190" height="56" rx="10"/>
+<text class="t" x="340.0" y="44" text-anchor="middle">시작 후</text>
+<text class="s" x="340.0" y="62" text-anchor="middle">최근 180일을 나눠 복사</text>
+<path class="ac" d="M435 48 L460 48"/>
+<polygon class="ah" points="454,42 454,54 460,48"/>
+<rect class="box" x="460" y="20" width="190" height="56" rx="10"/>
+<text class="t" x="555.0" y="44" text-anchor="middle">다음 릴리스</text>
+<text class="s" x="555.0" y="62" text-anchor="middle">기존 table 5개 삭제</text>
+<rect class="ext" x="30" y="100" width="620" height="56" rx="10"/>
+<text class="t" x="340.0" y="124" text-anchor="middle">새 전이는 시작하자마자 transition_history 에 기록</text>
+<text class="s" x="340.0" y="142" text-anchor="middle">월 단위 partition 을 통째로 삭제해 보존 기간을 지킴</text>
+</svg>

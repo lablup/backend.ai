@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="Webhook call policy"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="webhook call policy"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
@@ -6,7 +6,7 @@
 </style>
 <rect class="bg" width="680" height="200" rx="12"/>
 <rect class="acc" x="30" y="30" width="170" height="64" rx="10"/>
-<text class="t" x="115.0" y="57.0" text-anchor="middle">Call site</text>
+<text class="t" x="115.0" y="57.0" text-anchor="middle">Call point</text>
 <text class="s" x="115.0" y="75.0" text-anchor="middle">api, worker</text>
 <rect class="box" x="255" y="30" width="170" height="64" rx="10"/>
 <text class="t" x="340.0" y="57.0" text-anchor="middle">webhook</text>
@@ -18,6 +18,6 @@
 <polygon class="ah" points="249,56 249,68 255,62"/>
 <path class="ac" d="M425 62 L480 62"/>
 <polygon class="ah" points="474,56 474,68 480,62"/>
-<text class="s" x="30" y="140" text-anchor="start">Authentication: synchronous per request. Events, notifications: asynchronous from the event row</text>
-<text class="s" x="30" y="163" text-anchor="start">The host owns retries and the queue; the webhook service handles duplicate delivery</text>
+<text class="s" x="30" y="140" text-anchor="start">Auth is synchronous per request; events and notifications go asynchronously from transition history</text>
+<text class="s" x="30" y="163" text-anchor="start">The host handles retries and the queue; the webhook service handles duplicate delivery</text>
 </svg>

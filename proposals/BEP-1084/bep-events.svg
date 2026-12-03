@@ -7,22 +7,22 @@
 <rect class="bg" width="740" height="450" rx="12"/>
 <rect class="box" x="30" y="40" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="63.0" text-anchor="middle">cluster gateway</text>
-<text class="s" x="130.0" y="81.0" text-anchor="middle">reports the watch result</text>
+<text class="s" x="130.0" y="81.0" text-anchor="middle">Report by watch results</text>
 <rect class="box" x="30" y="130" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="153.0" text-anchor="middle">agent gateway</text>
-<text class="s" x="130.0" y="171.0" text-anchor="middle">reports over the tunnel</text>
+<text class="s" x="130.0" y="171.0" text-anchor="middle">Report through the tunnel</text>
 <rect class="box" x="30" y="220" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="243.0" text-anchor="middle">Storage Proxy</text>
-<text class="s" x="130.0" y="261.0" text-anchor="middle">completion report</text>
+<text class="s" x="130.0" y="261.0" text-anchor="middle">Completion report</text>
 <rect class="acc" x="290" y="40" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="63.0" text-anchor="middle">Manager worker</text>
-<text class="s" x="385.0" y="81.0" text-anchor="middle">state write, transition functions only</text>
+<text class="s" x="385.0" y="81.0" text-anchor="middle">Write state by transition functions</text>
 <rect class="acc" x="290" y="175" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="198.0" text-anchor="middle">Manager api</text>
-<text class="s" x="385.0" y="216.0" text-anchor="middle">intent write, report receipt</text>
+<text class="s" x="385.0" y="216.0" text-anchor="middle">Write desired_state, receive reports</text>
 <rect class="box" x="560" y="100" width="170" height="56" rx="10"/>
 <text class="t" x="645.0" y="123.0" text-anchor="middle">Postgres</text>
-<text class="s" x="645.0" y="141.0" text-anchor="middle">intent, state, report, event</text>
+<text class="s" x="645.0" y="141.0" text-anchor="middle">Request, state, report, history</text>
 <rect class="ext" x="290" y="300" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="323.0" text-anchor="middle">WebUI</text>
 <text class="s" x="385.0" y="341.0" text-anchor="middle">GQL subscription</text>
@@ -35,8 +35,8 @@
 <path class="ac" d="M480 203 L510 203 L510 128"/>
 <path class="ln" d="M385 231 L385 300"/>
 <polygon class="al" points="379,294 391,294 385,300"/>
-<text class="s" x="395" y="270" text-anchor="start">event</text>
+<text class="s" x="395" y="270" text-anchor="start">Events</text>
 <text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
-<text class="s" x="30" y="395" text-anchor="start">The api writes the intent, the worker the state, and the reporter (via the api report receipt path) the report</text>
-<text class="s" x="30" y="415" text-anchor="start">Wake-up: LISTEN for NOTIFY and a periodic check</text>
+<text class="s" x="30" y="395" text-anchor="start">The api writes desired_state, the worker writes state, the report receipt path of the api writes observations</text>
+<text class="s" x="30" y="415" text-anchor="start">Worker wake-up: NOTIFY after the commit and periodic checks. Subscription: periodic reads by the api</text>
 </svg>
