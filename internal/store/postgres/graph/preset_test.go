@@ -191,7 +191,6 @@ func TestProvisionPresetRolesSkipsZeroBitAndNoPreset(t *testing.T) {
 }
 
 func TestProvisionPresetRolesNames(t *testing.T) {
-	str := func(s string) *string { return &s }
 	long := strings.Repeat("a", 70)
 	tests := []struct {
 		name     string
@@ -199,13 +198,13 @@ func TestProvisionPresetRolesNames(t *testing.T) {
 		scope    string
 		want     func(id uuid.UUID) string
 	}{
-		{"scope name", str("{{ scope.name }} admin"), "dev", func(uuid.UUID) string { return "dev admin" }},
-		{"scope type and id", str("{{scope.type}}:{{ scope.id }}"), "dev", func(id uuid.UUID) string { return "domain:" + id.String() }},
-		{"trimmed", str("  {{ scope.name }}  "), "dev", func(uuid.UUID) string { return "dev" }},
-		{"cut to 64", str("{{ scope.name }}"), long, func(uuid.UUID) string { return long[:64] }},
-		{"empty renders the fallback", str("{{ scope.name }}"), "", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
-		{"unknown variable falls back", str("{{ scope.owner }}"), "dev", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
-		{"other syntax falls back", str("{% if x %}a{% endif %}"), "dev", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
+		{"scope name", new("{{ scope.name }} admin"), "dev", func(uuid.UUID) string { return "dev admin" }},
+		{"scope type and id", new("{{scope.type}}:{{ scope.id }}"), "dev", func(id uuid.UUID) string { return "domain:" + id.String() }},
+		{"trimmed", new("  {{ scope.name }}  "), "dev", func(uuid.UUID) string { return "dev" }},
+		{"cut to 64", new("{{ scope.name }}"), long, func(uuid.UUID) string { return long[:64] }},
+		{"empty renders the fallback", new("{{ scope.name }}"), "", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
+		{"unknown variable falls back", new("{{ scope.owner }}"), "dev", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
+		{"other syntax falls back", new("{% if x %}a{% endif %}"), "dev", func(id uuid.UUID) string { return "domain-" + id.String()[:8] + "-role" }},
 		{"no template cuts the preset name", nil, "dev", func(id uuid.UUID) string { return long[:55] + "-" + id.String()[:8] }},
 	}
 	for _, tt := range tests {

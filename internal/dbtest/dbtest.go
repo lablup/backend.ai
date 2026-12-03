@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +45,17 @@ func New(t *testing.T) *pgxpool.Pool {
 func NewEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return open(t, true)
+}
+
+// URL returns the connection URL of the database of pool, which New or NewEmpty returned.
+func URL(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	u, err := url.Parse(os.Getenv(urlEnv))
+	if err != nil {
+		t.Fatalf("parse %s: %v", urlEnv, err)
+	}
+	u.Path = "/" + pool.Config().ConnConfig.Database
+	return u.String()
 }
 
 func open(t *testing.T, empty bool) *pgxpool.Pool {
@@ -95,11 +108,7 @@ func createDatabase(ctx context.Context, adminURL string, empty bool) (string, e
 	if err != nil {
 		return "", fmt.Errorf("parse %s: %w", urlEnv, err)
 	}
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("random database name: %w", err)
-	}
-	name := "test_" + hex.EncodeToString(b)
+	name := "test_" + strings.ToLower(rand.Text())
 
 	admin, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {

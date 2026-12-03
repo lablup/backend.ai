@@ -9,8 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-func ptr[T any](v T) *T { return &v }
-
 func TestPage(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -19,9 +17,9 @@ func TestPage(t *testing.T) {
 		offset int
 	}{
 		{"no arguments gives the default limit", pageinput.Args{}, query.DefaultLimit, 0},
-		{"limit and offset", pageinput.Args{Limit: ptr(5), Offset: ptr(2)}, 5, 2},
-		{"offset only", pageinput.Args{Offset: ptr(7)}, query.DefaultLimit, 7},
-		{"zero limit", pageinput.Args{Limit: ptr(0)}, 0, 0},
+		{"limit and offset", pageinput.Args{Limit: new(5), Offset: new(2)}, 5, 2},
+		{"offset only", pageinput.Args{Offset: new(7)}, query.DefaultLimit, 7},
+		{"zero limit", pageinput.Args{Limit: new(0)}, 0, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -41,8 +39,8 @@ func TestPageErrors(t *testing.T) {
 		name string
 		args pageinput.Args
 	}{
-		{"negative limit", pageinput.Args{Limit: ptr(-1)}},
-		{"negative offset", pageinput.Args{Offset: ptr(-1)}},
+		{"negative limit", pageinput.Args{Limit: new(-1)}},
+		{"negative offset", pageinput.Args{Offset: new(-1)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

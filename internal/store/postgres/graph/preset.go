@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/graph/internal/sqlgen"
 )
 
@@ -59,10 +58,6 @@ type presetRole struct {
 
 func (w *Writer) createPresetRole(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, r presetRole) error {
 	p := r.preset
-	perms, err := w.q.SelectRolePresetPermissions(ctx, tx, p.ID)
-	if err != nil {
-		return translate(err, id, errcode.Create, "list the preset permissions")
-	}
 	roleID, err := w.q.InsertPresetRole(ctx, tx, sqlgen.InsertPresetRoleParams{
 		Name:         r.name,
 		AutoAssign:   p.AutoAssign,
@@ -77,16 +72,11 @@ func (w *Writer) createPresetRole(ctx context.Context, tx pgx.Tx, id entity.Runt
 	if err := w.ProvisionIn(ctx, tx, role, []entity.RuntimeID{id}); err != nil {
 		return err
 	}
-	for _, pp := range perms {
-		if rbac.Permission(pp.Permission) == rbac.PermissionNone {
-			continue
-		}
-		err := w.q.InsertRolePermission(ctx, tx, sqlgen.InsertRolePermissionParams{
-			RoleID: roleID, EntityType: pp.EntityType, Permission: pp.Permission,
-		})
-		if err != nil {
-			return translate(err, id, errcode.Create, "insert the role permission")
-		}
+	err = w.q.InsertPresetRolePermissions(ctx, tx, sqlgen.InsertPresetRolePermissionsParams{
+		RoleID: roleID, RolePresetID: p.ID,
+	})
+	if err != nil {
+		return translate(err, id, errcode.Create, "insert the role permissions")
 	}
 	return nil
 }

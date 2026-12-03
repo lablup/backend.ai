@@ -24,7 +24,7 @@ The manager and the worker are built from the layers below. A request flows from
 | `cmd/<binary>` | `main` only. Calls `app.Main` | `internal/<binary>/app` |
 | `internal/<binary>/app` | Options → Complete → New, Start, Stop, Main | implementations, `assembly`, the generated GraphQL executor |
 | `internal/assembly/<entity>` | builds store → REST handler of an entity | `domain`, `api`, `store/postgres` |
-| `internal/routine` | `Group`: starts every goroutine with a context, joins them, turns a panic into an error | standard library |
+| `internal/routine` | `Group`: starts every goroutine with a context, joins them, turns a panic into an error (wraps `golang.org/x/sync/errgroup`) | standard library, `golang.org/x/sync/errgroup` |
 
 - Read every setting into `Options`, check it in `Options.Complete`, and pass the completed value down as an argument. A layer package takes only its own `Options` or `Config`.
 - Construction: shared dependencies (the pool, `rbacstore.Gate`, `audit.Recorder`, `graph.Writer`) are built once in `app` or `assembly` and injected through a `Deps` struct. A store builds its own objects (sqlc `Queries`, a searcher, a `search.Spec`) in its constructor. No method constructs an object.

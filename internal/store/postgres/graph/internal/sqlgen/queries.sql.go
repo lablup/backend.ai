@@ -120,19 +120,21 @@ func (q *Queries) InsertPresetRole(ctx context.Context, db DBTX, arg InsertPrese
 	return id, err
 }
 
-const insertRolePermission = `-- name: InsertRolePermission :exec
+const insertPresetRolePermissions = `-- name: InsertPresetRolePermissions :exec
 INSERT INTO permissions (role_id, entity_type, permission)
-VALUES ($1, $2, $3)
+SELECT $1::uuid, entity_type, permission
+FROM role_permission_presets
+WHERE role_preset_id = $2 AND permission <> 0
+ORDER BY entity_type, permission
 `
 
-type InsertRolePermissionParams struct {
-	RoleID     uuid.UUID
-	EntityType string
-	Permission int16
+type InsertPresetRolePermissionsParams struct {
+	RoleID       uuid.UUID
+	RolePresetID uuid.UUID
 }
 
-func (q *Queries) InsertRolePermission(ctx context.Context, db DBTX, arg InsertRolePermissionParams) error {
-	_, err := db.Exec(ctx, insertRolePermission, arg.RoleID, arg.EntityType, arg.Permission)
+func (q *Queries) InsertPresetRolePermissions(ctx context.Context, db DBTX, arg InsertPresetRolePermissionsParams) error {
+	_, err := db.Exec(ctx, insertPresetRolePermissions, arg.RoleID, arg.RolePresetID)
 	return err
 }
 
@@ -195,38 +197,6 @@ func (q *Queries) SelectRelatedShareIDs(ctx context.Context, db DBTX, arg Select
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const selectRolePresetPermissions = `-- name: SelectRolePresetPermissions :many
-SELECT entity_type, permission
-FROM role_permission_presets
-WHERE role_preset_id = $1
-ORDER BY entity_type, permission
-`
-
-type SelectRolePresetPermissionsRow struct {
-	EntityType string
-	Permission int16
-}
-
-func (q *Queries) SelectRolePresetPermissions(ctx context.Context, db DBTX, rolePresetID uuid.UUID) ([]SelectRolePresetPermissionsRow, error) {
-	rows, err := db.Query(ctx, selectRolePresetPermissions, rolePresetID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SelectRolePresetPermissionsRow{}
-	for rows.Next() {
-		var i SelectRolePresetPermissionsRow
-		if err := rows.Scan(&i.EntityType, &i.Permission); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

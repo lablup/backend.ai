@@ -3,12 +3,11 @@ package postgres_test
 import (
 	"context"
 	"errors"
-	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -66,24 +65,10 @@ func TestOpenRejectsZeroConfig(t *testing.T) {
 	}
 }
 
-// urlOf returns the URL of the database of pool.
-func urlOf(t *testing.T, pool *pgxpool.Pool) string {
-	t.Helper()
-	cc := pool.Config().ConnConfig
-	u := url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword(cc.User, cc.Password),
-		Host:     cc.Host + ":" + strconv.Itoa(int(cc.Port)),
-		Path:     "/" + cc.Database,
-		RawQuery: "sslmode=disable",
-	}
-	return u.String()
-}
-
 func openTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	src := dbtest.New(t)
-	cfg, err := postgres.Options{URL: urlOf(t, src), MaxConns: 3}.Complete()
+	cfg, err := postgres.Options{URL: dbtest.URL(t, src), MaxConns: 3}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +142,9 @@ func TestInTxRollbackOnPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var recovered any
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { recovered = recover() }()
 		_ = postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, "INSERT INTO intx_t (id) VALUES (1)"); err != nil {
 				return err
@@ -166,6 +152,9 @@ func TestInTxRollbackOnPanic(t *testing.T) {
 			panic("boom")
 		})
 	}()
+	if recovered != "boom" {
+		t.Errorf("recovered = %v, want the panic of fn", recovered)
+	}
 	var n int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_t").Scan(&n); err != nil {
 		t.Fatal(err)
@@ -175,9 +164,45 @@ func TestInTxRollbackOnPanic(t *testing.T) {
 	}
 }
 
+func TestInTxCommitFailure(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "CREATE TABLE intx_p (id int PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "CREATE TABLE intx_c (id int PRIMARY KEY, p int REFERENCES intx_p (id) DEFERRABLE INITIALLY DEFERRED)"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO intx_c (id, p) VALUES (1, 99)")
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Fatalf("InTx() error = %v, want a foreign key violation at commit", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM intx_c").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("rows after the failed commit = %d, want 0", n)
+	}
+}
+
+func TestInTxReturnsTheErrorOfFn(t *testing.T) {
+	pool := openTestPool(t)
+	errBoom := errors.New("boom")
+	err := postgres.InTx(t.Context(), pool, func(pgx.Tx) error { return errBoom })
+	if err != errBoom {
+		t.Errorf("InTx() error = %v, want the error of fn as is", err)
+	}
+}
+
 func TestOpenListenerReceivesNotify(t *testing.T) {
 	src := dbtest.New(t)
-	cfg, err := postgres.Options{URL: urlOf(t, src)}.Complete()
+	cfg, err := postgres.Options{URL: dbtest.URL(t, src)}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
