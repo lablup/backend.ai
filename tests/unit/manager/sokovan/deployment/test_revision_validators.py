@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import uuid4
 
 import pytest
@@ -9,7 +10,13 @@ import pytest
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.types import ClusterMode, MountPermission, ResourceSlot, SlotName
+from ai.backend.common.types import (
+    ClusterMode,
+    MountInfoEntry,
+    MountPermission,
+    ResourceSlot,
+    SlotName,
+)
 from ai.backend.manager.data.deployment.types import (
     ExecutionSpec,
     ModelRevisionSpec,
@@ -22,11 +29,23 @@ from ai.backend.manager.models.deployment_revision.creators import (
 )
 from ai.backend.manager.sokovan.deployment.validators import (
     DeploymentRevisionValidationContext,
+<<<<<<< HEAD
+=======
+)
+from ai.backend.manager.sokovan.deployment.validators.mount_destination_rule import (
+    MountDestinationRule,
+)
+from ai.backend.manager.sokovan.deployment.validators.required_resource_slot_rule import (
+>>>>>>> 1d23a755 (fix(BAI-1742): reject a deployment revision mounting at a reserved path (#17470))
     RequiredResourceSlotRule,
 )
 
 
-def _creator_spec(resource_slots: dict[str, int]) -> DeploymentRevisionCreator:
+def _creator_spec(
+    resource_slots: dict[str, int],
+    model_mount_destination: str = "/models",
+    extra_mounts: Sequence[MountInfoEntry] = (),
+) -> DeploymentRevisionCreator:
     return DeploymentRevisionCreator(
         image_id=ImageID(uuid4()),
         resource_group="default",
@@ -35,7 +54,7 @@ def _creator_spec(resource_slots: dict[str, int]) -> DeploymentRevisionCreator:
         cluster_mode=ClusterMode.SINGLE_NODE.value,
         cluster_size=1,
         model_vfolder_id=VFolderUUID(uuid4()),
-        model_mount_destination="/models",
+        model_mount_destination=model_mount_destination,
         model_mount_perm=MountPermission.READ_ONLY,
         vfolder_subpath=None,
         model_definition_path=None,
@@ -45,11 +64,15 @@ def _creator_spec(resource_slots: dict[str, int]) -> DeploymentRevisionCreator:
         environ={},
         callback_url=None,
         runtime_variant_id=RuntimeVariantID(uuid4()),
-        extra_mounts=[],
+        extra_mounts=list(extra_mounts),
     )
 
 
-def _legacy_spec(resource_slots: dict[str, int]) -> ModelRevisionSpec:
+def _legacy_spec(
+    resource_slots: dict[str, int],
+    model_mount_destination: str = "/models",
+    extra_mounts: Sequence[MountInfoEntry] = (),
+) -> ModelRevisionSpec:
     return ModelRevisionSpec(
         image_id=ImageID(uuid4()),
         resource_spec=ResourceSpec(
@@ -61,8 +84,8 @@ def _legacy_spec(resource_slots: dict[str, int]) -> ModelRevisionSpec:
         mounts=MountMetadata(
             model_vfolder_id=VFolderUUID(uuid4()),
             model_definition_path=None,
-            model_mount_destination="/models",
-            extra_mounts=[],
+            model_mount_destination=model_mount_destination,
+            extra_mounts=list(extra_mounts),
             model_mount_perm=None,
         ),
         execution=ExecutionSpec(runtime_variant_id=RuntimeVariantID(uuid4())),
@@ -134,4 +157,112 @@ class TestRequiredResourceSlotRule:
         spec = _legacy_spec(resource_slots)
 
         with pytest.raises(InvalidAPIParameters, match=expected_missing_slot):
+            rule.validate_legacy_revision_spec(spec, validation_context)
+
+
+class TestMountDestinationRule:
+    @pytest.fixture
+    def validation_context(self) -> DeploymentRevisionValidationContext:
+        return DeploymentRevisionValidationContext()
+
+    @pytest.fixture
+    def rule(self) -> MountDestinationRule:
+        return MountDestinationRule()
+
+    @pytest.mark.parametrize(
+        ("model_mount_destination", "extra_mount_destination"),
+        [
+            ("/models", None),
+            ("/models", "/home/work/data"),
+            ("models", "data"),
+        ],
+        ids=["defaults", "under-home-work", "relative"],
+    )
+    def test_v2_passes_with_unreserved_paths(
+        self,
+        validation_context: DeploymentRevisionValidationContext,
+        rule: MountDestinationRule,
+        model_mount_destination: str,
+        extra_mount_destination: str | None,
+    ) -> None:
+        spec = _creator_spec(
+            {},
+            model_mount_destination=model_mount_destination,
+            extra_mounts=[
+                MountInfoEntry(
+                    vfolder_id=VFolderUUID(uuid4()), mount_destination=extra_mount_destination
+                )
+            ],
+        )
+
+        rule.validate(spec, validation_context)
+
+    @pytest.mark.parametrize(
+        ("model_mount_destination", "extra_mount_destination"),
+        [
+            ("/opt/container/x", None),
+            ("/models", "/opt/kernel"),
+        ],
+        ids=["model-mount", "extra-mount"],
+    )
+    def test_v2_rejects_a_reserved_path(
+        self,
+        validation_context: DeploymentRevisionValidationContext,
+        rule: MountDestinationRule,
+        model_mount_destination: str,
+        extra_mount_destination: str | None,
+    ) -> None:
+        spec = _creator_spec(
+            {},
+            model_mount_destination=model_mount_destination,
+            extra_mounts=[
+                MountInfoEntry(
+                    vfolder_id=VFolderUUID(uuid4()), mount_destination=extra_mount_destination
+                )
+            ],
+        )
+
+        with pytest.raises(InvalidAPIParameters, match="reserved for internal paths"):
+            rule.validate(spec, validation_context)
+
+    def test_legacy_passes_with_unreserved_paths(
+        self,
+        validation_context: DeploymentRevisionValidationContext,
+        rule: MountDestinationRule,
+    ) -> None:
+        spec = _legacy_spec(
+            {},
+            extra_mounts=[
+                MountInfoEntry(vfolder_id=VFolderUUID(uuid4()), mount_destination="data")
+            ],
+        )
+
+        rule.validate_legacy_revision_spec(spec, validation_context)
+
+    @pytest.mark.parametrize(
+        ("model_mount_destination", "extra_mount_destination"),
+        [
+            ("/opt/container/x", None),
+            ("/models", "/opt/kernel"),
+        ],
+        ids=["model-mount", "extra-mount"],
+    )
+    def test_legacy_rejects_a_reserved_path(
+        self,
+        validation_context: DeploymentRevisionValidationContext,
+        rule: MountDestinationRule,
+        model_mount_destination: str,
+        extra_mount_destination: str | None,
+    ) -> None:
+        spec = _legacy_spec(
+            {},
+            model_mount_destination=model_mount_destination,
+            extra_mounts=[
+                MountInfoEntry(
+                    vfolder_id=VFolderUUID(uuid4()), mount_destination=extra_mount_destination
+                )
+            ],
+        )
+
+        with pytest.raises(InvalidAPIParameters, match="reserved for internal paths"):
             rule.validate_legacy_revision_spec(spec, validation_context)
