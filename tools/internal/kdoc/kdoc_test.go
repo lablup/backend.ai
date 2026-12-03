@@ -49,7 +49,7 @@ func TestLoad(t *testing.T) {
 		{"mixed block", "---\nk:\n  - a\n  b: c\n---\n", nil, "frontmatter yaml: line 2: did not find expected '-' indicator"},
 		{"duplicate key", "---\na: 1\na: 2\n---\n", nil, "frontmatter line 3: duplicate key \"a\""},
 		{"deep mapping", "---\ng:\n  by: a\n  at:\n    x: y\n---\n", nil, "frontmatter line 5: the value of \"at\" must be a scalar (one nesting level only)"},
-		{"list in list", "---\nk:\n  - [a]\n---\n", nil, "frontmatter line 3: a list inside a list is not supported"},
+		{"anchor reference", "---\na: &x v\nb: *x\n---\n", Raw{"a": "v", "b": "v"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
