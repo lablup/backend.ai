@@ -8,6 +8,7 @@
 - **Reserve a number first.** Add the entry to the number registry in `README.md` before creating the document.
 - **Refer to the upstream BEP.** An implementation BEP links the motivation or spec BEP and does not rewrite it.
 - **Follow the structure of `BEP-0000-template.md`.** Goals, Non-goals, Design, Impact, Implementation Order, References.
+- **Write one BEP in one file per language.** `BEP-XXXX/` holds figures only. Do not create sub-documents; split a topic that does not fit into separate BEPs. The existing sub-documents stay.
 - **Keep within the length limits of `bep` in `doclint.yaml`.** Change a limit or the first BEP it applies to there. `go run ./tools/doclint check --only bep-length` checks them.
 - **Two copies of each body figure, one per language.** `<name>.svg` is English and the `.md` links it; `<name>.ko.svg` is Korean and the `.ko.md` links it.
 

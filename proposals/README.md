@@ -51,8 +51,8 @@ Version format: `YY.Sprint.Patch` (e.g., 26.1.0 = Year 2026, Sprint 1, Patch 0)
 
 ## Writing Guide
 
-For section structure, length limits, AI context blocks,
-and document segmentation details, see the `/bep-guide` skill.
+For section structure, length limits and the single-file rule,
+see the `/bep-guide` skill.
 
 ### Quick Reference
 
@@ -169,65 +169,28 @@ BEP numbers start from 1000.
 ### English and Korean pairs
 
 Every BEP is a pair in `proposals/`: English `BEP-NNNN-title.md` and Korean `BEP-NNNN-title.ko.md`.
-Each sub-document of a segmented BEP is a pair too, such as `BEP-1033/00-overview.md` and `BEP-1033/00-overview.ko.md`.
+The sub-documents of an existing BEP are pairs too, such as `BEP-1033/00-overview.md` and `BEP-1033/00-overview.ko.md`.
 
 - Frontmatter goes only in the English file.
 - Both files keep the same headings in the same order.
 - Update both files in the same change.
 
-### Single-File BEP (within `bep.max_lines` of `doclint.yaml`)
+### One File per BEP
 
-For short proposals, use a single markdown file:
-
-```
-proposals/
-└── BEP-1018-simple-proposal.md         # All content in one file
-```
-
-### Segmented BEP (over `bep.max_lines`)
-
-When a BEP exceeds `bep.max_lines` or covers 3+ distinct components, split into a **main document + sub-documents**. Each sub-document should represent one independent work unit.
-
-**Segmentation criteria** (any one triggers):
-- Total document exceeds `bep.max_lines`
-- Design has 3+ distinct components
-- Implementation Order has 3+ independent steps
-- Document covers multiple subsystems
+Write one BEP in one file per language. The directory holds figures only.
 
 ```
 proposals/
-├── BEP-XXXX-title.md              # Main: overview + motivation + index (< 200 lines)
-└── BEP-XXXX/                     # Sub-documents and supporting files
-    ├── component-a.md             # Component A detailed design (one work unit)
-    ├── component-b.md             # Component B detailed design (one work unit)
-    ├── migration.md               # Migration plan (if complex)
-    └── diagrams/                  # Images, schemas
+├── BEP-XXXX-title.md              # The whole BEP, English
+├── BEP-XXXX-title.ko.md           # The whole BEP, Korean
+└── BEP-XXXX/                      # Figures only
+    ├── <diagram-name>.svg
+    └── <diagram-name>.ko.svg
 ```
 
-**Directory naming rule**: Use BEP number only (e.g., `BEP-1002/`), not the full title.
-
-**Registry link rule**: Always link to the main `.md` file, not the directory.
-
-**Main document role**: Concise entry point: metadata, goals, non-goals and the document index table. Keep under 200 lines.
-
-**Sub-document rules**:
-- Each sub-document = one work unit (implementable independently)
-- Keep each within `bep.max_lines`
-- Self-contained: include enough context to understand without reading others
-- Use descriptive file names: `data-model.md`, `config-schema.md`, `event-registration.md`
-- Cross-reference other sub-documents by relative link
-
-### Supporting Files Only
-
-For BEPs that are single-file but need images or schemas:
-
-```
-proposals/
-├── BEP-1002-agent-architecture.md      # Main document (single file)
-├── BEP-1002/                           # Supporting files only
-│   ├── agent-architecture.png
-│   └── kernel-flow.png
-└── BEP-1012-RBAC.md                    # Main document (single file)
-```
+- **Directory naming rule**: Use the BEP number only (e.g., `BEP-1002/`), not the full title.
+- **Registry link rule**: Link to the `.md` file, not the directory.
+- A topic that does not fit in the `bep` limits of `doclint.yaml` becomes separate BEPs.
+- The BEPs that already have sub-documents stay as they are. Do not add new sub-documents.
 
 For detailed writing workflow, see `/bep-guide` skill.
