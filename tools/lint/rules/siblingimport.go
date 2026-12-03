@@ -1,0 +1,68 @@
+package rules
+
+import (
+	"slices"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+)
+
+// SiblingImport rejects an import of the package of another entity. The packages under
+// `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/` and under
+// `internal/domain/` (the shared `entity`, `query`, `patch`, `errcode` and `rbac` excepted)
+// are siblings.
+func SiblingImport() *analysis.Analyzer {
+	return &analysis.Analyzer{
+		Name: "siblingimport",
+		Doc:  "reports an import of the package of a sibling entity",
+		Run: func(pass *analysis.Pass) (any, error) {
+			own, ok := entityOf(pkgDir(pass) + "/x")
+			if !ok {
+				return nil, nil
+			}
+			for _, file := range files(pass, false) {
+				for _, spec := range file.Imports {
+					path := strings.Trim(spec.Path.Value, "\"`")
+					rel, found := strings.CutPrefix(path, modulePath)
+					if !found {
+						continue
+					}
+					if other, isEntity := entityOf(rel); isEntity && other.group == own.group && other.name != own.name {
+						pass.Reportf(spec.Pos(), "import of the sibling entity package %s", path)
+					}
+				}
+			}
+			return nil, nil
+		},
+	}
+}
+
+// siblingGroups lists the directories whose subdirectories are the packages of one entity each.
+func siblingGroups() []string {
+	return []string{"internal/store/postgres/service", "internal/store/postgres/reconcile", "internal/domain"}
+}
+
+// sharedDomain lists the subdirectories of internal/domain every entity may import.
+func sharedDomain() []string {
+	return []string{"entity", "query", "patch", "errcode", "rbac"}
+}
+
+// entityRef names the entity package a path is in: the group directory and the entity name.
+type entityRef struct{ group, name string }
+
+// entityOf returns the entity of a slash-separated directory or import path relative to
+// the root, or false when it is not inside a group.
+func entityOf(p string) (entityRef, bool) {
+	for _, g := range siblingGroups() {
+		rest, found := strings.CutPrefix(p, g+"/")
+		if !found {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, "/")
+		if g == "internal/domain" && slices.Contains(sharedDomain(), name) {
+			return entityRef{}, false
+		}
+		return entityRef{g, name}, name != ""
+	}
+	return entityRef{}, false
+}
