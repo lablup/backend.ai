@@ -902,6 +902,16 @@ class TestRequestRetry:
 
         assert communicator.get.call_count == 4
 
+    async def test_replace_that_never_returns_fails_at_the_first_deadline(
+        self, etcd: AsyncEtcd, communicator: AsyncMock
+    ) -> None:
+        communicator.get_prefix.side_effect = self._never_returns
+
+        with pytest.raises(ClientError, match="deadline"):
+            await etcd.atomic_replace_prefixes({"a": {"k": "v"}, "b": {"k": "v"}})
+
+        assert communicator.get_prefix.call_count == 1
+
     async def test_timed_out_write_is_not_resent(
         self, etcd: AsyncEtcd, communicator: AsyncMock
     ) -> None:

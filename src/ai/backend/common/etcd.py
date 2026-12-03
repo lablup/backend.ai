@@ -759,7 +759,7 @@ class AsyncEtcd(AbstractKVStore):
             pairs = await communicator.get_prefix(mangled_prefix.encode(self.encoding))
             return cast(list[tuple[bytes, bytes]], pairs)
 
-        return await self._request(_get_prefix, read=True)
+        return await self._request(_get_prefix)
 
     async def _replacement_ops(
         self,
