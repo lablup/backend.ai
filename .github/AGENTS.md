@@ -13,7 +13,7 @@
 - **One job per outcome.** Split into separate jobs only where the runner, the permissions or a matrix genuinely differ.
 - **Do not re-implement a rule that a script already owns.** Call it.
 - **Do not interpolate `${{ }}` into a shell command.** `env:` carries the value safely as far as the shell: from there hand it to the script as a quoted argument (`env: TAG: ${{ github.ref_name }}` → `run: scripts/foo.sh "$TAG"`), so the script never learns the variable's name. A tag name, a branch name and a comment body are all written by someone else.
-- **Pin a third-party action to a commit SHA with a `# vN` comment beside it.** `actions/*` may use a major tag.
+- **Pin every action outside this repository to a commit SHA with a `# vN` comment beside it.**
 
 ## Where a decision goes
 
