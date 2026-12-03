@@ -44,7 +44,7 @@ On the first connection with a join token, the component verifies the api server
 |---|---|
 | Join token | Short lifetime, limited number of registrations, includes the fingerprint of the api server certificate |
 | First connection | Verify the api server by the fingerprint in the token, then send the registration request, and the api creates the registration row |
-| Component token | `<row id>.<secret part>`, a hash in the DB (the same format as the personal token of BEP-1086) |
+| Component token | `<row id>.<secret part>`, a hash in the DB |
 | node agent registration | When the node agent connects to the agent gateway with the site join token, the agent gateway asks the api to register it over the tunnel, and the api issues the node registration row and the component token |
 | Later | mTLS and a private CA (root and intermediate CA, the intermediate CA key kept on the internal side or in a KMS, not in the api, customer PKI), and alignment with the license server (identity per installation, intermediate CA signing). Only the credentials change on top of the registration row |
 

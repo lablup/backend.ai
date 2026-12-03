@@ -117,7 +117,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 - WebUI: two GQL fields that ignored page arguments now follow them and become work items of the WebUI epic.
 - SDK, CLI: requests use a personal bearer token instead of the keypair HMAC signature.
 - Deletion request: purge of an entity with a lifecycle intent answers 202 without waiting.
-- Storage Proxy: tokens carry an asymmetric signature and user and permission claims.
+- Storage Proxy: tokens carry a signature of a key per Storage Proxy (BEP-1093) and user and permission claims.
 - Operators: events are delivered through Postgres instead of MQ and Valkey.
 
 ## Implementation Order

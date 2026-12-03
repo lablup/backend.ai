@@ -108,7 +108,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 - WebUI: 페이지 인자를 무시하던 GQL 두 곳이 인자를 따르고 WebUI Epic 의 작업 항목이 됩니다.
 - SDK, CLI: keypair HMAC 서명 대신 개인 bearer 토큰으로 요청합니다.
 - 삭제 요청: 수명 의도를 가진 엔티티의 purge 는 기다리지 않고 202 로 답합니다.
-- Storage Proxy: 토큰이 비대칭 서명과 user, 권한 claim 을 갖습니다.
+- Storage Proxy: 토큰이 Storage Proxy 별 키의 서명(BEP-1093)과 user, 권한 claim 을 갖습니다.
 - 운영자: 이벤트가 MQ 와 Valkey 대신 Postgres 로 전달됩니다.
 
 ## 구현 순서

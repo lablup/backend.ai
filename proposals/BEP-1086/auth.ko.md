@@ -13,7 +13,7 @@ depends-on: [operations.ko.md]
 
 ![자격 증명과 로그인 세션](credentials.ko.svg)
 
-자격 증명은 개인 bearer 토큰과 로그인 세션 두 가지이고, 인증 미들웨어가 사용자를 정해 요청 맥락에 `current_user()` 로 둡니다. 토큰은 `<row id>.<비밀 부분>` 이고 DB 에는 hash 만 두며 id 로 찾아 비교합니다. 로그인 세션은 Manager DB 에 두고 HttpOnly 쿠키로만 보냅니다(BEP-1084).
+자격 증명은 개인 bearer 토큰과 로그인 세션 두 가지이고, 인증 미들웨어가 사용자를 정해 요청 맥락에 `current_user()` 로 둡니다. 토큰은 DB 에 hash 만 두고 id 로 찾아 비교하며 형식, 범위, 만료는 BEP-1093 을 따릅니다. 로그인 세션은 Manager DB 에 두고 HttpOnly 쿠키로만 보냅니다(BEP-1084).
 
 | 항목 | 규칙 |
 |---|---|
@@ -57,13 +57,13 @@ depends-on: [operations.ko.md]
 
 ![파일 토큰의 서명과 검증](file-token.ko.svg)
 
-Storage Proxy 는 DB 가 없어 개인 토큰과 세션을 검증하지 못하므로, api 가 gate 로 vfolder 권한을 판정하고 파일 토큰에 비대칭 키로 서명합니다. client 는 토큰을 Storage Proxy 의 파일 요청(목록, mkdir, rename, 업로드, 다운로드)에 붙이고 Storage Proxy 는 api 의 공개 키로 검증합니다. api 는 Storage Proxy 를 동기 호출하지 않으며 vfolder 생성, 삭제, clone, quota 는 의도를 기록해 worker 가 호출합니다.
+Storage Proxy 는 DB 가 없어 개인 토큰과 세션을 검증하지 못하므로, api 가 gate 로 vfolder 권한을 판정하고 파일 토큰에 Storage Proxy 의 대칭 키로 서명합니다(BEP-1093). client 는 토큰을 Storage Proxy 의 파일 요청(목록, mkdir, rename, 업로드, 다운로드)에 붙이고 Storage Proxy 는 자신의 키로 검증합니다. api 는 Storage Proxy 를 동기 호출하지 않으며 vfolder 생성, 삭제, clone, quota 는 의도를 기록해 worker 가 호출합니다.
 
 | 항목 | 규칙 |
 |---|---|
-| claim | vfolder id, volume, 허용 op 목록, 경로 prefix, 읽기 전용 여부, user id, exp, kid |
-| 서명 | 비대칭 키. `kid` 로 키를 교체. Python 의 HS256 대칭 키와 claim 이 바뀜 |
-| 공개 키 | Storage Proxy 가 api 의 공개 키를 HTTP 로 받음 |
+| claim | vfolder id, volume, 허용 op 목록, 경로 prefix, 읽기 전용 여부, user id, aud, exp, kid |
+| 서명 | Storage Proxy 별 키의 HMAC-SHA256. `kid` 로 키를 교체 |
+| 키 | Storage Proxy 가 컴포넌트 토큰으로 인증한 연결에서 자신의 키를 받음 |
 | TTL | op 별로 발급. 읽기 계열은 몇 분, 삭제 같은 파괴 op 는 더 짧게 |
 | 해지 | 만료 전 해지는 없음. TTL 로 제한 |
 | 서버가 읽는 파일 | 사용자에게 보여 주는 파일은 client 가 직접, reconcile 에 필요한 파일은 worker 가 읽음 |

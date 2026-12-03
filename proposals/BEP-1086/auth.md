@@ -13,7 +13,7 @@ depends-on: [operations.md]
 
 ![Credentials and login session](credentials.svg)
 
-There are two credentials, a personal bearer token and a login session, and the auth middleware determines the user and sets it in the request context as `current_user()`. A token is `<row id>.<secret part>`, only a hash is kept in the DB, and it is looked up by id and compared. The login session is kept in the Manager DB and sent only as an HttpOnly cookie (BEP-1084).
+There are two credentials, a personal bearer token and a login session, and the auth middleware determines the user and sets it in the request context as `current_user()`. Only a hash of a token is kept in the DB, and it is looked up by id and compared; its format, scope and expiry are in BEP-1093. The login session is kept in the Manager DB and sent only as an HttpOnly cookie (BEP-1084).
 
 | Item | Rule |
 |---|---|
@@ -57,13 +57,13 @@ The login session, SSO and TOTP are handled by Manager api instead of webserver.
 
 ![File token signing and verification](file-token.svg)
 
-Storage Proxy has no DB and cannot verify personal tokens and sessions, so api decides vfolder permission with a gate and signs the file token with an asymmetric key. The client attaches the token to Storage Proxy file requests (list, mkdir, rename, upload, download) and Storage Proxy verifies it with the public key of api. api does not call Storage Proxy synchronously, and vfolder create, delete, clone and quota record an intent that the worker calls.
+Storage Proxy has no DB and cannot verify personal tokens and sessions, so api decides vfolder permission with a gate and signs the file token with the symmetric key of the Storage Proxy (BEP-1093). The client attaches the token to Storage Proxy file requests (list, mkdir, rename, upload, download) and Storage Proxy verifies it with its own key. api does not call Storage Proxy synchronously, and vfolder create, delete, clone and quota record an intent that the worker calls.
 
 | Item | Rule |
 |---|---|
-| claim | vfolder id, volume, allowed op list, path prefix, read-only flag, user id, exp, kid |
-| Signature | Asymmetric key. The key is rotated by `kid`. The claim changes from the HS256 symmetric key of Python |
-| Public key | Storage Proxy fetches the public key of api over HTTP |
+| claim | vfolder id, volume, allowed op list, path prefix, read-only flag, user id, aud, exp, kid |
+| Signature | HMAC-SHA256 with a key per Storage Proxy. The key is rotated by `kid` |
+| Key | Storage Proxy receives its own key over a connection authenticated by its component token |
 | TTL | Issued per op. A few minutes for reads, shorter for destructive ops such as delete |
 | Revocation | None before expiry. Limited by TTL |
 | Files the server reads | Files shown to the user are read by the client directly, files needed for reconcile are read by the worker |
