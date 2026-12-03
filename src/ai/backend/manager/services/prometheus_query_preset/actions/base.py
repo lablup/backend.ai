@@ -12,8 +12,8 @@ from ai.backend.manager.actions.v2.global_scope.base import BaseGlobalAction
 
 @dataclass
 class PrometheusQueryPresetGlobalAction(BaseGlobalAction):
-    """Base for the preset operations that name no preset: only the preview, which
-    renders a template the caller passes and touches nothing stored."""
+    """Base for the preset operations whose query reads every user's series: the preview
+    of a template the caller passes, and the run of a stored preset."""
 
     @override
     @classmethod
