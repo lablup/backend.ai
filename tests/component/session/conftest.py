@@ -253,6 +253,7 @@ async def session_seed(
                 access_key=admin_user_fixture.keypair.access_key,
                 scaling_group=scaling_group_fixture,
                 agent=agent_fixture,
+                container_id=f"container-{unique}",
                 status=KernelStatus.RUNNING,
                 status_info="",
                 occupied_slots=ResourceSlot(),
