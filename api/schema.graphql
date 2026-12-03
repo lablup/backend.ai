@@ -13,10 +13,6 @@ input CreateDomainInput {
   """
   name: String! @goTag(key: "validate", value: "min=1,max=64")
   description: String = null@goTag(key: "validate", value: "omitnil,max=512")
-  """
-  Whether the domain is active. Defaults to true.
-  """
-  isActive: Boolean = null
   allowedDockerRegistries: [String!] = null
   integrationName: String = null@goTag(key: "validate", value: "omitnil,max=512")
 }
@@ -57,10 +53,6 @@ type Domain implements Node {
   """
   description: String
   """
-  Whether the domain is active. An inactive domain cannot create new projects.
-  """
-  isActive: Boolean!
-  """
   Whether this is the default domain. At most one domain carries the marker.
   """
   isDefault: Boolean!
@@ -93,11 +85,10 @@ input DomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
-  isActive: Boolean = null
   """
   Intents to include. Without it only `ACTIVE` domains match.
   """
-  intent: [LifecycleIntent!] = null
+  intent: [LifecycleIntent!] = null@goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
   modifiedAt: DateTimeFilter = null
   and: [DomainFilter!] = null@goTag(key: "validate", value: "omitnil,min=1,dive")
@@ -119,10 +110,9 @@ type DomainLifecycle {
 Added in 26.10.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DomainOrderBy @oneOf {
-  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=ModifiedAt Name IsActive,excluded_with=ModifiedAt Name IsActive")
-  modifiedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name IsActive,excluded_with=CreatedAt Name IsActive")
-  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt IsActive,excluded_with=CreatedAt ModifiedAt IsActive")
-  isActive: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt Name,excluded_with=CreatedAt ModifiedAt Name")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=ModifiedAt Name,excluded_with=ModifiedAt Name")
+  modifiedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name,excluded_with=CreatedAt Name")
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt ModifiedAt,excluded_with=CreatedAt ModifiedAt")
 }
 
 """
@@ -233,35 +223,35 @@ input StringFilter {
   notEndsWith: String = null
   notEquals: String = null
   """
-  The i contains field.
+  Contains (case-insensitive).
   """
   iContains: String = null
   """
-  The i starts with field.
+  Starts with (case-insensitive).
   """
   iStartsWith: String = null
   """
-  The i ends with field.
+  Ends with (case-insensitive).
   """
   iEndsWith: String = null
   """
-  The i equals field.
+  Exact match (case-insensitive).
   """
   iEquals: String = null
   """
-  The i not contains field.
+  Does not contain (case-insensitive).
   """
   iNotContains: String = null
   """
-  The i not starts with field.
+  Does not start with (case-insensitive).
   """
   iNotStartsWith: String = null
   """
-  The i not ends with field.
+  Does not end with (case-insensitive).
   """
   iNotEndsWith: String = null
   """
-  The i not equals field.
+  Not an exact match (case-insensitive).
   """
   iNotEquals: String = null
   """
@@ -290,7 +280,7 @@ Added in 26.1.0. Filter for UUID fields.
 input UUIDFilter {
   equals: UUID = null
   """
-  The in  field.
+  Value is in the provided list.
   """
   in: [UUID!] = null
   notEquals: UUID = null
@@ -303,7 +293,6 @@ Added in 26.10.0. Input for updating a domain. A field left out stays as it is a
 input UpdateDomainInput {
   name: String = null@goTag(key: "validate", value: "omitnil,min=1,max=64")
   description: String = null@goTag(key: "validate", value: "omitnil,max=512")
-  isActive: Boolean = null
   allowedDockerRegistries: [String!] = null
   integrationName: String = null@goTag(key: "validate", value: "omitnil,max=512")
 }

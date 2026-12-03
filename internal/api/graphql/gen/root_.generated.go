@@ -187,35 +187,35 @@ input StringFilter {
   notEndsWith: String = null
   notEquals: String = null
   """
-  The i contains field.
+  Contains (case-insensitive).
   """
   iContains: String = null
   """
-  The i starts with field.
+  Starts with (case-insensitive).
   """
   iStartsWith: String = null
   """
-  The i ends with field.
+  Ends with (case-insensitive).
   """
   iEndsWith: String = null
   """
-  The i equals field.
+  Exact match (case-insensitive).
   """
   iEquals: String = null
   """
-  The i not contains field.
+  Does not contain (case-insensitive).
   """
   iNotContains: String = null
   """
-  The i not starts with field.
+  Does not start with (case-insensitive).
   """
   iNotStartsWith: String = null
   """
-  The i not ends with field.
+  Does not end with (case-insensitive).
   """
   iNotEndsWith: String = null
   """
-  The i not equals field.
+  Not an exact match (case-insensitive).
   """
   iNotEquals: String = null
   """
@@ -242,7 +242,7 @@ Added in 26.1.0. Filter for UUID fields.
 input UUIDFilter {
   equals: UUID = null
   """
-  The in  field.
+  Value is in the provided list.
   """
   in: [UUID!] = null
   notEquals: UUID = null

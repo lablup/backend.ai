@@ -1480,6 +1480,10 @@ type Query {
   """
   adminEffectiveResourceAllocationV2(input: AdminEffectiveResourceAllocationV2Input!): EffectiveResourceAllocationV2
   """
+  Added in 26.4.2. Get domain resource allocation (admin only).
+  """
+  adminDomainResourceAllocationV2(domainName: String!): DomainResourceAllocationV2
+  """
   Added in 26.4.2. Check which resource presets are available for session creation.
   """
   checkPresetAvailabilityV2(input: CheckPresetAvailabilityV2Input!): CheckPresetAvailabilityPayloadV2
@@ -1908,6 +1912,16 @@ type ScopeEntityCombination {
   Valid entity types for this scope type
   """
   validEntityTypes: [String!]!
+}
+
+"""
+Added in 26.4.2. Payload for domain resource allocation query.
+"""
+type DomainResourceAllocationV2 {
+  """
+  Domain resource usage.
+  """
+  domain: ScopeResourceUsageV2!
 }
 
 """

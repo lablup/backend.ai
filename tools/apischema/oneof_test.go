@@ -105,7 +105,7 @@ func TestCheckRESTOneOfTags(t *testing.T) {
 	}{
 		{"every property names the others", both, prop("created_at", "Name") + prop("name", "CreatedAt"), ""},
 		{"a property without a tag", both, prop("created_at", "Name") + "        name:\n          type: string\n", "Order.name: a field of an exactly-one input needs `required_without_all=<the other fields>`"},
-		{"a property added after the tags were written", both, prop("created_at", "Name") + prop("name", "CreatedAt") + prop("is_active", "CreatedAt Name"), "Order.created_at: `required_without_all` lists [Name] but the other fields are [is_active name]"},
+		{"a property added after the tags were written", both, prop("created_at", "Name") + prop("name", "CreatedAt") + prop("size", "CreatedAt Name"), "Order.created_at: `required_without_all` lists [Name] but the other fields are [name size]"},
 		{"maxProperties without minProperties", "      maxProperties: 1\n", prop("created_at", "Name") + prop("name", "CreatedAt"), "needs minProperties: 1"},
 		{"an object that is not exactly-one is not checked", "", "        name:\n          type: string\n", ""},
 	}

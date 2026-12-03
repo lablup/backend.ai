@@ -58,6 +58,28 @@ func TestNameLimitEqualsTheGoConstant(t *testing.T) {
 	}
 }
 
+// An empty intent list matches nothing, so the filter rejects it.
+func TestFilterRejectsEmptyIntent(t *testing.T) {
+	active := gen.LifecycleIntent("ACTIVE")
+	cases := []struct {
+		name string
+		in   gen.DomainFilter
+		ok   bool
+	}{
+		{"unset", gen.DomainFilter{}, true},
+		{"one", gen.DomainFilter{Intent: &[]gen.LifecycleIntent{active}}, true},
+		{"empty", gen.DomainFilter{Intent: &[]gen.LifecycleIntent{}}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct(%+v) = %v, want ok=%v", c.in, err, c.ok)
+			}
+		})
+	}
+}
+
 // The order input accepts exactly one key. gqlparser does not check that for a value sent
 // in a variable, so the validate tags do: one field set passes, none and two fail.
 func TestOrderByAcceptsExactlyOneKey(t *testing.T) {
@@ -70,7 +92,7 @@ func TestOrderByAcceptsExactlyOneKey(t *testing.T) {
 		{"none", gen.DomainOrderBy{}, false},
 		{"one", gen.DomainOrderBy{Name: &asc}, true},
 		{"two", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc}, false},
-		{"all", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc, ModifiedAt: &asc, IsActive: &asc}, false},
+		{"all", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc, ModifiedAt: &asc}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {

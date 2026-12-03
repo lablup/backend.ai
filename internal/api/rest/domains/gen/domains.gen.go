@@ -74,9 +74,6 @@ type CreateDomainInput struct {
 	Description             *string   `json:"description,omitempty" validate:"omitnil,max=512"`
 	IntegrationName         *string   `json:"integration_name,omitempty" validate:"omitnil,max=512"`
 
-	// IsActive Whether the domain is active. Defaults to true.
-	IsActive *bool `json:"is_active,omitempty"`
-
 	// Name Domain name. 1 to 64 characters, unique across the system.
 	Name string `json:"name" validate:"min=1,max=64"`
 }
@@ -113,9 +110,6 @@ type Domain struct {
 	// IntegrationName External system integration identifier.
 	IntegrationName *string `json:"integration_name"`
 
-	// IsActive Whether the domain is active. An inactive domain cannot create new projects.
-	IsActive bool `json:"is_active"`
-
 	// IsDefault Whether this is the default domain. At most one domain carries the marker.
 	IsDefault bool `json:"is_default"`
 
@@ -149,8 +143,7 @@ type DomainFilter struct {
 	Id *UUIDFilter `json:"id,omitempty"`
 
 	// Intent Intents to include. Without it only active domains match.
-	Intent   *[]LifecycleIntent `json:"intent,omitempty"`
-	IsActive *bool              `json:"is_active,omitempty"`
+	Intent *[]LifecycleIntent `json:"intent,omitempty" validate:"omitnil,min=1"`
 
 	// ModifiedAt Filter for datetime fields supporting range and equality operations.
 	ModifiedAt *DateTimeFilter `json:"modified_at,omitempty"`
@@ -174,16 +167,13 @@ type DomainLifecycle struct {
 // DomainOrderBy Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	// CreatedAt Order direction for sorting.
-	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=ModifiedAt Name IsActive,excluded_with=ModifiedAt Name IsActive"`
-
-	// IsActive Order direction for sorting.
-	IsActive *OrderDirection `json:"is_active,omitempty" validate:"required_without_all=CreatedAt ModifiedAt Name,excluded_with=CreatedAt ModifiedAt Name"`
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=ModifiedAt Name,excluded_with=ModifiedAt Name"`
 
 	// ModifiedAt Order direction for sorting.
-	ModifiedAt *OrderDirection `json:"modified_at,omitempty" validate:"required_without_all=CreatedAt Name IsActive,excluded_with=CreatedAt Name IsActive"`
+	ModifiedAt *OrderDirection `json:"modified_at,omitempty" validate:"required_without_all=CreatedAt Name,excluded_with=CreatedAt Name"`
 
 	// Name Order direction for sorting.
-	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt ModifiedAt IsActive,excluded_with=CreatedAt ModifiedAt IsActive"`
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt ModifiedAt,excluded_with=CreatedAt ModifiedAt"`
 }
 
 // DomainPage One page of domains.
@@ -338,9 +328,8 @@ type UUIDFilter struct {
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
 	AllowedDockerRegistries *[]string `json:"allowed_docker_registries,omitempty"`
-	Description             *string   `json:"description,omitempty" validate:"omitnil,max=512"`
-	IntegrationName         *string   `json:"integration_name,omitempty" validate:"omitnil,max=512"`
-	IsActive                *bool     `json:"is_active,omitempty"`
+	Description             *string   `json:"description" validate:"omitnil,max=512"`
+	IntegrationName         *string   `json:"integration_name" validate:"omitnil,max=512"`
 	Name                    *string   `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
 

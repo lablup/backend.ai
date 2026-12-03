@@ -81,21 +81,21 @@ type StringFilter struct {
 	NotStartsWith *string `json:"notStartsWith,omitempty"`
 	NotEndsWith   *string `json:"notEndsWith,omitempty"`
 	NotEquals     *string `json:"notEquals,omitempty"`
-	// The i contains field.
+	// Contains (case-insensitive).
 	IContains *string `json:"iContains,omitempty"`
-	// The i starts with field.
+	// Starts with (case-insensitive).
 	IStartsWith *string `json:"iStartsWith,omitempty"`
-	// The i ends with field.
+	// Ends with (case-insensitive).
 	IEndsWith *string `json:"iEndsWith,omitempty"`
-	// The i equals field.
+	// Exact match (case-insensitive).
 	IEquals *string `json:"iEquals,omitempty"`
-	// The i not contains field.
+	// Does not contain (case-insensitive).
 	INotContains *string `json:"iNotContains,omitempty"`
-	// The i not starts with field.
+	// Does not start with (case-insensitive).
 	INotStartsWith *string `json:"iNotStartsWith,omitempty"`
-	// The i not ends with field.
+	// Does not end with (case-insensitive).
 	INotEndsWith *string `json:"iNotEndsWith,omitempty"`
-	// The i not equals field.
+	// Not an exact match (case-insensitive).
 	INotEquals *string `json:"iNotEquals,omitempty"`
 	// Value is in the provided list (case-sensitive).
 	In []string `json:"in,omitempty"`
@@ -110,7 +110,7 @@ type StringFilter struct {
 // Added in 26.1.0. Filter for UUID fields.
 type UUIDFilter struct {
 	Equals *uuid.UUID `json:"equals,omitempty"`
-	// The in  field.
+	// Value is in the provided list.
 	In        []uuid.UUID `json:"in,omitempty"`
 	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
