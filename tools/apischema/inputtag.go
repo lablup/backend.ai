@@ -161,11 +161,14 @@ func inputTagProblems(doc object) []string {
 		return []string{"openapi: request body: " + err.Error()}
 	}
 	exempt := tagExempt()
-	var out []string
+	out := topLevelListProblems(paths, schemas)
 	for _, sn := range sortedKeys(schemas) {
 		s, _ := schemas[sn].(object)
 		props, _ := s["properties"].(object)
 		_, skip := exempt[sn]
+		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
+			out = append(out, restOneOfProblems(sn, s, props)...)
+		}
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
 			extra, _ := p["x-oapi-codegen-extra-tags"].(object)
@@ -180,6 +183,23 @@ func inputTagProblems(doc object) []string {
 		}
 	}
 	return out
+}
+
+// restOneOfProblems checks a request schema with `maxProperties: 1`: it states
+// `minProperties: 1` too, and each property carries the tags of an exactly-one input.
+func restOneOfProblems(name string, s, props object) []string {
+	var out []string
+	if fmt.Sprint(s["minProperties"]) != "1" {
+		out = append(out, fmt.Sprintf("openapi: %s: an exactly-one schema (maxProperties: 1) needs minProperties: 1", name))
+	}
+	fields := make([]oneOfField, 0, len(props))
+	for _, pn := range sortedKeys(props) {
+		p, _ := props[pn].(object)
+		extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+		tag, _ := extra[tagKey].(string)
+		fields = append(fields, oneOfField{name: pn, tag: tag})
+	}
+	return append(out, oneOfProblems("openapi", name, fields)...)
 }
 
 func propertyTagProblems(schemas object, where string, p object) []string {
@@ -224,6 +244,14 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 	for _, d := range doc.Definitions {
 		if d.Kind != ast.InputObject {
 			continue
+		}
+		if d.Directives.ForName("oneOf") != nil {
+			fields := make([]oneOfField, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				tag, _ := gqlValidateTag(f)
+				fields = append(fields, oneOfField{name: f.Name, tag: tag})
+			}
+			out = append(out, oneOfProblems("graphql", d.Name, fields)...)
 		}
 		for _, f := range d.Fields {
 			if tag, ok := gqlValidateTag(f); ok {
