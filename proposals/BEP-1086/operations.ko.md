@@ -28,7 +28,7 @@ depends-on: []
 
 ![search 두 가지와 pagination](search.ko.svg)
 
-search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다. soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함하며, get 은 soft delete 한 행도 반환합니다.
+search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination 입니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -36,11 +36,11 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | scoped search | `POST /v2/<엔티티>/scoped/search`, GQL `scoped<X>s`(my 는 `my<X>s`). scope 필수(BEP-1086 의 scope 절) |
 | offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
-| 응답 | GQL `<X>Page { nodes, totalCount }`, REST `{ nodes, total_count }` |
-| 총 개수 | 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `nodes` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
+| 응답과 총 개수 | GQL `<X>Page { nodes, totalCount }`, REST `{ nodes, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `nodes` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
+| soft delete | soft delete 한 행은 기본으로 목록에서 빠지고 filter 의 삭제 조건으로 포함. get 은 soft delete 한 행도 반환 |
 | 필터 타입 | 최상위는 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search). `AND`, `OR`, `NOT`(대문자)은 최상위에만 둠. `<X>Filter` 는 자기 필드만 펼쳐 담고(`own` 으로 감싸지 않음) nested 와 관계 필드에서 재사용 |
 
-cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고(구현하지 않음) cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다.
+cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
 
 | 계층 | offset (기본, 모든 엔티티) | cursor (필요한 엔티티만) |
 |---|---|---|
@@ -72,7 +72,7 @@ BEP-1084 에 따라 api 는 삭제 요청을 수명 의도에만 기록하고 �
 
 ![요청한 필드 조회와 중첩 필터](read-shape.ko.svg)
 
-GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회하며, 선택하지 않은 필드를 읽으면 오류를 반환합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. scoped search 의 nested 규칙은 구현하지 않았습니다(`Gate.Scope` 는 superadmin 만 통과하고 `search.Exists` 는 한 단계).
+GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회하며, 선택하지 않은 필드를 읽으면 오류를 반환합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. 중첩 필터 타입(`<X>RelationFilter`)과 scoped search 의 nested 규칙은 구현하지 않았습니다(`Gate.Scope` 는 superadmin 만 통과하고 `search.Exists` 는 한 단계).
 
 | 항목 | 규칙 |
 |---|---|
