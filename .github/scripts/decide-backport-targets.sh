@@ -90,7 +90,6 @@ targets_only=0
 dry_run=0
 retry_delay=5
 lookup_attempts=4
-lookup_out=""
 
 while [ "$#" -gt 0 ]; do
   # Every flag-shaped option aside, each one takes a value; catching a missing
@@ -190,46 +189,11 @@ is_maintained() {
   return 1
 }
 
-# Run "$@" up to $1 times, $retry_delay seconds apart, leaving its output in
-# $lookup_out. Returns 0 on success, 1 when the command failed, 3 when $2 is 1
-# and the output was empty.
-lookup() {
-  local attempts="$1" need_output="$2" n=1 status
-  shift 2
-  while :; do
-    status=0
-    lookup_out=$("$@") || status=1
-    if [ "$status" -eq 0 ] && [ "$need_output" -eq 1 ] && [ -z "$lookup_out" ]; then
-      status=3
-    fi
-    if [ "$status" -eq 0 ] || [ "$n" -ge "$attempts" ]; then
-      return "$status"
-    fi
-    echo "Lookup try $n of $attempts failed (status $status); retrying in ${retry_delay}s" >&2
-    sleep "$retry_delay"
-    n=$((n + 1))
-  done
-}
-
-# shellcheck disable=SC2329  # run through lookup()
-commit_message() {
-  gh api "repos/{owner}/{repo}/commits/$merge_commit" --jq '.commit.message'
-}
-
-# The number of the pull request that merged $merge_commit into main.
-# shellcheck disable=SC2329  # run through lookup()
-merged_pr_of_commit() {
-  local pulls
-  pulls=$(gh api "repos/{owner}/{repo}/commits/$merge_commit/pulls") || return 1
-  jq -r --arg sha "$merge_commit" \
-    '[.[] | select(.base.ref == "main" and .merge_commit_sha == $sha)] | .[0].number // empty' <<< "$pulls"
-}
-
 # Read the pull request values from GitHub, for the events that carry only its
-# number: issue_comment and push.
+# number: issue_comment and push. The merge commit is not one of them: push has
+# its own, issue_comment reads it from `$pr`.
 load_pr() {
   pr=$(gh pr view "$pr_number" --json title,body,mergedAt,mergeCommit,baseRefName,labels,author)
-  merge_commit=$(jq -r '.mergeCommit.oid // ""' <<< "$pr")
   pr_title=$(jq -r '.title' <<< "$pr")
   pr_body=$(jq -r '.body // ""' <<< "$pr")
   pr_base=$(jq -r '.baseRefName' <<< "$pr")
@@ -239,35 +203,55 @@ load_pr() {
 
 # A pushed commit has no pull request number; find it. A squash-merged commit
 # ends its title in `(#<number>)`, so a miss there is a failure, not a skip.
+# Both lookups retry on an API failure; an empty pull request lookup retries
+# only for such a title.
 if [ "$event_name" = "push" ]; then
-  status=0
-  lookup "$lookup_attempts" 0 commit_message || status=$?
-  if [ "$status" -ne 0 ]; then
-    echo "Could not read the title of $merge_commit from the GitHub API." >&2
-    exit 1
-  fi
-  commit_title="${lookup_out%%$'\n'*}"
-  expects_pr=0
+  commit_title=""
+  attempt=1
+  until commit_title=$(gh api "repos/{owner}/{repo}/commits/$merge_commit" --jq '.commit.message | split("\n")[0]'); do
+    if [ "$attempt" -ge "$lookup_attempts" ]; then
+      echo "Could not read the title of $merge_commit from the GitHub API." >&2
+      exit 1
+    fi
+    echo "Reading the title failed (try $attempt of $lookup_attempts); retrying in ${retry_delay}s" >&2
+    sleep "$retry_delay"
+    attempt=$((attempt + 1))
+  done
+
+  max_attempts=1
   if [[ "$commit_title" =~ \(#[0-9]+\)$ ]]; then
-    expects_pr=1
+    max_attempts="$lookup_attempts"
   fi
 
-  status=0
-  lookup "$([ "$expects_pr" -eq 1 ] && echo "$lookup_attempts" || echo 1)" 1 merged_pr_of_commit || status=$?
-  case "$status" in
-    0) pr_number="$lookup_out" ;;
-    1)
+  attempt=1
+  while :; do
+    api_failed=0
+    pr_number=""
+    if pulls=$(gh api "repos/{owner}/{repo}/commits/$merge_commit/pulls"); then
+      pr_number=$(jq -r --arg sha "$merge_commit" \
+        '[.[] | select(.base.ref == "main" and .merge_commit_sha == $sha)] | .[0].number // empty' <<< "$pulls")
+    else
+      api_failed=1
+    fi
+    if [ -n "$pr_number" ] || [ "$attempt" -ge "$max_attempts" ]; then
+      break
+    fi
+    echo "The pull request lookup came back empty or failed (try $attempt of $max_attempts); retrying in ${retry_delay}s" >&2
+    sleep "$retry_delay"
+    attempt=$((attempt + 1))
+  done
+
+  if [ -z "$pr_number" ]; then
+    if [ "$api_failed" -eq 1 ]; then
       echo "The pull request of $merge_commit could not be looked up: the GitHub API failed." >&2
       exit 1
-      ;;
-    *)
-      if [ "$expects_pr" -eq 1 ]; then
-        echo "'$commit_title' ends in a pull request number, but no merged pull request of main was found for $merge_commit. Nothing was backported -- comment '/backport <version>' on the pull request." >&2
-        exit 1
-      fi
-      skip_and_exit "$merge_commit ('$commit_title') has no pull request; nothing to backport."
-      ;;
-  esac
+    fi
+    if [ "$max_attempts" -gt 1 ]; then
+      echo "'$commit_title' ends in a pull request number, but no merged pull request of main was found for $merge_commit. Nothing was backported -- comment '/backport <version>' on the pull request." >&2
+      exit 1
+    fi
+    skip_and_exit "$merge_commit ('$commit_title') has no pull request; nothing to backport."
+  fi
   load_pr
 fi
 
@@ -283,6 +267,7 @@ if [ "$event_name" = "issue_comment" ]; then
   esac
 
   load_pr
+  merge_commit=$(jq -r '.mergeCommit.oid // ""' <<< "$pr")
   if [ -z "$(jq -r '.mergedAt // ""' <<< "$pr")" ] || [ -z "$merge_commit" ]; then
     reply_and_exit "\`/backport\` works on merged pull requests only."
   fi
