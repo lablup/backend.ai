@@ -32,7 +32,7 @@ Rejected alternative: write everything with one query builder. The dynamic queri
 
 ![Dependency enforcement and CI checks of the store](db-enforce.svg)
 
-depguard enforces the boundary between the two methods, and on a test DB sqlc vet checks that a query is valid and a check test looks for a sequential scan (Seq Scan) at every step of the EXPLAIN plan. Review checks static SQL file by file with its execution plan, and checks that an api query went through the search frame.
+depguard enforces the boundary between the two methods, and the `sql-check` job of a pull request checks on a test DB that a query is valid (sqlc vet) and looks for a sequential scan (Seq Scan) at every step of the EXPLAIN plan. Review checks static SQL file by file with its execution plan, and checks that an api query went through the search frame.
 
 | Enforcement | Content |
 |---|---|

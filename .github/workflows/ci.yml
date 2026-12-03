@@ -134,6 +134,37 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/test.yml
 
+  # The sqlc checks (`internal/store/postgres/sql`: sqlc vet and the Seq Scan check of every plan
+  # step) on a pull request. On a push the `test` job runs them. The cache is the one `generate`
+  # saves: it holds the compiled sqlc tool, which the other jobs do not build.
+  sql-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: false
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          cache-prefix: generate
+      - name: Test
+        run: go test -v -count=1 ./internal/store/postgres/sql/
+
   # Not in `ci-gate`: it reports without blocking.
   vuln:
     uses: ./.github/workflows/vuln.yml
@@ -174,18 +205,19 @@ jobs:
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
 
   ci-gate:
-    needs: [fmt, lint, build, test-short, generate-diff]
+    needs: [fmt, lint, build, test-short, generate-diff, sql-check]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for name in fmt lint build test-short generate-diff; do
+          for name in fmt lint build test-short generate-diff sql-check; do
             case "$name" in
               fmt) r="${{ needs.fmt.result }}" ;;
               lint) r="${{ needs.lint.result }}" ;;
               build) r="${{ needs.build.result }}" ;;
               test-short) r="${{ needs.test-short.result }}" ;;
               generate-diff) r="${{ needs.generate-diff.result }}" ;;
+              sql-check) r="${{ needs.sql-check.result }}" ;;
             esac
             echo "$name: $r"
             if [ "$r" != "success" ]; then

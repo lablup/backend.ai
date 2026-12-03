@@ -32,7 +32,7 @@ store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 �
 
 ![store 의 의존 강제와 CI 검사](db-enforce.ko.svg)
 
-depguard 가 두 방식의 경계를 강제하고, 시험 DB 에서 sqlc vet 이 쿼리가 유효한지 보고, 검사 테스트가 EXPLAIN 실행 계획의 모든 단계에서 순차 탐색(Seq Scan)을 찾습니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
+depguard 가 두 방식의 경계를 강제하고, pull request 의 `sql-check` 잡이 시험 DB 에서 쿼리가 유효한지(sqlc vet) 보고 EXPLAIN 실행 계획의 모든 단계에서 순차 탐색(Seq Scan)을 찾습니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
 
 | 강제 | 내용 |
 |---|---|
