@@ -89,6 +89,7 @@ from ai.backend.manager.sokovan.deployment.types import (
 from ai.backend.manager.sokovan.deployment.validators import (
     DeploymentRevisionValidationContext,
     DeploymentRevisionValidator,
+    MountDestinationRule,
     RequiredResourceSlotRule,
 )
 from ai.backend.manager.sokovan.scheduling_controller import SchedulingController
@@ -151,6 +152,7 @@ class DeploymentController:
         self._deployment_revision_preset_repository = args.deployment_revision_preset_repository
         self._deployment_revision_validator = DeploymentRevisionValidator([
             RequiredResourceSlotRule(),
+            MountDestinationRule(),
         ])
 
     async def create_deployment(
