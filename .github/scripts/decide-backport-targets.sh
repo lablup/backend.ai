@@ -201,10 +201,9 @@ load_pr() {
   pr_author_login=$(jq -r '.author.login' <<< "$pr")
 }
 
-# A pushed commit has no pull request number; find it. A squash-merged commit
-# ends its title in `(#<number>)`, so a miss there is a failure, not a skip.
-# Both lookups retry on an API failure; an empty pull request lookup retries
-# only for such a title.
+# A pushed commit has no pull request number; find it. The title lookup retries.
+# The pull request lookup retries only for a title ending in `(#<number>)`, and
+# fails when that title finds no pull request.
 if [ "$event_name" = "push" ]; then
   commit_title=""
   attempt=1
