@@ -1,7 +1,7 @@
 ---
 name: prometheus-query-preset-adapter-scenarios
 type: reference
-description: what the prometheus query preset adapter guarantees, as scenarios; the catalog reads open to every authenticated caller, the superadmin role on create and preview, the entity gate on execute, update and purge that no role reaches, the Prometheus stand-in the execute and preview rows run against
+description: what the prometheus query preset adapter guarantees, as scenarios; the catalog reads open to every authenticated caller, the superadmin role on create and preview, the superadmin and monitor roles on execute, the entity gate on update and purge that no role reaches, the Prometheus stand-in the execute and preview rows run against
 scope: src/ai/backend/manager/api/adapters/prometheus_query_preset
 keywords: [prometheus query preset, scenario, adapter, superadmin, public, template, time window, prometheus]
 generated:
@@ -9,7 +9,7 @@ generated:
   at: 2026-09-11
 updated:
   by: claude-code/opus-5
-  at: 2026-09-21
+  at: 2026-12-03
 status: draft
 ---
 # prometheus_query_preset 어댑터 — 시나리오
@@ -21,7 +21,7 @@ status: draft
 public 양쪽에 소속된다. 저장된 프리셋을 조회하고 검색하는 것은 public 에서 READ 를 검사한다 —
 모든 계정이 public 소속 역할을 자동으로 받으므로 로그인한 사용자는 모두 볼 수 있다. 생성과 미리
 보기는 슈퍼관리자인지 검사한다. 수정·삭제에 필요한 권한은 global 에서만 나오므로 슈퍼관리자만
-통과한다. 실행은 조회와 같은 권한을 묻는다. 저장된 프리셋을 보는 경로와 그 프리셋으로
+통과한다. 실행은 질의가 모든 사용자의 지표를 읽으므로 슈퍼관리자와 모니터 역할만 통과한다. 저장된 프리셋을 보는 경로와 그 프리셋으로
 Prometheus에 질의하는 경로가 다르다는 것이 이 어댑터의 요지다. 프리셋을 스코프에 공유하는 시나리오는 이 문서에 없다.
 공유 어댑터 문서에 둔다.
 
@@ -124,14 +124,15 @@ id는 빈 항목이 된다.
 | 슈퍼관리자가 `time_range` 값 없이 실행한다 | `time_window` 값이 없는 프리셋, 모의 서버, 슈퍼관리자 | `time_window` 값을 지정하고 `time_range` 값 없이 실행 | instant query로 응답하고, 모의 서버가 받은 질의에 요청의 `time_window` 값이 들어 있다 |
 | `time_range` 값을 지정해 실행한다 | `time_window` 값이 설정된 프리셋, 모의 서버, 슈퍼관리자 | `start`·`end`·`step` 값을 지정해 실행 | range query로 응답한다 |
 | Prometheus가 질의를 거부한다 | 라벨 없이는 빈 질의로 렌더되는 프리셋, 모의 서버, 슈퍼관리자 | 라벨 없이 실행 | 지표를 얻지 못했다는 이유로 거부 |
-| 아무 권한도 없는 사용자가 실행한다 | 같은 프리셋, 모의 서버, 아무 권한도 없음 | 실행 | 권한 부족으로 거부 |
-| 권한 검사를 끄면 권한 없이도 실행된다 | 권한 검사 비활성화, 모의 서버, 권한 없음 | 실행 | 모의 서버가 응답한 결과 |
-| 존재하지 않는 id로 실행한다 | 다른 프리셋만 있음, 권한 없음 | 없는 id로 실행 | 권한 부족으로 거부 |
+| 모니터 역할이 실행한다 | `time_window` 값이 설정된 프리셋, 모의 서버, 모니터 역할 | 실행 | 모의 서버가 응답한 결과 |
+| 프리셋을 읽을 수 있는 일반 사용자가 실행한다 | 같은 프리셋, 모의 서버, 일반 사용자 | 실행 | 역할 부족으로 거부 |
+| 권한 검사를 꺼도 일반 사용자는 실행할 수 없다 | 권한 검사 비활성화, 모의 서버, 일반 사용자 | 실행 | 역할 부족으로 거부 |
+| 일반 사용자가 존재하지 않는 id로 실행한다 | 다른 프리셋만 있음, 일반 사용자 | 없는 id로 실행 | 역할 부족으로 거부 |
 | 슈퍼관리자가 존재하지 않는 id로 실행한다 | 다른 프리셋만 있음, 슈퍼관리자 | 없는 id로 실행 | 대상을 찾을 수 없어 거부 |
 
-실행은 조회와 같은 권한을 묻는다. 그래서 public 에서 읽을 수 있는 사용자는 실행도 할 수 있고,
-아무 권한도 없는 사용자만 거부된다. "아무 권한도 없는 사용자가 실행한다"의 행위자는 그 권한을
-받지 않은 사용자다.
+실행은 조회와 달리 역할을 묻는다. 질의가 다른 사용자의 지표도 읽으므로 public 에서 프리셋을
+읽을 수 있어도 슈퍼관리자와 모니터 역할이 아니면 거부된다. 역할 검사가 프리셋을 읽기 전에
+거부하므로 없는 id 도 일반 사용자에게는 대상 없음이 아니라 역할 부족으로 거부된다.
 
 `time_window` 값과 `time_range` 값은 다른 것이다. `time_window` 값은 템플릿의 플레이스홀더에
 들어가는 문자열이고, `time_range` 값은 instant query냐 range query냐를 결정한다. 둘을 함께 지정할 수
@@ -145,9 +146,8 @@ Prometheus가 거부하는 시나리오는 빈 질의로 구성한다. 라벨 �
 렌더러를 통과하지만 라벨 없이 렌더하면 빈 질의가 되고, Prometheus는 빈 질의를 문법 오류로
 거부한다.
 
-존재하지 않는 id는 슈퍼관리자와 그 밖의 사용자에게 서로 다른 이유로 거부된다. 권한 검사가 먼저
-실행되는데 없는 행에는 부여된 권한도 없으므로, 그 검사를 통과하는 슈퍼관리자만 "대상 없음"을
-본다. 실행의 "대상 없음"은 서비스가 프리셋을 직접 읽어서 내는 것이라, 수정과 삭제의 "대상
+존재하지 않는 id는 슈퍼관리자와 그 밖의 사용자에게 서로 다른 이유로 거부된다. 역할 검사가 먼저
+실행되므로, 그 검사를 통과하는 슈퍼관리자만 "대상 없음"을 본다. 실행의 "대상 없음"은 서비스가 프리셋을 직접 읽어서 내는 것이라, 수정과 삭제의 "대상
 없음"과 같은 종류가 아니다.
 
 Prometheus의 오류를 실행은 그대로 전파하고, 미리 보기는 평가 실패로 바꿔 전파한다. 실행과 미리

@@ -1,9 +1,10 @@
 """User-facing CLI commands for prometheus query presets.
 
-Read operations (search, get, execute) are available to any authenticated
-user since prometheus query presets are a shared catalog of metric query
-templates. Write operations (create, update, delete) live under
-``admin/prometheus_query_preset.py``.
+Search and get are available to any authenticated user since prometheus
+query presets are a shared catalog of metric query templates. Execute is
+here too, but the server allows only superadmins and the monitor role,
+because a preset query reads the series of every user. Write operations
+(create, update, delete) live under ``admin/prometheus_query_preset.py``.
 """
 
 from __future__ import annotations
