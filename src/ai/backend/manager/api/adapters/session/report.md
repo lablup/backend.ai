@@ -30,7 +30,7 @@ Scenario: incomplete 2 / 30
   - enqueue: success present 1 · rejection present 2 (partial_bulk, scope)
   - exclude_idle_checks: success present 2 · rejection present 1 (legacy_partial_bulk)
   - get: success present 1 · rejection present 1 (partial_bulk, single_entity)
-  - get_logs: success present 1 · rejection present 1 (single_entity)
+  - get_logs: success present 1 · rejection present 2 (single_entity)
   - include_idle_checks: success present 2 · rejection present 1 (legacy_partial_bulk)
   - partial_bulk_terminate: success present 3 · rejection absent (partial_bulk): SCENARIO-GAP
   - shutdown_service: success present 1 · rejection present 1 (single_entity)
@@ -209,6 +209,7 @@ Scenario: incomplete 2 / 30
 | scenario | verdict |
 |---|---|
 | [when a user granted session read in the project reads the container log of a session, the log the agent answered comes back](#logs_and_services-the-container-log-of-a-session-project) | answered |
+| [when a user granted session read reads the log of a kernel that has no container yet, the call is rejected as the kernel not being ready, without asking the agent](#logs_and_services-the-container-log-of-a-kernel-without-a-container) | rejected |
 | [when a user granted nothing reads the container log of a session, the call is rejected for lack of permission](#logs_and_services-the-container-log-of-a-session-nothing) | rejected |
 
 **include_idle_checks**
@@ -2604,6 +2605,51 @@ when a user granted session read in the project reads the container log of a ses
 
 Given
 
+- one session with a kernel that has its container and the kernel group, and one user who reads it
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1(has one main kernel group): has one environment variable
+  - Session session-1(has one main kernel group): asks for 1 in the slot-1 slot
+  - Session session-1: has one kernel asking for slot-1 1, with its container
+  - Prepare a user granted permission to read sessions in the project scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+
+When
+
+- SessionAdapter.get_logs: user-2 reads the container log of session-1
+
+Then
+
+- the container log the agent answered comes back as it is
+  - logs = 'the container log this run hands back'
+
+<a id="logs_and_services-the-container-log-of-a-kernel-without-a-container"></a>
+
+#### [the-container-log-of-a-kernel-without-a-container](/tests/scenario/bai_scenario/manager/session/test_logs_and_services.py): pass
+
+when a user granted session read reads the log of a kernel that has no container yet, the call is rejected as the kernel not being ready, without asking the agent
+
+Given
+
 - one pending session with a kernel and its kernel group, and one user who reads it
   - Domain home-1
   - Project resource policy default: the personal project created along with a user looks it up by this name
@@ -2638,8 +2684,8 @@ When
 
 Then
 
-- the container log the agent answered comes back as it is
-  - logs = 'the container log this run hands back'
+- the call is rejected
+  - rejected: KernelNotReady
 
 <a id="logs_and_services-the-container-log-of-a-session-nothing"></a>
 
@@ -2649,7 +2695,7 @@ when a user granted nothing reads the container log of a session, the call is re
 
 Given
 
-- one pending session with a kernel and its kernel group, and one user who reads it
+- one session with a kernel that has its container and the kernel group, and one user who reads it
   - Domain home-1
   - Project resource policy default: the personal project created along with a user looks it up by this name
   - Project team-1
@@ -2670,7 +2716,7 @@ Given
   - Session session-1: has one main kernel group
   - Session session-1(has one main kernel group): has one environment variable
   - Session session-1(has one main kernel group): asks for 1 in the slot-1 slot
-  - Session session-1: has one kernel asking for slot-1 1
+  - Session session-1: has one kernel asking for slot-1 1, with its container
 
 When
 
