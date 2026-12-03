@@ -30,7 +30,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
           lfs: false
       - name: Set up Go
@@ -42,7 +42,7 @@ jobs:
         run: go test -race ./...
       - name: Save the Go caches
         if: github.event_name == 'push' && github.ref == 'refs/heads/v2'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5
         with:
           path: ${{ steps.go.outputs.cache-paths }}
           key: ${{ steps.go.outputs.cache-key-prefix }}${{ github.sha }}
