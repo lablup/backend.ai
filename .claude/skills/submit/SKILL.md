@@ -33,10 +33,10 @@ pre-commit runs the following when you commit.
 
 | Target | Run |
 |---|---|
-| A staged `.go` file | `go tool golangci-lint fmt`, `go tool golangci-lint run --fast-only --new-from-rev HEAD` |
+| A staged `.go` file | `go tool lint fmt`, `go tool lint run --fast-only --new-from-rev HEAD` |
 | A staged file under `changes/unreleased/` | `go run ./tools/changelog check` |
 
-- To run them before the commit, use the same commands. The full lint is `go tool golangci-lint run`, the build is `go build ./...` and the unit tests are `go test -short ./...`. For tests that need a database, follow `/test-guide` and `/halfstack`.
+- To run them before the commit, use the same commands. The full lint is `go tool lint run`, the build is `go build ./...` and the unit tests are `go test -short ./...`. For tests that need a database, follow `/test-guide` and `/halfstack`.
 - The vulnerability check is `go tool govulncheck ./...`. A failure does not block a PR; it blocks a release.
 - When a hook fails, find the cause in its output, fix it and commit again. Do not bypass it with `--no-verify`.
 - There is no pre-push.

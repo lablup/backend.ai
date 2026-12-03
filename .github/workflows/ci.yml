@@ -38,7 +38,7 @@ jobs:
         with:
           cache-prefix: fmt
       - name: Format
-        run: go tool golangci-lint fmt
+        run: go tool lint fmt
       - name: Check that formatting changed nothing
         run: git diff --exit-code
       - name: Save the Go caches
@@ -60,9 +60,7 @@ jobs:
         with:
           cache-prefix: lint
       - name: Lint
-        run: go tool golangci-lint run
-      - name: Check the code rules golangci-lint cannot enforce
-        run: go run ./tools/codecheck
+        run: go tool lint run
       - name: Save the Go caches
         if: github.event_name == 'push'
         uses: actions/cache/save@v5

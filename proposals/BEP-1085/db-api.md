@@ -45,7 +45,7 @@ depguard enforces the boundary between the two methods, and the `sql-check` job 
 | depguard | `service` and `reconcile` do not import the DB driver or SQL packages directly |
 | depguard | The api binary assembly uses only the service store and the worker assembly only the reconcile store |
 | Test DB | sqlc vet checks the query is valid; a check test looks for a Seq Scan in the whole plan |
-| Test, codecheck | A `-short` test fails when a foreign key to the id or name of a typed entity has no override in `sqlc.yaml`; `codecheck` fails a direct conversion of a non-constant to a name type |
+| Test, lint | A `-short` test fails when a foreign key to the id or name of a typed entity has no override in `sqlc.yaml`; `go tool lint run` fails a direct conversion of a non-constant to a name type |
 | Review | Static SQL with its execution plan, api queries for going through the search frame |
 
 | Item | Rule |
