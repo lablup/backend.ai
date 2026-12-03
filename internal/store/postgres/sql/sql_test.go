@@ -107,7 +107,7 @@ func migratedDatabaseURL(t *testing.T) string {
 }
 
 // TestFrame runs sqlc on a query of the standard shape (testdata/queries): it generates the
-// Go code and `sqlc vet` passes with sqlc/db-prepare and the EXPLAIN rule of sqlc.yaml.
+// Go code and `sqlc vet` passes with sqlc/db-prepare.
 func TestFrame(t *testing.T) {
 	p := newProject(t, "testdata/queries")
 	p.dbURL = migratedDatabaseURL(t)
@@ -137,25 +137,8 @@ func TestFrame(t *testing.T) {
 	}
 }
 
-// TestFrameVetRejectsSeqScan checks that the EXPLAIN rule fails a query that scans a table.
-func TestFrameVetRejectsSeqScan(t *testing.T) {
-	p := newProject(t, "testdata/queries")
-	p.dbURL = migratedDatabaseURL(t)
-	scan := "-- name: ListActiveDomains :many\nSELECT id FROM domains WHERE is_active = $1;\n"
-	if err := os.WriteFile(filepath.Join(p.queries, "scan_service.sql"), []byte(scan), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	out, err := p.sqlc("vet")
-	if err == nil {
-		t.Fatalf("sqlc vet passed a sequential scan:\n%s", out)
-	}
-	if !strings.Contains(out, "no-seq-scan") {
-		t.Errorf("sqlc vet failed without the no-seq-scan rule:\n%s", out)
-	}
-}
-
-// TestVetQueries runs `sqlc vet` on the queries of the store. It is skipped while there is none.
+// TestVetQueries runs `sqlc vet` (sqlc/db-prepare) on the queries of the store. It is skipped
+// while there is none. The Seq Scan check is TestVetQueriesNoSeqScan.
 func TestVetQueries(t *testing.T) {
 	files := storeQueries(t)
 	if len(files) == 0 {

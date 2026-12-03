@@ -36,7 +36,7 @@ DB 코드는 id 와 이름을 엔티티별 타입으로 다룹니다. `sqlc.yaml
 
 ![store 의 의존 강제와 CI 검사](db-enforce.ko.svg)
 
-depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙(큰 table 순차 탐색 금지 등)을 적용합니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
+depguard 가 두 방식의 경계를 강제하고, pull request 의 `sql-check` 잡이 시험 DB 에서 쿼리가 유효한지(sqlc vet) 보고 EXPLAIN 실행 계획의 모든 단계에서 순차 탐색(Seq Scan)을 찾습니다. 리뷰는 정적 SQL 을 파일 하나씩 실행 계획과 함께 보고, api 쿼리는 search 틀을 거쳤는지 봅니다.
 
 | 강제 | 내용 |
 |---|---|
@@ -44,7 +44,7 @@ depguard 가 두 방식의 경계를 강제하고, CI 의 sqlc vet 이 시험 DB
 | depguard | service store 와 reconcile store 는 서로 import 하지 않음 |
 | depguard | `service`, `reconcile` 은 DB driver 와 SQL 패키지를 직접 import 하지 않음 |
 | depguard | api 바이너리 조립은 service store 만, worker 조립은 reconcile store 만 사용 |
-| CI | sqlc vet 이 시험 DB 의 EXPLAIN 결과에 규칙을 적용 |
+| 시험 DB | sqlc vet 이 쿼리 유효성을 보고, 검사 테스트가 실행 계획 전체에서 Seq Scan 을 찾음 |
 | 테스트, codecheck | 타입이 있는 엔티티의 id 나 이름을 참조하는 외래키 column 에 `sqlc.yaml` override 가 없으면 `-short` 테스트가 실패하고, 상수가 아닌 값을 이름 타입으로 직접 변환하면 `codecheck` 가 실패 |
 | 리뷰 | 정적 SQL 은 실행 계획과 함께, api 쿼리는 search 틀을 거쳤는지 확인 |
 

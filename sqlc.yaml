@@ -2,7 +2,8 @@ version: "2"
 # One entry per store: its queries.sql and its generated package (internal/sqlgen).
 # The first entry holds the shared settings as anchors (&store, &go); a new entry
 # merges them and sets its own queries and out.
-# `go test ./internal/store/postgres/sql` fails when a queries.sql has no entry.
+# `go test ./internal/store/postgres/sql` fails when a queries.sql has no entry. The Seq Scan
+# check is `TestVetQueriesNoSeqScan` there: a CEL rule reads only a fixed depth of the plan.
 sql:
   - &store
     engine: postgresql
@@ -71,10 +72,3 @@ sql:
       uri: ${SQLC_VET_DATABASE_URL}
     rules:
       - sqlc/db-prepare
-      - no-seq-scan
-rules:
-  - name: no-seq-scan
-    message: the query scans a table without an index
-    rule: >-
-      postgresql.explain.plan.node_type == "Seq Scan"
-      || postgresql.explain.plan.plans.exists(p, p.node_type == "Seq Scan")
