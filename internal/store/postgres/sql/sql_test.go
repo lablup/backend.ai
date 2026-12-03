@@ -119,7 +119,7 @@ func TestFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"func (q *Queries) GetDomain(ctx context.Context, db DBTX, id uuid.UUID)", "type GetDomainRow struct"} {
+	for _, want := range []string{"func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID)", "type GetDomainRow struct"} {
 		if !strings.Contains(string(code), want) {
 			t.Errorf("generated code lacks %q", want)
 		}

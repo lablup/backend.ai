@@ -38,7 +38,7 @@ func CheckOrderIndexes[F comparable](t testing.TB, pool *pgxpool.Pool, s *search
 			}
 			stmt, err := s.Statement(search.Query{
 				Order:   order,
-				Columns: []schema.Column{s.IDColumn()},
+				Columns: []schema.AnyCol{s.IDColumn()},
 			})
 			if err != nil {
 				t.Fatalf("order by %s: %v", f.name, err)
