@@ -130,20 +130,6 @@ components:
       - created_at
       - modified_at
       type: object
-    DomainFilter:
-      description: Filter on the fields of a domain. The conditions that are set apply together.
-      properties:
-        created_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        description:
-          $ref: '#/components/schemas/StringFilter'
-        id:
-          $ref: '#/components/schemas/UUIDFilter'
-        modified_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        name:
-          $ref: '#/components/schemas/StringFilter'
-      type: object
     DomainLifecycle:
       description: The deletion lifecycle of a domain.
       properties:
