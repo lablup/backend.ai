@@ -263,7 +263,6 @@ class ServiceArgumentInterpolationInfoDTO(BaseResponseModel):
     delimiters: list[ServiceArgumentInterpolationDelimiterInfoDTO] = Field(
         default_factory=lambda: [
             ServiceArgumentInterpolationDelimiterInfoDTO(start="${{", end="}}"),
-            ServiceArgumentInterpolationDelimiterInfoDTO(start="{", end="}"),
         ],
         description="Delimiters that mark the variables to fill in the service arguments.",
     )
