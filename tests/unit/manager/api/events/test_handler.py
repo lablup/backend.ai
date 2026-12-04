@@ -15,7 +15,10 @@ from aiohttp import web
 from aiohttp_sse import EventSourceResponse
 
 from ai.backend.common.api_handlers import QueryParam
-from ai.backend.common.dto.manager.events.request import PushBackgroundTaskEventsRequest
+from ai.backend.common.dto.manager.events.request import (
+    PushBackgroundTaskEventsRequest,
+    PushSessionEventsRequest,
+)
 from ai.backend.common.events.event_types.bgtask.broadcast import BgtaskDoneEvent
 from ai.backend.common.events.hub.propagators.cache import WithCachePropagator
 from ai.backend.manager.api.rest.events import handler as events_handler
@@ -153,3 +156,69 @@ class TestPushBackgroundTaskEvents:
         sse.send.assert_awaited()  # the event was streamed to the client
         event_hub.unregister_event_propagator.assert_called_once()
         assert propagator._closed is True  # the propagator was closed on exit
+
+
+class TestPushSessionEventsProject:
+    @pytest.fixture
+    def project_processors(self) -> MagicMock:
+        processors = MagicMock()
+        lookup_result = MagicMock()
+        lookup_result.entity_id.return_value = uuid.uuid4()
+        processors.lookup.run = AsyncMock(return_value=lookup_result)
+        return processors
+
+    async def _push(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        project_processors: MagicMock,
+        group_name: str = "*",
+        group_id: uuid.UUID | None = None,
+    ) -> MagicMock:
+        events_service = MagicMock()
+        events_service.create_session_propagator.return_value.close = AsyncMock()
+        handler = EventsHandler(
+            private_ctx=PrivateContext(),
+            events_service=events_service,
+            session_processors=MagicMock(),
+            project_processors=project_processors,
+            event_hub=MagicMock(),
+            event_fetcher=MagicMock(),
+        )
+        sse = MagicMock(spec=EventSourceResponse)
+        sse.prepared = True
+        sse.wait = AsyncMock()
+        monkeypatch.setattr(events_handler, "sse_response", lambda _request: yield_response(sse))
+
+        query = MagicMock(spec=QueryParam)
+        query.parsed.session_name = "*"
+        query.parsed.scope = "session"
+        query.parsed.group_name = group_name
+        query.parsed.group_id = group_id
+        ctx = MagicMock(spec=RequestCtx)
+        ctx.request = {"user": {"role": "user", "domain_name": "default"}}
+        user_ctx = MagicMock(spec=UserContext)
+        user_ctx.user_uuid = uuid.uuid4()
+
+        await handler.push_session_events(
+            cast(QueryParam[PushSessionEventsRequest], query),
+            cast(RequestCtx, ctx),
+            cast(UserContext, user_ctx),
+        )
+        return events_service
+
+    async def test_group_id_is_the_project_id(
+        self, monkeypatch: pytest.MonkeyPatch, project_processors: MagicMock
+    ) -> None:
+        project_id = uuid.uuid4()
+        events_service = await self._push(monkeypatch, project_processors, group_id=project_id)
+        project_processors.lookup.run.assert_not_awaited()
+        filters = events_service.create_session_propagator.call_args.args[1]
+        assert filters["group_id"] == project_id
+
+    async def test_plain_group_name_is_looked_up_in_the_domain(
+        self, monkeypatch: pytest.MonkeyPatch, project_processors: MagicMock
+    ) -> None:
+        events_service = await self._push(monkeypatch, project_processors, "my-project")
+        project_processors.lookup.run.assert_awaited_once()
+        filters = events_service.create_session_propagator.call_args.args[1]
+        assert filters["group_id"] == project_processors.lookup.run.return_value.entity_id()
