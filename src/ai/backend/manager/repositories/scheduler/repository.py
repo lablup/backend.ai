@@ -564,6 +564,10 @@ class SchedulerRepository:
         return await self._db_source.get_domain_id_by_name(name)
 
     @scheduler_repository_resilience.apply()
+    async def get_project_domain_name(self, project_id: ProjectID) -> DomainName:
+        return await self._db_source.get_project_domain_name(project_id)
+
+    @scheduler_repository_resilience.apply()
     async def check_available_image(self, image_id: ImageID, domain: str, user_uuid: UUID) -> None:
         """
         Check if the specified image is available.

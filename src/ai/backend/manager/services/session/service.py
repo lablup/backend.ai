@@ -1617,6 +1617,9 @@ class SessionService:
         dependencies = tuple(SessionID(dep_id) for dep_id in (action.scheduling.dependencies or ()))
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
+        domain_name = await self._scheduler_repository.get_project_domain_name(
+            ProjectID(action.group_id)
+        )
         domain_id = await self._scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id

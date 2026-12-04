@@ -99,7 +99,11 @@ from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceG
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.kernel import IncompleteSessionSpec
 from ai.backend.manager.errors.network import NetworkNotFound
-from ai.backend.manager.errors.resource import DomainNotFound, ResourceGroupNotFound
+from ai.backend.manager.errors.resource import (
+    DomainNotFound,
+    ProjectNotFound,
+    ResourceGroupNotFound,
+)
 from ai.backend.manager.errors.resource_slot import AgentResourceCapacityExceeded
 from ai.backend.manager.exceptions import ErrorStatusInfo
 from ai.backend.manager.models.agent.row import AgentRow
@@ -139,6 +143,7 @@ from ai.backend.manager.models.kernel_group_vfolder_mount.creators import (
 from ai.backend.manager.models.kernel_group_vfolder_mount.row import KernelGroupVFolderMountRow
 from ai.backend.manager.models.keypair.row import KeyPairRow, keypairs
 from ai.backend.manager.models.network.row import NetworkRow
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.resource_group.row import ResourceGroupRow
 from ai.backend.manager.models.resource_group.searchers import AllowedResourceGroupsSearch
@@ -2581,6 +2586,15 @@ class ScheduleDBSource:
         if domain_id is None:
             raise DomainNotFound(name)
         return DomainID(domain_id)
+
+    async def get_project_domain_name(self, project_id: ProjectID) -> DomainName:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            domain_name = await db_sess.scalar(
+                sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
+            )
+        if domain_name is None:
+            raise ProjectNotFound(f"Project not found (id:{project_id})")
+        return DomainName(domain_name)
 
     async def _fetch_dotfile_data(
         self,
