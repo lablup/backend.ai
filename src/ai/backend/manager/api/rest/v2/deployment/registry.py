@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ai.backend.manager.api.rest.middleware.auth import auth_required, superadmin_required
 from ai.backend.manager.api.rest.routing import RouteRegistry
 
+from .estimate_handler import V2DeploymentMemoryEstimateHandler
 from .handler import V2DeploymentHandler
 
 if TYPE_CHECKING:
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 def register_v2_deployment_routes(
     handler: V2DeploymentHandler,
     route_deps: RouteDeps,
+    estimate_handler: V2DeploymentMemoryEstimateHandler | None = None,
 ) -> RouteRegistry:
     """Register all REST v2 deployment routes and return the sub-registry."""
     registry = RouteRegistry.create("deployments", route_deps.cors_options)
@@ -29,6 +31,13 @@ def register_v2_deployment_routes(
         handler.create,
         middlewares=[auth_required],
     )
+    if estimate_handler is not None:
+        registry.add(
+            "POST",
+            "/estimate-memory",
+            estimate_handler.estimate_memory,
+            middlewares=[auth_required],
+        )
     registry.add(
         "POST",
         "/search",
