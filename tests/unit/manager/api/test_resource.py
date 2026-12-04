@@ -306,6 +306,7 @@ class TestCheckPresets:
         assert action.user_id == user_uuid
         assert action.group == "test-group"
         assert action.resource_group == "sg-test"
+        assert action.is_superadmin is False
         assert response.status_code == HTTPStatus.OK
         response_body = response.to_json
         assert response_body is not None

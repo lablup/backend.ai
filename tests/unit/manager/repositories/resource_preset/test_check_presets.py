@@ -37,6 +37,7 @@ from ai.backend.common.types import (
     SlotTypes,
 )
 from ai.backend.manager.data.agent.types import AgentStatus
+from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.models.agent.row import AgentRow
@@ -1311,6 +1312,106 @@ class TestCheckPresetsOccupiedSlots:
         )
 
         assert _qty(result.keypair_limits, "cpu") == Decimal("Infinity")
+
+    @pytest.fixture
+    async def foreign_domain(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+    ) -> DomainFixtureData:
+        """A domain other than the project's, where the caller belongs."""
+        domain_id = DomainID(uuid.uuid4())
+        domain_name = DomainName(f"caller-domain-{uuid.uuid4().hex[:8]}")
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                DomainRow(
+                    id=domain_id,
+                    name=domain_name,
+                    total_resource_slots=ResourceSlot({"cpu": Decimal("1")}),
+                )
+            )
+        return DomainFixtureData(domain_name=domain_name, domain_id=domain_id)
+
+    @pytest.fixture
+    async def foreign_user(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        foreign_domain: DomainFixtureData,
+        test_resource_policy_name: str,
+    ) -> uuid.UUID:
+        """A user of the other domain who is not a member of the project."""
+        return await self._create_user(db_with_cleanup, foreign_domain, test_resource_policy_name)
+
+    async def test_superadmin_checks_a_project_id_in_another_domain_without_membership(
+        self,
+        repository: ResourcePresetRepository,
+        foreign_domain: DomainFixtureData,
+        foreign_user: uuid.UUID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+    ) -> None:
+        """Limits and allowed resource groups come from the project and its domain."""
+        result = await repository.check_presets(
+            user_id=foreign_user,
+            group_name=str(test_group_id),
+            domain_name=foreign_domain.domain_name,
+            resource_group=test_scaling_group_name,
+            is_superadmin=True,
+        )
+
+        assert _qty(result.group_limits, "cpu") == Decimal("500")
+        assert list(result.resource_groups) == [test_scaling_group_name]
+
+    async def test_name_lookup_stays_in_the_callers_domain(
+        self,
+        repository: ResourcePresetRepository,
+        foreign_domain: DomainFixtureData,
+        foreign_user: uuid.UUID,
+        test_scaling_group_name: str,
+        test_group_name: str,
+    ) -> None:
+        """A project name is not found in another domain, even for a superadmin."""
+        with pytest.raises(ProjectNotFound):
+            await repository.check_presets(
+                user_id=foreign_user,
+                group_name=test_group_name,
+                domain_name=foreign_domain.domain_name,
+                resource_group=test_scaling_group_name,
+                is_superadmin=True,
+            )
+
+    async def test_name_lookup_result_is_unchanged_for_a_member(
+        self,
+        repository: ResourcePresetRepository,
+        test_domain: DomainFixtureData,
+        test_scaling_group_name: str,
+        test_group_name: str,
+        test_user_uuid: uuid.UUID,
+    ) -> None:
+        result = await repository.check_presets(
+            user_id=test_user_uuid,
+            group_name=test_group_name,
+            domain_name=test_domain.domain_name,
+            resource_group=test_scaling_group_name,
+        )
+
+        assert _qty(result.group_limits, "cpu") == Decimal("500")
+        assert list(result.resource_groups) == [test_scaling_group_name]
+
+    async def test_user_cannot_check_a_project_id_without_membership(
+        self,
+        repository: ResourcePresetRepository,
+        foreign_domain: DomainFixtureData,
+        foreign_user: uuid.UUID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+    ) -> None:
+        with pytest.raises(ProjectNotFound):
+            await repository.check_presets(
+                user_id=foreign_user,
+                group_name=str(test_group_id),
+                domain_name=foreign_domain.domain_name,
+                resource_group=test_scaling_group_name,
+            )
 
 
 class TestCheckPresetsZeroValues:

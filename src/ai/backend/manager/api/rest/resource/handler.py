@@ -145,6 +145,7 @@ class ResourceHandler:
                 user_id=ctx.user_uuid,
                 group=params.group,
                 resource_group=params.scaling_group,
+                is_superadmin=ctx.is_superadmin,
             )
         )
         resource_groups_json: dict[str, Any] = {}

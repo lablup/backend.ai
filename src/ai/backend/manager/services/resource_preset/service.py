@@ -114,6 +114,7 @@ class ResourcePresetService:
             group_name=action.group,
             domain_name=action.domain_name,
             resource_group=action.resource_group,
+            is_superadmin=action.is_superadmin,
         )
 
         known_slot_types = await self._resource_preset_repository.known_slot_types()

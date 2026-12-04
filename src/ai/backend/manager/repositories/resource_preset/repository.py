@@ -151,6 +151,8 @@ class ResourcePresetRepository:
         group_name: str,
         domain_name: str,
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
         Check resource presets availability and resource limits.
@@ -168,6 +170,7 @@ class ResourcePresetRepository:
             domain_name,
             known_slot_types,
             resource_group,
+            is_superadmin=is_superadmin,
         )
 
         # Process the data and build response

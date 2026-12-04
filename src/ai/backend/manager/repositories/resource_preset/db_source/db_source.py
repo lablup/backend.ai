@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
 from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
-from ai.backend.common.data.entity.project import ProjectEntityType
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.data.entity.types import EntityIdentifier
@@ -264,26 +264,48 @@ class ResourcePresetDBSource:
     async def check_presets_data(
         self,
         user_id: UUID,
-        group_name: str,
+        group: str,
         domain_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for checking presets from database.
         This includes resource limits, occupancy, and preset allocatability.
+
+        `group` is a project id when it parses as a UUID, otherwise a project name within
+        `domain_name`. The limits and occupancy are the found project's domain's.
         """
         async with self._v2_ops.read_ops() as r:
+            project_uuid: UUID | None
+            try:
+                project_uuid = UUID(group)
+            except ValueError:
+                project_uuid = None
+            if project_uuid is not None:
+                async with self._db.begin_readonly_session() as conn:
+                    found_domain = await conn.scalar(
+                        sa.select(groups.c.domain_name).where(groups.c.id == project_uuid)
+                    )
+                if found_domain is None:
+                    raise ProjectNotFound(f"Project not found (id: {group})")
+                domain_name = found_domain
             domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
             if domain_id is None:
                 raise DomainNotFound(f"Domain not found (name: {domain_name})")
-            project_id = await r.lookup_entity_id(
-                ProjectNameInDomainLookup(
-                    domain_name=DomainName(domain_name), project_name=group_name
+            if project_uuid is not None:
+                project_id = ProjectID(project_uuid)
+            else:
+                looked_up = await r.lookup_entity_id(
+                    ProjectNameInDomainLookup(
+                        domain_name=DomainName(domain_name), project_name=group
+                    )
                 )
-            )
-            if project_id is None:
-                raise ProjectNotFound(f"Project not found (name: {group_name})")
+                if looked_up is None:
+                    raise ProjectNotFound(f"Project not found (name: {group})")
+                project_id = looked_up
             search = AllowedResourceGroupsSearch(
                 domain_id=domain_id, project_ids=[project_id], user_id=UserID(user_id)
             )
@@ -294,38 +316,40 @@ class ResourcePresetDBSource:
                 conn,
                 [rg.name for rg in allowed.items],
                 user_id,
-                group_name,
+                project_id,
+                group,
                 domain_name,
                 known_slot_types,
                 resource_group,
+                is_superadmin=is_superadmin,
             )
 
     async def _get_group_info(
         self,
         db_sess: SASession,
         user_id: UUID,
-        group_name: str,
-        domain_name: str,
+        project_id: UUID,
+        group: str,
+        *,
+        is_superadmin: bool,
     ) -> tuple[UUID, Mapping[str, str]]:
         """
-        Get group ID and resource slots for a user's group.
+        Get group ID and resource slots for a project.
 
-        :param db_sess: Database session
-        :param user_id: User ID
-        :param group_name: Group name
-        :param domain_name: Domain name
-        :return: Tuple of (group_id, total_resource_slots)
-        :raises ProjectNotFound: If the group does not exist or the user is not a member
+        :raises ProjectNotFound: If the project does not exist, or the user is neither a
+            member nor a superadmin
         """
         query = sa.select(groups.c.id, groups.c.total_resource_slots).where(
-            user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
-            & (groups.c.name == group_name)
-            & (groups.c.domain_name == domain_name),
+            groups.c.id == project_id
         )
+        if not is_superadmin:
+            query = query.where(
+                user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
+            )
         result = await db_sess.execute(query)
         row = result.first()
         if row is None:
-            raise ProjectNotFound(f"Project not found (name: {group_name})")
+            raise ProjectNotFound(f"Project not found ({group})")
 
         return row.id, row.total_resource_slots
 
@@ -654,10 +678,13 @@ class ResourcePresetDBSource:
         conn: SASession,
         allowed_resource_group_names: list[str],
         user_id: UUID,
-        group_name: str,
+        project_id: UUID,
+        group: str,
         domain_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for check_presets in a single method.
@@ -666,7 +693,7 @@ class ResourcePresetDBSource:
 
         # Get group info and resource usage
         group_id, group_resource_slots = await self._get_group_info(
-            conn, user_id, group_name, domain_name
+            conn, user_id, project_id, group, is_superadmin=is_superadmin
         )
         group_usage = await self._get_group_resource_usage(
             conn, group_id, group_resource_slots, known_slot_types

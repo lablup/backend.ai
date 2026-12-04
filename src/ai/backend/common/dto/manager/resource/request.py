@@ -17,7 +17,7 @@ class CheckPresetsRequest(BaseRequestModel):
     """Request body for checking resource presets allocatability."""
 
     scaling_group: str | None = Field(default=None, description="Scaling group name")
-    group: str = Field(description="User group name")
+    group: str = Field(description="Project name, or project id when it is a UUID")
 
 
 class UsagePerMonthRequest(BaseRequestModel):
