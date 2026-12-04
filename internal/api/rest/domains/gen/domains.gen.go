@@ -76,7 +76,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. Without desired_state only ready domains match.
+// AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.
 type AdminDomainFilter struct {
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	NOT *[]AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
@@ -113,7 +113,7 @@ type AdminDomainFilter struct {
 
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the top-level domain search. The conditions that are set apply together. Without desired_state only ready domains match.
+	// Filter Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -176,6 +176,37 @@ type Domain struct {
 
 // DomainDesiredState The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
 type DomainDesiredState string
+
+// DomainFilter Filter on the fields of a domain. The conditions that are set apply together. Without desired_state only ready domains match.
+type DomainFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// Description Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Description *StringFilter `json:"description,omitempty"`
+
+	// DesiredState Desired states to include. Without it only ready domains match.
+	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+
+	// Id Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	Id *UUIDFilter `json:"id,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+
+	// UpdatedAt Filter for datetime fields supporting range and equality operations.
+	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
+}
 
 // DomainOrderBy Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
 type DomainOrderBy struct {

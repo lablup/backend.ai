@@ -199,7 +199,7 @@ func inputTagProblems(doc object) []string {
 	out := topLevelListProblems(paths, schemas)
 	for _, sn := range sortedKeys(schemas) {
 		s, _ := schemas[sn].(object)
-		props, _ := s["properties"].(object)
+		props := inlineProps(s)
 		_, skip := exempt[sn]
 		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
 			out = append(out, restOneOfProblems(sn, s, props)...)

@@ -73,18 +73,22 @@ type DomainPage {
 }
 
 """
-Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together.
+Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without `desiredState` only `READY` domains match.
 """
 input DomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
+  """
+  Desired states to include. Without it only `READY` domains match.
+  """
+  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search. The conditions that are set apply together. Without `desiredState` only `READY` domains match.
+Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, and `AND`, `OR`, `NOT`.
 """
 input AdminDomainFilter {
   name: StringFilter = null

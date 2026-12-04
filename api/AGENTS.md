@@ -33,6 +33,11 @@ scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against th
 
 A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
+`check` also applies two rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
+
+- Filter rules: the filter rules of "Code generation" below, for every `<X>Filter`, `Admin<X>Filter`, `Scoped<X>Filter` and `<Y>RelationFilter`, in GraphQL and REST, and an argument of a field of a non-root type (a legacy field too) that takes an `Admin` or `Scoped` filter is a problem.
+- GraphQL and REST types: a GraphQL input, object or enum and the REST schema of the same name must have the same fields and enum values. A field is compared by name (`createdAt` and `created_at`; `AND`, `OR`, `NOT` stay as they are), type (`String`, `Int`, `Boolean`, `UUID` and `DateTime` against the REST type and format, a list, a referenced type name), required (non-null with no default against `required`) and an enum by its values (upper case against lower case). A REST `allOf` is compared as the merged fields. The two intended differences are fixed rules: the GraphQL `entityId` is the REST `id`, and the `id` of a `Node` (a Relay ID) has no REST field. A type that only one side defines is not compared.
+
 ## Code generation
 
 `go generate ./...` runs gqlgen and oapi-codegen (both pinned by the `tool` directive of `go.mod`). The inputs are `api/graphql` and `api/openapi`; `api/legacy/` is never an input. CI `generate-diff` fails when the committed output differs. Generated files are collapsed in a PR by `.gitattributes`.
@@ -52,7 +57,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
 - The descriptions of the new GraphQL schema say `Added in 27.01.0`. A type moved from the legacy files does not keep its old version.
 - The creation time is `createdAt` and the modification time is `updatedAt` (REST `created_at`, `updated_at`), as the database columns. The legacy `modifiedAt` is renamed when the entity moves.
 - Before writing the schema of an entity anew, check the requirement and the actual users of each existing field, decide to keep, move or delete it, and put the table in the body of the schema PR.
-- A filter is two input types. `<X>Filter` holds the fields of the entity, spread out, and is reused by nested and relation fields. REST defines `<X>Filter` only when a request uses it. `Admin<X>Filter` is the filter of the top-level admin search: the same fields, `desiredState` (REST `desired_state`) and `AND`, `OR`, `NOT` (each `[Admin<X>Filter!]` with `min=1,dive`), in upper case in GraphQL and REST.
+- A filter is named `<X>Filter`, `Admin<X>Filter` or `Scoped<X>Filter`. `<X>Filter` holds the fields of the entity, including those every access path shares (`desiredState`, REST `desired_state`). The `filter` argument of a list under another entity, and `some`, `every`, `none` of a relation filter, take `<X>Filter`, never an `Admin` or `Scoped` filter. `Admin<X>Filter` and `Scoped<X>Filter` hold every field of `<X>Filter` and add `AND`, `OR`, `NOT` (each a list of their own type, with `min=1,dive`, in upper case in GraphQL and REST) and fields whose type is `<Y>RelationFilter`. GraphQL spells the fields of `<X>Filter` out again (an input has no inheritance), with the same type, default and `@goTag`; REST writes `allOf: [$ref <X>Filter, {AND, OR, NOT, relation fields}]`. `<Y>RelationFilter` has `some`, `every`, `none` of `<Y>Filter` and `exists` (Boolean), one per target. `<X>Filter` has no `AND`, `OR`, `NOT` and no relation field. REST defines `<X>Filter` only when a request uses it.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
 
 ## Serving

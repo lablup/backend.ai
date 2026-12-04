@@ -170,6 +170,17 @@ func TestFilterRejectsEmptyDesiredState(t *testing.T) {
 	}
 }
 
+// DomainFilter, the filter a nested list takes, rejects an empty desiredState as well.
+func TestDomainFilterRejectsEmptyDesiredState(t *testing.T) {
+	v := validate.New()
+	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{}}); err == nil {
+		t.Fatal("an empty desired_state passed")
+	}
+	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{"ready"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The order input accepts exactly one key. gqlparser does not check that for a value sent
 // in a variable, so the validate tags do: one field set passes, none and two fail.
 func TestOrderByAcceptsExactlyOneKey(t *testing.T) {
