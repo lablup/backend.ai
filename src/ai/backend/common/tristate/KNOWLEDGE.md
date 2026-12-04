@@ -1,9 +1,9 @@
 ---
 name: unset-sentinel-typing
 type: design-rationale
-description: Unset sentinel for absent request fields: why it aliases typing_extensions.Sentinel instead of pydantic MISSING, mypy PEP 661 gap, nested access on OptionalState only, migration steps
+description: Unset sentinel for absent request fields: why it aliases typing_extensions.Sentinel instead of pydantic MISSING, PEP 661 support in mypy and ty, nested access on OptionalState only, migration steps
 scope: src/ai/backend/common/tristate
-keywords: [Unset, UNSET, MISSING, PEP-661, Sentinel, TriState, OptionalState, from_unset, and_optional, and_tri, mypy, pyright]
+keywords: [Unset, UNSET, MISSING, PEP-661, Sentinel, TriState, OptionalState, from_unset, and_optional, and_tri, mypy, ty, pyright]
 sources:
   - src/ai/backend/common/tristate/unset.py
   - src/ai/backend/manager/types.py
@@ -35,19 +35,16 @@ type checker.
 
 | Tool | `str \| None \| MISSING` |
 |---|---|
-| mypy 1.18.2 (current) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
-| mypy 2.3.1 (latest release) | same failure |
-| mypy master (2.4.0+dev) | passes |
+| mypy 1.18.2 (the CI checker when `Unset` was added) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
+| mypy 2.3.1 | same failure |
+| ty 1.0.0 (current CI) | passes; `value is MISSING` narrows |
 | pyright 1.1.411 | passes with `enableExperimentalFeatures` |
-
-mypy merged PEP 661 support (`python/mypy#21647`, 2026-08-07) but has not released it.
 
 So `Unset` names the real class the value belongs to, `typing_extensions.Sentinel`, rather than
 the exact `MISSING` type. `isinstance(MISSING, Sentinel)` holds, so the annotation is wider than
 needed but never false. The runtime value stays `MISSING`, so every serialization behaviour holds.
 
-pyright rejects that widening: it treats `MISSING` as its own singleton type. `pants check` runs
-mypy only, so CI is unaffected.
+pyright rejects that widening: it treats `MISSING` as its own singleton type. ty accepts it.
 
 ## Why the explicit generic before `and_optional` / `and_tri`
 
@@ -64,11 +61,12 @@ parameter that follows is `Unknown` too. The whole lambda body goes unchecked.
 |---|---|---|
 | mypy, inferred | `OptionalState[OptionsReq]` | `OptionsReq` |
 | mypy, explicit | `OptionalState[OptionsReq]` | `OptionsReq` |
+| ty, inferred | `OptionalState[Unknown]` | `Unknown` |
 | pyright, inferred | `OptionalState[Unknown]` | `Unknown` |
 | pyright, explicit | `OptionalState[OptionsReq]` | `OptionsReq` |
 
-An explicit generic fixes `TVal` by declaration instead of inference, skipping `Unknown`. The
-target is editor completion and checking, not CI.
+An explicit generic fixes `TVal` by declaration instead of inference, skipping `Unknown`. ty infers
+`Unknown` as pyright does, so the explicit generic is what makes CI check the lambda body.
 
 The rule goes away once `Unset` becomes `MISSING`.
 
@@ -90,20 +88,20 @@ A nested model that occupies one nullable column whole is not taken apart. That 
 
 ## Why `isinstance`
 
-mypy narrows an identity comparison only for `None`, enum members, and `Literal`. `value is UNSET`
-does not narrow, so `cls.update(value)` in a `from_unset` body would receive `TVal | Sentinel`.
+`Unset` is `Sentinel`, and `value is UNSET` does not narrow a `Sentinel`, so `cls.update(value)` in a
+`from_unset` body would receive `TVal | Sentinel`.
 
-## Once mypy ships PEP 661
+## Switching to `MISSING`
 
-Two places change. The 78 DTO fields and the adapters do not.
+ty supports PEP 661, so the switch is no longer blocked by CI. Two places change. The 78 DTO
+fields and the adapters do not.
 
 | Location | Change |
 |---|---|
 | `unset.py` | `Unset: TypeAlias = Sentinel` → `TypeAlias = MISSING` |
 | the two `from_unset` bodies in `manager/types.py` | `isinstance(value, Unset)` → `value is UNSET` |
 
-`Unset` must be declared as a `TypeAlias`, not a plain assignment. Even with PEP 661 support mypy
-reports `Variable ... is not valid as a type` for an alias variable in type position.
+`Unset` must be declared as a `TypeAlias`, not a plain assignment.
 
 ## Related location
 

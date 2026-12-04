@@ -28,7 +28,6 @@ runs:
       with:
         path: |
           ~/.cache/pants/named_caches/*
-          !~/.cache/pants/named_caches/mypy_cache
         key: ${{ steps.keys.outputs.named }}
         restore-keys: ${{ steps.keys.outputs.named-prefix }}
 
@@ -39,7 +38,6 @@ runs:
       with:
         path: |
           ~/.cache/pants/named_caches/*
-          !~/.cache/pants/named_caches/mypy_cache
         key: ${{ steps.keys.outputs.named }}
         lookup-only: true
     - name: Save the Pants named caches
@@ -49,7 +47,6 @@ runs:
       with:
         path: |
           ~/.cache/pants/named_caches/*
-          !~/.cache/pants/named_caches/mypy_cache
         key: ${{ steps.keys.outputs.named }}
     - name: Delete the named caches the save superseded
       if: steps.save-named-caches.outcome == 'success'

@@ -108,8 +108,9 @@ dist/lint-venv/bin/flake8
 # Check the visibility rules
 pants lint --changed-since=HEAD~1
 
-# Type check
-pants check --changed-since=HEAD~1
+# Type check (ty from the `typecheck` group of pyproject.toml)
+uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
+dist/lint-venv/bin/ty check
 
 # Run tests
 pants test tests/manager::

@@ -3,7 +3,6 @@ pants_version = "2.32.0"
 pythonpath = ["%(buildroot)s/tools/pants-plugins"]
 backend_packages = [
     "pants.backend.python",
-    "pants.backend.python.typecheck.mypy",
     "pants.backend.shell",
     "pants.backend.experimental.python",
     "pants.backend.experimental.visibility",
@@ -75,7 +74,7 @@ enable_resolves = true
 # When changing this main Python version:
 # * Update and commit:
 #   - Regenerate lockfiles
-#   - pyproject.toml: [tool.mypy].python_executable
+#   - pyproject.toml: [tool.ty.environment].python, [tool.pyright].venv
 # * Let other developers do:
 #   - Run `pants export` again
 #   - Update their local IDE/editor's interpreter path configurations
@@ -151,11 +150,6 @@ execution_slot_var = "BACKEND_TEST_EXEC_SLOT"
 [coverage-py]
 install_from_resolve = "coverage-py"
 report = ["xml", "console"]
-
-[mypy]
-install_from_resolve = "python-default"
-requirements = ["mypy", "pydantic", "strawberry-graphql"]
-config = "pyproject.toml"
 
 [setuptools]
 install_from_resolve = "setuptools"

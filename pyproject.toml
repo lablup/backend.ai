@@ -5,6 +5,7 @@ dynamic = ["version"]
 
 [dependency-groups]
 lint = ["ruff==0.14.0", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai"]
+typecheck = ["ty==1.0.0"]
 
 [tool.uv.sources]
 flake8-bai = { path = "tools/flake8-plugins", editable = true }
@@ -225,7 +226,7 @@ ignore = [
     "C417",  # unnecessary-map - map() is valid Python and sometimes preferred
     # B (bugbear)
     "B007",  # unused-loop-control-variable - intentional in many cases (e.g., async for chunk in stream)
-    "B010",  # set-attr-with-constant - setattr with constant needed for mypy compatibility on dynamic attributes
+    "B010",  # set-attr-with-constant - setattr with constant needed for type checker compatibility on dynamic attributes
     "B012",  # return-in-finally - intentional pattern in some response handlers
     "B017",  # assert-raises-exception - testing generic Exception is sometimes needed
     "B024",  # abstract-base-class-without-abstract-method - intentional design pattern
@@ -234,9 +235,7 @@ ignore = [
     # A (builtins) - GraphQL API uses id/filter/input as standard parameter names
     "A001",  # builtin-variable-shadowing - mostly id/filter/input in GraphQL (75 violations)
     "A002",  # builtin-argument-shadowing - mostly id/filter/input in GraphQL (297 violations)
-    # ANN (annotations) - defer for gradual migration, mypy handles type checking
-    "ANN002",  # missing-type-args - *args type annotation, low practical value
-    "ANN003",  # missing-type-kwargs - **kwargs type annotation, low practical value
+    # ANN (annotations)
     "ANN401",  # dynamically-typed-expression - Any needed for GraphQL resolvers, dynamic APIs
     # ARG (unused arguments) - exceptions for common patterns
     "ARG002",  # unused-method-argument - Protocol/ABC methods may not use all arguments
@@ -280,6 +279,8 @@ split-on-trailing-comma = true
 "stubs/**" = ["INP001"]
 "src/ai/backend/appproxy/coordinator/models/alembic/versions/*.py" = ["INP001"]
 "tools/build-macros.py" = ["INP001"]
+# vendored third-party code
+"src/ai/backend/kernel/vendor/**" = ["ANN002", "ANN003"]
 # unset.py defines UNSET and Unset from pydantic MISSING
 "src/ai/backend/common/tristate/unset.py" = ["TID251"]
 # released migration cannot be edited in place
@@ -424,73 +425,66 @@ split-on-trailing-comma = true
 [tool.ruff.format]
 preview = true  # enable the black's preview style
 
-[tool.mypy]
-plugins = ["pydantic.mypy", "strawberry.ext.mypy_plugin"]
-strict = true
-mypy_path = "stubs:src:tests/scenario:tools/flake8-plugins"
-namespace_packages = true
-explicit_package_bases = true
-python_executable = "dist/export/python/virtualenvs/python-default/3.13.18/bin/python"
-disable_error_code = ["typeddict-unknown-key", "import-untyped"]
-enable_error_code = [
-    "possibly-undefined",
-    "explicit-override",
-    "truthy-iterable",
-    "truthy-bool",
+[tool.ty.environment]
+python = "dist/export/python/virtualenvs/python-default/3.13.18"
+python-version = "3.13"
+# The Pants source roots (`[source].root_patterns` of pants.toml)
+root = ["src", "tests/scenario", "stubs", "tools/flake8-plugins", "."]
+
+[tool.ty.src]
+include = ["src", "tests"]
+exclude = [
+    "src/ai/backend/webui",
+    "src/ai/backend/web/static",
+    # Vendor code, accelerators, and build tools
+    "src/ai/backend/kernel/vendor",
+    "src/ai/backend/accelerator",
+    "tools/build-macros.py",
 ]
-warn_unreachable = true
-# The package sits under the py.typed namespace of opentelemetry.instrumentation
-# but leaves AsyncPGInstrumentor.__init__ unannotated
-untyped_calls_exclude = ["opentelemetry.instrumentation.asyncpg"]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+missing-override-decorator = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "error"
+
+[tool.ty.analysis]
+# graphene ships no type information; the legacy GraphQL API (gql_legacy) uses it
+replace-imports-with-any = ["graphene.**"]
 
 # Disable errors in client CLI, web server, and tests
 # Client SDK will be rewritten, so defer all type fixes
-# "None not callable" errors occur because mypy doesn't understand the APIFunctionMeta metaclass magic
-# that wraps async API functions to work in both sync (Session) and async (AsyncSession) contexts
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.client.cli.*",
-    "ai.backend.client.session",
-    "ai.backend.client.helper",
-    "ai.backend.client.func.resource",
-    "ai.backend.web.server",
-    "ai.backend.test.*",
-    "tests.unit.client.*",
+[[tool.ty.overrides]]
+include = [
+    "src/ai/backend/client/cli/**",
+    "src/ai/backend/client/session.py",
+    "src/ai/backend/client/helper.py",
+    "src/ai/backend/client/func/resource.py",
+    "src/ai/backend/web/server.py",
+    "src/ai/backend/test/**",
+    "tests/unit/client/**",
 ]
-disable_error_code = ["misc", "arg-type", "attr-defined", "assignment", "operator", "index"]
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+missing-attribute = "ignore"
+invalid-assignment = "ignore"
+unsupported-operator = "ignore"
+not-subscriptable = "ignore"
+not-callable = "ignore"
 
 # ServerAddr.face is typed as HostPortPair | None but __post_init__ always sets it
-# Disable union-attr errors for install module until types are properly refactored
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.install.*",
-]
-disable_error_code = ["union-attr", "misc"]
+[[tool.ty.overrides]]
+include = ["src/ai/backend/install/**"]
+[tool.ty.overrides.rules]
+missing-union-attribute = "ignore"
 
 # gql_enum() function-call results are valid types at runtime (strawberry handles them)
-# but mypy cannot recognise dynamically-wrapped enum variables as types
-[[tool.mypy.overrides]]
-module = "ai.backend.manager.api.gql.*"
-disable_error_code = ["valid-type"]
-
-# Ignore errors in vendor code, accelerators, and build tools
-# These are external/generated code or low-priority plugins
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.kernel.vendor.*",
-    "ai.backend.accelerator.*",
-    "tools.build-macros",
-]
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "ai.backend.client.cli.pretty"
-disable_error_code = ["explicit-override"]
-
-# glide ships py.typed but leaves Script.__init__ unannotated
-[[tool.mypy.overrides]]
-module = "ai.backend.common.clients.valkey_client.*"
-disable_error_code = ["no-untyped-call"]
+[[tool.ty.overrides]]
+include = ["src/ai/backend/manager/api/gql/**"]
+[tool.ty.overrides.rules]
+invalid-type-form = "ignore"
 
 [tool.pyright]
 pythonVersion = "3.13"
@@ -510,11 +504,6 @@ venvPath = "dist/export/python/virtualenvs/python-default"
 venv = "3.13.18"
 typeCheckingMode = "standard"
 reportMatchNotExhaustive = "error"
-
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
-warn_required_dynamic_aliases = false
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }

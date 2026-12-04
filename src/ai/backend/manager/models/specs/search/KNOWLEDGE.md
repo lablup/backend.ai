@@ -41,13 +41,13 @@ This package replaces the condition functions and order methods written by hand 
 
 - With functions, a "field" existed only in a naming convention, so a missing operation or order went unnoticed.
 - A declaration carries a filter slot and an order slot together, so whether a field can be filtered or ordered shows in the declaration.
-- mypy checks orders through `match` + `assert_never`; a sweep test checks that filter DTOs and declarations match.
+- ty checks orders through `match` + `assert_never`; a sweep test checks that filter DTOs and declarations match.
 
 ## Building data from a row through the declaration makes omissions a type error
 
 - Comparing declarations to data in a test misses an omission when the test, or the registration it relies on, is missing.
-- `RowDataConverter.to_data` calls the data constructor directly and reads every value through the declaration's `read(row)`. Adding a data field without a declaration then fails mypy.
-- `read` returns the column's value type, so mypy also checks that the declaration and the data field agree on type.
+- `RowDataConverter.to_data` calls the data constructor directly and reads every value through the declaration's `read(row)`. Adding a data field without a declaration then fails ty.
+- `read` returns the column's value type, so ty also checks that the declaration and the data field agree on type.
 - Reading `row.x` directly instead of through the declaration cannot be stopped by types; review stops it.
 
 ## Why the reasons for an empty slot are split into three axes

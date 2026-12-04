@@ -236,7 +236,7 @@ as a reference implementation of API clients.
 * `dist/`: A directory to put build artifacts (`.whl` files) and Pants-exported virtualenvs
 * `changes/`: Changelog fragments for towncrier
 * `pants.toml`: The Pants configuration
-* `pyproject.toml`: Tooling configuration (towncrier, pytest, mypy)
+* `pyproject.toml`: Tooling configuration (towncrier, pytest, ruff, ty)
 * `BUILD`: The root build config file
 * `**/BUILD`: Per-directory build config files
 * `BUILD_ROOT`: An indicator to mark the build root directory for Pants
