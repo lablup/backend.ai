@@ -10,6 +10,7 @@ backend_packages = [
     "setupgen",
     "platform_resources",
     "accelerator_wheels",
+    "ty_check",
 ]
 pants_ignore = [
     ".*/",

@@ -111,6 +111,8 @@ pants lint --changed-since=HEAD~1
 # Type check (ty from the `typecheck` group of pyproject.toml)
 uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
 dist/lint-venv/bin/ty check
+# The same check through Pants (the `ty_check` plugin of tools/pants-plugins), slower
+pants check ::
 
 # Run tests
 pants test tests/manager::
