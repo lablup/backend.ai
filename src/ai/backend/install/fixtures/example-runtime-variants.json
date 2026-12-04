@@ -92,7 +92,7 @@
           {
             "name": "sglang-model",
             "service": {
-              "start_command": "python -m sglang.launch_server --model-path '{model_path}'",
+              "start_command": "python -m sglang.launch_server --model-path '{model_path}' --port 9001",
               "port": 9001,
               "health_check": {
                 "enable": true,
