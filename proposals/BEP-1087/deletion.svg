@@ -42,6 +42,8 @@
 <text class="s" x="260" y="102" text-anchor="middle">restore</text>
 <text class="s" x="400" y="40" text-anchor="middle">purge</text>
 <text class="s" x="540" y="144" text-anchor="middle">cleanup</text>
+<path class="ac" d="M190 188 L190 200 L470 200 L470 194"/>
+<polygon class="ah" points="464,194 476,194 470,188"/>
 <path class="ln" stroke-dasharray="4 3" d="M190.0 84 L190.0 144"/>
 <polygon class="al" points="185.0,138 195.0,138 190.0,144"/>
 <path class="ln" stroke-dasharray="4 3" d="M330.0 84 L330.0 144"/>

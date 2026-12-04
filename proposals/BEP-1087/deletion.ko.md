@@ -21,7 +21,7 @@ domain, project, 사용자, vfolder, image 의 삭제 수명은 요청 `desired_
 | `desired_state` 의 `deleted` → `purged` | api. purge 요청. 되돌릴 수 없고 다시 요청하면 같은 엔티티 |
 | `desired_state` 의 `ready`, `deleted` → `purged` | worker. 소유자 purge 의 하위 |
 | `state` 의 `ready` ↔ `deleted` | worker. `desired_state` 를 따름 |
-| `state` 의 `deleted` → `purging`, row 삭제 | worker. 정리를 시작하면 `purging`, 정리가 끝나면 row 삭제 |
+| `state` 의 `ready`, `deleted` → `purging`, row 삭제 | worker. 정리를 시작하면 `purging`, 정리가 끝나면 row 삭제. 소유자 purge 의 하위나 `deleted` 를 따라가기 전의 purge 는 `ready` 에서 바로 전이 |
 
 | 항목 | 규칙 |
 |---|---|

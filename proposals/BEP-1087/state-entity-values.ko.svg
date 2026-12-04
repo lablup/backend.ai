@@ -7,7 +7,7 @@
 <rect class="bg" width="680" height="176" rx="12"/>
 <rect class="acc" x="30" y="20" width="300" height="56" rx="10"/>
 <text class="t" x="180.0" y="44" text-anchor="middle">사용자</text>
-<text class="s" x="180.0" y="62" text-anchor="middle">desired_state: ready, deleted, purged</text>
+<text class="s" x="180.0" y="62" text-anchor="middle">state: ready, deleted, purging</text>
 <rect class="box" x="30" y="96" width="300" height="56" rx="10"/>
 <text class="t" x="180.0" y="120" text-anchor="middle">속성</text>
 <text class="s" x="180.0" y="138" text-anchor="middle">비활성 여부, 이메일 확인</text>
@@ -16,5 +16,5 @@
 <text class="s" x="500.0" y="62" text-anchor="middle">desired_state: ready, deleted, purged</text>
 <rect class="acc" x="350" y="96" width="300" height="56" rx="10"/>
 <text class="t" x="500.0" y="120" text-anchor="middle">state</text>
-<text class="s" x="500.0" y="138" text-anchor="middle">creating → ready, failed</text>
+<text class="s" x="500.0" y="138" text-anchor="middle">creating, ready, failed, deleted, purging</text>
 </svg>

@@ -21,7 +21,7 @@
 <rect class="box" x="30" y="110" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="131.0" text-anchor="middle">응답</text>
 <text class="s" x="340.0" y="149.0" text-anchor="middle">soft delete, restore, update 는 엔티티, purge 는 202 와 엔티티</text>
-<text class="s" x="340.0" y="167.0" text-anchor="middle">진행 중인 purge 에 update, delete, restore 는 409</text>
+<text class="s" x="340.0" y="167.0" text-anchor="middle">desired_state 가 purged 이면 update, delete, restore 는 409</text>
 <rect class="box" x="30" y="200" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">완료 확인</text>
 <text class="s" x="340.0" y="239.0" text-anchor="middle">node 조회가 없음을 반환하면 끝, 실패는 history 로 조회</text>
