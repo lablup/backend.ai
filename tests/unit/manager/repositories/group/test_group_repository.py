@@ -55,6 +55,10 @@ from ai.backend.manager.models.rbac_models import PermissionRow, RoleRow, UserRo
 from ai.backend.manager.models.rbac_models.association_scopes_entities import (
     AssociationScopesEntitiesRow,
 )
+from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
+    RolePermissionPresetRow,
+)
+from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
 from ai.backend.manager.models.replica_group import ReplicaGroupRow
 from ai.backend.manager.models.resource_policy import (
     KeyPairResourcePolicyRow,
@@ -261,6 +265,8 @@ class TestGroupRepository:
                 KeyPairRow,
                 GroupRow,
                 AssociationScopesEntitiesRow,  # RBAC scopes-entities association
+                RolePresetRow,
+                RolePermissionPresetRow,
                 ContainerRegistryRow,
                 ImageRow,
                 VFolderRow,
@@ -965,6 +971,59 @@ class TestGroupRepository:
         assert member_spec.role_name() == f"project-{str(result.id)[:8]}-member"
         assert member_spec.scope_id().scope_type == ScopeType.PROJECT
         assert member_spec.scope_id().scope_id == str(result.id)
+
+    async def test_users_added_to_a_new_project_get_its_member_role(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        group_repository: GroupRepository,
+        test_domain: str,
+        default_project_resource_policy: str,
+        test_users_for_group: list[uuid.UUID],
+    ) -> None:
+        """A project created through the repository marks its member role auto_assign,
+        so users added afterwards are granted the member role and not the admin role."""
+        project = await group_repository.create(
+            Creator(
+                spec=GroupCreatorSpec(
+                    name="test-new-project-members",
+                    domain_name=test_domain,
+                    resource_policy=default_project_resource_policy,
+                )
+            )
+        )
+
+        await group_repository.modify_validated(
+            updater=Updater(spec=GroupUpdaterSpec(), pk_value=project.id),
+            user_update_mode="add",
+            user_uuids=test_users_for_group[:2],
+        )
+
+        async with db_with_cleanup.begin_session() as session:
+            roles = {
+                row.name: row
+                for row in await session.scalars(
+                    sa.select(RoleRow).where(
+                        RoleRow.name.in_([
+                            f"project-{str(project.id)[:8]}-member",
+                            f"project-{str(project.id)[:8]}-admin",
+                        ])
+                    )
+                )
+            }
+            member_role = roles[f"project-{str(project.id)[:8]}-member"]
+            admin_role = roles[f"project-{str(project.id)[:8]}-admin"]
+            assert member_role.auto_assign is True
+            assert admin_role.auto_assign is False
+
+            granted = (
+                await session.scalars(
+                    sa.select(UserRoleRow.role_id).where(
+                        UserRoleRow.user_id.in_(test_users_for_group[:2])
+                    )
+                )
+            ).all()
+            assert granted.count(member_role.id) == 2
+            assert admin_role.id not in granted
 
     # ===========================================
     # Tests for modify_validated method

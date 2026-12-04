@@ -174,9 +174,10 @@ class GroupDBSource:
             # Create RBAC roles and permissions for the group.
             # Each project gets two SYSTEM-sourced roles at its scope: an admin role
             # (via GroupData) and a member role (read-only access for project members).
+            # The member role is granted to every user who joins the project.
             await self._role_manager.create_system_role(db_session, data)
             await self._role_manager.create_system_role(
-                db_session, ProjectMemberRoleSpec(project_id=data.id)
+                db_session, ProjectMemberRoleSpec(project_id=data.id), auto_assign=True
             )
             # Provision roles from active presets matching the project scope.
             await self._role_manager.create_preset_roles(db_session, data.scope_id())

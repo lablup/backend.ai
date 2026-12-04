@@ -102,14 +102,15 @@ class RoleManager:
         pass
 
     async def create_system_role(
-        self, db_session: SASession, data: ScopeSystemRoleData
+        self, db_session: SASession, data: ScopeSystemRoleData, *, auto_assign: bool = False
     ) -> RoleData:
-        role = await self._create_system_role(db_session, data)
+        """``auto_assign`` marks the role to be granted to every user who joins its scope."""
+        role = await self._create_system_role(db_session, data, auto_assign=auto_assign)
         await self._create_permissions(db_session, data, role.id)
         return role
 
     async def _create_system_role(
-        self, db_session: SASession, data: ScopeSystemRoleData
+        self, db_session: SASession, data: ScopeSystemRoleData, *, auto_assign: bool
     ) -> RoleData:
         scope_id = data.scope_id()
         rbac_creator = RBACEntityCreator(
@@ -117,6 +118,7 @@ class RoleManager:
                 name=data.role_name(),
                 source=RoleSource.SYSTEM,
                 status=RoleStatus.ACTIVE,
+                auto_assign=auto_assign,
             ),
             element_type=RBACElementType.ROLE,
             scope_ref=RBACElementRef(
