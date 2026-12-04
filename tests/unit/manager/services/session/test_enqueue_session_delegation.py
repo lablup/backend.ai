@@ -84,9 +84,7 @@ async def session_service(
     session_repository.get_session_data_by_id = AsyncMock(return_value=MagicMock())
     scheduler_repository = MagicMock()
     scheduler_repository.get_domain_id_by_name = AsyncMock(return_value=DomainID(uuid.uuid4()))
-    scheduler_repository.get_project_domain_name = AsyncMock(
-        return_value=DomainName("default")
-    )
+    scheduler_repository.get_project_domain_name = AsyncMock(return_value=DomainName("default"))
     scheduler_repository.get_resource_group_name_by_id = AsyncMock(
         return_value=ResourceGroupName("default")
     )
