@@ -2586,14 +2586,19 @@ class ScheduleDBSource:
             raise DomainNotFound(name)
         return DomainID(domain_id)
 
-    async def get_project_domain_name(self, project_id: ProjectID) -> DomainName:
+    async def get_project_domain(self, project_id: ProjectID) -> tuple[DomainID, DomainName]:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
-            domain_name = await db_sess.scalar(
-                sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
-            )
-        if domain_name is None:
+            row = (
+                await db_sess.execute(
+                    sa.select(DomainRow.id, DomainRow.name)
+                    .select_from(ProjectRow)
+                    .join(DomainRow, DomainRow.name == ProjectRow.domain_name)
+                    .where(ProjectRow.id == project_id)
+                )
+            ).first()
+        if row is None:
             raise ProjectNotFound(f"Project not found (id:{project_id})")
-        return DomainName(domain_name)
+        return DomainID(row.id), DomainName(row.name)
 
     async def _fetch_dotfile_data(
         self,

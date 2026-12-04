@@ -21,7 +21,6 @@ from dateutil.tz import tzutc
 from ai.backend.common.asyncio import IgnoreTaskExceptionHandler
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
 from ai.backend.common.contexts.user import triggered_user
-from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
@@ -1538,7 +1537,6 @@ class SessionService:
         """
         user_id = action.user_id
         access_key = action.access_key
-        domain_name = action.domain_name
         if action.owner_id is not None:
             owner = await self._user_repository.get_user_by_uuid(action.owner_id)
             if action.owner_id != action.user_id:
@@ -1568,7 +1566,6 @@ class SessionService:
                 )
             user_id = owner.id
             access_key = owner_access_key
-            domain_name = owner.domain_name
 
         owned_session_group_searcher = action.to_owned_session_group_searcher(UserID(user_id))
         held_session_group_searcher = action.to_held_session_group_searcher(UserID(user_id))
@@ -1617,10 +1614,9 @@ class SessionService:
         dependencies = tuple(SessionID(dep_id) for dep_id in (action.scheduling.dependencies or ()))
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
-        domain_name = await self._scheduler_repository.get_project_domain_name(
+        domain_id, domain_name = await self._scheduler_repository.get_project_domain(
             ProjectID(action.group_id)
         )
-        domain_id = await self._scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1704,7 +1700,7 @@ class SessionService:
             ),
             scope=SessionScopeDraft(
                 domain_id=domain_id,
-                domain_name=DomainName(domain_name),
+                domain_name=domain_name,
                 project_id=ProjectID(action.group_id),
                 resource_group_id=resource_group_id,
                 resource_group_name=resource_group_name,

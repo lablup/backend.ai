@@ -28,14 +28,14 @@ _PROJECT_ID = ProjectID(uuid.uuid4())
 _FRONTEND_DOMAIN_ID = DomainID(uuid.uuid4())
 _DEFAULT_DOMAIN_ID = DomainID(uuid.uuid4())
 _PICKED_RESOURCE_GROUP_ID = ResourceGroupID(uuid.uuid4())
-_DOMAIN_IDS = {"frontend": _FRONTEND_DOMAIN_ID, "default": _DEFAULT_DOMAIN_ID}
 
 
 @pytest.fixture
 def scheduler_repository() -> MagicMock:
     repository = MagicMock()
-    repository.get_project_domain_name = AsyncMock(return_value=DomainName("frontend"))
-    repository.get_domain_id_by_name = AsyncMock(side_effect=lambda name: _DOMAIN_IDS[name])
+    repository.get_project_domain = AsyncMock(
+        return_value=(_FRONTEND_DOMAIN_ID, DomainName("frontend"))
+    )
     repository.pick_default_resource_group = AsyncMock(return_value=_PICKED_RESOURCE_GROUP_ID)
     repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
     return repository
@@ -102,7 +102,7 @@ class TestEnqueueSessionProjectDomain:
     ) -> None:
         await session_service.enqueue_session(action)
 
-        scheduler_repository.get_project_domain_name.assert_awaited_once_with(_PROJECT_ID)
+        scheduler_repository.get_project_domain.assert_awaited_once_with(_PROJECT_ID)
         scope = scheduling_controller.enqueue_session_from_draft.call_args.args[0].scope
         assert scope.domain_name == "frontend"
         assert scope.domain_id == _FRONTEND_DOMAIN_ID
@@ -132,7 +132,10 @@ class TestEnqueueSessionProjectDomain:
         scheduling_controller: MagicMock,
         action: EnqueueSessionAction,
     ) -> None:
-        scheduler_repository.get_project_domain_name.return_value = DomainName("default")
+        scheduler_repository.get_project_domain.return_value = (
+            _DEFAULT_DOMAIN_ID,
+            DomainName("default"),
+        )
 
         await session_service.enqueue_session(replace(action, user_role=UserRole.USER))
 

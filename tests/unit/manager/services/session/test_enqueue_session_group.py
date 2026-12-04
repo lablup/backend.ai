@@ -54,8 +54,9 @@ def _session_group() -> SessionGroupData:
 @pytest.fixture
 def scheduler_repository() -> MagicMock:
     repository = MagicMock()
-    repository.get_domain_id_by_name = AsyncMock(return_value=DomainID(uuid.uuid4()))
-    repository.get_project_domain_name = AsyncMock(return_value=DomainName("default"))
+    repository.get_project_domain = AsyncMock(
+        return_value=(DomainID(uuid.uuid4()), DomainName("default"))
+    )
     repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
     return repository
 
