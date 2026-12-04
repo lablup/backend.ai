@@ -488,7 +488,7 @@ class SessionService:
                 domain_name,
                 keypair_resource_policy,
                 domain_name,
-                group_name,
+                action.group_id or group_name,
                 query_on_behalf_of=owner_access_key,
             )
         except ValueError as e:
@@ -564,7 +564,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            group_name,
+            action.params.group_id or group_name,
             query_on_behalf_of=owner_access_key,
         )
 
@@ -751,7 +751,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            params["group_name"],
+            action.params.group_id or params["group_name"],
             query_on_behalf_of=(None if owner_access_key is undefined else owner_access_key),
         )
 

@@ -158,7 +158,7 @@ class TestPushBackgroundTaskEvents:
         assert propagator._closed is True  # the propagator was closed on exit
 
 
-class TestPushSessionEventsGroupName:
+class TestPushSessionEventsProject:
     @pytest.fixture
     def project_processors(self) -> MagicMock:
         processors = MagicMock()
@@ -171,7 +171,8 @@ class TestPushSessionEventsGroupName:
         self,
         monkeypatch: pytest.MonkeyPatch,
         project_processors: MagicMock,
-        group_name: str,
+        group_name: str = "*",
+        group_id: uuid.UUID | None = None,
     ) -> MagicMock:
         events_service = MagicMock()
         events_service.create_session_propagator.return_value.close = AsyncMock()
@@ -192,6 +193,7 @@ class TestPushSessionEventsGroupName:
         query.parsed.session_name = "*"
         query.parsed.scope = "session"
         query.parsed.group_name = group_name
+        query.parsed.group_id = group_id
         ctx = MagicMock(spec=RequestCtx)
         ctx.request = {"user": {"role": "user", "domain_name": "default"}}
         user_ctx = MagicMock(spec=UserContext)
@@ -204,11 +206,11 @@ class TestPushSessionEventsGroupName:
         )
         return events_service
 
-    async def test_uuid_group_name_is_the_project_id(
+    async def test_group_id_is_the_project_id(
         self, monkeypatch: pytest.MonkeyPatch, project_processors: MagicMock
     ) -> None:
         project_id = uuid.uuid4()
-        events_service = await self._push(monkeypatch, project_processors, str(project_id))
+        events_service = await self._push(monkeypatch, project_processors, group_id=project_id)
         project_processors.lookup.run.assert_not_awaited()
         filters = events_service.create_session_propagator.call_args.args[1]
         assert filters["group_id"] == project_id

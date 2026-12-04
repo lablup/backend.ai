@@ -13,7 +13,6 @@ from typing import (
     Any,
     Final,
 )
-from uuid import UUID
 from weakref import WeakSet
 
 import attrs
@@ -108,19 +107,19 @@ class EventsHandler:
             resolved_session_id = resolve_result.entity_id()
 
         # Resolve group name to group ID
-        if group_name == "*":
-            group_id: Any = WILDCARD
+        group_id: Any
+        if params.group_id is not None:
+            group_id = params.group_id
+        elif group_name == "*":
+            group_id = WILDCARD
         else:
-            try:
-                group_id = UUID(group_name)
-            except ValueError:
-                group_result = await self._project.lookup.run(
-                    LookupProjectAction(
-                        domain_name=DomainName(request["user"]["domain_name"]),
-                        project_name=group_name,
-                    )
+            group_result = await self._project.lookup.run(
+                LookupProjectAction(
+                    domain_name=DomainName(request["user"]["domain_name"]),
+                    project_name=group_name,
                 )
-                group_id = group_result.entity_id()
+            )
+            group_id = group_result.entity_id()
 
         filters = {
             "user_role": user_role,
