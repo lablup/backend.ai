@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -17,7 +17,7 @@ def current_request_id() -> str | None:
 
 
 @contextmanager
-def with_request_context(request_id: str | None = None) -> Iterator[None]:
+def with_request_context(request_id: str | None = None) -> Generator[None]:
     """Set the request ID and its log field to the same value, generating one if absent."""
     if request_id is None:
         request_id = str(uuid.uuid4())

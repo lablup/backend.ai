@@ -44,7 +44,7 @@ from ai.backend.manager.repositories.prometheus_query_preset.db_source.db_source
     PrometheusQueryPresetDBSource,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 metric_repository_resilience = Resilience(
     policies=[

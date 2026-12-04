@@ -5,7 +5,7 @@ import logging
 import time
 from typing import Final, Self, cast
 
-from glide import Batch, ExpirySet, ExpiryType
+from glide import Batch, ExpirySet, ExpiryType, TEncodable
 
 from ai.backend.common.clients.valkey_client.client import (
     AbstractValkeyClient,
@@ -30,7 +30,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_artifact layer
 valkey_artifact_resilience = Resilience(
@@ -392,7 +392,7 @@ class ValkeyArtifactDownloadTrackingClient:
 
                 if keys:
                     # Get all file progress data
-                    values = await conn.mget(cast(list[str | bytes], keys))
+                    values = await conn.mget(cast(list[TEncodable], keys))
                     for key_bytes, value_bytes in zip(keys, values, strict=False):
                         if value_bytes:
                             try:
@@ -464,7 +464,7 @@ class ValkeyArtifactDownloadTrackingClient:
                 cursor = cast(bytes, result[0])
                 keys = cast(list[bytes], result[1])
                 if keys:
-                    await conn.delete(cast(list[str | bytes], keys))
+                    await conn.delete(cast(list[TEncodable], keys))
 
                 if cursor == b"0":
                     break

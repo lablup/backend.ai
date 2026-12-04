@@ -32,7 +32,7 @@ from ai.backend.manager.models.vfolder.row import (
 )
 from ai.backend.manager.repositories.vfolder.purge_guards import get_sessions_by_mounted_folder
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def update_vfolder_status(
@@ -104,7 +104,7 @@ async def initiate_vfolder_deletion(
     db_engine: ExtendedAsyncSAEngine,
     requested_vfolders: Sequence[VFolderStorageTarget],
     storage_manager: StorageSessionManager,
-    _storage_ptask_group: aiotools.PersistentTaskGroup | None = None,
+    _storage_ptask_group: aiotools.PersistentTaskGroup | None = None,  # ty: ignore[deprecated]
     *,
     force: bool = False,
 ) -> int:

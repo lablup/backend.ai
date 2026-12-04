@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # the names of following AWS variables follow boto3 convention.
 s3_access_key = os.environ.get("AWS_ACCESS_KEY_ID", "dummy-access-key")

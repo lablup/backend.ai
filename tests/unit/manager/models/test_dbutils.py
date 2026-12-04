@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import aiotools
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy.exc import DBAPIError
 
 from ai.backend.manager.models.utils import (

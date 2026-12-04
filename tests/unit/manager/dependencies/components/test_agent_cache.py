@@ -54,7 +54,7 @@ class TestAgentCacheDependency:
         )
 
         dependency = AgentCacheDependency()
-        cache_input = AgentCacheInput(db=db_engine, config=config)  # type: ignore[arg-type]
+        cache_input = AgentCacheInput(db=db_engine, config=config)  # ty: ignore[invalid-argument-type]
 
         async with dependency.provide(cache_input) as agent_cache:
             assert agent_cache is mock_cache
@@ -78,7 +78,7 @@ class TestAgentCacheDependency:
         )
 
         dependency = AgentCacheDependency()
-        cache_input = AgentCacheInput(db=db_engine, config=config)  # type: ignore[arg-type]
+        cache_input = AgentCacheInput(db=db_engine, config=config)  # ty: ignore[invalid-argument-type]
 
         with pytest.raises(
             InvalidManagerKeypairError,

@@ -7,7 +7,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Final, ParamSpec, TypeVar, cast, override
+from typing import Final, ParamSpec, TypeVar, override
 
 from aiohttp import web
 
@@ -23,7 +23,7 @@ from ai.backend.common.resilience.policy import Policy
 from ai.backend.common.resilience.resilience import get_current_operation
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -149,7 +149,7 @@ class RetryPolicy(Policy):
             case BackoffStrategy.EXPONENTIAL:
                 # Exponential backoff: delay * (2 ^ (attempt - 1))
                 delay = self._retry_delay * (2 ** (attempt - 1))
-                return cast(float, min(delay, self._max_delay))
+                return min(delay, self._max_delay)
             case _:
                 # Fixed delay
                 return self._retry_delay

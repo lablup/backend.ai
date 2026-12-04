@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -17,7 +17,7 @@ def current_client_ip() -> str | None:
 
 
 @contextmanager
-def with_client_ip(ip: str) -> Iterator[None]:
+def with_client_ip(ip: str) -> Generator[None]:
     """
     Context manager to set the client IP in the context.
     """

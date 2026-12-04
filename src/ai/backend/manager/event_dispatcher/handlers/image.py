@@ -21,7 +21,7 @@ from ai.backend.manager.models.utils import (
 from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.sokovan.scheduler.coordinator import ScheduleCoordinator
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ImageEventHandler:

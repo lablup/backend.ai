@@ -17,7 +17,7 @@ from ai.backend.manager.models.fixture import populate_fixture
 if TYPE_CHECKING:
     from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @click.group()

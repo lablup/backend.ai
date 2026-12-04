@@ -26,7 +26,7 @@ from ai.backend.manager.models.service_catalog.upserters import ServiceCatalogUp
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.service_catalog.repository import ServiceCatalogRepository
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ServiceCatalogEventHandler:

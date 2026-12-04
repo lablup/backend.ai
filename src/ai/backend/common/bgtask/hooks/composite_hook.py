@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import override
 
@@ -15,7 +15,7 @@ class CompositeTaskHook(AbstractTaskHook):
 
     @asynccontextmanager
     @override
-    async def apply(self, context: TaskContext) -> AsyncIterator[TaskContext]:
+    async def apply(self, context: TaskContext) -> AsyncGenerator[TaskContext]:
         async with AsyncExitStack() as stack:
             # Apply all hooks in sequence
             for hook in self._hooks:

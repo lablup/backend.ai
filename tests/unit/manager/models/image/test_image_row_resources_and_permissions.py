@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import sqlalchemy as sa
 
+from ai.backend.common.types import SlotName
 from ai.backend.manager.models.image.row import (
     ImageAccessCriteria,
     ImagePermissionContextBuilder,
@@ -21,7 +22,7 @@ class TestImageResourcesCpuMin:
 
         resources = ImageRow.resources.__get__(image, ImageRow)
 
-        assert str(resources["cpu"]["min"]) == "10"
+        assert str(resources[SlotName("cpu")]["min"]) == "10"
 
 
 class TestGlobalRegistryWithoutProjects:

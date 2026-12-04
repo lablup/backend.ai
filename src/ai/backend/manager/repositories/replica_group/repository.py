@@ -38,7 +38,7 @@ from ai.backend.manager.views.replica_group import (
     ReplicaGroupScalingSchedulingView,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 replica_group_repository_resilience = Resilience(

@@ -5,7 +5,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Final
 
@@ -44,7 +44,7 @@ def _stop_proxy(proxy_proc: subprocess.Popen[bytes]) -> None:
 
 
 @contextlib.contextmanager
-def container_ssh_ctx(session_ref: str, port: int) -> Iterator[Path | None]:
+def container_ssh_ctx(session_ref: str, port: int) -> Generator[Path | None]:
     """Yield the session's private key, or None when the session holds none (the user uploaded
     only a public key), so ssh falls back to the user's own keys."""
     random_id = secrets.token_hex(16)

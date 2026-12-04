@@ -371,9 +371,9 @@ def test_slug_ascii() -> None:
 
 
 def test_slug_length() -> None:
-    iv = tx.Slug[2:4]  # type: ignore[valid-type]
-    assert iv._min_length == 2  # type: ignore[attr-defined]
-    assert iv._max_length == 4  # type: ignore[attr-defined]
+    iv = tx.Slug[2:4]
+    assert iv._min_length == 2  # ty: ignore[missing-attribute]
+    assert iv._max_length == 4  # ty: ignore[missing-attribute]
 
     iv = tx.Slug(max_length=4)
     assert iv._min_length is None

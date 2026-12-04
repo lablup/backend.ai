@@ -37,7 +37,7 @@ from .base import GUID, Base, BaseMixin, EnumType, StrEnumType
 from .circuit import Circuit
 from .subdomain import SubdomainGenerator
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = [
     "Worker",
@@ -54,7 +54,7 @@ class WorkerStatus(StrEnum):
     TERMINATED = "TERMINATED"
 
 
-class Worker(Base, BaseMixin):  # type: ignore[misc]
+class Worker(Base, BaseMixin):
     __tablename__ = "workers"
 
     id: Mapped[UUID] = mapped_column(
@@ -303,7 +303,7 @@ class Worker(Base, BaseMixin):  # type: ignore[misc]
         return slots
 
 
-class WorkerAppFilter(Base, BaseMixin):  # type: ignore[misc]
+class WorkerAppFilter(Base, BaseMixin):
     __tablename__ = "worker_app_filters"
 
     id: Mapped[UUID] = mapped_column(

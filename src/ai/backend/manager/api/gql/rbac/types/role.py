@@ -286,7 +286,7 @@ class RoleGQL(PydanticNodeMixin[RoleNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -579,7 +579,7 @@ class RoleAssignmentGQL(PydanticNodeMixin[RoleAssignmentNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],

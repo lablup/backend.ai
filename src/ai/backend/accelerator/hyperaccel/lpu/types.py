@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from ai.backend.agent.resources import AbstractComputeDevice
 
@@ -18,8 +19,8 @@ class LPUDevice(AbstractComputeDevice):
         device_number: int,
         xvc_pri_path: Path,
         renderD_path: Path,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.model_name = model_name

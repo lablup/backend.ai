@@ -32,7 +32,7 @@ from .abc import BackendAIClient
 if TYPE_CHECKING:
     from .peer import PeerInvoker
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 agent_client_resilience = Resilience(
     policies=[

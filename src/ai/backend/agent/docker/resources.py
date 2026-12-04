@@ -17,7 +17,7 @@ from ai.backend.common.etcd import AbstractKVStore
 from ai.backend.common.types import DeviceName, SlotName
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _HOST_CONFIG_FIELD: Final[str] = "HostConfig"
 _MOUNTS_FIELD: Final[str] = "Mounts"
@@ -61,7 +61,7 @@ async def load_resources(
         ):
             raise InitializationError(
                 "Slot types defined by an accelerator plugin must be prefixed by the plugin's key. "
-                f"(invalid slot: {invalid_name!r}, plugin key: {plugin_instance.key!r})"
+                f"(invalid slot: {invalid_name!r}, plugin key: {plugin_instance.key!r})"  # ty: ignore[possibly-unresolved-reference]
             )
         if plugin_instance.key in compute_device_types:
             raise InitializationError(

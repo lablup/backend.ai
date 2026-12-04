@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -10,7 +10,7 @@ from ai.backend.manager.plugin.network import NetworkPluginContext
 
 from .base import PluginDependency, PluginsInput
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class NetworkPluginDependency(PluginDependency[NetworkPluginContext]):
@@ -23,7 +23,7 @@ class NetworkPluginDependency(PluginDependency[NetworkPluginContext]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: PluginsInput) -> AsyncIterator[NetworkPluginContext]:
+    async def provide(self, setup_input: PluginsInput) -> AsyncGenerator[NetworkPluginContext]:
         """Initialize and provide a NetworkPluginContext.
 
         Args:

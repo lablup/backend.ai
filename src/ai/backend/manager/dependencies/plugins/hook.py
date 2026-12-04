@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -11,7 +11,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .base import PluginDependency, PluginsInput
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class HookPluginDependency(PluginDependency[HookPluginContext]):
@@ -28,7 +28,7 @@ class HookPluginDependency(PluginDependency[HookPluginContext]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: PluginsInput) -> AsyncIterator[HookPluginContext]:
+    async def provide(self, setup_input: PluginsInput) -> AsyncGenerator[HookPluginContext]:
         """Initialize and provide a HookPluginContext.
 
         Args:

@@ -27,7 +27,7 @@ class VFolderPurgeSuccess(TestCode):
         )
 
         try:
-            await client_session.VFolder(str(vfolder_name)).purge()
+            await client_session.VFolder(str(vfolder_name)).purge()  # ty: ignore[deprecated]
             raise UnexpectedSuccess("VFolder purge should be not allowed before deletion")
         except Exception:
             pass
@@ -39,7 +39,7 @@ class VFolderPurgeSuccess(TestCode):
             "VFolder is not soft-deleted successfully"
         )
 
-        await client_session.VFolder(str(vfolder_name)).purge()
+        await client_session.VFolder(str(vfolder_name)).purge()  # ty: ignore[deprecated]
 
         try:
             vfolder_info = await client_session.VFolder(str(vfolder_name)).info()

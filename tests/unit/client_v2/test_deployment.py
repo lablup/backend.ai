@@ -10,7 +10,7 @@ from yarl import URL
 
 from ai.backend.client.v2.base_client import BackendAIAuthClient
 from ai.backend.client.v2.config import ClientConfig
-from ai.backend.client.v2.domains.deployment import DeploymentClient
+from ai.backend.client.v2.domains.deployment import DeploymentClient  # ty: ignore[deprecated]
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
@@ -77,9 +77,9 @@ def _json_response(data: dict[str, Any], *, status: int = 200) -> AsyncMock:
     return resp
 
 
-def _make_deployment_client(mock_session: MagicMock) -> DeploymentClient:
+def _make_deployment_client(mock_session: MagicMock) -> DeploymentClient:  # ty: ignore[deprecated]
     client = BackendAIAuthClient(_DEFAULT_CONFIG, MockAuth(), mock_session)
-    return DeploymentClient(client)
+    return DeploymentClient(client)  # ty: ignore[deprecated]
 
 
 def _last_request_call(mock_session: MagicMock) -> tuple[str, str, dict[str, Any] | None]:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any
 from urllib.parse import quote
@@ -94,7 +94,7 @@ class StorageProxyManagerFacingClient:
         self._timeout_config = timeout_config
 
     @actxmgr
-    async def _acquire_endpoint(self) -> AsyncIterator[str]:
+    async def _acquire_endpoint(self) -> AsyncGenerator[str]:
         try:
             async with self._endpoint_pool.acquire() as acquired:
                 yield acquired.endpoint
@@ -158,7 +158,7 @@ class StorageProxyManagerFacingClient:
         body: Mapping[str, Any] | None = None,
         params: Mapping[str, Any] | None = None,
         request_timeout: aiohttp.ClientTimeout,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         async with self._acquire_endpoint() as endpoint:
             async with self._client.request_stream_response(
                 method,
@@ -742,7 +742,7 @@ class StorageProxyManagerFacingClient:
         volume: str,
         vfid: str,
         relpath: str,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         """
         Fetch file content from the storage proxy.
 
@@ -1053,7 +1053,7 @@ class StorageProxyManagerFacingClient:
         self,
         storage_name: str,
         req: VFSDownloadFileReq,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         """
         Download a file from VFS storage using streaming.
 

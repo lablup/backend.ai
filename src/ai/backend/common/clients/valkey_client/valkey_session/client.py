@@ -1,7 +1,7 @@
 import logging
 from typing import Self
 
-from glide import ExpirySet, ExpiryType, Script
+from glide import ExpirySet, ExpiryType, Script, TEncodable
 
 from ai.backend.common.clients.valkey_client.client import (
     AbstractValkeyClient,
@@ -21,7 +21,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_session layer
 valkey_session_resilience = Resilience(
@@ -172,7 +172,7 @@ class ValkeySessionClient:
         """
         if not session_tokens:
             return []
-        keys: list[str | bytes] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
+        keys: list[TEncodable] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
         async with self._client.client() as conn:
             return await conn.mget(keys)
 
@@ -213,7 +213,7 @@ class ValkeySessionClient:
         """
         if not session_tokens:
             return
-        keys: list[str | bytes] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
+        keys: list[TEncodable] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
         async with self._client.client() as conn:
             await conn.delete(keys)
 

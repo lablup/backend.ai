@@ -93,7 +93,7 @@ from ai.backend.manager.services.container_registry.actions.update_registry_quot
 if TYPE_CHECKING:
     from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)

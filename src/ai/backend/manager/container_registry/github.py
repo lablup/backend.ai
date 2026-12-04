@@ -12,14 +12,14 @@ from .base import (
     BaseContainerRegistry,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GitHubRegistry(BaseContainerRegistry):
     @override
     async def fetch_repositories(self, sess: aiohttp.ClientSession) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         project = self.registry_info.project
         access_token = self.registry_info.password

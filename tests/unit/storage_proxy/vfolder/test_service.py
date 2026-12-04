@@ -35,7 +35,7 @@ def mock_volume_pool() -> MagicMock:
 @pytest.fixture
 def mock_service(mock_volume_pool: MagicMock) -> VolumeService:
     service = VolumeService(volume_pool=mock_volume_pool, event_producer=MagicMock())
-    service._get_capabilities = AsyncMock(return_value=["capability1", "capability2"])  # type: ignore[method-assign]
+    service._get_capabilities = AsyncMock(return_value=["capability1", "capability2"])
 
     return service
 

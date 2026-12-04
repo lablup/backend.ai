@@ -13,6 +13,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, cast
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 
 from ai.backend.common.api_handlers import APIResponse, BodyParam, PathParam, QueryParam
 from ai.backend.common.data.entity.artifact_registry import ArtifactRegistryID
@@ -74,7 +75,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.artifact.processors import ArtifactProcessors
     from ai.backend.manager.services.artifact.revision.processors import ArtifactRevisionProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ArtifactRegistryHandler:

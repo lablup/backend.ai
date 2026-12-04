@@ -3,6 +3,8 @@ from enum import Enum
 from typing import Any, NamedTuple, TypeVar
 
 import sqlalchemy as sa
+import sqlalchemy.orm
+import sqlalchemy.sql.elements
 
 
 class ArrayFieldItem(NamedTuple):
@@ -27,7 +29,7 @@ TEnum = TypeVar("TEnum", bound=Enum)
 
 class EnumFieldItem[TEnum: Enum](NamedTuple):
     column_name: str
-    enum_cls: TEnum
+    enum_cls: type[TEnum]
 
 
 FieldSpecItem = tuple[

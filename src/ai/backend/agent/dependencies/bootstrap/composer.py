@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,7 +61,7 @@ class AgentBootstrapComposer(DependencyComposer[AgentBootstrapInput, AgentBootst
         self,
         stack: DependencyStack,
         setup_input: AgentBootstrapInput,
-    ) -> AsyncIterator[AgentBootstrapResources]:
+    ) -> AsyncGenerator[AgentBootstrapResources]:
         """Compose bootstrap dependencies in order.
 
         Args:

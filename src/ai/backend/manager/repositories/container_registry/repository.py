@@ -42,7 +42,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # How many images join or leave `public` per transaction when a registry is switched.
 IMAGE_MEMBERSHIP_CHUNK_SIZE = 1000

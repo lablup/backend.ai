@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -36,7 +36,7 @@ def triggered_user() -> UserData | None:
 def with_user_context(
     user: UserData | None,
     triggered_user: UserData | None = None,
-) -> Iterator[None]:
+) -> Generator[None]:
     """Set the effective and trigger users and their log fields to the same values.
 
     `triggered_user_id` is logged only when the trigger user differs from the effective user.

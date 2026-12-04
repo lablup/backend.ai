@@ -9,6 +9,9 @@ from datetime import timedelta
 from typing import Any, Final, cast
 
 import sqlalchemy as sa
+import sqlalchemy.dialects
+import sqlalchemy.dialects.postgresql
+import sqlalchemy.sql.sqltypes
 from dateutil.parser import isoparse
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.ext.asyncio import AsyncEngine as SAEngine
@@ -31,7 +34,7 @@ from ai.backend.manager.models.base import (
 )
 from ai.backend.manager.secret.types import SecretValue
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class FixtureOpModes(enum.StrEnum):

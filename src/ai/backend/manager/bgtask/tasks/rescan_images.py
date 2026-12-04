@@ -23,7 +23,7 @@ from ai.backend.manager.services.container_registry.actions.rescan_images import
 if TYPE_CHECKING:
     from ai.backend.manager.services.container_registry.service import ContainerRegistryService
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RescanImagesTaskResult(BaseBackgroundTaskResult):

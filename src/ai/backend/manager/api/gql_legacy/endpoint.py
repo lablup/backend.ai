@@ -111,7 +111,7 @@ AutoScalingMetricComparatorGQLEnum = graphene.Enum.from_enum(
 
 
 @graphene_federation.key("id")
-class EndpointAutoScalingRuleNode(graphene.ObjectType):  # type: ignore[misc]
+class EndpointAutoScalingRuleNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 25.1.0."
@@ -315,12 +315,12 @@ class EndpointAutoScalingRuleNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class EndpointAutoScalingRuleConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = EndpointAutoScalingRuleNode
         description = "Added in 25.1.0."
 
 
-class EndpointAutoScalingRuleInput(graphene.InputObjectType):  # type: ignore[misc]
+class EndpointAutoScalingRuleInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 25.1.0."
 
@@ -355,7 +355,7 @@ class EndpointAutoScalingRuleInput(graphene.InputObjectType):  # type: ignore[mi
         )
 
 
-class ModifyEndpointAutoScalingRuleInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyEndpointAutoScalingRuleInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 25.1.0."
 
@@ -436,7 +436,7 @@ async def _rule_deployment(graph_ctx: GraphQueryContext, rule_id: RuleId) -> Dep
     return DeploymentID(result.entity_id())
 
 
-class CreateEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc]
+class CreateEndpointAutoScalingRuleNode(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -484,7 +484,7 @@ class CreateEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc
         )
 
 
-class ModifyEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc]
+class ModifyEndpointAutoScalingRuleNode(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -533,7 +533,7 @@ class ModifyEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc
         )
 
 
-class DeleteEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc]
+class DeleteEndpointAutoScalingRuleNode(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -577,7 +577,7 @@ class DeleteEndpointAutoScalingRuleNode(graphene.Mutation):  # type: ignore[misc
         )
 
 
-class RuntimeVariantInfo(graphene.ObjectType):  # type: ignore[misc]
+class RuntimeVariantInfo(graphene.ObjectType):
     """Added in 24.03.5."""
 
     name = graphene.String()
@@ -588,7 +588,7 @@ class RuntimeVariantInfo(graphene.ObjectType):  # type: ignore[misc]
         return cls(name=enum, human_readable_name=MODEL_SERVICE_RUNTIME_PROFILES[enum].name)
 
 
-class Endpoint(graphene.ObjectType):  # type: ignore[misc]
+class Endpoint(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -986,14 +986,14 @@ class Endpoint(graphene.ObjectType):  # type: ignore[misc]
         raise DeprecatedAPI(extra_msg="Endpoint live_stat is no longer supported.")
 
 
-class EndpointList(graphene.ObjectType):  # type: ignore[misc]
+class EndpointList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(Endpoint, required=True)
 
 
-class ExtraMountInput(graphene.InputObjectType):  # type: ignore[misc]
+class ExtraMountInput(graphene.InputObjectType):
     """Added in 24.03.4."""
 
     vfolder_id = graphene.String()
@@ -1021,7 +1021,7 @@ class ExtraMountInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyEndpointInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyEndpointInput(graphene.InputObjectType):
     resource_slots = graphene.JSONString()
     resource_opts = graphene.JSONString()
     cluster_mode = graphene.String()
@@ -1123,7 +1123,7 @@ class ModifyEndpointInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyEndpoint(graphene.Mutation):  # type: ignore[misc]
+class ModifyEndpoint(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -1159,7 +1159,7 @@ class ModifyEndpoint(graphene.Mutation):  # type: ignore[misc]
 
 
 @graphene_federation.key("token")
-class EndpointToken(graphene.ObjectType):  # type: ignore[misc]
+class EndpointToken(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1306,7 +1306,7 @@ class EndpointToken(graphene.ObjectType):  # type: ignore[misc]
         return datetime.datetime.fromtimestamp(decoded["exp"], tz=tzutc())
 
 
-class EndpointTokenList(graphene.ObjectType):  # type: ignore[misc]
+class EndpointTokenList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

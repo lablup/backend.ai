@@ -215,7 +215,7 @@ class ResourceSlotTypeGQL(PydanticNodeMixin[ResourceSlotTypeNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -528,7 +528,7 @@ class AgentResourceSlotGQL(PydanticNodeMixin[AgentResourceNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -661,7 +661,7 @@ class KernelResourceAllocationGQL(PydanticNodeMixin[Any]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -21,5 +21,5 @@ class KeyProviderPoolDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncIterator[KeyProviderPool]:
+    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncGenerator[KeyProviderPool]:
         yield KeyProviderPool.from_config(setup_input.secret_encryption)

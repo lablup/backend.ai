@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Callable, Collection, Sequence
+from collections.abc import AsyncGenerator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -48,7 +48,7 @@ from ai.backend.common.endpoint_pool.strategy import EndpointSelectionStrategy
 from ai.backend.common.endpoint_pool.types import AcquiredEndpoint, EndpointEntry, EndpointPoolSpec
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Caller-side exceptions that signal an unreachable / unhealthy endpoint as
 # opposed to a business error riding on a working connection. The acquire
@@ -118,7 +118,7 @@ class HealthyEndpointPool:
     # --- Acquisition ----------------------------------------------------
 
     @asynccontextmanager
-    async def acquire(self, *, exclude: Collection[str] = ()) -> AsyncIterator[AcquiredEndpoint]:
+    async def acquire(self, *, exclude: Collection[str] = ()) -> AsyncGenerator[AcquiredEndpoint]:
         """Yield a healthy endpoint chosen by the configured strategy, skipping ``exclude``.
 
         On context exit, a caller exception matching ``_CONNECTION_ERRORS``
@@ -146,7 +146,7 @@ class HealthyEndpointPool:
                 yield AcquiredEndpoint(endpoint=cached.entry.endpoint)
 
     @asynccontextmanager
-    async def acquire_sticky(self, endpoint: str) -> AsyncIterator[AcquiredEndpoint]:
+    async def acquire_sticky(self, endpoint: str) -> AsyncGenerator[AcquiredEndpoint]:
         """Yield the given endpoint if healthy, otherwise raise 503.
 
         Routed through ``strategy.acquire`` with a single-entry sequence so
@@ -165,7 +165,7 @@ class HealthyEndpointPool:
                 yield AcquiredEndpoint(endpoint=target.entry.endpoint)
 
     @asynccontextmanager
-    async def _record_outcome(self, cached: _CachedEntry) -> AsyncIterator[None]:
+    async def _record_outcome(self, cached: _CachedEntry) -> AsyncGenerator[None]:
         try:
             yield
         except Exception as error:

@@ -72,7 +72,7 @@ async def _storage_scenario(
     probes: dict[str, MagicMock] = {}
 
     @asynccontextmanager
-    async def send(method: str, url: URL, **kwargs: Any) -> AsyncIterator[MagicMock]:
+    async def send(method: str, url: URL, **kwargs: Any) -> AsyncGenerator[MagicMock]:
         if str(url.origin()) in failures:
             raise failures[str(url.origin())]
         yield response

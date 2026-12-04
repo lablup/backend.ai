@@ -10,7 +10,7 @@ from strawberry.utils.await_maybe import AwaitableOrValue
 
 from ai.backend.logging.structured import StructuredLogger
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GQLLoggingExtension(SchemaExtension):

@@ -29,7 +29,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .exceptions import TusLeaseHeldError, TusLeaseLostError, TusSessionNotFoundError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 valkey_tus_resilience = Resilience(
     policies=[

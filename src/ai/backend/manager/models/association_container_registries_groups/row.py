@@ -14,7 +14,7 @@ from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.models.base import GUID, Base
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__: Sequence[str] = ("AssociationContainerRegistriesGroupsRow",)
 

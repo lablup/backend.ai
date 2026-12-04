@@ -81,7 +81,7 @@ if TYPE_CHECKING:
 type DeviceAllocation = Mapping[SlotName, Mapping[DeviceId, Decimal]]
 type DeviceCapacityMap = Mapping[tuple[SlotName, DeviceId], Decimal]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 known_slot_types: dict[SlotName, SlotTypes] = {}
 _GPU_ALLOC_RATIO_PRECISION = Decimal("0.0001")
 

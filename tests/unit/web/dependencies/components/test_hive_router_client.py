@@ -46,7 +46,7 @@ class TestHiveRouterClientProvider:
 
         provider = HiveRouterClientProvider()
 
-        async with provider.provide(config) as client_info:  # type: ignore[arg-type]
+        async with provider.provide(config) as client_info:  # ty: ignore[invalid-argument-type]
             assert isinstance(client_info, HiveRouterClientInfo)
             assert client_info.client_pool is mock_pool
             # CommaSeparatedStrList is a list subclass
@@ -73,7 +73,7 @@ class TestHiveRouterClientProvider:
         provider = HiveRouterClientProvider()
 
         with pytest.raises(RuntimeError):
-            async with provider.provide(config) as client_info:  # type: ignore[arg-type]
+            async with provider.provide(config) as client_info:  # ty: ignore[invalid-argument-type]
                 assert isinstance(client_info, HiveRouterClientInfo)
                 raise RuntimeError("Test error")
 

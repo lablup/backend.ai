@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -45,7 +45,7 @@ class SystemComposer(DependencyComposer[SystemInput, SystemResources]):
         self,
         stack: DependencyStack,
         setup_input: SystemInput,
-    ) -> AsyncIterator[SystemResources]:
+    ) -> AsyncGenerator[SystemResources]:
         service_discovery = await stack.enter_dependency(
             ServiceDiscoveryProvider(),
             ServiceDiscoveryInput(

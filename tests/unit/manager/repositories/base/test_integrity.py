@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncpg.exceptions
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 
 from ai.backend.manager.errors.repository import (
     CheckConstraintViolationError,

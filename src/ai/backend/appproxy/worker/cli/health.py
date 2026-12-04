@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+
 import click
 
 from .context import CLIContext
@@ -55,7 +57,6 @@ def check(
     import logging as std_logging
     import sys
     from collections import defaultdict
-    from collections.abc import AsyncIterator
     from contextlib import asynccontextmanager
     from pathlib import Path
 
@@ -78,7 +79,7 @@ def check(
     async def _initialize_and_check_all_components(
         config_path: Path,
         probe: HealthProbe,
-    ) -> AsyncIterator[None]:
+    ) -> AsyncGenerator[None]:
         """
         Initialize dependencies using WorkerDependencyComposer.
 

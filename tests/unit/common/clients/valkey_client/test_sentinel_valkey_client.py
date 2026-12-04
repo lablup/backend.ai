@@ -163,7 +163,7 @@ def _create_mock_sentinel_client(sentinel_monitor: _FakeSentinelMonitor) -> Asyn
     client.connected_address = MagicMock(side_effect=lambda: address[0])
 
     @asynccontextmanager
-    async def mock_client_cm() -> AsyncIterator[AsyncMock]:
+    async def mock_client_cm() -> AsyncGenerator[AsyncMock]:
         yield mock_glide
 
     client.client = mock_client_cm

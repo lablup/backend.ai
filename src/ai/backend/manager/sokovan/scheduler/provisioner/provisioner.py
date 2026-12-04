@@ -51,7 +51,7 @@ from .sequencers.lifo import LIFOSequencer
 from .sequencers.sequencer import SchedulingSequencer, WorkloadSequencer
 from .validators.validator import SchedulingValidator
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

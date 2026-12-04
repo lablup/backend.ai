@@ -190,7 +190,7 @@ async def test_start_and_stop(
 
     await health_probe.start()
     assert health_probe._running is True
-    assert health_probe._loop_task is not None  # type: ignore[unreachable]
+    assert health_probe._loop_task is not None
 
     await health_probe.stop()
     assert health_probe._running is False

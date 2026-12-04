@@ -192,7 +192,7 @@ class TestScalingGroupOptsDefaults:
     def test_frozen_model_raises_on_mutation(self) -> None:
         opts = ResourceGroupOpts()
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            opts.pending_timeout = timedelta(seconds=30)  # type: ignore[misc]
+            opts.pending_timeout = timedelta(seconds=30)  # ty: ignore[invalid-assignment]
 
 
 class TestScalingGroupOptsRoundtrip:
@@ -247,11 +247,11 @@ class TestScalingGroupOptsPendingTimeout:
     """Test pending_timeout field validator and serializer."""
 
     def test_validate_from_int(self) -> None:
-        opts = ResourceGroupOpts(pending_timeout=30)  # type: ignore[arg-type]
+        opts = ResourceGroupOpts(pending_timeout=30)
         assert opts.pending_timeout == timedelta(seconds=30)
 
     def test_validate_from_float(self) -> None:
-        opts = ResourceGroupOpts(pending_timeout=45.5)  # type: ignore[arg-type]
+        opts = ResourceGroupOpts(pending_timeout=45.5)
         assert opts.pending_timeout == timedelta(seconds=45.5)
 
     def test_validate_from_timedelta(self) -> None:
@@ -260,7 +260,7 @@ class TestScalingGroupOptsPendingTimeout:
         assert opts.pending_timeout == td
 
     def test_validate_from_zero(self) -> None:
-        opts = ResourceGroupOpts(pending_timeout=0)  # type: ignore[arg-type]
+        opts = ResourceGroupOpts(pending_timeout=0)
         assert opts.pending_timeout == timedelta(seconds=0)
 
     def test_serialize_to_seconds(self) -> None:
@@ -270,7 +270,7 @@ class TestScalingGroupOptsPendingTimeout:
 
     def test_validate_invalid_type_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ResourceGroupOpts(pending_timeout="not-a-number")  # type: ignore[arg-type]
+            ResourceGroupOpts(pending_timeout="not-a-number")
 
 
 class TestScalingGroupOptsAllowedSessionTypes:

@@ -4,7 +4,6 @@ import functools
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import cast
 
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
@@ -64,7 +63,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.base.querier import BatchQuerier, execute_batch_querier
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ImageDBSource:
@@ -510,14 +509,11 @@ class ImageDBSource:
         async with self._db.begin_readonly_session() as session:
             result = await session.execute(sa.select(ContainerRegistryRow))
             if project:
-                registries = cast(
-                    dict[str, ContainerRegistryRow],
-                    {
-                        join(row.registry_name, row.project): row
-                        for row in result.scalars().all()
-                        if row.project == project
-                    },
-                )
+                registries = {
+                    join(row.registry_name, row.project): row
+                    for row in result.scalars().all()
+                    if row.project == project
+                }
             else:
                 registries = {
                     join(row.registry_name, row.project): row for row in result.scalars().all()

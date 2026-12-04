@@ -4,7 +4,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module
-from types import FunctionType
+from types import FunctionType, MethodType
 from typing import Any, override
 
 import click
@@ -39,7 +39,7 @@ class LazyClickMixin:
             if key.startswith("__"):
                 continue
             if isinstance(val, FunctionType):
-                setattr(self, key, wrap_method(val).__get__(self, self.__class__))
+                setattr(self, key, MethodType(wrap_method(val), self))
 
     @property
     def _impl(self) -> click.Command | click.Group:

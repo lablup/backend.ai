@@ -89,11 +89,11 @@ from ai.backend.manager.views.sokovan.allocation import (
     KernelAllocation,
     SessionAllocation,
 )
-from ai.backend.testutils.db import with_tables
+from ai.backend.testutils.db import TableOrORM, with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 
 # Tables required to satisfy FK constraints for ScheduleDBSource, in dependency order.
-_SCHEDULER_ROWS: list[type] = [
+_SCHEDULER_ROWS: list[TableOrORM] = [
     DomainRow,
     ResourceGroupRow,
     UserResourcePolicyRow,

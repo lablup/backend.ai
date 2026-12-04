@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncGenerator, Iterable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import TracebackType
@@ -194,7 +194,7 @@ class BackendAIAuthClient:
                     "title": f"Expected a JSON response from {method} {path}, but got 204 No Content",
                 },
             )
-        return cast(ResponseT, response_model.model_validate(data))
+        return cast(ResponseT, response_model.model_validate(data))  # ty: ignore[invalid-argument-type]
 
     async def typed_request_no_content(
         self,
@@ -286,7 +286,7 @@ class BackendAIAuthClient:
         params: Mapping[str, str | list[str]] | None = None,
         heartbeat: float | None = 30.0,
         protocols: Iterable[str] = (),
-    ) -> AsyncIterator[WebSocketSession]:
+    ) -> AsyncGenerator[WebSocketSession]:
         """Open a WebSocket connection with proper auth headers.
 
         Usage::
@@ -327,7 +327,7 @@ class BackendAIAuthClient:
         path: str,
         *,
         params: Mapping[str, str | list[str]] | None = None,
-    ) -> AsyncIterator[SSEConnection]:
+    ) -> AsyncGenerator[SSEConnection]:
         """Open an SSE connection with proper auth headers.
 
         Usage::
@@ -474,7 +474,7 @@ class BackendAIAnonymousClient:
                     "title": f"Expected a JSON response from {method} {path}, but got 204 No Content",
                 },
             )
-        return cast(ResponseT, response_model.model_validate(data))
+        return cast(ResponseT, response_model.model_validate(data))  # ty: ignore[invalid-argument-type]
 
 
 class BackendAIAppProxyClient:

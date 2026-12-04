@@ -1,3 +1,5 @@
+from typing import Any
+
 from tt_tools_common.utils_common.tools_utils import PciChip
 
 from ai.backend.agent.resources import AbstractComputeDevice
@@ -20,8 +22,8 @@ class TTn300Device(AbstractComputeDevice):
         device_number: int,
         tt_pci_chip: PciChip,
         tt_device_idx: int,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.model_name = model_name

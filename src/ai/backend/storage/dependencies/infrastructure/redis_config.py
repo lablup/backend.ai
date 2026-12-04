@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -12,7 +12,7 @@ from ai.backend.common.types import safe_print_redis_config
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.storage.config.unified import StorageProxyUnifiedConfig
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RedisConfigProvider(NonMonitorableDependencyProvider[StorageProxyUnifiedConfig, RedisConfig]):
@@ -25,7 +25,7 @@ class RedisConfigProvider(NonMonitorableDependencyProvider[StorageProxyUnifiedCo
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: StorageProxyUnifiedConfig) -> AsyncIterator[RedisConfig]:
+    async def provide(self, setup_input: StorageProxyUnifiedConfig) -> AsyncGenerator[RedisConfig]:
         if setup_input.redis is None:
             raise ConfigurationError({"redis": "Redis configuration is missing."})
         log.info("redis config applied", redis_config=safe_print_redis_config(setup_input.redis))

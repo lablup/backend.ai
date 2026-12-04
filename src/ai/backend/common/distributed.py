@@ -13,7 +13,7 @@ from .events.dispatcher import EventProducer
 from .events.types import AbstractAnycastEvent
 from .lock import AbstractDistributedLock
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GlobalTimer:
@@ -56,14 +56,14 @@ class GlobalTimer:
                 try:
                     async with self._dist_lock:
                         if self._stopped:  # _stopped can change during await
-                            return  # type: ignore[unreachable]
+                            return
                         await self._event_producer.anycast_event(self._event_factory())
                         if self._stopped:  # _stopped can change during await
-                            return  # type: ignore[unreachable]
+                            return
                         await asyncio.sleep(self.interval)
                 except Exception:
                     if self._stopped:  # _stopped can change during await
-                        return  # type: ignore[unreachable]
+                        return
                     log.debug("global timer lock acquisition failed, retrying")
         except asyncio.CancelledError:
             pass

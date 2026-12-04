@@ -33,7 +33,9 @@ from ai.backend.common.dto.manager.resource.response import (
     WatcherDataResponse,
 )
 from ai.backend.common.types import AgentId
-from ai.backend.common.types import LegacyResourceSlotState as ResourceSlotState
+from ai.backend.common.types import (
+    LegacyResourceSlotState as ResourceSlotState,  # ty: ignore[deprecated]
+)
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.dto.context import UserContext
 from ai.backend.manager.models.resource_preset.scopes import (
@@ -75,7 +77,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.resource_preset.processors import ResourcePresetProcessors
     from ai.backend.manager.services.user.processors import UserProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceHandler:
@@ -160,9 +162,9 @@ class ResourceHandler:
         resource_groups_json: dict[str, Any] = {}
         for sgname, sg_data in result.resource_groups.items():
             resource_groups_json[sgname] = {
-                ResourceSlotState.OCCUPIED: quantities_to_dict(sg_data[ResourceSlotState.OCCUPIED]),
-                ResourceSlotState.AVAILABLE: quantities_to_dict(
-                    sg_data[ResourceSlotState.AVAILABLE]
+                ResourceSlotState.OCCUPIED: quantities_to_dict(sg_data[ResourceSlotState.OCCUPIED]),  # ty: ignore[deprecated]
+                ResourceSlotState.AVAILABLE: quantities_to_dict(  # ty: ignore[deprecated]
+                    sg_data[ResourceSlotState.AVAILABLE]  # ty: ignore[deprecated]
                 ),
             }
         resp = CheckPresetsResponse(

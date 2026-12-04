@@ -144,8 +144,8 @@ def _configure_clone_storage_mock(storage_manager: StorageSessionManager) -> Asy
     Returns the mock client for further configuration if needed.
     """
     mock_client = AsyncMock()
-    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # type: ignore[attr-defined]
-    storage_manager.get_manager_facing_client.return_value = mock_client  # type: ignore[attr-defined]
+    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # ty: ignore[missing-attribute]
+    storage_manager.get_manager_facing_client.return_value = mock_client  # ty: ignore[missing-attribute]
 
     clone_response = MagicMock()
     clone_response.bgtask_id = TaskID(uuid.uuid4())

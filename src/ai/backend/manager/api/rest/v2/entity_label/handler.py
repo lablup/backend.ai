@@ -22,7 +22,7 @@ from ai.backend.logging.structured import StructuredLogger
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.entity_label.adapter import EntityLabelAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class EntityLabelIdPathParam(BaseRequestModel):

@@ -186,7 +186,7 @@ from ai.backend.manager.services.vfolder.types import (
     VFolderUsageInfo,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def _check_vfolder_status(

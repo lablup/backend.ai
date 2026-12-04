@@ -29,7 +29,7 @@ from ai.backend.manager.services.agent.processors import AgentProcessors
 
 from .adapter import AgentAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AgentHandler:

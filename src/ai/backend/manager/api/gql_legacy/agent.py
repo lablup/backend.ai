@@ -13,6 +13,7 @@ from typing import (
 import graphene
 import graphene_federation
 import sqlalchemy as sa
+import sqlalchemy.orm
 from dateutil.parser import parse as dtparse
 from graphene.types.datetime import DateTime as GQLDateTime
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
@@ -74,7 +75,7 @@ from .kernel import ComputeContainer, KernelConnection, KernelNode
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "Agent",
@@ -129,7 +130,7 @@ async def _resolve_gpu_alloc_map(ctx: GraphQueryContext, agent_id: AgentId) -> d
 
 
 @graphene_federation.key("id")
-class AgentNode(graphene.ObjectType):  # type: ignore[misc]
+class AgentNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.12.0."
@@ -336,7 +337,7 @@ class AgentNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class AgentConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = AgentNode
         description = "Added in 24.12.0."
 
@@ -344,7 +345,7 @@ class AgentConnection(Connection):
 ### Legacy
 
 
-class Agent(graphene.ObjectType):  # type: ignore[misc]
+class Agent(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -698,14 +699,14 @@ async def _append_sgroup_from_clause(
     return query
 
 
-class AgentList(graphene.ObjectType):  # type: ignore[misc]
+class AgentList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(Agent, required=True)
 
 
-class AgentSummary(graphene.ObjectType):  # type: ignore[misc]
+class AgentSummary(graphene.ObjectType):
     """
     A schema for normal users.
     """
@@ -869,19 +870,19 @@ class AgentSummary(graphene.ObjectType):  # type: ignore[misc]
         ]
 
 
-class AgentSummaryList(graphene.ObjectType):  # type: ignore[misc]
+class AgentSummaryList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(AgentSummary, required=True)
 
 
-class ModifyAgentInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyAgentInput(graphene.InputObjectType):
     schedulable = graphene.Boolean(required=False, default=True)
     scaling_group = graphene.String(required=False)
 
 
-class ModifyAgent(graphene.Mutation):  # type: ignore[misc]
+class ModifyAgent(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -932,7 +933,7 @@ class ModifyAgent(graphene.Mutation):  # type: ignore[misc]
         return await simple_db_mutate(cls, graph_ctx, update_query)
 
 
-class RescanGPUAllocMaps(graphene.Mutation):  # type: ignore[misc]
+class RescanGPUAllocMaps(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:

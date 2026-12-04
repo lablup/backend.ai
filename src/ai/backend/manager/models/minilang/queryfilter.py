@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Any, TypeVar
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 from lark import Lark, LarkError, Transformer, Tree
 from lark.lexer import Token
 
@@ -167,7 +168,7 @@ class QueryFilterTransformer(Transformer[Any, Any]):
                     case JSONFieldItem(col_name, obj_key):
                         # For json columns, we additionally indicate the object key
                         # to retrieve the value used in the expression.
-                        col = get_col_from_table(self._sa_table, col_name).op("->>")(obj_key)  # type: ignore[assignment]
+                        col = get_col_from_table(self._sa_table, col_name).op("->>")(obj_key)
                         expr = build_expr(op, col, val)
                     case EnumFieldItem(col_name, enum_cls):
                         col = get_col_from_table(self._sa_table, col_name)

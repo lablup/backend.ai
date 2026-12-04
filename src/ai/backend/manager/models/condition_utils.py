@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 
 from ai.backend.common.data.filter_specs import StringInMatchSpec, StringMatchSpec
 from ai.backend.manager.models.clauses import QueryCondition
@@ -89,7 +90,7 @@ class StringConditions:
     _column: StringColumn
 
     def __init__(self, column: StringColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def _like(self, pattern: str, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:

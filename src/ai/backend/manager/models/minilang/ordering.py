@@ -3,6 +3,8 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 import sqlalchemy as sa
+import sqlalchemy.orm
+import sqlalchemy.sql.elements
 from lark import Lark, LarkError, Transformer
 from lark.lexer import Token
 
@@ -76,7 +78,7 @@ class QueryOrderTransformer(Transformer[Any, Any]):
                         matched_col = column
                     case _:
                         raise ValueError("Invalid type of field name", col_name)
-                col = func(matched_col) if func is not None else matched_col  # type: ignore[arg-type]
+                col = func(matched_col) if func is not None else matched_col  # ty: ignore[invalid-argument-type]
             else:
                 col = get_col_from_table(self._sa_table, col_name)
             return col

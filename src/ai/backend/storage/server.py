@@ -11,7 +11,7 @@ import signal
 import ssl
 import sys
 import traceback
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,7 +54,7 @@ from ai.backend.storage.context_types import ArtifactVerifierContext
 try:
     import uvloop
 except ImportError:
-    uvloop = None  # type: ignore[assignment]
+    uvloop = None
 
 from . import __version__ as VERSION
 from .api.client import init_client_app
@@ -74,7 +74,7 @@ from .plugin import (
 )
 from .watcher import main_job
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_root() -> bool:
@@ -176,7 +176,7 @@ async def api_ctx(
         for plugin_name, plugin_instance in plugin_ctx.plugins.items():
             if pid == 0:
                 log.info("storage webapp plugin loaded", plugin_name=plugin_name)
-            subapp, global_middlewares = await plugin_instance.create_app(root_ctx.cors_options)  # type: ignore[attr-defined]
+            subapp, global_middlewares = await plugin_instance.create_app(root_ctx.cors_options)  # ty: ignore[missing-attribute]
             _init_subapp(plugin_name, root_app, subapp, global_middlewares)
         try:
             yield plugin_ctx
@@ -277,13 +277,13 @@ async def api_ctx(
         internal_api_app = await api_init_stack.enter_async_context(internal_api_ctx())
         await api_init_stack.enter_async_context(
             _init_storage_webapp_plugin(
-                StorageClientWebappPluginContext(etcd, local_config.model_dump()),  # type: ignore[arg-type]
+                StorageClientWebappPluginContext(etcd, local_config.model_dump()),  # ty: ignore[invalid-argument-type]
                 client_api_app,
             )
         )
         await api_init_stack.enter_async_context(
             _init_storage_webapp_plugin(
-                StorageManagerWebappPluginContext(etcd, local_config.model_dump()),  # type: ignore[arg-type]
+                StorageManagerWebappPluginContext(etcd, local_config.model_dump()),  # ty: ignore[invalid-argument-type]
                 manager_api_app,
             )
         )
@@ -321,7 +321,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     args: ServerMainArgs,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     loop.set_debug(args.local_config.debug.asyncio)
 
     storage_init_stack = AsyncExitStack()
@@ -362,7 +362,7 @@ async def server_main(
             watcher=dep_resources.storage.watcher,
             metric_registry=dep_resources.bootstrap.metric_registry,
             cors_options={
-                "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+                "*": aiohttp_cors.ResourceOptions(
                     allow_credentials=False, expose_headers="*", allow_headers="*"
                 ),
             },

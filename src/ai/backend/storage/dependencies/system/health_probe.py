@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -36,7 +36,7 @@ class HealthProbeProvider(NonMonitorableDependencyProvider[HealthProbeInput, Hea
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: HealthProbeInput) -> AsyncIterator[HealthProbe]:
+    async def provide(self, setup_input: HealthProbeInput) -> AsyncGenerator[HealthProbe]:
         probe = HealthProbe(options=HealthProbeOptions(check_interval=60))
         await probe.register_liveness(EtcdHealthChecker(etcd=setup_input.etcd))
         await probe.register_liveness(

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import override
 
@@ -23,7 +23,7 @@ class KeypairAuthTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         keypair = KeypairContext.current()
         endpoint = EndpointContext.current()
         api_config = APIConfig(
@@ -46,7 +46,7 @@ class KeypairAuthAsCreatedUserTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         credential_dep = CreatedUserContext.current()
         endpoint_dep = EndpointContext.current()
 

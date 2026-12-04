@@ -28,7 +28,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .errors import InvalidDataLengthError, InvalidSocketPathError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def cancel_all_tasks(loop: asyncio.AbstractEventLoop) -> None:

@@ -18,7 +18,7 @@ from ai.backend.manager.actions.v2.trigger import ActionTriggerMeta
 
 __all__ = ("ScopeActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ScopeActionProcessor[TAction: BaseScopeAction, TResult: BaseScopeActionResult]:

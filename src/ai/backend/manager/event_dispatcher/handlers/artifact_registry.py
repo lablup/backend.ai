@@ -27,7 +27,7 @@ from ai.backend.manager.repositories.vfs_storage.repository import VFSStorageRep
 from ai.backend.manager.services.artifact.actions.scan import ScanArtifactsAction
 from ai.backend.manager.services.artifact.service import ArtifactService
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ArtifactRegistryEventHandler:

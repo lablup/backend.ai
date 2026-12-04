@@ -73,7 +73,7 @@ from .task.registry import BackgroundTaskHandlerRegistry
 from .task_result import TaskCancelledResult, TaskFailedResult, TaskResult, TaskSuccessResult
 
 sentinel: Final = Sentinel.TOKEN
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 P = ParamSpec("P")
 
@@ -382,9 +382,9 @@ class BackgroundTaskManager:
         task_name: str | None,
         **kwargs: Any,
     ) -> BaseBgtaskDoneEvent:
-        self._metric_observer.observe_bgtask_started(task_name=task_name or func.__name__)
+        self._metric_observer.observe_bgtask_started(task_name=task_name or func.__name__)  # ty: ignore[missing-attribute]
         start_time = time.perf_counter()
-        task_name = task_name or func.__name__
+        task_name = task_name or func.__name__  # ty: ignore[missing-attribute]
         status = BgtaskStatus.STARTED
         error_code: ErrorCode | None = None
         msg = "no message"
@@ -440,7 +440,7 @@ class BackgroundTaskManager:
         **kwargs: Any,
     ) -> None:
         try:
-            with with_log_context(task_name=task_name or func.__name__, bgtask_id=task_id):
+            with with_log_context(task_name=task_name or func.__name__, bgtask_id=task_id):  # ty: ignore[missing-attribute]
                 bgtask_result_event = await self._observe_bgtask(func, task_id, task_name, **kwargs)
                 cache_id = EventCacheDomain.BGTASK.cache_id(str(task_id))
                 await self._event_producer.broadcast_event_with_cache(cache_id, bgtask_result_event)

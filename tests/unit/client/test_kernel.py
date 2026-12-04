@@ -59,7 +59,7 @@ def test_create_with_config(mocker: MockerFixture, api_version: tuple[int, str])
         else:
             assert prefix == "session"
         assert session.config is myconfig
-        session.ComputeSession.get_or_create("python")  # type: ignore[unused-coroutine]
+        session.ComputeSession.get_or_create("python")  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with("POST", f"/{prefix}")
         current_api_session = api_session.get()
         assert str(current_api_session.config.endpoint) == "https://localhost:9999"
@@ -82,7 +82,7 @@ def test_create_kernel_url(mocker: MockerFixture) -> None:
     mock_req = mocker.patch("ai.backend.client.func.session.Request", return_value=mock_req_obj)
     with Session() as session:
         prefix = get_naming(session.api_version, "path")
-        session.ComputeSession.get_or_create("python:3.6-ubuntu18.04")  # type: ignore[unused-coroutine]
+        session.ComputeSession.get_or_create("python:3.6-ubuntu18.04")  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with("POST", f"/{prefix}")
         mock_req_obj.fetch.assert_called_once_with()
         mock_req_obj.fetch.return_value.json.assert_called_once_with()
@@ -96,7 +96,7 @@ def test_destroy_kernel_url(mocker: MockerFixture) -> None:
         prefix = get_naming(session.api_version, "path")
         session_name = secrets.token_hex(12)
         cs = session.ComputeSession(session_name)
-        cs.destroy()  # type: ignore[unused-coroutine]
+        cs.destroy()  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with("DELETE", f"/{prefix}/{session_name}", params={})
         mock_req_obj.fetch.assert_called_once_with()
 
@@ -109,7 +109,7 @@ def test_restart_kernel_url(mocker: MockerFixture) -> None:
         prefix = get_naming(session.api_version, "path")
         session_name = secrets.token_hex(12)
         cs = session.ComputeSession(session_name)
-        cs.restart()  # type: ignore[unused-coroutine]
+        cs.restart()  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with("PATCH", f"/{prefix}/{session_name}", params={})
         mock_req_obj.fetch.assert_called_once_with()
 
@@ -124,7 +124,7 @@ def test_get_kernel_info_url(mocker: MockerFixture) -> None:
         prefix = get_naming(session.api_version, "path")
         session_name = secrets.token_hex(12)
         cs = session.ComputeSession(session_name)
-        cs.get_info()  # type: ignore[unused-coroutine]
+        cs.get_info()  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with("GET", f"/{prefix}/{session_name}", params={})
         mock_req_obj.fetch.assert_called_once_with()
         mock_req_obj.fetch.return_value.json.assert_called_once_with()
@@ -141,7 +141,7 @@ def test_execute_code_url(mocker: MockerFixture) -> None:
         session_name = secrets.token_hex(12)
         cs = session.ComputeSession(session_name)
         run_id = secrets.token_hex(8)
-        cs.execute(run_id, "hello")  # type: ignore[unused-coroutine]
+        cs.execute(run_id, "hello")  # ty: ignore[unused-awaitable]
         mock_req.assert_called_once_with(
             "POST",
             f"/{prefix}/{session_name}",

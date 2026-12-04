@@ -37,5 +37,5 @@ class TestSeedStorageNamespace(TestSeedRowFrom[ObjectStorageData, StorageNamespa
         return self.namespace
 
     @override
-    def seed(self, name: str, storage: ObjectStorageData) -> StorageNamespaceCreator:
-        return StorageNamespaceCreator(storage_id=storage.id, namespace=self.namespace)
+    def seed(self, name: str, source: ObjectStorageData) -> StorageNamespaceCreator:
+        return StorageNamespaceCreator(storage_id=source.id, namespace=self.namespace)

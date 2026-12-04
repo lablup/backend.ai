@@ -52,6 +52,8 @@ if TYPE_CHECKING:
     from ai.backend.manager.models.session.row import SessionRow
     from ai.backend.manager.models.user.row import UserRow
 
+import sqlalchemy.sql.elements
+
 from ai.backend.manager.defs import DEFAULT_ROLE
 from ai.backend.manager.models.base import (
     GUID,
@@ -202,7 +204,7 @@ class KernelRow(CreatedAtMixin, Base):
     )
     # The column name shadows DeclarativeBase.registry; harmless at runtime since
     # SQLAlchemy resolves the mapper registry at Base-class creation time.
-    registry: Mapped[str | None] = mapped_column(  # type: ignore[assignment,misc]
+    registry: Mapped[str | None] = mapped_column(  # ty: ignore[incompatible-attribute-override]
         "registry", sa.String(length=512), nullable=True
     )
     tag: Mapped[str | None] = mapped_column("tag", sa.String(length=64), nullable=True)

@@ -7,7 +7,7 @@ import logging.handlers
 import os
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Self, override
@@ -231,7 +231,7 @@ class Logger(AbstractLogger):
 
 
 @contextlib.contextmanager
-def setup_console_log_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
+def setup_console_log_handler(config: LoggingConfig) -> Generator[logging.Handler]:
     log_formats = {
         "simple": "%(levelname)s %(message)s",
         "verbose": "%(asctime)s %(levelname)s %(name)s [%(process)d] %(message)s",
@@ -279,7 +279,7 @@ def setup_console_log_handler(config: LoggingConfig) -> Iterator[logging.Handler
 
 
 @contextlib.contextmanager
-def setup_file_log_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
+def setup_file_log_handler(config: LoggingConfig) -> Generator[logging.Handler]:
     if config.file is None:
         raise ConfigurationError(
             "logging.setup_file_log_handler: "
@@ -310,7 +310,7 @@ def setup_file_log_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
 
 
 @contextlib.contextmanager
-def setup_logstash_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
+def setup_logstash_handler(config: LoggingConfig) -> Generator[logging.Handler]:
     if config.logstash is None:
         raise ConfigurationError(
             "logging.setup_logstash_log_handler: "
@@ -334,7 +334,7 @@ def setup_logstash_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
 
 
 @contextlib.contextmanager
-def setup_graylog_handler(config: LoggingConfig) -> Iterator[logging.Handler]:
+def setup_graylog_handler(config: LoggingConfig) -> Generator[logging.Handler]:
     if config.graylog is None:
         raise ConfigurationError(
             "logging.setup_graylog_log_handler: "

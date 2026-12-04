@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 from unittest.mock import AsyncMock
@@ -23,7 +23,7 @@ async def mock_valkey_client() -> AsyncMock:
     connection_mock = AsyncMock()
 
     @asynccontextmanager
-    async def mock_client() -> AsyncIterator[AsyncMock]:
+    async def mock_client() -> AsyncGenerator[AsyncMock]:
         yield connection_mock
 
     client_mock.client = mock_client

@@ -14,6 +14,7 @@ from glide import (
     ExpiryType,
     InfBound,
     ScoreBoundary,
+    TEncodable,
 )
 
 from ai.backend.common.clients.valkey_client.client import (
@@ -34,7 +35,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import KernelId, SessionId, ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_live layer
 valkey_live_resilience = Resilience(
@@ -157,7 +158,7 @@ class ValkeyLiveClient:
         if not keys:
             return []
         async with self._client.client() as conn:
-            return await conn.mget(cast(list[str | bytes], keys))
+            return await conn.mget(cast(list[TEncodable], keys))
 
     @valkey_live_resilience.apply()
     async def store_live_data(
@@ -271,7 +272,7 @@ class ValkeyLiveClient:
         # Use batch to set all fields atomically
         batch = self._create_batch()
         batch.delete([key])
-        batch.hset(key, cast(Mapping[str | bytes, str | bytes], values))
+        batch.hset(key, cast(Mapping[TEncodable, TEncodable], values))
         await self._execute_batch(batch)
 
     @valkey_live_resilience.apply()
@@ -324,7 +325,7 @@ class ValkeyLiveClient:
     ) -> int:
         """Store scheduler metadata in hash fields."""
         async with self._client.client() as conn:
-            return await conn.hset(key, cast(Mapping[str | bytes, str | bytes], mapping))
+            return await conn.hset(key, cast(Mapping[TEncodable, TEncodable], mapping))
 
     @valkey_live_resilience.apply()
     async def get_scheduler_metadata(self, name: str) -> Mapping[str, str]:
@@ -566,7 +567,7 @@ class ValkeyLiveClient:
 
         # Use batch to set hash and expiry atomically
         batch = self._create_batch()
-        batch.hset(key, cast(Mapping[str | bytes, str | bytes], mapping))
+        batch.hset(key, cast(Mapping[TEncodable, TEncodable], mapping))
         batch.expire(key, expiry_seconds)
         await self._execute_batch(batch)
 
@@ -633,4 +634,4 @@ class ValkeyLiveClient:
         :return: Number of keys that exist.
         """
         async with self._client.client() as conn:
-            return await conn.exists(cast(list[str | bytes], list(keys)))
+            return await conn.exists(list(keys))

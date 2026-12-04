@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.session.processors import SessionProcessors
     from ai.backend.manager.services.stream.processors import StreamProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _require_current_user_id() -> uuid.UUID:
@@ -89,8 +89,8 @@ def _require_current_user_id() -> uuid.UUID:
 
 @attrs.define(slots=True, auto_attribs=True, init=False)
 class PrivateContext:
-    database_ptask_group: aiotools.PersistentTaskGroup
-    rpc_ptask_group: aiotools.PersistentTaskGroup
+    database_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
+    rpc_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     stream_pty_handlers: defaultdict[KernelId, weakref.WeakSet[asyncio.Task[Any]]]
     stream_execute_handlers: defaultdict[KernelId, weakref.WeakSet[asyncio.Task[Any]]]
     stream_proxy_handlers: defaultdict[KernelId, weakref.WeakSet[asyncio.Task[Any]]]
@@ -400,7 +400,7 @@ class StreamHandler:
                 )
                 raw_result = exec_result.result
                 if ws.closed:
-                    log.trace("execute stream client disconnected while interrupted")  # type: ignore[unreachable]
+                    log.trace("execute stream client disconnected while interrupted")
                     await self._stream.interrupt_in_stream.run(
                         InterruptInStreamAction(
                             session_id=session_id,
@@ -704,8 +704,8 @@ async def stream_app_ctx(
     """Initialize stream application context."""
     app_ctx = priv_ctx
 
-    app_ctx.database_ptask_group = aiotools.PersistentTaskGroup()
-    app_ctx.rpc_ptask_group = aiotools.PersistentTaskGroup(
+    app_ctx.database_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
+    app_ctx.rpc_ptask_group = aiotools.PersistentTaskGroup(  # ty: ignore[deprecated]
         exception_handler=IgnoreTaskExceptionHandler()
     )
     app_ctx.stream_pty_handlers = defaultdict(weakref.WeakSet)

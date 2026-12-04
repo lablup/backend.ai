@@ -117,7 +117,7 @@ from .gql_relay import AsyncNode, Connection, ConnectionResolverResult, Resolved
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "AliasImage",
@@ -214,7 +214,7 @@ ImageStatusType = graphene.Enum.from_enum(ImageStatus, description="Added in 25.
 ImageTypeEnum = graphene.Enum.from_enum(ImageType, description="Added in 25.12.0.")
 
 
-class Image(graphene.ObjectType):  # type: ignore[misc]
+class Image(graphene.ObjectType):
     id = graphene.UUID()
     name = graphene.String(deprecation_reason="Deprecated since 24.12.0. use `namespace` instead")
     namespace = graphene.String(description="Added in 24.12.0.")
@@ -445,7 +445,7 @@ class Image(graphene.ObjectType):  # type: ignore[misc]
         return self.customized
 
 
-class ImagePermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class ImagePermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 25.3.0. One of {[val.value for val in ImagePermission]}."
 
@@ -467,7 +467,7 @@ class ImagePermissionValueField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class ImageNode(graphene.ObjectType):  # type: ignore[misc]
+class ImageNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -811,12 +811,12 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ImageConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ImageNode
         description = "Added in 25.3.0."
 
 
-class ForgetImageById(graphene.Mutation):  # type: ignore[misc]
+class ForgetImageById(graphene.Mutation):
     """Added in 24.03.0."""
 
     allowed_roles = (
@@ -852,7 +852,7 @@ class ForgetImageById(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ForgetImage(graphene.Mutation):  # type: ignore[misc]
+class ForgetImage(graphene.Mutation):
     """
     Deprecated since 25.4.0. Use `forget_image_by_id` instead.
     """
@@ -897,7 +897,7 @@ class ForgetImage(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class PurgeImageOptions(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImageOptions(graphene.InputObjectType):
     """
     Added in 25.10.0.
     """
@@ -908,7 +908,7 @@ class PurgeImageOptions(graphene.InputObjectType):  # type: ignore[misc]
     )
 
 
-class PurgeImageById(graphene.Mutation):  # type: ignore[misc]
+class PurgeImageById(graphene.Mutation):
     """Added in 25.4.0."""
 
     allowed_roles = (
@@ -955,7 +955,7 @@ class PurgeImageById(graphene.Mutation):  # type: ignore[misc]
         return PurgeImageById(image=ImageNode.from_row(ctx, ImageRow.from_dataclass(result.image)))
 
 
-class UntagImageFromRegistry(graphene.Mutation):  # type: ignore[misc]
+class UntagImageFromRegistry(graphene.Mutation):
     """Deprecated since 25.10.0. Use `purge_image_by_id` with `remove_from_registry` option instead."""
 
     allowed_roles = (
@@ -992,7 +992,7 @@ class UntagImageFromRegistry(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class PreloadImage(graphene.Mutation):  # type: ignore[misc]
+class PreloadImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1013,7 +1013,7 @@ class PreloadImage(graphene.Mutation):  # type: ignore[misc]
         return PreloadImage(ok=False, msg="Not implemented.", task_id=None)
 
 
-class UnloadImage(graphene.Mutation):  # type: ignore[misc]
+class UnloadImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1034,7 +1034,7 @@ class UnloadImage(graphene.Mutation):  # type: ignore[misc]
         return UnloadImage(ok=False, msg="Not implemented.", task_id=None)
 
 
-class RescanImages(graphene.Mutation):  # type: ignore[misc]
+class RescanImages(graphene.Mutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -1100,7 +1100,7 @@ class RescanImages(graphene.Mutation):  # type: ignore[misc]
         return RescanImages(ok=True, msg="", task_id=task_id)
 
 
-class AliasImage(graphene.Mutation):  # type: ignore[misc]
+class AliasImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1137,7 +1137,7 @@ class AliasImage(graphene.Mutation):  # type: ignore[misc]
         return AliasImage(ok=True, msg="")
 
 
-class DealiasImage(graphene.Mutation):  # type: ignore[misc]
+class DealiasImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1164,7 +1164,7 @@ class DealiasImage(graphene.Mutation):  # type: ignore[misc]
         return DealiasImage(ok=True, msg="")
 
 
-class ClearImages(graphene.Mutation):  # type: ignore[misc]
+class ClearImages(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1200,7 +1200,7 @@ class ClearImages(graphene.Mutation):  # type: ignore[misc]
         return ClearImages(ok=True, msg="")
 
 
-class ModifyImageInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyImageInput(graphene.InputObjectType):
     name = graphene.String(required=False)
     registry = graphene.String(required=False)
     image = graphene.String(required=False)
@@ -1259,7 +1259,7 @@ class ModifyImageInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyImage(graphene.Mutation):  # type: ignore[misc]
+class ModifyImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1297,7 +1297,7 @@ class ModifyImage(graphene.Mutation):  # type: ignore[misc]
         return ModifyImage(ok=True, msg="")
 
 
-class PurgeImagesKey(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImagesKey(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1306,7 +1306,7 @@ class PurgeImagesKey(graphene.InputObjectType):  # type: ignore[misc]
     images = graphene.List(ImageRefType, required=True)
 
 
-class PurgeImagesOptions(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImagesOptions(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1320,7 +1320,7 @@ class PurgeImagesOptions(graphene.InputObjectType):  # type: ignore[misc]
     )
 
 
-class PurgeImagesPayload(graphene.ObjectType):  # type: ignore[misc]
+class PurgeImagesPayload(graphene.ObjectType):
     """
     Added in 25.6.0.
     """
@@ -1330,7 +1330,7 @@ class PurgeImagesPayload(graphene.ObjectType):  # type: ignore[misc]
     allowed_roles = (UserRole.SUPERADMIN,)
 
 
-class PurgeImages(graphene.Mutation):  # type: ignore[misc]
+class PurgeImages(graphene.Mutation):
     """
     Added in 25.4.0.
     """
@@ -1383,7 +1383,7 @@ class PurgeImages(graphene.Mutation):  # type: ignore[misc]
         return PurgeImagesPayload(task_id=task_id)
 
 
-class ClearImageCustomResourceLimitKey(graphene.InputObjectType):  # type: ignore[misc]
+class ClearImageCustomResourceLimitKey(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1396,7 +1396,7 @@ class ClearImageCustomResourceLimitKey(graphene.InputObjectType):  # type: ignor
     )
 
 
-class ClearImageCustomResourceLimitPayload(graphene.ObjectType):  # type: ignore[misc]
+class ClearImageCustomResourceLimitPayload(graphene.ObjectType):
     """
     Added in 25.6.0.
     """
@@ -1405,7 +1405,7 @@ class ClearImageCustomResourceLimitPayload(graphene.ObjectType):  # type: ignore
     allowed_roles = (UserRole.SUPERADMIN,)
 
 
-class ClearImageCustomResourceLimit(graphene.Mutation):  # type: ignore[misc]
+class ClearImageCustomResourceLimit(graphene.Mutation):
     """
     Added in 25.6.0.
     """

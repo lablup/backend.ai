@@ -19,7 +19,7 @@ from ai.backend.manager.api.rest.v2.path_params import AgentIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.agent.adapter import AgentAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2AgentHandler:

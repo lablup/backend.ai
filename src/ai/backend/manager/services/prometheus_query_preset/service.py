@@ -46,7 +46,7 @@ from ai.backend.manager.services.prometheus_query_preset.actions.update import (
     UpdatePresetActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PrometheusQueryPresetService:

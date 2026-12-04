@@ -78,7 +78,7 @@ class SweepStaleKernelsKernelHandler(KernelLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         kernels: Sequence[KernelInfo],
     ) -> KernelExecutionResult:
         """Sweep kernels with stale presence status.

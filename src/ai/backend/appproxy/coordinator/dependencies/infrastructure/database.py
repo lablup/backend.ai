@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -21,7 +21,7 @@ class DatabaseProvider(DependencyProvider[ServerConfig, ExtendedAsyncSAEngine]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ServerConfig) -> AsyncIterator[ExtendedAsyncSAEngine]:
+    async def provide(self, setup_input: ServerConfig) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Create and provide database connection."""
         async with connect_database(setup_input.db) as db:
             yield db

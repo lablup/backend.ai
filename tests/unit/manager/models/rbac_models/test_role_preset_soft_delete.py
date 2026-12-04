@@ -1,6 +1,7 @@
 import uuid
 
 import sqlalchemy as sa
+import sqlalchemy.sql.functions
 
 from ai.backend.common.data.entity.domain import DomainEntityType
 from ai.backend.common.data.entity.role_preset import RolePresetID

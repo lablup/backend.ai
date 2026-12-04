@@ -51,42 +51,42 @@ async def test_batch_result_in_scalar_stream() -> None:
 class TestDecimalType:
     def test_process_bind_param_with_positive_value(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_bind_param(Decimal("123.45"), None)  # type: ignore[arg-type]
+        result = decimal_type.process_bind_param(Decimal("123.45"), None)  # ty: ignore[invalid-argument-type]
         assert result == "123.45"
 
     def test_process_bind_param_with_negative_value(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_bind_param(Decimal("-123.45"), None)  # type: ignore[arg-type]
+        result = decimal_type.process_bind_param(Decimal("-123.45"), None)  # ty: ignore[invalid-argument-type]
         assert result == "-123.45"
 
     def test_process_bind_param_with_zero(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_bind_param(Decimal("0"), None)  # type: ignore[arg-type]
+        result = decimal_type.process_bind_param(Decimal("0"), None)  # ty: ignore[invalid-argument-type]
         assert result == "0"
 
     def test_process_bind_param_with_none(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_bind_param(None, None)  # type: ignore[arg-type]
+        result = decimal_type.process_bind_param(None, None)  # ty: ignore[invalid-argument-type]
         assert result is None
 
     def test_process_result_value_with_positive_value(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_result_value("123.45", None)  # type: ignore[arg-type]
+        result = decimal_type.process_result_value("123.45", None)  # ty: ignore[invalid-argument-type]
         assert result == Decimal("123.45")
 
     def test_process_result_value_with_negative_value(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_result_value("-123.45", None)  # type: ignore[arg-type]
+        result = decimal_type.process_result_value("-123.45", None)  # ty: ignore[invalid-argument-type]
         assert result == Decimal("-123.45")
 
     def test_process_result_value_with_zero(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_result_value("0", None)  # type: ignore[arg-type]
+        result = decimal_type.process_result_value("0", None)  # ty: ignore[invalid-argument-type]
         assert result == Decimal("0")
 
     def test_process_result_value_with_none(self) -> None:
         decimal_type = DecimalType()
-        result = decimal_type.process_result_value(None, None)  # type: ignore[arg-type]
+        result = decimal_type.process_result_value(None, None)  # ty: ignore[invalid-argument-type]
         assert result is None
 
 

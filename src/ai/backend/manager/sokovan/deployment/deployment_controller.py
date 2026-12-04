@@ -110,7 +110,7 @@ if TYPE_CHECKING:
         DeploymentPresetRepository,
     )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Flags that set the served model name, per runtime variant. The first one is appended.
 # Temporary until the router isolates deployments.

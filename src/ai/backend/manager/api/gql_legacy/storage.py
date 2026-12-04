@@ -24,10 +24,10 @@ __all__ = (
     "StorageVolumeList",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
-class StorageVolume(graphene.ObjectType):  # type: ignore[misc]
+class StorageVolume(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -123,7 +123,7 @@ class StorageVolume(graphene.ObjectType):  # type: ignore[misc]
         )
 
 
-class StorageVolumeList(graphene.ObjectType):  # type: ignore[misc]
+class StorageVolumeList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

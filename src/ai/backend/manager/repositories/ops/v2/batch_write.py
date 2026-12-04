@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.manager.errors.repository import (

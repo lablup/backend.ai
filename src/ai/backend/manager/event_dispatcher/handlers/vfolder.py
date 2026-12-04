@@ -16,7 +16,7 @@ from ai.backend.manager.models.utils import (
 )
 from ai.backend.manager.repositories.vfolder.deletion import update_vfolder_status
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFolderEventHandler:

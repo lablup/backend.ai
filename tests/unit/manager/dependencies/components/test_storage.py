@@ -41,7 +41,7 @@ class TestStorageManagerDependency:
 
         dependency = StorageManagerDependency()
 
-        async with dependency.provide(config) as storage:  # type: ignore[arg-type]
+        async with dependency.provide(config) as storage:  # ty: ignore[invalid-argument-type]
             assert storage is mock_storage
             mock_storage_class.assert_called_once_with(config.volumes)
 
@@ -62,7 +62,7 @@ class TestStorageManagerDependency:
         dependency = StorageManagerDependency()
 
         with pytest.raises(RuntimeError):
-            async with dependency.provide(config) as storage:  # type: ignore[arg-type]
+            async with dependency.provide(config) as storage:  # ty: ignore[invalid-argument-type]
                 assert storage is mock_storage
                 raise RuntimeError("Test error")
 

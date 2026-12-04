@@ -30,7 +30,7 @@ from ai.backend.manager.api.gql.decorators import (
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.errors.bgtask import InvalidBgtaskId
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @gql_enum(BackendAIGQLMeta(added_version="24.3.0", description="Type of background task event"))
@@ -73,7 +73,7 @@ class BackgroundTaskEventPayloadGQL:
             current_progress=event.current_progress,
             total_progress=event.total_progress,
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_done_event(cls, event: BgtaskDoneEvent) -> BackgroundTaskEventPayloadGQL:
@@ -83,7 +83,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.DONE,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_cancelled_event(cls, event: BgtaskCancelledEvent) -> BackgroundTaskEventPayloadGQL:
@@ -93,7 +93,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.CANCELLED,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_failed_event(cls, event: BgtaskFailedEvent) -> BackgroundTaskEventPayloadGQL:
@@ -103,7 +103,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.FAILED,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
 
 @gql_subscription(

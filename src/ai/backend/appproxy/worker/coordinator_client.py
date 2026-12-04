@@ -29,7 +29,7 @@ from .types import (
     RootContext,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _get_coordinator_session(root_ctx: RootContext) -> aiohttp.ClientSession:

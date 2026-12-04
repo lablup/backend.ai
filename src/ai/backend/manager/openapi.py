@@ -27,7 +27,7 @@ from ai.backend.manager.data.common.sentinel import Undefined, undefined
 from ai.backend.manager.data.manager_status.types import ManagerStatus
 from ai.backend.manager.version import __version__
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class UndefChecker(t.Trafaret):
@@ -56,7 +56,7 @@ def get_path_parameters(resource: AbstractResource) -> list[dict[str, Any]]:
 
 
 def flatten_or(scheme: t.Trafaret) -> list[t.Trafaret]:
-    left, right = scheme.trafarets  # type: ignore[attr-defined]
+    left, right = scheme.trafarets  # ty: ignore[missing-attribute]
     items = []
     if isinstance(left, t.Or):
         items.extend(flatten_or(left))
@@ -87,7 +87,7 @@ def _traverse(scheme: t.Trafaret) -> dict[str, Any]:
         required_keys: list[str] = [d["name"] for d in items if d["required"]]
         return {"type": "object", "properties": properties, "required": required_keys}
     if isinstance(scheme, t.Enum):
-        enum_values = scheme.variants  # type: ignore[attr-defined]
+        enum_values = scheme.variants  # ty: ignore[missing-attribute]
         return {"type": "string", "enum": enum_values}
     if isinstance(scheme, tx.DelimiterSeperatedList):
         return {
@@ -100,31 +100,31 @@ def _traverse(scheme: t.Trafaret) -> dict[str, Any]:
         }
     if isinstance(scheme, t.Float):
         resp = {"type": "integer"}
-        if gte := scheme.gte:  # type: ignore[attr-defined]
+        if gte := scheme.gte:  # ty: ignore[missing-attribute]
             resp["minimum"] = gte
-        if lte := scheme.lte:  # type: ignore[attr-defined]
+        if lte := scheme.lte:  # ty: ignore[missing-attribute]
             resp["maximum"] = lte
         return resp
     if isinstance(scheme, t.Int):
         resp = {"type": "integer"}
-        if gte := scheme.gte:  # type: ignore[attr-defined]
+        if gte := scheme.gte:
             resp["minimum"] = gte
-        if lte := scheme.lte:  # type: ignore[attr-defined]
+        if lte := scheme.lte:
             resp["maximum"] = lte
         return resp
     if isinstance(scheme, t.List):
-        array_items = _traverse(scheme.trafaret)  # type: ignore[attr-defined]
+        array_items = _traverse(scheme.trafaret)  # ty: ignore[missing-attribute]
         return {"type": "array", "items": array_items}
     if isinstance(scheme, t.Mapping):
-        key_type = scheme.key.__class__.__name__  # type: ignore[attr-defined]
-        value_type = scheme.value.__class__.__name__  # type: ignore[attr-defined]
+        key_type = scheme.key.__class__.__name__  # ty: ignore[missing-attribute]
+        value_type = scheme.value.__class__.__name__  # ty: ignore[missing-attribute]
         return {
             "type": "object",
             "description": f"Mapping({key_type} => {value_type})",
             "additionalProperties": True,
         }
     if isinstance(scheme, t.Regexp):
-        pattern = scheme.regexp.pattern  # type: ignore[attr-defined]
+        pattern = scheme.regexp.pattern  # ty: ignore[missing-attribute]
         return {"type": "string", "pattern": str(pattern)}
     if isinstance(scheme, t.String):
         return {"type": "string"}
@@ -185,7 +185,7 @@ def parse_trafaret_value(scheme: t.Trafaret) -> tuple[dict[str, Any], bool]:
         isinstance(scheme, t.Or)
         and len([
             x
-            for x in scheme.trafarets  # type: ignore[attr-defined]
+            for x in scheme.trafarets  # ty: ignore[missing-attribute]
             if isinstance(x, (t.Null, UndefChecker))
         ])
         > 0
@@ -196,12 +196,12 @@ def parse_trafaret_value(scheme: t.Trafaret) -> tuple[dict[str, Any], bool]:
 
 def parse_trafaret_definition(root: t.Dict) -> list[dict[str, Any]]:
     resp = []
-    for key in root.keys:  # type: ignore[attr-defined]
+    for key in root.keys:  # ty: ignore[missing-attribute]
         names: list[str] = []
         if isinstance(key, tx.AliasedKey):
             names.extend(key.names)
         elif isinstance(key, t.Key):
-            names.append(key.name)  # type: ignore[attr-defined]
+            names.append(key.name)
         schema, optional = parse_trafaret_value(key.trafaret)
         if key.default and key.default != _empty:
             if inspect.isclass(key.default):
@@ -318,7 +318,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
             if method == "OPTIONS":
                 continue
 
-            operation_id = f"{prefix}.{route.handler.__name__}"
+            operation_id = f"{prefix}.{route.handler.__name__}"  # ty: ignore[missing-attribute]
             if verbose:
                 print(f"parsing {operation_id}")
             operation_id_mapping[operation_id] += 1
@@ -338,7 +338,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
             parameters.extend(get_path_parameters(resource))
             if hasattr(route.handler, "_backend_attrs"):
                 preconds = []
-                handler_attrs = route.handler._backend_attrs
+                handler_attrs = cast(dict[str, Any], route.handler._backend_attrs)
                 if handler_attrs.get("auth_required"):
                     route_def["security"] = [{"TokenAuth": []}]
                 if auth_scope := handler_attrs.get("auth_scope"):
@@ -530,7 +530,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                         arg: type[BackendAISchema]
                         (arg,) = get_args(ret_type)
                         schema_name = f"{arg.__name__}_List"
-                        response_schema = TypeAdapter(list[arg]).json_schema(  # type: ignore[valid-type]
+                        response_schema = TypeAdapter(list[arg]).json_schema(  # ty: ignore[invalid-type-form]
                             ref_template="#/components/schemas/{model}"
                         )
                     elif issubclass(response_cls, BaseModel):
@@ -586,7 +586,7 @@ class _DepStub:
 
 async def generate() -> dict[str, Any]:
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }

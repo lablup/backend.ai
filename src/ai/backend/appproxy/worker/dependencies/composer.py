@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +40,7 @@ class WorkerDependencyComposer(DependencyComposer[DependencyInput, DependencyRes
         self,
         stack: DependencyStack,
         setup_input: DependencyInput,
-    ) -> AsyncIterator[DependencyResources]:
+    ) -> AsyncGenerator[DependencyResources]:
         """Compose all app proxy worker dependencies."""
         # Stage 1: Bootstrap (config)
         bootstrap = await stack.enter_composer(

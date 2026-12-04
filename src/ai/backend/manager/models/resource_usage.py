@@ -237,10 +237,10 @@ class KernelResourceUsage(BaseResourceUsageGroup):
     group_unit: ResourceGroupUnit = ResourceGroupUnit.KERNEL
     # child_usage_group intentionally not redefined as kernels have no children
     agent: str
-    kernel_id: UUID
-    project_row: ProjectRow
-    session_row: SessionRow
-    kernel_row: KernelRow
+    kernel_id: UUID  # ty: ignore[incompatible-mutable-override]
+    project_row: ProjectRow  # ty: ignore[incompatible-mutable-override]
+    session_row: SessionRow  # ty: ignore[incompatible-mutable-override]
+    kernel_row: KernelRow  # ty: ignore[incompatible-mutable-override]
 
     def to_json(self, _child: bool = False) -> dict[str, Any]:
         return {
@@ -286,10 +286,10 @@ class KernelResourceUsage(BaseResourceUsageGroup):
 @attrs.define(slots=True, kw_only=True)
 class SessionResourceUsage(BaseResourceUsageGroup):
     group_unit: ResourceGroupUnit = ResourceGroupUnit.SESSION
-    child_usage_group: dict[UUID, KernelResourceUsage] = attrs.Factory(dict)  # type: ignore[assignment]
-    session_id: UUID
-    project_row: ProjectRow
-    session_row: SessionRow
+    child_usage_group: dict[UUID, KernelResourceUsage] = attrs.Factory(dict)  # ty: ignore[incompatible-attribute-override]
+    session_id: UUID  # ty: ignore[incompatible-mutable-override]
+    project_row: ProjectRow  # ty: ignore[incompatible-mutable-override]
+    session_row: SessionRow  # ty: ignore[incompatible-mutable-override]
 
     def to_json(self, child: bool = False) -> dict[str, Any]:
         return_val = {
@@ -318,13 +318,14 @@ class SessionResourceUsage(BaseResourceUsageGroup):
             raise ValueError(
                 "Cannot parse `SessionResourceUsage` from usage_group that have None value field"
             )
+        fields: dict[str, Any] = {
+            **usage_group.to_map(),
+            "total_usage": ResourceUsage(),
+        }
         return cls(
             project_row=usage_group.project_row,
             session_row=usage_group.session_row,
-            **{
-                **usage_group.to_map(),
-                "total_usage": ResourceUsage(),
-            },
+            **fields,
         )
 
     def register_resource_group(self, other: BaseResourceUsageGroup) -> bool:
@@ -354,9 +355,9 @@ class SessionResourceUsage(BaseResourceUsageGroup):
 @attrs.define(slots=True, kw_only=True)
 class ProjectResourceUsage(BaseResourceUsageGroup):
     group_unit: ResourceGroupUnit = ResourceGroupUnit.PROJECT
-    child_usage_group: dict[UUID, SessionResourceUsage] = attrs.Factory(dict)  # type: ignore[assignment]
-    project_id: UUID
-    project_row: ProjectRow
+    child_usage_group: dict[UUID, SessionResourceUsage] = attrs.Factory(dict)  # ty: ignore[incompatible-attribute-override]
+    project_id: UUID  # ty: ignore[incompatible-mutable-override]
+    project_row: ProjectRow  # ty: ignore[incompatible-mutable-override]
 
     def to_json(self, child: bool = False) -> dict[str, Any]:
         return_val = {
@@ -380,7 +381,7 @@ class ProjectResourceUsage(BaseResourceUsageGroup):
             raise ValueError(
                 "Cannot parse `ProjectResourceUsage` from usage_group that have None value field"
             )
-        filtered_data = {
+        filtered_data: dict[str, Any] = {
             **usage_group.to_map(),
             "images": None,
             "full_name": None,
@@ -458,9 +459,9 @@ def parse_resource_usage(
     if kernel.vfolder_mounts:
         # For >=22.03, return used host directories instead of volume host, which is not so useful.
         nfs = {str(mount.host_path) for mount in kernel.vfolder_mounts}
-    elif kernel.mounts and isinstance(kernel.mounts[0], list):  # type: ignore[unreachable]
+    elif kernel.mounts and isinstance(kernel.mounts[0], list):
         # For the kernel records that have legacy contents of `mounts`.
-        nfs = {mount[2] for mount in kernel.mounts}  # type: ignore[unreachable]
+        nfs = {mount[2] for mount in kernel.mounts}
 
     device_type = set()
     smp = 0

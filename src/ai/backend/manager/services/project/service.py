@@ -57,7 +57,7 @@ from ai.backend.manager.services.project.actions.usage_per_period import (
     UsagePerPeriodActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ProjectService:

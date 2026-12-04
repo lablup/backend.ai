@@ -42,13 +42,13 @@ from .gql_relay import AsyncNode
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 type WhereClauseType = sa.sql.expression.BinaryExpression[Any] | sa.sql.expression.BooleanClauseList
 
 
-class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ignore[misc]
+class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):
     """
     Added in 25.3.0.
     """
@@ -71,7 +71,7 @@ class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
         return CreateContainerRegistryAction(
             creator=ContainerRegistryCreator(
                 url=self.url,
-                type=self.type,
+                type=self.type,  # ty: ignore[invalid-argument-type]
                 registry_name=self.registry_name,
                 is_global=value_or_none(self.is_global),
                 project=value_or_none(self.project),
@@ -91,7 +91,7 @@ class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
         return groups.to_model() if groups is not None else None
 
 
-class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class CreateContainerRegistryNodeV2(graphene.Mutation):
     class Meta:
         description = "Added in 25.3.0."
 
@@ -113,7 +113,7 @@ class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         validator = ContainerRegistryValidator(
             ContainerRegistryValidatorArgs(
                 url=props.url,
-                type=props.type,
+                type=props.type,  # ty: ignore[invalid-argument-type]
                 project=props.project,
             )
         )
@@ -134,7 +134,7 @@ class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):
     """
     Added in 25.3.0.
     """
@@ -176,7 +176,7 @@ class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
         )
 
 
-class ModifyContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class ModifyContainerRegistryNodeV2(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:
@@ -223,7 +223,7 @@ class ModifyContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=ContainerRegistryNode.from_dataclass(data))
 
 
-class DeleteContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class DeleteContainerRegistryNodeV2(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:

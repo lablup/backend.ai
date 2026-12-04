@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.config.provider import ManagerConfigProvider
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -100,7 +100,7 @@ class DistributedLockFactoryDependency(
     @override
     async def provide(
         self, setup_input: DistributedLockInput
-    ) -> AsyncIterator[DistributedLockFactory]:
+    ) -> AsyncGenerator[DistributedLockFactory]:
         """Initialize and provide a DistributedLockFactory.
 
         Args:

@@ -142,7 +142,7 @@ from ai.backend.manager.repositories.user.creators import UserCreateSpec
 from ai.backend.manager.repositories.vfolder.deletion import initiate_vfolder_deletion
 from ai.backend.manager.secret.pool import KeyProviderPool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class UserDBSource:
@@ -719,7 +719,7 @@ class UserDBSource:
                     VFolderStorageTarget(VFolderID.from_row(vf), vf.host, vf.unmanaged_path)
                 )
 
-        storage_ptask_group = aiotools.PersistentTaskGroup()
+        storage_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
         await initiate_vfolder_deletion(
             self._db,
             target_vfs,

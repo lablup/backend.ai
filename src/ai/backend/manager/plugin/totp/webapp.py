@@ -23,7 +23,7 @@ from .config import TOTPConfig
 from .exception import AuthorizationFailed, ExpiredToken, InvalidToken
 from .utils import InvalidTokenError, TokenExpired, TokenParser
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @auth_required
@@ -257,8 +257,8 @@ class TOTPWebapp(WebappPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
-        self.plugin_config = new_plugin_config
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
+        self.plugin_config = plugin_config
         self._plugin_config = TOTPConfig(**self.plugin_config)
         self._token_parser.set_secret(self._plugin_config.token_secret)
         self._token_parser.set_lifetime(self._plugin_config.token_lifetime)

@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,7 +42,7 @@ def _build_app(update_password: AsyncMock) -> web.Application:
     acquired.endpoint = MANAGER_ENDPOINT
 
     @asynccontextmanager
-    async def acquire() -> AsyncIterator[MagicMock]:
+    async def acquire() -> AsyncGenerator[MagicMock]:
         yield acquired
 
     manager_pool = MagicMock()

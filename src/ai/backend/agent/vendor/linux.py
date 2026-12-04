@@ -16,7 +16,7 @@ from ai.backend.common.cgroup import (
 from ai.backend.common.docker import get_docker_connector
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 _numa_supported = False
 
 if sys.platform == "linux":
@@ -53,13 +53,13 @@ class libnuma:
     @staticmethod
     def node_of_cpu(core: int) -> int:
         if _numa_supported:
-            return int(_libnuma.numa_node_of_cpu(core))  # type: ignore[name-defined,unused-ignore]
+            return int(_libnuma.numa_node_of_cpu(core))
         return 0
 
     @staticmethod
     def num_nodes() -> int:
         if _numa_supported:
-            return int(_libnuma.numa_num_configured_nodes())  # type: ignore[name-defined,unused-ignore]
+            return int(_libnuma.numa_num_configured_nodes())
         return 1
 
     @staticmethod
@@ -122,7 +122,7 @@ class libnuma:
 
         async def read_affinity_cpuset() -> tuple[set[int], str] | None:
             try:
-                cpuset = os.sched_getaffinity(0)  # type: ignore[attr-defined,unused-ignore]
+                cpuset = os.sched_getaffinity(0)
                 cpuset_source = "the scheduler affinity mask of the agent process"
             except AttributeError:
                 return None

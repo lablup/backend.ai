@@ -53,7 +53,7 @@ class OIDCHookPlugin(HookPlugin):
 
     @override
     def get_handlers(self) -> Sequence[tuple[str, HookHandler]]:
-        return [
+        return [  # ty: ignore[invalid-explicit-return]
             ("AUTHORIZE", self.pre_auth_hook),
         ]
 

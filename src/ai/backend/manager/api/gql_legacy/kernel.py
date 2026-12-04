@@ -98,7 +98,7 @@ async def _batch_load_kernel_allocations(
     return [aggregates.get(kid) or ResourceAllocationAggregate.empty() for kid in kernel_ids]
 
 
-class KernelNode(graphene.ObjectType):  # type: ignore[misc]
+class KernelNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -181,7 +181,7 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
         else:
             hide_agents = ctx.config_provider.config.manager.hide_agents
         status_history = row.status_history or {}
-        return KernelNode(
+        return cls(
             id=row.id,  # auto-converted to Relay global ID
             row_id=row.id,
             cluster_idx=row.cluster_idx,
@@ -234,12 +234,12 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class KernelConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = KernelNode
         description = "Added in 24.09.0."
 
 
-class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainer(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -572,7 +572,7 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainerList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
@@ -584,7 +584,7 @@ class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
 MetricValueType = TypeVar("MetricValueType", int, float)
 
 
-class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSession(graphene.ObjectType):
     """
     Represents a main session.
     """
@@ -1003,7 +1003,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class LegacyComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

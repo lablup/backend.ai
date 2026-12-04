@@ -115,12 +115,12 @@ class CustomJsonFormatter(JsonFormatter):
             log_record["level"] = record.levelname.upper()
 
 
-class ColorizedFormatter(coloredlogs.ColoredFormatter):  # type: ignore[misc]
+class ColorizedFormatter(coloredlogs.ColoredFormatter):
     _normalizer: LogFieldNormalizer
 
     def __init__(self, *args: Any, normalizer: LogFieldNormalizer, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        coloredlogs.logging.Formatter.formatException = format_exception
+        coloredlogs.logging.Formatter.formatException = format_exception  # ty: ignore[invalid-assignment]
         self._normalizer = normalizer
 
     @override

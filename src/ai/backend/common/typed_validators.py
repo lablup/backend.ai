@@ -360,12 +360,7 @@ def _parse_to_tzinfo(value: Any) -> tzinfo:
 TimeZone = Annotated[
     tzinfo,
     PlainValidator(_parse_to_tzinfo),
-    WithJsonSchema(
-        core_schema.json_or_python_schema(
-            json_schema=core_schema.str_schema(),
-            python_schema=core_schema.str_schema(),
-        ),
-    ),
+    WithJsonSchema({"type": "string"}),
 ]
 
 

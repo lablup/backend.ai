@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.event
 from sqlalchemy.engine import Connection
 
 from ai.backend.common.config import DefaultModelDefinition

@@ -48,7 +48,7 @@ class TestEventProducerDependency:
         config = MockConfig(debug=MockDebugConfig(log_events=True))
         producer_input = EventProducerInput(
             message_queue=mock_queue,
-            config=config,  # type: ignore[arg-type]
+            config=config,  # ty: ignore[invalid-argument-type]
         )
 
         dependency = EventProducerDependency()
@@ -84,7 +84,7 @@ class TestEventProducerDependency:
         config = MockConfig(debug=MockDebugConfig(log_events=False))
         producer_input = EventProducerInput(
             message_queue=mock_queue,
-            config=config,  # type: ignore[arg-type]
+            config=config,  # ty: ignore[invalid-argument-type]
         )
 
         dependency = EventProducerDependency()

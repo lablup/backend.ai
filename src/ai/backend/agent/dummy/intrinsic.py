@@ -68,7 +68,7 @@ class CPUPlugin(AbstractComputePlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override
@@ -237,7 +237,7 @@ class MemoryPlugin(AbstractComputePlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override

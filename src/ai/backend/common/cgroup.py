@@ -33,7 +33,7 @@ from .exception import (
 )
 from .types import PID, ContainerId
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Leaf cgroups that container runtimes may interpose between the container scope and
 # its processes. They carry no container identity of their own.

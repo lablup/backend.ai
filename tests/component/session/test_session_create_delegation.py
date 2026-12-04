@@ -48,9 +48,7 @@ class TestDelegatedSessionCreation:
         stub_image_row: MagicMock,
     ) -> SessionRepository:
         """Stub ``resolve_image`` on the injected ``SessionRepository`` instance."""
-        session_repository.resolve_image = AsyncMock(  # type: ignore[method-assign]
-            return_value=stub_image_row
-        )
+        session_repository.resolve_image = AsyncMock(return_value=stub_image_row)
         return session_repository
 
     @pytest.fixture()
@@ -68,7 +66,7 @@ class TestDelegatedSessionCreation:
         )
         # ``agent_registry`` from the shared fixture is ``AsyncMock(spec=AgentRegistry)``,
         # so attribute assignment is enough — no class-level patching required.
-        agent_registry.create_session = mock  # type: ignore[method-assign]
+        agent_registry.create_session = mock
         return mock
 
     @pytest.fixture()
@@ -130,7 +128,7 @@ class TestDelegatedSessionCreation:
         # Stubbed ``resolve_image`` having been called confirms we reached the
         # image lookup, i.e. ``query_userinfo`` + scope resolution succeeded
         # for the admin acting on behalf of the regular user.
-        session_repository_with_stub_image.resolve_image.assert_awaited()  # type: ignore[attr-defined]
+        session_repository_with_stub_image.resolve_image.assert_awaited()  # ty: ignore[missing-attribute]
 
         # Core invariant: ``AgentRegistry.create_session`` received the owner's
         # identity in the ``UserScope``, not the admin's.

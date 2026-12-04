@@ -106,7 +106,7 @@ class _Spec(BaseModel):
 
 
 class _ProbeBase(DeclarativeBase):
-    __table__: ClassVar[sa.Table]
+    __table__: ClassVar[sa.Table]  # ty: ignore[incompatible-mutable-override]
 
 
 class _ProbeRow(_ProbeBase):

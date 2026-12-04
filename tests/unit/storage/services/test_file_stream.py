@@ -367,4 +367,4 @@ class TestZipArchiveStreamReader:
         Test that the archive permits ZIP64 extensions for entries over 4 GiB.
         """
         reader = ZipArchiveStreamReader(tmp_path)
-        assert reader._zf._allowZip64 is True
+        assert reader._zf._allowZip64 is True  # ty: ignore[missing-attribute]

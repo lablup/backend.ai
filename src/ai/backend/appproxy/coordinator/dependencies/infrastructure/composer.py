@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -44,7 +44,7 @@ class InfrastructureComposer(DependencyComposer[ServerConfig, InfrastructureReso
         self,
         stack: DependencyStack,
         setup_input: ServerConfig,
-    ) -> AsyncIterator[InfrastructureResources]:
+    ) -> AsyncGenerator[InfrastructureResources]:
         """Compose all infrastructure dependencies."""
         # Setup infrastructure in dependency order
         db = await stack.enter_dependency(DatabaseProvider(), setup_input)

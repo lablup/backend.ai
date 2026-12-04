@@ -20,12 +20,12 @@ class InterruptAwareCommandMixin(click.Command):
     """
 
     @override
-    def main(self, *args: Any, **kwargs: Any) -> None:  # type: ignore[override]
+    def main(self, *args: Any, **kwargs: Any) -> None:  # ty: ignore[incompatible-method-override]
         _interrupted = False
         try:
             kwargs.pop("standalone_mode", None)
             kwargs.pop("prog_name", None)
-            super().main(  # type: ignore[call-overload]
+            super().main(
                 *args,
                 standalone_mode=False,
                 prog_name="backend.ai",
@@ -160,7 +160,7 @@ class AliasGroupMixin(click.Group):
             if cmd.hidden:
                 continue
             if subcommand in self._commands:
-                aliases = ",".join(sorted(self._commands[subcommand]))  # type: ignore[call-overload]
+                aliases = ",".join(sorted(self._commands[subcommand]))  # ty: ignore[invalid-argument-type]
                 subcommand = f"{subcommand} ({aliases})"
             commands.append((subcommand, cmd))
 

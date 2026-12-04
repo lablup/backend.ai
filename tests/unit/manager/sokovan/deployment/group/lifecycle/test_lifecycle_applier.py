@@ -99,6 +99,7 @@ async def test_a_drained_transition_carries_the_group_for_a_retention_boundary()
         _apply_input({group_id: SchedulingResult.SUCCESS})
     )
 
+    assert repository.apply_lifecycle_reconcile.await_args is not None
     apply = repository.apply_lifecycle_reconcile.await_args.args[0]
     assert apply.terminal_group_ids == [group_id]
 
@@ -112,6 +113,7 @@ async def test_a_retried_draining_step_carries_no_boundary() -> None:
         _apply_input({group_id: SchedulingResult.NEED_RETRY})
     )
 
+    assert repository.apply_lifecycle_reconcile.await_args is not None
     apply = repository.apply_lifecycle_reconcile.await_args.args[0]
     assert apply.terminal_group_ids == []
 
@@ -131,6 +133,7 @@ async def test_a_failed_transition_carries_the_group_for_a_retention_boundary() 
         _apply_input({group_id: SchedulingResult.SUCCESS}, transitions)
     )
 
+    assert repository.apply_lifecycle_reconcile.await_args is not None
     apply = repository.apply_lifecycle_reconcile.await_args.args[0]
     assert apply.terminal_group_ids == [group_id]
 
@@ -148,6 +151,7 @@ async def test_only_the_terminal_group_of_a_mixed_tick_carries_a_boundary() -> N
         })
     )
 
+    assert repository.apply_lifecycle_reconcile.await_args is not None
     apply = repository.apply_lifecycle_reconcile.await_args.args[0]
     assert apply.terminal_group_ids == [drained_id]
     by_id = {

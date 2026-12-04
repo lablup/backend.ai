@@ -21,7 +21,7 @@ from ai.backend.manager.errors.notification import (
 from ai.backend.manager.notification.channels.base import AbstractNotificationChannel
 from ai.backend.manager.notification.types import NotificationMessage, SendResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _DEFAULT_NOTIFICATION_SUBJECT = "Notification from Backend.AI"
 

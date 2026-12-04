@@ -109,7 +109,7 @@ from .gql_relay import AsyncNode, Connection, ConnectionResolverResult
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _lent_to_users() -> sa.sql.ColumnElement[bool]:
@@ -127,7 +127,7 @@ def _legacy_permission(policy: VFolderMountPolicy) -> str | None:
     return None if policy == VFolderMountPolicy.NONE else policy.value
 
 
-class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class VFolderPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in VFolderRBACPermission]}."
 
@@ -149,7 +149,7 @@ class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.03.4"
@@ -499,13 +499,13 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class VirtualFolderConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = VirtualFolderNode
         description = "Added in 24.03.4"
 
 
 @graphene_federation.key("id")
-class ModelCard(graphene.ObjectType):  # type: ignore[misc]
+class ModelCard(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -850,7 +850,7 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ModelCardConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ModelCard
         description = "Added in 24.03.4"
 
@@ -858,7 +858,7 @@ class ModelCardConnection(Connection):
 # Legacy GraphQL classes (moved from models.vfolder.row)
 
 
-class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolder(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1356,14 +1356,14 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class VirtualFolderList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolder, required=True)
 
 
-class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionGQL(graphene.ObjectType):
     """Legacy VirtualFolderPermission GraphQL type (renamed to avoid conflict with VFolderPermission enum)."""
 
     class Meta:
@@ -1497,20 +1497,20 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
 VirtualFolderPermission = VirtualFolderPermissionGQL
 
 
-class VirtualFolderPermissionList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolderPermissionGQL, required=True)
 
 
-class QuotaDetails(graphene.ObjectType):  # type: ignore[misc]
+class QuotaDetails(graphene.ObjectType):
     usage_bytes = BigInt(required=False)
     usage_count = BigInt(required=False)
     hard_limit_bytes = BigInt(required=False)
 
 
-class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
+class QuotaScope(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1579,11 +1579,11 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class QuotaScopeInput(graphene.InputObjectType):  # type: ignore[misc]
+class QuotaScopeInput(graphene.InputObjectType):
     hard_limit_bytes = BigInt(required=False)
 
 
-class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class SetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
@@ -1633,7 +1633,7 @@ class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class UnsetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class UnsetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,

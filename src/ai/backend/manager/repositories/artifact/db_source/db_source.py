@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any, cast
 
@@ -384,7 +384,7 @@ class ArtifactDBSource:
             return result.scalar_one_or_none()
 
     @actxmgr
-    async def _begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-write session with READ COMMITTED isolation level.
         """

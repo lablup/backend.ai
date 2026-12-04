@@ -47,7 +47,7 @@ from ai.backend.manager.services.stream.actions.untrack_connection import (
     UntrackConnectionActionResult,
 )
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class StreamService:

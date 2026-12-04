@@ -8,7 +8,7 @@ import asyncio
 import logging
 import os
 import secrets
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Generator
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, suppress
 from contextlib import contextmanager as ctxmgr
 from datetime import UTC, datetime
@@ -109,7 +109,7 @@ if TYPE_CHECKING:
     from ai.backend.storage.context import RootContext, ServiceContext
     from ai.backend.storage.volumes.abc import AbstractVolume
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @web.middleware
@@ -220,7 +220,7 @@ async def check_status(request: web.Request) -> web.Response:
 def handle_fs_errors(
     volume: AbstractVolume,
     vfid: VFolderID,
-) -> Iterator[None]:
+) -> Generator[None]:
     try:
         yield
     except OSError as e:
@@ -250,7 +250,7 @@ def handle_fs_errors(
 
 
 @ctxmgr
-def handle_external_errors() -> Iterator[None]:
+def handle_external_errors() -> Generator[None]:
     try:
         yield
     except ExternalStorageServiceError as e:

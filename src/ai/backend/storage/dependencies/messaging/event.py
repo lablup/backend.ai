@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -39,7 +39,7 @@ class EventProducerProvider(NonMonitorableDependencyProvider[EventProducerInput,
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: EventProducerInput) -> AsyncIterator[EventProducer]:
+    async def provide(self, setup_input: EventProducerInput) -> AsyncGenerator[EventProducer]:
         producer = EventProducer(
             setup_input.message_queue,
             source=AGENTID_STORAGE,
@@ -63,7 +63,7 @@ class EventDispatcherProvider(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: EventDispatcherInput) -> AsyncIterator[EventDispatcher]:
+    async def provide(self, setup_input: EventDispatcherInput) -> AsyncGenerator[EventDispatcher]:
         dispatcher = EventDispatcher(
             setup_input.message_queue,
             log_events=setup_input.log_events,

@@ -20,7 +20,7 @@ from ai.backend.common.dto.appproxy.v2.ingress.types import (
 )
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class BaseFrontend[TBackend: BaseBackend](metaclass=ABCMeta):

@@ -164,7 +164,7 @@ from .proxy.frontend import (
 from .tasks import WorkerHeartbeatTask
 from .types import Circuit, CleanupContext, RootContext, WorkerMetricRegistry
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 REDIS_APPPROXY_DB: Final[int] = 10  # FIXME: move to ai.backend.common.defs
 EVENT_DISPATCHER_CONSUMER_GROUP: Final[str] = "appproxy-worker"
@@ -313,7 +313,7 @@ async def last_used_time_marker(root_ctx: RootContext) -> None:
 
 
 @asynccontextmanager
-async def sentinel_monitor_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def sentinel_monitor_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     redis_profile_target = RedisProfileTarget.from_dict(root_ctx.local_config.redis.to_dict())
     root_ctx.sentinel_monitors = SentinelMonitorSet(redis_profile_target.valkey_targets())
     await root_ctx.sentinel_monitors.start()
@@ -324,7 +324,7 @@ async def sentinel_monitor_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def redis_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def redis_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     redis_profile_target = RedisProfileTarget.from_dict(root_ctx.local_config.redis.to_dict())
     live_target = redis_profile_target.profile_target(RedisRole.LIVE).to_valkey_target()
     stat_target = redis_profile_target.profile_target(RedisRole.STATISTICS).to_valkey_target()
@@ -359,7 +359,7 @@ async def redis_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def ingress_state_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def ingress_state_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     root_ctx.ingress_state = IngressStateFactory(
         root_ctx.local_config.proxy_worker.ingress,
         IngressAuthority(root_ctx.local_config.proxy_worker.authority),
@@ -369,7 +369,7 @@ async def ingress_state_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def http_client_pool_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def http_client_pool_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     client_timeout = aiohttp.ClientTimeout(
         total=None,
         connect=10.0,
@@ -422,7 +422,7 @@ async def _make_message_queue(
 
 
 @asynccontextmanager
-async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     mq = await _make_message_queue(root_ctx)
     root_ctx.event_producer = EventProducer(
         mq,
@@ -444,7 +444,7 @@ async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def event_handler_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def event_handler_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     handlers: list[EventHandler[Any, Any]] = [
         root_ctx.event_dispatcher.subscribe(
             evt, root_ctx, handle_proxy_route_event, name="proxy-worker"
@@ -463,7 +463,7 @@ async def event_handler_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def proxy_frontend_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def proxy_frontend_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     match (
         root_ctx.local_config.proxy_worker.protocol,
         root_ctx.local_config.proxy_worker.frontend_mode,
@@ -514,7 +514,7 @@ async def proxy_frontend_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def worker_registration_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def worker_registration_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     async for attempt in AsyncRetrying(
         wait=wait_exponential(multiplier=1, min=4, max=10),
         retry=retry_if_exception_type(TryAgain),
@@ -554,7 +554,7 @@ async def worker_registration_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def health_probe_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def health_probe_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     """Initialize and start health probe with all health checkers."""
     probe = HealthProbe(options=HealthProbeOptions(check_interval=60))
     root_ctx.health_probe = probe
@@ -578,7 +578,7 @@ async def health_probe_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def service_discovery_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def service_discovery_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     sd_type = root_ctx.local_config.service_discovery.type
     service_discovery: ServiceDiscovery
     match sd_type:
@@ -867,7 +867,7 @@ def build_root_app(
     root_ctx.local_config = local_config
     root_ctx.pidx = pidx
     root_ctx.cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -949,7 +949,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     _args: Sequence[Any],
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     local_config: ServerConfig = _args[0]
     loop.set_debug(local_config.debug.asyncio)
     root_app = build_root_app(pidx, local_config, subapp_pkgs=global_subapp_pkgs)

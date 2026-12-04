@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -21,9 +21,9 @@ class CORSOptionsDependency(SystemDependency[CORSOptions]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: object) -> AsyncIterator[CORSOptions]:
+    async def provide(self, setup_input: object) -> AsyncGenerator[CORSOptions]:
         yield {
-            "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+            "*": aiohttp_cors.ResourceOptions(
                 allow_credentials=False, expose_headers="*", allow_headers="*"
             ),
         }

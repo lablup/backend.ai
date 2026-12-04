@@ -36,7 +36,7 @@ class ExtTypes(enum.IntEnum):
     AUTO_DIRECTORY_PATH = 17
 
 
-def _default(obj: object) -> _msgpack.ExtType:
+def _default(obj: object) -> _msgpack.ExtType | list[Any]:
     from .docker import ImageRef
 
     match obj:

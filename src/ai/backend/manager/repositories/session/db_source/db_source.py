@@ -380,7 +380,7 @@ class SessionDBSource:
                     ImageRow.status == ImageStatus.ALIVE,
                 )
             )
-            return cast(ImageRow | None, await sess.scalar(query))
+            return await sess.scalar(query)
 
     def _committed_for(self, user_id: uuid.UUID) -> sa.ColumnElement[bool]:
         """The image is customized and was committed for this user."""
@@ -434,7 +434,7 @@ class SessionDBSource:
                     selectinload(SessionRow.kernels),
                 )
             )
-            return cast(SessionRow | None, await db_session.scalar(stmt))
+            return await db_session.scalar(stmt)
 
     async def update_session(
         self,

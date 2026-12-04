@@ -17,7 +17,7 @@ import os
 import shutil
 from pathlib import Path
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 _multiprocess_dir: Path | None = None
 
