@@ -457,6 +457,17 @@ class VfolderRepository:
             return ProjectID(project_id)
 
     @vfolder_repository_resilience.apply()
+    async def get_project_domain_name(self, project_id: uuid.UUID) -> str:
+        """The domain the project belongs to. Raises ``ProjectNotFound`` for an unknown project."""
+        async with self._db.begin_readonly_session_read_committed() as session:
+            domain_name = await session.scalar(
+                sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
+            )
+        if domain_name is None:
+            raise ProjectNotFound(f"Project with {project_id} not found.")
+        return str(domain_name)
+
+    @vfolder_repository_resilience.apply()
     async def create_vfolder_with_permission(self, creator: VFolderBaseCreator) -> VFolderCreation:
         """Write the vfolder row and answer with what making its storage folder needs.
 
@@ -2107,10 +2118,16 @@ class VfolderRepository:
         group_id: uuid.UUID | None,
         resource_policy: Mapping[str, Any],
         allowed_vfolder_types: Sequence[str],
+        is_superadmin: bool = False,
     ) -> VFolderHostPermissionMap:
         """
         Get the combined allowed vfolder hosts for user and group.
+
+        A superadmin naming a project reads the domain hosts of the project's domain,
+        whichever domain the superadmin belongs to.
         """
+        if is_superadmin and group_id is not None:
+            domain_name = await self.get_project_domain_name(group_id)
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             allowed_hosts = VFolderHostPermissionMap()

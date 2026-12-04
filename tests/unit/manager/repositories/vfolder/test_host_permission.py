@@ -48,9 +48,11 @@ from ai.backend.manager.models.virtual_entity.entity_membership_field import (
 )
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
+from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 from ai.backend.manager.repositories.vfolder.host_permission import (
     get_allowed_vfolder_hosts_by_user,
 )
+from ai.backend.manager.repositories.vfolder.repository import VfolderRepository
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
@@ -376,3 +378,48 @@ class TestGetAllowedVFolderHostsByUserMembership:
             )
 
         assert HOST_C in result
+
+    async def test_superadmin_listing_reads_the_project_domain_hosts(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        domain_fixture: DomainFixtureData,
+        regular_user: UUID,
+        group_a: UUID,
+    ) -> None:
+        """A superadmin of another domain gets the project's hosts for that project."""
+        repository = VfolderRepository(
+            db=db_with_cleanup, v2_ops_provider=ShareOpsProvider(db_with_cleanup)
+        )
+
+        result = await repository.get_allowed_hosts_for_listing(
+            user_uuid=regular_user,
+            domain_name="another-domain",
+            group_id=group_a,
+            resource_policy={},
+            allowed_vfolder_types=["group"],
+            is_superadmin=True,
+        )
+
+        assert HOST_A in result
+
+    async def test_regular_listing_ignores_a_project_of_another_domain(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        domain_fixture: DomainFixtureData,
+        regular_user: UUID,
+        group_a: UUID,
+    ) -> None:
+        """A non-superadmin keeps the caller's domain: a project of another domain adds nothing."""
+        repository = VfolderRepository(
+            db=db_with_cleanup, v2_ops_provider=ShareOpsProvider(db_with_cleanup)
+        )
+
+        result = await repository.get_allowed_hosts_for_listing(
+            user_uuid=regular_user,
+            domain_name="another-domain",
+            group_id=group_a,
+            resource_policy={},
+            allowed_vfolder_types=["group"],
+        )
+
+        assert HOST_A not in result
