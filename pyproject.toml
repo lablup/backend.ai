@@ -285,6 +285,10 @@ split-on-trailing-comma = true
 "stubs/**" = ["INP001"]
 "src/ai/backend/appproxy/coordinator/models/alembic/versions/*.py" = ["INP001"]
 "tools/build-macros.py" = ["INP001"]
+# FURB192: `sorted()[0]` and `sorted()[-1]` kept as they are
+"src/ai/backend/agent/alloc_map.py" = ["FURB192"]
+"src/ai/backend/manager/models/alembic/versions/d3f8c74bf148_user_main_keypair.py" = ["FURB192"]
+"tests/scenario/bai_scenario/components/role_preset.py" = ["FURB192"]
 # vendored third-party code
 "src/ai/backend/kernel/vendor/**" = ["ANN002", "ANN003"]
 # unset.py defines UNSET and Unset from pydantic MISSING
