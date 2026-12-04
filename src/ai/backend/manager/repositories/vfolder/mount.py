@@ -131,7 +131,11 @@ async def query_reachable_vfolders(
     project_ids = (await conn.scalars(joined_project_ids_query(user_id))).all()
     scopes: list[OperationScope] = [UserVFolderTarget(user_id=user_id)]
     scopes.extend(ProjectVFolderTarget(project_id=pid) for pid in project_ids)
-    if user_scope.user_role == UserRole.SUPERADMIN and user_scope.group_id not in project_ids:
+    if (
+        user_scope.user_role == UserRole.SUPERADMIN
+        and user_scope.group_id != uuid.UUID(int=0)
+        and user_scope.group_id not in project_ids
+    ):
         scopes.append(ProjectVFolderTarget(project_id=ProjectID(user_scope.group_id)))
     membership = VFolderSearchableFields.linked.membership
     project_id = ProjectID(user_scope.group_id)
