@@ -10,10 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import msgpack
 import pytest
 
-from ai.backend.common.contexts.user import with_user_context
-from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.data.user.types import UserData
 from ai.backend.common.types import (
     VFolderHostPermission,
     VFolderHostPermissionMap,
@@ -215,23 +212,14 @@ class TestListHostsAction:
         mock_vfolder_repository.get_allowed_hosts_for_listing = AsyncMock(
             return_value=VFolderHostPermissionMap()
         )
-        me = UserData(
-            user_id=user_uuid,
-            is_authorized=True,
-            is_admin=True,
-            is_superadmin=True,
-            role=UserRole.SUPERADMIN,
-            domain_name="default",
-            domain_id=DomainID(uuid.uuid4()),
-        )
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
             group_id=uuid.uuid4(),
             resource_policy={},
+            is_superadmin=True,
         )
-        with with_user_context(me):
-            await vfolder_service.list_hosts(action)
+        await vfolder_service.list_hosts(action)
 
         kwargs = mock_vfolder_repository.get_allowed_hosts_for_listing.call_args.kwargs
         assert kwargs["is_superadmin"] is True

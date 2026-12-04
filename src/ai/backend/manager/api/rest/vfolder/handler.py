@@ -466,6 +466,7 @@ class VFolderHandler:
                 domain_name=ctx.user_domain,
                 group_id=params.group_id,
                 resource_policy=resource_policy,
+                is_superadmin=ctx.is_superadmin,
             )
         )
 

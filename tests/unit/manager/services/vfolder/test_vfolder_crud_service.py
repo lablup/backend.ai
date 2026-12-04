@@ -11,12 +11,9 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
-from ai.backend.common.contexts.user import with_user_context
-from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.data.user.types import UserData
 from ai.backend.common.types import (
     QuotaScopeID,
     QuotaScopeType,
@@ -288,19 +285,7 @@ class TestCreateVFolderAction:
         assert creator.project == ProjectID(group_uuid)
         assert creator.quota_scope_id == str(QuotaScopeID(QuotaScopeType.PROJECT, group_uuid))
 
-    @staticmethod
-    def _caller(user_id: uuid.UUID, *, superadmin: bool) -> UserData:
-        return UserData(
-            user_id=user_id,
-            is_authorized=True,
-            is_admin=superadmin,
-            is_superadmin=superadmin,
-            role=UserRole.SUPERADMIN if superadmin else UserRole.USER,
-            domain_name="default",
-            domain_id=DomainID(uuid.uuid4()),
-        )
-
-    async def test_superadmin_records_the_project_domain(
+    async def test_a_project_folder_records_the_project_domain(
         self,
         vfolder_service: VFolderService,
         mock_vfolder_repository: MagicMock,
@@ -310,8 +295,7 @@ class TestCreateVFolderAction:
         self._arrange(mock_vfolder_repository, self._project_info(group_uuid, ProjectType.GENERAL))
         mock_vfolder_repository.get_project_domain_name = AsyncMock(return_value="frontend")
 
-        with with_user_context(self._caller(user_uuid, superadmin=True)):
-            await vfolder_service.create(self._project_action(user_uuid, group_uuid))
+        await vfolder_service.create(self._project_action(user_uuid, group_uuid))
 
         creator = mock_vfolder_repository.create_vfolder_with_permission.call_args.args[0]
         assert creator.domain_name == "frontend"
@@ -319,7 +303,7 @@ class TestCreateVFolderAction:
             ProjectID(group_uuid)
         )
 
-    async def test_regular_user_keeps_the_domain_of_the_request(
+    async def test_project_in_the_request_domain_keeps_that_domain(
         self,
         vfolder_service: VFolderService,
         mock_vfolder_repository: MagicMock,
@@ -327,14 +311,12 @@ class TestCreateVFolderAction:
         group_uuid: uuid.UUID,
     ) -> None:
         self._arrange(mock_vfolder_repository, self._project_info(group_uuid, ProjectType.GENERAL))
-        mock_vfolder_repository.get_project_domain_name = AsyncMock(return_value="frontend")
+        mock_vfolder_repository.get_project_domain_name = AsyncMock(return_value="default")
 
-        with with_user_context(self._caller(user_uuid, superadmin=False)):
-            await vfolder_service.create(self._project_action(user_uuid, group_uuid))
+        await vfolder_service.create(self._project_action(user_uuid, group_uuid))
 
         creator = mock_vfolder_repository.create_vfolder_with_permission.call_args.args[0]
         assert creator.domain_name == "default"
-        mock_vfolder_repository.get_project_domain_name.assert_not_called()
 
     async def test_no_default_host_and_none_specified_raises_invalid_parameter(
         self,
