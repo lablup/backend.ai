@@ -86,6 +86,7 @@ Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
 Install the version the ``typecheck`` group of ``pyproject.toml`` pins and run it over the whole tree
 or over the paths you work on.
 It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
+``pants check`` does not run ty, and CI runs ``ty check`` over the whole tree.
 
 .. code-block:: console
 
@@ -351,6 +352,7 @@ Then put the followings in ``.vimrc`` (or ``.nvimrc`` for NeoVim) in the build r
 
 When using CoC, run ``:CocInstall coc-basedpyright @yaegassy/coc-ruff`` and ``:CocLocalConfig`` after opening a file
 in the local working copy to initialize basedpyright functionalities.
+Register ty as a language server under the ``languageserver`` key to get its type checking.
 In the local configuration file (``.vim/coc-settings.json``), you may put the linter/formatter configurations
 just like VSCode (see `the official reference <https://www.npmjs.com/package/coc-pyright>`_,
 as basedpyright shares most configurations with pyright).
@@ -361,7 +363,14 @@ as basedpyright shares most configurations with pyright).
      "coc.preferences.formatOnType": true,
      "coc.preferences.formatOnSaveFiletypes": ["python"],
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
-     "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.18/lib/python3.13/site-packages"],
+     "languageserver": {
+       "ty": {
+         "command": "/abs/path/to/dist/lint-venv/bin/ty",  // absolute path
+         "args": ["server"],
+         "filetypes": ["python"],
+         "rootPatterns": ["pyproject.toml"],
+       },
+     },
      "python.linting.ruffEnabled": true,
      "python.linting.ruffPath": "dist/lint-venv/bin/ruff",
      "python.formatting.provider": "ruff",
@@ -374,7 +383,14 @@ as basedpyright shares most configurations with pyright).
      "coc.preferences.formatOnType": true,
      "coc.preferences.formatOnSaveFiletypes": ["python"],
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
-     "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.18/lib/python3.13/site-packages"],
+     "languageserver": {
+       "ty": {
+         "command": "/abs/path/to/dist/lint-venv/bin/ty",  // absolute path
+         "args": ["server"],
+         "filetypes": ["python"],
+         "rootPatterns": ["pyproject.toml"],
+       },
+     },
      "python.linting.ruffEnabled": false,  // delegate to coc-ruff
      "python.formatting.provider": "none",  // delegate to coc-ruff
      "pyright.organizeimports.provider": "none",  // delegate to coc-ruff
