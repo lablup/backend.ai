@@ -29,8 +29,11 @@ jobs:
         # Depth 2 holds `HEAD^1`, the revision `--base-ref` needs.
         fetch-depth: 2
         lfs: false
-    - name: Install uv
-      run: pip install uv
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: '0.13.12'
+        # Holds the ruff that `uvx ruff@RUFF_GRAPH_VERSION` runs.
+        cache-dependency-glob: .github/scripts/plan-ci-targets.py
     - name: Plan every unit and component test
       id: plan
       run: |
