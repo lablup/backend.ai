@@ -1,0 +1,14 @@
+PartialBulkFailure:
+  description: One entity a partial bulk operation named and did not process.
+  properties:
+    id:
+      description: ID of the entity the failed item named.
+      format: uuid
+      type: string
+    message:
+      description: Reason the item failed.
+      type: string
+  required:
+    - id
+    - message
+  type: object

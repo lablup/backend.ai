@@ -21,11 +21,110 @@ interface Node {
 }
 
 """
-Added in 24.09.0. Sort direction for ordering
+Added in 27.01.0. Sort direction for ordering
 """
 enum OrderDirection {
   ASC
   DESC
+}
+
+"""
+Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+"""
+input StringFilter {
+  contains: String = null
+  startsWith: String = null
+  endsWith: String = null
+  equals: String = null
+  notContains: String = null
+  notStartsWith: String = null
+  notEndsWith: String = null
+  notEquals: String = null
+  """
+  Contains (case-insensitive).
+  """
+  iContains: String = null
+  """
+  Starts with (case-insensitive).
+  """
+  iStartsWith: String = null
+  """
+  Ends with (case-insensitive).
+  """
+  iEndsWith: String = null
+  """
+  Exact match (case-insensitive).
+  """
+  iEquals: String = null
+  """
+  Does not contain (case-insensitive).
+  """
+  iNotContains: String = null
+  """
+  Does not start with (case-insensitive).
+  """
+  iNotStartsWith: String = null
+  """
+  Does not end with (case-insensitive).
+  """
+  iNotEndsWith: String = null
+  """
+  Not an exact match (case-insensitive).
+  """
+  iNotEquals: String = null
+  """
+  Value is in the provided list (case-sensitive).
+  """
+  in: [String!] = null
+  """
+  Value is not in the provided list (case-sensitive).
+  """
+  notIn: [String!] = null
+  """
+  Value is in the provided list (case-insensitive).
+  """
+  iIn: [String!] = null
+  """
+  Value is not in the provided list (case-insensitive).
+  """
+  iNotIn: [String!] = null
+}
+
+"""
+Added in 27.01.0. Filter for UUID fields.
+"""
+input UUIDFilter {
+  equals: UUID = null
+  """
+  Value is in the provided list.
+  """
+  in: [UUID!] = null
+  notEquals: UUID = null
+  notIn: [UUID!] = null
+}
+
+"""
+Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
+"""
+input DateTimeFilter {
+  before: DateTime = null
+  after: DateTime = null
+  equals: DateTime = null
+  notEquals: DateTime = null
+}
+
+"""
+Added in 27.01.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
 }
 
 type Query {

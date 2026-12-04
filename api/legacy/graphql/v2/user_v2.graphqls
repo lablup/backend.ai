@@ -597,7 +597,7 @@ type UserV2 implements Node @key(fields: "id") {
   """
   The domain this user belongs to.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Projects this user is a member of.
   """
@@ -986,4 +986,12 @@ extend type Query {
   Added in 26.10.0. Get the number of sessions the current user is running.
   """
   myConcurrency: UserConcurrency!
+}
+
+"""
+Added in 26.2.0. Nested filter for the domain a user belongs to. Filters users whose domain matches all specified conditions.
+"""
+input UserDomainNestedFilter {
+  name: StringFilter = null
+  isActive: Boolean = null
 }

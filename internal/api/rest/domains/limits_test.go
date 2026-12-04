@@ -1,0 +1,206 @@
+package domainsrest_test
+
+import (
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/rest/domains/gen"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+)
+
+// tagLimits returns the min and max of a validate tag value.
+func tagLimits(t *testing.T, tag string) (lo, hi int) {
+	t.Helper()
+	for _, tok := range strings.Split(tag, ",") {
+		name, val, _ := strings.Cut(tok, "=")
+		if name != "min" && name != "max" {
+			continue
+		}
+		n, err := strconv.Atoi(val)
+		if err != nil {
+			t.Fatalf("tag %q: %v", tag, err)
+		}
+		if name == "min" {
+			lo = n
+		} else {
+			hi = n
+		}
+	}
+	return lo, hi
+}
+
+// The name of a domain is an entity.DomainName. The length limit of the schema, which
+// code generation puts in the validate tag, is the limit of its Parse function.
+func TestNameLimitEqualsTheGoConstant(t *testing.T) {
+	for name, typ := range map[string]reflect.Type{
+		"create": reflect.TypeFor[gen.CreateDomainInput](),
+		"update": reflect.TypeFor[gen.UpdateDomainInput](),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ok := typ.FieldByName("Name")
+			if !ok {
+				t.Fatal("no Name field")
+			}
+			lo, hi := tagLimits(t, f.Tag.Get("validate"))
+			if lo != 1 || hi != entity.MaxDomainNameLength {
+				t.Fatalf("validate tag %q: min=%d max=%d, want min=1 max=%d (entity.MaxDomainNameLength)", f.Tag.Get("validate"), lo, hi, entity.MaxDomainNameLength)
+			}
+			if _, err := entity.ParseDomainName(strings.Repeat("a", hi)); err != nil {
+				t.Fatalf("a name of the tag maximum is rejected by ParseDomainName: %v", err)
+			}
+			if _, err := entity.ParseDomainName(strings.Repeat("a", hi+1)); err == nil {
+				t.Fatal("a name over the tag maximum is accepted by ParseDomainName")
+			}
+		})
+	}
+}
+
+// distinctIDs returns n different ids.
+func distinctIDs(n int) []uuid.UUID {
+	ids := make([]uuid.UUID, n)
+	for i := range ids {
+		ids[i] = uuid.MustParse(fmt.Sprintf("0192f4a0-0000-7000-8000-%012d", i+1))
+	}
+	return ids
+}
+
+// distinctItems returns n update items with different ids.
+func distinctItems(n int) []gen.PartialBulkUpdateDomainItemInput {
+	items := make([]gen.PartialBulkUpdateDomainItemInput, n)
+	for i, id := range distinctIDs(n) {
+		items[i] = gen.PartialBulkUpdateDomainItemInput{Id: id}
+	}
+	return items
+}
+
+// A partial bulk request takes at most 100 ids or items.
+func TestPartialBulkInputsMaximum(t *testing.T) {
+	cases := []struct {
+		name string
+		in   any
+		ok   bool
+	}{
+		{"delete 100", gen.PartialBulkDeleteDomainInput{Ids: distinctIDs(100)}, true},
+		{"delete 101", gen.PartialBulkDeleteDomainInput{Ids: distinctIDs(101)}, false},
+		{"restore 100", gen.PartialBulkRestoreDomainInput{Ids: distinctIDs(100)}, true},
+		{"restore 101", gen.PartialBulkRestoreDomainInput{Ids: distinctIDs(101)}, false},
+		{"purge 100", gen.PartialBulkPurgeDomainInput{Ids: distinctIDs(100)}, true},
+		{"purge 101", gen.PartialBulkPurgeDomainInput{Ids: distinctIDs(101)}, false},
+		{"update 100", gen.PartialBulkUpdateDomainInput{Items: distinctItems(100)}, true},
+		{"update 101", gen.PartialBulkUpdateDomainInput{Items: distinctItems(101)}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
+// The partial bulk requests take at least one id, a domain at most once, and check the
+// update input of each item.
+func TestPartialBulkInputs(t *testing.T) {
+	a := uuid.MustParse("0192f4a0-0000-7000-8000-000000000001")
+	b := uuid.MustParse("0192f4a0-0000-7000-8000-000000000002")
+	ok := "new-name"
+	long := strings.Repeat("a", entity.MaxDomainNameLength+1)
+	cases := []struct {
+		name string
+		in   any
+		ok   bool
+	}{
+		{"delete one", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a}}, true},
+		{"delete two", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a, b}}, true},
+		{"delete empty", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{}}, false},
+		{"delete unset", gen.PartialBulkDeleteDomainInput{}, false},
+		{"delete repeats an id", gen.PartialBulkDeleteDomainInput{Ids: []uuid.UUID{a, b, a}}, false},
+		{"restore empty", gen.PartialBulkRestoreDomainInput{Ids: []uuid.UUID{}}, false},
+		{"restore repeats an id", gen.PartialBulkRestoreDomainInput{Ids: []uuid.UUID{a, a}}, false},
+		{"purge one", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{a}}, true},
+		{"purge empty", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{}}, false},
+		{"purge repeats an id", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{b, b}}, false},
+		{"update one", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: gen.UpdateDomainInput{Name: &ok}}}}, true},
+		{"update two", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a}, {Id: b}}}, true},
+		{"update empty", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{}}, false},
+		{"update repeats an id", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a}, {Id: a, Input: gen.UpdateDomainInput{Name: &ok}}}}, false},
+		{"update with a name over the limit", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: gen.UpdateDomainInput{Name: &long}}}}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct(%+v) = %v, want ok=%v", c.in, err, c.ok)
+			}
+		})
+	}
+}
+
+// An empty desiredState list matches nothing, so the filter rejects it.
+func TestFilterRejectsEmptyDesiredState(t *testing.T) {
+	ready := gen.DomainDesiredState("ready")
+	cases := []struct {
+		name string
+		in   gen.AdminDomainFilter
+		ok   bool
+	}{
+		{"unset", gen.AdminDomainFilter{}, true},
+		{"one", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{ready}}, true},
+		{"empty", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{}}, false},
+		{"AND of one", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{{}}}, true},
+		{"empty AND", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{}}, false},
+		{"empty OR", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{}}, false},
+		{"empty NOT", gen.AdminDomainFilter{NOT: &[]gen.AdminDomainFilter{}}, false},
+		{"empty desired state in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{{DesiredState: &[]gen.DomainDesiredState{}}}}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct(%+v) = %v, want ok=%v", c.in, err, c.ok)
+			}
+		})
+	}
+}
+
+// DomainFilter, the filter a nested list takes, rejects an empty desiredState as well.
+func TestDomainFilterRejectsEmptyDesiredState(t *testing.T) {
+	v := validate.New()
+	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{}}); err == nil {
+		t.Fatal("an empty desired_state passed")
+	}
+	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{"ready"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The order input accepts exactly one key. gqlparser does not check that for a value sent
+// in a variable, so the validate tags do: one field set passes, none and two fail.
+func TestOrderByAcceptsExactlyOneKey(t *testing.T) {
+	asc := gen.Asc
+	cases := []struct {
+		name string
+		in   gen.DomainOrderBy
+		ok   bool
+	}{
+		{"none", gen.DomainOrderBy{}, false},
+		{"one", gen.DomainOrderBy{Name: &asc}, true},
+		{"two", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc}, false},
+		{"all", gen.DomainOrderBy{Name: &asc, CreatedAt: &asc, UpdatedAt: &asc}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := v.Struct(c.in); (err == nil) != c.ok {
+				t.Fatalf("Struct(%+v) = %v, want ok=%v", c.in, err, c.ok)
+			}
+		})
+	}
+}

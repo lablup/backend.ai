@@ -49,8 +49,8 @@ type FrameOwnerInput struct {
 
 // FramePage defines model for FramePage.
 type FramePage struct {
-	Nodes      []Frame `json:"nodes"`
-	TotalCount int     `json:"totalCount"`
+	Items      []Frame `json:"items"`
+	TotalCount int     `json:"total_count"`
 }
 
 // FramePartInput defines model for FramePartInput.

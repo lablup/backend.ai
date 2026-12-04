@@ -879,7 +879,7 @@ type SessionV2 implements Node {
   """
   Added in 26.3.0. The domain this session belongs to.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Added in 26.3.0. The user who owns this session.
   """

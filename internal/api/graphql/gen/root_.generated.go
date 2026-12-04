@@ -28,6 +28,11 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	PartialBulkFailure struct {
+		ID      func(childComplexity int) int
+		Message func(childComplexity int) int
+	}
+
 	Query struct {
 		Node  func(childComplexity int, id string) int
 		Nodes func(childComplexity int, ids []string) int
@@ -47,6 +52,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "PartialBulkFailure.id":
+		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.ID(childComplexity), true
+	case "PartialBulkFailure.message":
+		if e.ComplexityRoot.PartialBulkFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkFailure.Message(childComplexity), true
 
 	case "Query.node":
 		if e.ComplexityRoot.Query.Node == nil {
@@ -79,7 +97,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	opCtx := graphql.GetOperationContext(ctx)
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
-		return graphql.NewInputUnmarshalerIndex()
+		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
+			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
+		)
 	}
 	first := true
 
@@ -163,11 +185,110 @@ interface Node {
 }
 
 """
-Added in 24.09.0. Sort direction for ordering
+Added in 27.01.0. Sort direction for ordering
 """
 enum OrderDirection {
   ASC
   DESC
+}
+
+"""
+Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+"""
+input StringFilter {
+  contains: String = null
+  startsWith: String = null
+  endsWith: String = null
+  equals: String = null
+  notContains: String = null
+  notStartsWith: String = null
+  notEndsWith: String = null
+  notEquals: String = null
+  """
+  Contains (case-insensitive).
+  """
+  iContains: String = null
+  """
+  Starts with (case-insensitive).
+  """
+  iStartsWith: String = null
+  """
+  Ends with (case-insensitive).
+  """
+  iEndsWith: String = null
+  """
+  Exact match (case-insensitive).
+  """
+  iEquals: String = null
+  """
+  Does not contain (case-insensitive).
+  """
+  iNotContains: String = null
+  """
+  Does not start with (case-insensitive).
+  """
+  iNotStartsWith: String = null
+  """
+  Does not end with (case-insensitive).
+  """
+  iNotEndsWith: String = null
+  """
+  Not an exact match (case-insensitive).
+  """
+  iNotEquals: String = null
+  """
+  Value is in the provided list (case-sensitive).
+  """
+  in: [String!] = null
+  """
+  Value is not in the provided list (case-sensitive).
+  """
+  notIn: [String!] = null
+  """
+  Value is in the provided list (case-insensitive).
+  """
+  iIn: [String!] = null
+  """
+  Value is not in the provided list (case-insensitive).
+  """
+  iNotIn: [String!] = null
+}
+
+"""
+Added in 27.01.0. Filter for UUID fields.
+"""
+input UUIDFilter {
+  equals: UUID = null
+  """
+  Value is in the provided list.
+  """
+  in: [UUID!] = null
+  notEquals: UUID = null
+  notIn: [UUID!] = null
+}
+
+"""
+Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
+"""
+input DateTimeFilter {
+  before: DateTime = null
+  after: DateTime = null
+  equals: DateTime = null
+  notEquals: DateTime = null
+}
+
+"""
+Added in 27.01.0. One entity a partial bulk operation named and did not process.
+"""
+type PartialBulkFailure {
+  """
+  ID of the entity the failed item named.
+  """
+  id: UUID!
+  """
+  Reason the item failed.
+  """
+  message: String!
 }
 
 type Query {
