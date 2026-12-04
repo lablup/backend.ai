@@ -136,12 +136,14 @@ class KeyPairResourcePolicy(graphene.ObjectType):
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(
                 keypairs.c.user
                 == (
-                    sa.select(keypairs.c.user)
+                    sa
+                    .select(keypairs.c.user)
                     .select_from(keypairs)
                     .where(keypairs.c.access_key == access_key)
                     .as_scalar()
@@ -162,7 +164,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):
         names: Sequence[str],
     ) -> Sequence[KeyPairResourcePolicy | None]:
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(keypair_resource_policies)
             .where(keypair_resource_policies.c.name.in_(names))
             .order_by(keypair_resource_policies.c.name)
@@ -190,7 +193,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(
                 (keypair_resource_policies.c.name.in_(names))
@@ -220,7 +224,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(keypairs.c.access_key.in_(access_keys))
             .order_by(keypair_resource_policies.c.name)
@@ -505,7 +510,8 @@ class UserResourcePolicy(graphene.ObjectType):
         names: Sequence[str],
     ) -> Sequence[UserResourcePolicy | None]:
         query = (
-            sa.select(UserResourcePolicyRow)
+            sa
+            .select(UserResourcePolicyRow)
             .where(user_resource_policies.c.name.in_(names))
             .order_by(user_resource_policies.c.name)
         )
@@ -528,7 +534,8 @@ class UserResourcePolicy(graphene.ObjectType):
         from ai.backend.manager.models.user.row import UserRow
 
         query = (
-            sa.select(UserRow)
+            sa
+            .select(UserRow)
             .where(UserRow.uuid.in_(user_uuids))
             .options(selectinload(UserRow.resource_policy_row))
             .order_by(UserRow.resource_policy)
@@ -770,7 +777,8 @@ class ProjectResourcePolicy(graphene.ObjectType):
         names: Sequence[str],
     ) -> Sequence[ProjectResourcePolicy | None]:
         query = (
-            sa.select(ProjectResourcePolicyRow)
+            sa
+            .select(ProjectResourcePolicyRow)
             .where(project_resource_policies.c.name.in_(names))
             .order_by(project_resource_policies.c.name)
         )
@@ -793,7 +801,8 @@ class ProjectResourcePolicy(graphene.ObjectType):
         from ai.backend.manager.models.project.row import ProjectRow
 
         query = (
-            sa.select(ProjectRow)
+            sa
+            .select(ProjectRow)
             .where(ProjectRow.id.in_(project_uuids))
             .order_by(ProjectRow.resource_policy)
             .options(selectinload(ProjectRow.resource_policy_row))

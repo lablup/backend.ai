@@ -197,6 +197,9 @@ if TYPE_CHECKING:
 
 log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
+# Session names that a session creation request may not use.
+RESERVED_SESSION_NAMES: Final[frozenset[str]] = frozenset({"from-template"})
+
 
 def _validate_creation_config(
     api_version: tuple[int, str],
@@ -689,7 +692,7 @@ class SessionHandler:
         request = ctx.request
         params = body.parsed
 
-        if params.session_name in ["from-template"]:
+        if params.session_name in RESERVED_SESSION_NAMES:
             raise InvalidAPIParameters(
                 f"Requested session ID {params.session_name} is reserved word"
             )

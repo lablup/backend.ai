@@ -98,7 +98,8 @@ class TestServiceCatalogPagination:
             registered_at = _NEWER if index % 2 else _OLDER
             async with database.begin_session() as db_sess:
                 await db_sess.execute(
-                    sa.update(ServiceCatalogRow)
+                    sa
+                    .update(ServiceCatalogRow)
                     .where(ServiceCatalogRow.id == service_id)
                     .values(registered_at=registered_at)
                 )

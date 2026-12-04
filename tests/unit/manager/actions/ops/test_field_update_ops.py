@@ -364,7 +364,8 @@ class TestTarget:
         """target-4: the default keypair is not deactivated."""
         keypair_id = await _seed_default_keypair(ops_db, actors)
         processor = (
-            harness.group(UserEntityType())
+            harness
+            .group(UserEntityType())
             .field_group(
                 FieldGroupMeta(KeyPairFieldType()),
                 KeyPairData,

@@ -102,13 +102,15 @@ async def _presets(db: ExtendedAsyncSAEngine) -> dict[str, tuple[Any, ...]]:
 async def _members_of(db: ExtendedAsyncSAEngine, scope_type: EntityType, scope_id: Any) -> set[str]:
     """The resource presets the scope holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == scope_type, VirtualEntityRow.entity_id == scope_id)
         .scalar_subquery()
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,
@@ -173,7 +175,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ResourcePresetRow)
+                sa
+                .update(ResourcePresetRow)
                 .where(ResourcePresetRow.id == small_preset_id)
                 .values(shared_memory=None)
             )
@@ -198,7 +201,8 @@ class TestApply:
         presets = await _presets(db)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ResourcePresetRow)
+                sa
+                .update(ResourcePresetRow)
                 .where(ResourcePresetRow.id == small_preset_id)
                 .values(
                     name="renamed",
@@ -221,7 +225,8 @@ class TestApply:
         await SeedApplier(repository).apply(bound_plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ResourcePresetRow)
+                sa
+                .update(ResourcePresetRow)
                 .where(ResourcePresetRow.id == _BOUND_PRESET_ID)
                 .values(scaling_group_name="other")
             )

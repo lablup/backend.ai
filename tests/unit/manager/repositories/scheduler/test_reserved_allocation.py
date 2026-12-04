@@ -552,7 +552,8 @@ class TestReservedOnlyRelease:
         # SCHEDULED -> CREATING (RUNNING requires PREPARED/CREATING source status).
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(KernelRow.id == kernel_id)
                 .values(status=KernelStatus.CREATING)
             )

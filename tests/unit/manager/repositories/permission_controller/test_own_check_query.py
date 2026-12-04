@@ -327,9 +327,11 @@ def _previous_statement(
     roles = RoleRow.__table__
     user_roles = UserRoleRow.__table__
     return (
-        sa.select(member.c.entity_id, perm.c.permission, sb.c.permission_cap.label("scope_cap"))
+        sa
+        .select(member.c.entity_id, perm.c.permission, sb.c.permission_cap.label("scope_cap"))
         .select_from(
-            em.join(member, member.c.id == em.c.member_entity_id)
+            em
+            .join(member, member.c.id == em.c.member_entity_id)
             .join(sb, sb.c.virtual_entity_id == em.c.virtual_entity_id)
             .join(scope, scope.c.id == sb.c.scope_entity_id)
             .join(

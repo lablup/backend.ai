@@ -61,7 +61,8 @@ def upgrade() -> None:
     for offset in range(0, kernel_cnt, PAGE_SIZE):
         session_agent_ids_map: dict[Any, set[Any]] = defaultdict(set)
         session_id_query = (
-            sa.select(sa.distinct(kernels.c.session_id))
+            sa
+            .select(sa.distinct(kernels.c.session_id))
             .where(kernels.c.agent.is_not(None))
             .order_by(kernels.c.session_id)
             .offset(offset)
@@ -74,7 +75,8 @@ def upgrade() -> None:
             session_agent_ids_map[row.session_id].add(row.agent)
         if session_agent_ids_map:
             conn.execute(
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .values({"agent_ids": bindparam("agent_ids")})
                 .where(SessionRow.id == bindparam("b_session_id")),
                 [

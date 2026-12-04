@@ -67,8 +67,9 @@ async def container_resolver_middleware(
         containers = await docker.containers.list(filters=filters)
     target_container = list(
         filter(
-            lambda x: x["NetworkSettings"]["Networks"].get("bridge", {}).get("IPAddress")
-            == container_ip,
+            lambda x: (
+                x["NetworkSettings"]["Networks"].get("bridge", {}).get("IPAddress") == container_ip
+            ),
             containers,
         )
     )

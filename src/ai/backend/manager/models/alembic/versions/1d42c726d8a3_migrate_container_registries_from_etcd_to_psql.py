@@ -340,7 +340,8 @@ def insert_registry_id_to_images() -> None:
 
     if registry_infos:
         insert_registry_id_query = (
-            sa.update(images_table)
+            sa
+            .update(images_table)
             .values(registry_id=sa.bindparam("registry_id"))
             .where(images_table.c.name.startswith(sa.bindparam("registry_name_and_project")))
         )
@@ -408,13 +409,15 @@ def insert_registry_id_to_images_with_missing_registry_id() -> None:
         registry_info_dict["project"] = project
 
         registry_id = db_connection.execute(
-            sa.insert(ContainerRegistryRow)
+            sa
+            .insert(ContainerRegistryRow)
             .values(**registry_info_dict)
             .returning(ContainerRegistryRow.id)
         ).scalar_one()
 
         db_connection.execute(
-            sa.update(images_table)
+            sa
+            .update(images_table)
             .values(registry_id=registry_id)
             .where(
                 images_table.c.name.startswith(f"{registry_name}/{project}")
@@ -470,13 +473,15 @@ def mark_local_images_with_missing_registry_id() -> None:
 
     if not local_registry_id:
         local_registry_id = db_connection.execute(
-            sa.insert(ContainerRegistryRow)
+            sa
+            .insert(ContainerRegistryRow)
             .values(**local_registry_info)
             .returning(ContainerRegistryRow.id)
         ).scalar_one()
 
     db_connection.execute(
-        sa.update(images_table)
+        sa
+        .update(images_table)
         .values(
             registry_id=local_registry_id,
             is_local=True,

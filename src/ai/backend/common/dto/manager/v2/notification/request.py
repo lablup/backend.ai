@@ -121,19 +121,19 @@ class CreateNotificationChannelInput(BaseRequestModel):
 class UpdateNotificationChannelInput(BaseRequestModel):
     """Input for updating a notification channel."""
 
-    name: str | None | Unset = Field(default=UNSET, description="Updated channel name")
-    description: str | None | Unset = Field(
+    name: str | Unset | None = Field(default=UNSET, description="Updated channel name")
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated channel description. Omit to leave unchanged; null clears.",
     )
-    spec: NotificationChannelSpecInputDTO | None | Unset = Field(
+    spec: NotificationChannelSpecInputDTO | Unset | None = Field(
         default=UNSET, description="Updated channel specification"
     )
-    enabled: bool | None | Unset = Field(default=UNSET, description="Updated enabled status")
+    enabled: bool | Unset | None = Field(default=UNSET, description="Updated enabled status")
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()
@@ -193,21 +193,21 @@ class CreateNotificationRuleInput(BaseRequestModel):
 class UpdateNotificationRuleInput(BaseRequestModel):
     """Input for updating a notification rule."""
 
-    name: str | None | Unset = Field(default=UNSET, description="Updated rule name")
-    description: str | None | Unset = Field(
+    name: str | Unset | None = Field(default=UNSET, description="Updated rule name")
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated rule description. Omit to leave unchanged; null clears.",
     )
-    message_template: str | None | Unset = Field(
+    message_template: str | Unset | None = Field(
         default=UNSET,
         max_length=65536,
         description="Updated message template (max 64KB)",
     )
-    enabled: bool | None | Unset = Field(default=UNSET, description="Updated enabled status")
+    enabled: bool | Unset | None = Field(default=UNSET, description="Updated enabled status")
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()

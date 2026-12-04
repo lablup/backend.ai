@@ -1100,7 +1100,7 @@ class KubernetesAgent(
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         raise NotImplementedError
 

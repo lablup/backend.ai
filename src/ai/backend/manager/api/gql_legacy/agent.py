@@ -659,7 +659,8 @@ async def _query_domain_groups_by_ak(
     domain_name: str | None,
 ) -> tuple[str, UserID, list[ProjectID]]:
     user_query = (
-        sa.select(users.c.uuid, users.c.domain_name)
+        sa
+        .select(users.c.uuid, users.c.domain_name)
         .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
         .where(keypairs.c.access_key == access_key)
     )
@@ -669,7 +670,8 @@ async def _query_domain_groups_by_ak(
     user_domain = domain_name if domain_name is not None else row.domain_name
     membership = user_scope_membership_query(ProjectEntityType(), row.uuid).subquery()
     query = (
-        sa.select(membership.c.scope_id)
+        sa
+        .select(membership.c.scope_id)
         .select_from(sa.join(membership, groups, membership.c.scope_id == groups.c.id))
         .where(groups.c.domain_name == user_domain)
     )
@@ -760,7 +762,8 @@ class AgentSummary(graphene.ObjectType):
         scaling_group: str | None = None,
     ) -> Sequence[Self | None]:
         query = (
-            sa.select(AgentRow)
+            sa
+            .select(AgentRow)
             .where(AgentRow.id.in_(agent_ids))
             .options(
                 sa.orm.selectinload(AgentRow.agent_resource_rows).joinedload(

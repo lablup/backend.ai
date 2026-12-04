@@ -61,7 +61,8 @@ def _kernel_join() -> Any:
 def _as_slots(value_by_slot: Any) -> ColumnElement[ResourceSlot]:
     """Fold a (slot_name, value) selectable into a ``ResourceSlot``-typed scalar subquery."""
     return sa.type_coerce(
-        sa.select(
+        sa
+        .select(
             sa.func.coalesce(
                 sa.func.jsonb_object_agg(
                     value_by_slot.c.slot_name, sa.cast(value_by_slot.c.value, sa.Text)
@@ -79,7 +80,8 @@ def _kernel_slots_expr(
     value_column: ColumnElement[Any], kernel_id: _OwnerIdColumn
 ) -> ColumnElement[ResourceSlot]:
     return _as_slots(
-        sa.select(
+        sa
+        .select(
             ResourceAllocationRow.slot_name.label("slot_name"),
             value_column.label("value"),
         )
@@ -95,7 +97,8 @@ def _session_slots_expr(
     value_column: ColumnElement[Any], session_id: _OwnerIdColumn
 ) -> ColumnElement[ResourceSlot]:
     return _as_slots(
-        sa.select(
+        sa
+        .select(
             ResourceAllocationRow.slot_name.label("slot_name"),
             value_column.label("value"),
         )
@@ -167,7 +170,8 @@ async def batch_load_kernel_allocations(
     if not kernel_ids:
         return {}
     stmt = (
-        sa.select(
+        sa
+        .select(
             ResourceAllocationRow.kernel_id.label("kernel_id"),
             ResourceAllocationRow.slot_name.label("slot_name"),
             _requested_value().label("requested"),
@@ -189,7 +193,8 @@ async def batch_load_session_allocations(
     if not session_ids:
         return {}
     stmt = (
-        sa.select(
+        sa
+        .select(
             KernelRow.session_id.label("session_id"),
             ResourceAllocationRow.slot_name.label("slot_name"),
             _requested_value().label("requested"),

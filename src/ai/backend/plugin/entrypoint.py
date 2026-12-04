@@ -32,7 +32,7 @@ def scan_entrypoints(
             continue
         if match_plugin_list(entrypoint.value, blocklist):
             continue
-        if existing_entrypoint := existing_names.get(entrypoint.name, None):
+        if existing_entrypoint := existing_names.get(entrypoint.name):
             if existing_entrypoint.value == entrypoint.value:
                 # Allow if the same plugin is scanned multiple times.
                 # This may happen if:

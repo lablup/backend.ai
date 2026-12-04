@@ -235,7 +235,8 @@ class V2WriteOpsBase(V2OpsBase):
         if not guards:
             return
         stmt = (
-            sa.select(*[guard.condition().label(f"guard_{i}") for i, guard in enumerate(guards)])
+            sa
+            .select(*[guard.condition().label(f"guard_{i}") for i, guard in enumerate(guards)])
             .select_from(row_class.__table__)
             .where(id_column == id_value)
         )
@@ -325,7 +326,8 @@ class V2WriteOpsBase(V2OpsBase):
         """The row holding the ``index_elements`` values an insert named."""
         table = row_class.__table__
         stmt = (
-            sa.select(row_class)
+            sa
+            .select(row_class)
             .where(*(table.c[column] == insert_values[column] for column in index_elements))
             .execution_options(populate_existing=True)
         )
@@ -381,7 +383,8 @@ class V2WriteOpsBase(V2OpsBase):
             sub = selecting.subquery()
             pk_subquery = sa.select(*[sub.c[pk.key] for pk in pk_columns]).limit(batch_size)
             stmt = (
-                sa.delete(table)
+                sa
+                .delete(table)
                 .where(sa.tuple_(*pk_columns).in_(pk_subquery))
                 .returning(*table.columns)
             )

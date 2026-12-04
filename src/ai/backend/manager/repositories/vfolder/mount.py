@@ -79,7 +79,7 @@ def _normalize_mount_subpath(raw_subpath: str | None) -> str:
     Python ≥ 3.12, so the ``is_relative_to`` shorthand cannot be used
     as the escape guard — the explicit checks below are required.
     """
-    candidate = raw_subpath if raw_subpath else "."
+    candidate = raw_subpath or "."
     normed = os.path.normpath(candidate)
     if normed == ".." or normed.startswith("../") or PurePosixPath(normed).is_absolute():
         raise InvalidAPIParameters(
@@ -133,7 +133,8 @@ async def query_reachable_vfolders(
     project_id = ProjectID(user_scope.group_id)
     rows = (
         await conn.execute(
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .where(conditions, sa.or_(*(scope.to_condition()() for scope in scopes)))
             .order_by(
                 ConditionOrder(membership.reached_by(ProjectEntityType(), project_id)).first(),

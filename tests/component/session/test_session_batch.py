@@ -141,7 +141,8 @@ class TestSessionStartService:
         # Set wsproxy_addr on scaling group
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=wsproxy_addr)
             )
@@ -159,7 +160,8 @@ class TestSessionStartService:
         ]
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=service_ports,

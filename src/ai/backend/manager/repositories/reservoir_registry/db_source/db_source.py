@@ -30,7 +30,8 @@ class ReservoirDBSource:
     ) -> ReservoirRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(ReservoirRegistryRow)
+                sa
+                .select(ReservoirRegistryRow)
                 .where(ReservoirRegistryRow.id == reservoir_id)
                 .options(selectinload(ReservoirRegistryRow.meta))
             )
@@ -47,7 +48,8 @@ class ReservoirDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             result = await db_session.execute(
-                sa.select(ReservoirRegistryRow)
+                sa
+                .select(ReservoirRegistryRow)
                 .where(ReservoirRegistryRow.id.in_(reservoir_ids))
                 .options(selectinload(ReservoirRegistryRow.meta))
             )
@@ -57,7 +59,8 @@ class ReservoirDBSource:
     async def get_registry_data_by_name(self, name: str) -> ReservoirRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRegistryRow)
+                sa
+                .select(ArtifactRegistryRow)
                 .where(ArtifactRegistryRow.name == name)
                 .options(
                     selectinload(ArtifactRegistryRow.reservoir_registries).selectinload(
@@ -79,7 +82,8 @@ class ReservoirDBSource:
     ) -> ReservoirRegistryData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRow)
+                sa
+                .select(ArtifactRow)
                 .where(ArtifactRow.id == artifact_id)
                 .options(
                     selectinload(ArtifactRow.reservoir_registry).selectinload(

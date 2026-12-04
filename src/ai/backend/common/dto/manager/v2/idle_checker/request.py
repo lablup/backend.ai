@@ -88,23 +88,23 @@ class CreateIdleCheckerInput(BaseRequestModel):
 
 class UpdateIdleCheckerInput(BaseRequestModel):
     id: IdleCheckerID = Field(description="Idle checker ID to update.")
-    name: String128 | None | Unset = Field(
+    name: String128 | Unset | None = Field(
         default=UNSET,
         description="Updated name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    target_session_types: NonEmptyList[SessionTypes] | None | Unset = Field(
+    target_session_types: NonEmptyList[SessionTypes] | Unset | None = Field(
         default=UNSET,
         description="Updated target session types. Omit to leave unchanged.",
     )
-    initial_grace_period_seconds: NonNegativeInt | None | Unset = Field(
+    initial_grace_period_seconds: NonNegativeInt | Unset | None = Field(
         default=UNSET,
         description="Updated initial grace period in seconds. Omit to leave unchanged.",
     )
-    checker_spec: IdleCheckerSpecInputDTO | None | Unset = Field(
+    checker_spec: IdleCheckerSpecInputDTO | Unset | None = Field(
         default=UNSET,
         description="Updated checker specification. Omit to leave unchanged.",
     )

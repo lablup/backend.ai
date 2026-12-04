@@ -70,7 +70,8 @@ class ProjectUpserter(EntityUpserter[ProjectRow, ProjectData]):
         which the column refuses."""
         return {
             "id": self.id,
-            "domain_name": sa.select(DomainRow.name)
+            "domain_name": sa
+            .select(DomainRow.name)
             .where(DomainRow.id == self.domain_id)
             .scalar_subquery(),
             "type": self.project_type,
@@ -87,7 +88,8 @@ class ProjectUpserter(EntityUpserter[ProjectRow, ProjectData]):
     def _values(self) -> dict[str, Any]:
         return {
             "name": self.name,
-            "resource_policy": sa.select(ProjectResourcePolicyRow.name)
+            "resource_policy": sa
+            .select(ProjectResourcePolicyRow.name)
             .where(ProjectResourcePolicyRow.uuid == self.resource_policy_id)
             .scalar_subquery(),
             "description": self.description,

@@ -46,7 +46,8 @@ class EtcdConfigDBSource:
         """Get the set of available slot keys from alive, schedulable agents in a scaling group."""
         async with self._db.begin_readonly_session() as db_sess:
             result = await db_sess.scalars(
-                sa.select(AgentResourceRow.slot_name)
+                sa
+                .select(AgentResourceRow.slot_name)
                 .select_from(
                     sa.join(AgentResourceRow, AgentRow, AgentResourceRow.agent_id == AgentRow.id)
                 )

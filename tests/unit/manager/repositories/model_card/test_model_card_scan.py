@@ -363,7 +363,8 @@ class TestModelCardScanResourceRequirements:
         async with db.begin_readonly_session() as sess:
             rows = (
                 await sess.execute(
-                    sa.select(scope.c.entity_type, scope.c.entity_id)
+                    sa
+                    .select(scope.c.entity_type, scope.c.entity_id)
                     .select_from(EntityMembershipRow)
                     .join(scope, scope.c.id == EntityMembershipRow.virtual_entity_id)
                     .join(node, node.c.id == EntityMembershipRow.member_entity_id)
@@ -436,7 +437,8 @@ class TestModelCardScanResourceRequirements:
             ).scalar_one()
             count = (
                 await sess.execute(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(ModelCardResourceRequirementRow)
                     .where(ModelCardResourceRequirementRow.model_card_id == card_id)
                 )

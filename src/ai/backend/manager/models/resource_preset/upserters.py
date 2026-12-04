@@ -81,7 +81,8 @@ class ResourcePresetUpserter(EntityUpserter[ResourcePresetRow, ResourcePresetDat
         if self.resource_group_id is None:
             return None
         return (
-            sa.select(ResourceGroupRow.name)
+            sa
+            .select(ResourceGroupRow.name)
             .where(ResourceGroupRow.id == self.resource_group_id)
             .scalar_subquery()
         )

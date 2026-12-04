@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import json
 import uuid
 
@@ -13,14 +13,14 @@ def test_encode() -> None:
     assert '"78bd79c7-214b-4ec6-9a22-3461785bced6"' in ret
     ret = json.dumps(
         {
-            "x": datetime.datetime(
+            "x": dt.datetime(
                 year=2000,
                 month=1,
                 day=1,
                 hour=11,
                 minute=30,
                 second=22,
-                tzinfo=datetime.UTC,
+                tzinfo=dt.UTC,
             )
         },
         cls=ExtendedJSONEncoder,

@@ -23,7 +23,8 @@ class KernelGroupResourceSlotOwnerLookup(FieldOwnerLookup[KernelGroupResourceSlo
         self, field_ids: Sequence[KernelGroupResourceSlotID]
     ) -> sa.sql.Select[tuple[KernelGroupResourceSlotID, SessionID]]:
         return (
-            sa.select(KernelGroupResourceSlotRow.id, KernelGroupRow.session_id)
+            sa
+            .select(KernelGroupResourceSlotRow.id, KernelGroupRow.session_id)
             .join(KernelGroupRow, KernelGroupRow.id == KernelGroupResourceSlotRow.kernel_group_id)
             .where(KernelGroupResourceSlotRow.id.in_(field_ids))
         )

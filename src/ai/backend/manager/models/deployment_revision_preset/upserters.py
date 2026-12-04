@@ -111,7 +111,8 @@ class DeploymentPresetUpserter(
 
     def _next_rank(self) -> sa.sql.elements.ColumnElement[int]:
         return (
-            sa.select(sa.func.coalesce(sa.func.max(DeploymentRevisionPresetRow.rank), 0) + RANK_GAP)
+            sa
+            .select(sa.func.coalesce(sa.func.max(DeploymentRevisionPresetRow.rank), 0) + RANK_GAP)
             .where(DeploymentRevisionPresetRow.runtime_variant == self.runtime_variant_id)
             .scalar_subquery()
         )

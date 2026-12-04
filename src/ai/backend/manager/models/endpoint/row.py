@@ -356,7 +356,8 @@ class EndpointRow(Base):
         from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
 
         query = (
-            sa.select(EndpointRow)
+            sa
+            .select(EndpointRow)
             .order_by(sa.desc(EndpointRow.created_at))
             .filter(EndpointRow.lifecycle_stage.in_(status_filter))
         )
@@ -594,7 +595,8 @@ class EndpointTokenRow(Base):
         user_uuid: UUID | None = None,
     ) -> Sequence[EndpointTokenRow]:
         query = (
-            sa.select(EndpointTokenRow)
+            sa
+            .select(EndpointTokenRow)
             .filter(EndpointTokenRow.endpoint == endpoint_id)
             .order_by(sa.desc(EndpointTokenRow.created_at))
         )

@@ -56,7 +56,8 @@ async def _free_allocations(db: ExtendedAsyncSAEngine, session_id: SessionId) ->
             .all()
         )
         await db_sess.execute(
-            sa.update(ResourceAllocationRow)
+            sa
+            .update(ResourceAllocationRow)
             .where(ResourceAllocationRow.kernel_id.in_(kernel_ids))
             .values(free_at=datetime.now(tzutc()))
         )
@@ -81,7 +82,8 @@ async def set_preemption_mode(
     async def _set(mode: PreemptionMode) -> None:
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(ResourceGroupRow)
+                sa
+                .update(ResourceGroupRow)
                 .where(ResourceGroupRow.id == test_scaling_group_id)
                 .values(
                     scheduler_opts=ResourceGroupOpts(

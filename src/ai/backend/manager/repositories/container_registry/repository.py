@@ -141,7 +141,8 @@ class ContainerRegistryRepository:
         while True:
             async with self._db.begin_readonly_session() as sess:
                 stmt = (
-                    sa.select(ImageRow.id)
+                    sa
+                    .select(ImageRow.id)
                     .where(ImageRow.registry_id == registry_id)
                     .order_by(ImageRow.id)
                     .limit(IMAGE_MEMBERSHIP_CHUNK_SIZE)
@@ -208,7 +209,8 @@ class ContainerRegistryRepository:
         async with self._db.begin_session() as session:
             # Clear images
             update_stmt = (
-                sa.update(ImageRow)
+                sa
+                .update(ImageRow)
                 .where(ImageRow.registry == registry_name)
                 .where(ImageRow.status != ImageStatus.DELETED)
                 .values(status=ImageStatus.DELETED)

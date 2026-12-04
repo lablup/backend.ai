@@ -4,7 +4,7 @@ name = "backend.ai"
 dynamic = ["version"]
 
 [dependency-groups]
-lint = ["ruff==0.14.0", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai"]
+lint = ["ruff==0.17.5", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai"]
 typecheck = ["ty==1.1.0"]
 
 [tool.uv]
@@ -245,6 +245,8 @@ ignore = [
     "ARG002",  # unused-method-argument - Protocol/ABC methods may not use all arguments
     # PTH (pathlib) - defer some conversions
     # ASYNC (async best practices) - exceptions
+    "ASYNC240",  # blocking-path-method-in-async-function - mostly one-off file checks at startup
+    "ASYNC250",  # blocking-input-in-async-function - interactive CLI prompts
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]

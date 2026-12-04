@@ -389,9 +389,8 @@ class ResourcePresetDBSource:
         """
         rst = ResourceSlotTypeRow.__table__
         j = (
-            sa.join(
-                ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id
-            )
+            sa
+            .join(ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id)
             .join(SessionRow, KernelRow.session_id == SessionRow.id)
             .join(rst, ResourceAllocationRow.slot_name == rst.c.slot_name)
         )
@@ -399,7 +398,8 @@ class ResourcePresetDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.scaling_group_name,
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
@@ -461,7 +461,8 @@ class ResourcePresetDBSource:
             rst, AgentResourceRow.slot_name == rst.c.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentRow.id.label("agent_id"),
                 AgentRow.scaling_group,
                 AgentResourceRow.slot_name,
@@ -552,7 +553,8 @@ class ResourcePresetDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
             )
@@ -581,7 +583,8 @@ class ResourcePresetDBSource:
         """User resource usage, counted as the scheduler does."""
         policy_row = (
             await db_sess.execute(
-                sa.select(
+                sa
+                .select(
                     KeyPairResourcePolicyRow.total_resource_slots,
                     KeyPairResourcePolicyRow.default_for_unspecified,
                 )

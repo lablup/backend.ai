@@ -91,26 +91,26 @@ class CreateServiceCatalogInput(BaseRequestModel):
 class UpdateServiceCatalogInput(BaseRequestModel):
     """Input for updating an existing service catalog entry."""
 
-    display_name: str | None | Unset = Field(
+    display_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated display name. Omit to leave unchanged.",
     )
-    version: str | None | Unset = Field(
+    version: str | Unset | None = Field(
         default=UNSET, description="Updated version string. Omit to leave unchanged."
     )
-    labels: dict[str, Any] | None | Unset = Field(
+    labels: dict[str, Any] | Unset | None = Field(
         default=UNSET, description="Updated labels. Omit to leave unchanged."
     )
-    status: ServiceCatalogStatus | None | Unset = Field(
+    status: ServiceCatalogStatus | Unset | None = Field(
         default=UNSET, description="Updated service status. Omit to leave unchanged."
     )
-    config_hash: str | None | Unset = Field(
+    config_hash: str | Unset | None = Field(
         default=UNSET, description="Updated configuration hash. Omit to leave unchanged."
     )
 
     @field_validator("display_name")
     @classmethod
-    def display_name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def display_name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()

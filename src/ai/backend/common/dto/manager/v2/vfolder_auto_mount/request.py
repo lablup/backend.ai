@@ -167,15 +167,15 @@ class UpdateVFolderAutoMountInput(BaseRequestModel):
     """
 
     id: UUID = Field(description="ID of the auto-mount to update.")
-    mount_destination: str | None | Unset = Field(
+    mount_destination: str | Unset | None = Field(
         default=UNSET,
         min_length=1,
         description="New path in the session container. Omit to leave unchanged.",
     )
-    subpath: str | None | Unset = Field(
+    subpath: str | Unset | None = Field(
         default=UNSET, description="New path inside the vfolder. Omit to leave unchanged."
     )
-    mount_permission: MountPermission | None | Unset = Field(
+    mount_permission: MountPermission | Unset | None = Field(
         default=UNSET, description="New mount permission. Omit to leave unchanged."
     )
 

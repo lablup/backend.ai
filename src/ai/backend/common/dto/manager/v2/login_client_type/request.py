@@ -49,11 +49,11 @@ class UpdateLoginClientTypeInput(BaseRequestModel):
     Every field defaults to UNSET (no change). ``description`` accepts ``null`` to clear.
     """
 
-    name: String64 | None | Unset = Field(
+    name: String64 | Unset | None = Field(
         default=UNSET,
         description="Updated name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )

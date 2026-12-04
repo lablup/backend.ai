@@ -40,7 +40,8 @@ async def _registries(db: ExtendedAsyncSAEngine) -> dict[str, dict[str, Any]]:
 async def _members(db: ExtendedAsyncSAEngine, scope: GlobalEntityName) -> set[str]:
     """The registries the scope's node holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(scope),
@@ -49,7 +50,8 @@ async def _members(db: ExtendedAsyncSAEngine, scope: GlobalEntityName) -> set[st
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,
@@ -87,7 +89,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ContainerRegistryRow)
+                sa
+                .update(ContainerRegistryRow)
                 .where(ContainerRegistryRow.id == _HARBOR)
                 .values(url="https://changed.example.com")
             )

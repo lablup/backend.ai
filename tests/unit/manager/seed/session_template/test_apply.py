@@ -148,13 +148,15 @@ async def _templates(db: ExtendedAsyncSAEngine) -> dict[str, tuple[Any, ...]]:
 async def _members_of(db: ExtendedAsyncSAEngine, scope_type: EntityType, scope_id: Any) -> set[str]:
     """The session templates the scope holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == scope_type, VirtualEntityRow.entity_id == scope_id)
         .scalar_subquery()
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,
@@ -214,7 +216,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .where(SessionTemplateRow.id == task_template_id)
                 .values(is_active=False)
             )
@@ -239,7 +242,8 @@ class TestApply:
         templates = await _templates(db)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .where(SessionTemplateRow.id == task_template_id)
                 .values(name="renamed", is_active=False, template={"edited": True})
             )
@@ -260,7 +264,8 @@ class TestApply:
         async with db.begin_session() as sess:
             await sess.execute(sa.insert(DomainRow).values(name="other"))
             await sess.execute(
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .where(SessionTemplateRow.id == task_template_id)
                 .values(domain_name="other")
             )

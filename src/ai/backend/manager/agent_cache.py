@@ -62,7 +62,8 @@ class AgentRPCCache:
         async def _fetch_agent() -> Row[Any] | None:
             async with self.db.begin_readonly() as conn:
                 query = (
-                    sa.select(agents.c.addr, agents.c.public_key)
+                    sa
+                    .select(agents.c.addr, agents.c.public_key)
                     .select_from(agents)
                     .where(
                         agents.c.id == agent_id,

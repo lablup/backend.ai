@@ -295,7 +295,8 @@ def clear_history(cli_ctx: CLIContext, retention: str, vacuum_full: bool) -> Non
             async with connect_database(bootstrap_config.db) as db:
                 async with db.begin_readonly() as conn:
                     query = (
-                        sa.select(kernels.c.id)
+                        sa
+                        .select(kernels.c.id)
                         .select_from(kernels)
                         .where(
                             (kernels.c.terminated_at < expiration_date),

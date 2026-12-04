@@ -141,7 +141,8 @@ class TestBootstrapScriptRevision:
     ) -> BootstrapScriptID:
         async with db.begin_session() as session:
             await session.execute(
-                sa.update(BootstrapScriptRow)
+                sa
+                .update(BootstrapScriptRow)
                 .where(BootstrapScriptRow.id == default_script)
                 .values(deleted_at=sa.func.now())
             )
@@ -185,7 +186,8 @@ class TestBootstrapScriptRevision:
     ) -> list[tuple[int, str, UserID | None]]:
         async with db.begin_readonly_session() as session:
             rows = await session.execute(
-                sa.select(
+                sa
+                .select(
                     BootstrapScriptRevisionRow.revision_number,
                     BootstrapScriptRevisionRow.script,
                     BootstrapScriptRevisionRow.creator_id,

@@ -111,7 +111,8 @@ class ArtifactDBSource:
                 )
 
             insert_stmt = (
-                sa.insert(AssociationArtifactsStorageRow)
+                sa
+                .insert(AssociationArtifactsStorageRow)
                 .values(
                     artifact_revision_id=artifact_revision_id,
                     storage_namespace_id=storage_namespace_id,
@@ -184,7 +185,8 @@ class ArtifactDBSource:
                 raise ArtifactRevisionNotVerified("Only verified artifacts could be approved")
 
             update_stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(
                     sa.and_(
                         ArtifactRevisionRow.id == revision_id,
@@ -212,7 +214,8 @@ class ArtifactDBSource:
                 raise ArtifactRevisionNotFoundError()
 
             update_stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == revision_id)
                 .values(status=ArtifactStatus.REJECTED.value)
                 .returning(ArtifactRevisionRow)
@@ -228,7 +231,8 @@ class ArtifactDBSource:
     async def reset_artifact_revision_status(self, revision_id: uuid.UUID) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == revision_id)
                 .values(status=ArtifactStatus.SCANNED)
             )
@@ -240,7 +244,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(status=status)
             )
@@ -252,7 +257,8 @@ class ArtifactDBSource:
     ) -> None:
         async with self._db.begin_session() as db_sess:
             status = await db_sess.scalar(
-                sa.select(ArtifactRevisionRow.status)
+                sa
+                .select(ArtifactRevisionRow.status)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .with_for_update()
             )
@@ -265,7 +271,8 @@ class ArtifactDBSource:
                     f"Artifact revision {artifact_revision_id} is already being imported"
                 )
             await db_sess.execute(
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(status=ArtifactStatus.PULLING)
             )
@@ -275,7 +282,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(remote_status=remote_status)
             )
@@ -286,7 +294,8 @@ class ArtifactDBSource:
         async with self._db.begin_session() as db_sess:
             # Update availability to DELETED for the given artifact IDs (only for ALIVE artifacts)
             await db_sess.execute(
-                sa.update(ArtifactRow)
+                sa
+                .update(ArtifactRow)
                 .where(
                     sa.and_(
                         ArtifactRow.id.in_(artifact_ids),
@@ -307,7 +316,8 @@ class ArtifactDBSource:
         async with self._db.begin_session() as db_sess:
             # Update availability to ALIVE for the given artifact IDs (only for DELETED artifacts)
             await db_sess.execute(
-                sa.update(ArtifactRow)
+                sa
+                .update(ArtifactRow)
                 .where(
                     sa.and_(
                         ArtifactRow.id.in_(artifact_ids),
@@ -329,7 +339,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(size=size)
             )
@@ -341,7 +352,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(readme=readme)
             )
@@ -355,7 +367,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(verification_result=verification_result.model_dump())
             )
@@ -367,7 +380,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(digest=digest)
             )

@@ -123,7 +123,8 @@ class FairShareObserver(KernelObserver):
     ) -> sa.sql.expression.ColumnElement[Any]:
         """The instant before which a terminated kernel is no longer observed."""
         lookback_days = (
-            sa.select(
+            sa
+            .select(
                 sa.func.coalesce(
                     sa.cast(
                         ResourceGroupRow.fair_share_spec["lookback_days"].as_string(), sa.Integer

@@ -78,8 +78,10 @@ CREATED_IN_SOURCES: Final[tuple[tuple[str, str], ...]] = (
     ("agent", "SELECT uuid, 'resource_group', resource_group_id FROM agents"),
     (
         "app_config_fragment",
-        "SELECT id, scope_type, scope_id FROM app_config_fragments"
-        " WHERE scope_type IN ('domain', 'user')",
+        (
+            "SELECT id, scope_type, scope_id FROM app_config_fragments"
+            " WHERE scope_type IN ('domain', 'user')"
+        ),
     ),
     ("deployment", "SELECT id, 'project', project FROM endpoints"),
     ("deployment", "SELECT id, 'user', session_owner FROM endpoints"),
@@ -87,9 +89,11 @@ CREATED_IN_SOURCES: Final[tuple[tuple[str, str], ...]] = (
     ("image", "SELECT id, 'container_registry', registry_id FROM images"),
     (
         "image",
-        "SELECT i.id, 'project', g.id FROM images i"
-        " JOIN groups g ON g.type = 'personal' AND g.creator_id = i.creator_id"
-        " WHERE i.customized",
+        (
+            "SELECT i.id, 'project', g.id FROM images i"
+            " JOIN groups g ON g.type = 'personal' AND g.creator_id = i.creator_id"
+            " WHERE i.customized"
+        ),
     ),
     ("model_card", "SELECT id, 'project', project FROM model_cards"),
     ("network", "SELECT id, 'project', project FROM networks"),
@@ -123,8 +127,10 @@ RELATION_SOURCES: Final[tuple[tuple[str, str], ...]] = (
     ("resource_group", """SELECT resource_group_id, 'project', "group" FROM sgroups_for_groups"""),
     (
         "resource_group",
-        """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
-        " JOIN keypairs k ON k.access_key = s.access_key",
+        (
+            """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
+            " JOIN keypairs k ON k.access_key = s.access_key"
+        ),
     ),
 )
 

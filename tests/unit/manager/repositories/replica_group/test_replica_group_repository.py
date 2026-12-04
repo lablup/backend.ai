@@ -388,7 +388,8 @@ class TestReplicaGroupRepository:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             session_group = (
                 await db_sess.execute(
-                    sa.select(SessionGroupRow)
+                    sa
+                    .select(SessionGroupRow)
                     .join(
                         ReplicaGroupRow,
                         ReplicaGroupRow.session_group_id == SessionGroupRow.id,
@@ -425,7 +426,8 @@ class TestReplicaGroupRepository:
             )
             await db_sess.flush()
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(primary_replica_group_id=primary_group_id)
             )
@@ -943,7 +945,8 @@ class TestApplyLifecycleReconcileSessionGroupBoundary:
             session_group_id = await _create_session_group(db_sess, endpoint_id)
             if deleted_at is not None:
                 await db_sess.execute(
-                    sa.update(SessionGroupRow)
+                    sa
+                    .update(SessionGroupRow)
                     .where(SessionGroupRow.id == session_group_id)
                     .values(deleted_at=deleted_at)
                 )

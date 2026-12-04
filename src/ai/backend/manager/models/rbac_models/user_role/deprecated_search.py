@@ -28,7 +28,8 @@ class DeprecatedRoleAssignmentConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subquery = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .where(RoleRow.id == UserRoleRow.role_id)
                 .correlate(UserRoleRow)
             )
@@ -44,7 +45,8 @@ class DeprecatedRoleAssignmentConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subquery = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .where(PermissionRow.role_id == UserRoleRow.role_id)
                 .correlate(UserRoleRow)
             )

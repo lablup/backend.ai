@@ -74,7 +74,8 @@ class StatsReporterTask(PeriodicTask):
 
             async with self._db.begin_readonly_read_committed() as conn:
                 query = (
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(kernels)
                     .where(
                         (kernels.c.cluster_role == DEFAULT_ROLE)
@@ -86,7 +87,8 @@ class StatsReporterTask(PeriodicTask):
                     GAUGE, "ai.backend.manager.active_kernels", n
                 )
                 subquery = (
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(keypairs)
                     .where(keypairs.c.is_active == true())
                     .group_by(keypairs.c.user)

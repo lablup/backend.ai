@@ -647,7 +647,8 @@ class TestEnqueueSessionSchedulingHistory:
             designated = (
                 (
                     await db_sess.execute(
-                        sa.select(AgentRow.id)
+                        sa
+                        .select(AgentRow.id)
                         .join(
                             SessionDesignatedAgentRow,
                             SessionDesignatedAgentRow.agent_uuid == AgentRow.uuid,
@@ -705,7 +706,8 @@ class TestEnqueueSessionSchedulingHistory:
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stored = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(SessionRow)
                 .where(SessionRow.id == session_id)
             )
@@ -760,7 +762,8 @@ class TestEnqueueSessionSchedulingHistory:
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stored = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(SessionRow)
                 .where(SessionRow.id == session_id)
             )
@@ -859,7 +862,8 @@ class TestEnqueueSessionSchedulingHistory:
             scope = aliased(VirtualEntityRow, name="scope_virtual_entity")
             parents = (
                 await db_sess.execute(
-                    sa.select(scope.entity_type, scope.entity_id)
+                    sa
+                    .select(scope.entity_type, scope.entity_id)
                     .select_from(ScopeBindingRow)
                     .join(
                         VirtualEntityRow,
@@ -1277,7 +1281,8 @@ class TestEnqueueSessionSchedulingHistory:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             environ = (
                 await db_sess.execute(
-                    sa.select(KernelGroupEnvironRow.kernel_group_id, KernelGroupEnvironRow.key)
+                    sa
+                    .select(KernelGroupEnvironRow.kernel_group_id, KernelGroupEnvironRow.key)
                     .join(
                         KernelGroupRow,
                         KernelGroupRow.id == KernelGroupEnvironRow.kernel_group_id,
@@ -1423,7 +1428,8 @@ class TestEnqueueSessionSchedulingHistory:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             mounts = (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         KernelGroupVFolderMountRow.kernel_group_id,
                         KernelGroupVFolderMountRow.vfolder_id,
                         KernelGroupVFolderMountRow.mount_destination,

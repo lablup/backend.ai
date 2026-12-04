@@ -101,7 +101,8 @@ class PermissionCreator:
             roles_table.c.id == permission_groups_table.c.role_id,
         )
         stmt = (
-            sa.select(
+            sa
+            .select(
                 roles_table.c.source.label("role_source"),
                 permission_groups_table.c.id.label("permission_group_id"),
             )
@@ -126,7 +127,8 @@ class PermissionCreator:
             vfolder_permissions_table.c.user == user_roles_table.c.user_id,
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 user_roles_table.c.role_id,
                 vfolder_permissions_table.c.vfolder.label("vfolder_id"),
                 vfolder_permissions_table.c.permission.label("mount_permission"),
@@ -223,7 +225,8 @@ class EntityMapper:
     ) -> Sequence[Row[Any]]:
         vfolder_table = Tables.get_vfolder_table()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 vfolder_table.c.id,
                 vfolder_table.c.domain_name,
                 vfolder_table.c.ownership_type,
@@ -277,7 +280,8 @@ class EntityMapper:
     ) -> Sequence[Row[Any]]:
         vfolder_permissions_table = Tables.get_vfolder_permissions_table()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 vfolder_permissions_table.c.vfolder.label("vfolder_id"),
                 vfolder_permissions_table.c.user.label("user_id"),
             )

@@ -142,11 +142,8 @@ def handle_loop_error(
     exception = context.get("exception")
     msg = context.get("message", "(empty message)")
     if exception is not None:
-        if sys.exc_info()[0] is not None:
-            log.exception("Error inside event loop: {0}", msg)
-        else:
-            exc_info = (type(exception), exception, exception.__traceback__)
-            log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
+        exc_info = (type(exception), exception, exception.__traceback__)
+        log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
 
 
 @actxmgr

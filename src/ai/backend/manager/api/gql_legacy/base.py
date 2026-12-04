@@ -390,7 +390,7 @@ class _SQLBasedGQLObject(Protocol):
     ) -> T_SQLBasedGQLObject: ...
 
 
-async def batch_result(
+async def batch_result[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_conn: SAConnection | SASession,
     query: sa.sql.Select[Any],
@@ -414,7 +414,7 @@ async def batch_result(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult(
+async def batch_multiresult[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_conn: SAConnection | SASession,
     query: sa.sql.Select[Any],
@@ -438,7 +438,7 @@ async def batch_multiresult(
     return [*objs_per_key.values()]
 
 
-async def batch_result_in_session(
+async def batch_result_in_session[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -459,7 +459,7 @@ async def batch_result_in_session(
     return [*objs_per_key.values()]
 
 
-async def batch_result_in_scalar_stream(
+async def batch_result_in_scalar_stream[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -480,7 +480,7 @@ async def batch_result_in_scalar_stream(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult_in_session(
+async def batch_multiresult_in_session[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -503,7 +503,7 @@ async def batch_multiresult_in_session(
     return [*objs_per_key.values()]
 
 
-async def batch_multiresult_in_scalar_stream(
+async def batch_multiresult_in_scalar_stream[T_SQLBasedGQLObject: "_SQLBasedGQLObject", T_Key](
     graph_ctx: GraphQueryContext,
     db_sess: SASession,
     query: sa.sql.Select[Any],
@@ -696,7 +696,7 @@ ResultType = TypeVar("ResultType", bound=graphene.ObjectType)
 ItemType = TypeVar("ItemType", bound=graphene.ObjectType)
 
 
-async def gql_mutation_wrapper(
+async def gql_mutation_wrapper[ResultType: graphene.ObjectType](
     result_cls: type[ResultType], _do_mutate: Callable[[], Awaitable[ResultType]]
 ) -> ResultType:
     try:

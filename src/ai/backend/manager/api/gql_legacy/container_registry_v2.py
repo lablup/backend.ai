@@ -65,7 +65,7 @@ class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):
     allowed_groups = AllowedGroups(description="Added in 25.3.0.")
 
     def to_action(self) -> CreateContainerRegistryAction:
-        def value_or_none(val: Any) -> None | Any:
+        def value_or_none(val: Any) -> Any | None:
             return None if val is Undefined else val
 
         return CreateContainerRegistryAction(

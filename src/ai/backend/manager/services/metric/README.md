@@ -28,9 +28,7 @@ action = SearchUserContainerMetricsAction(
     user_id=user_id,
     metric_name="container_cpu_percent",
     value_type=ValueType.CURRENT,
-    time_range=QueryTimeRange(
-        start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"
-    ),
+    time_range=QueryTimeRange(start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"),
 )
 result = await metric_service.search_user_container_metrics(action)
 ```
@@ -40,9 +38,7 @@ result = await metric_service.search_user_container_metrics(action)
 action = GlobalSearchContainerMetricsAction(
     metric_name="container_cpu_percent",
     labels=ContainerMetricOptionalLabel(kernel_id=kernel_id, value_type=ValueType.CURRENT),
-    time_range=QueryTimeRange(
-        start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"
-    ),
+    time_range=QueryTimeRange(start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"),
 )
 result = await metric_service.global_search_container_metrics(action)
 ```

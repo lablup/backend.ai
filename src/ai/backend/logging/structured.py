@@ -20,14 +20,14 @@ __all__ = (
     "with_log_context",
 )
 
-type LogValue = str | int | float | bool | None | UUID | Enum | Path | Decimal | datetime
+type LogValue = str | int | float | bool | UUID | Enum | Path | Decimal | datetime | None
 type _NormalizedLogValue = str | int | float | bool | None
 type _ExcInfo = (
-    None
-    | bool
+    bool
     | BaseException
     | tuple[type[BaseException], BaseException, TracebackType | None]
     | tuple[None, None, None]
+    | None
 )
 
 _TRACE_LEVEL = 5

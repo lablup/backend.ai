@@ -437,7 +437,8 @@ class ImageDBSource:
         # The loader keys rows by registry/project, so a duplicate row hides behind one key.
         async with self._db.begin_readonly_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ContainerRegistryRow)
                 .where(
                     ContainerRegistryRow.registry_name == registry_row.registry_name,

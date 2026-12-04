@@ -62,7 +62,8 @@ class DeprecatedDomainOrders:
         join_predicate: sa.sql.expression.ColumnElement[bool],
     ) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(sa.func.min(column))
+            sa
+            .select(sa.func.min(column))
             .where(join_predicate)
             .correlate(DomainRow)
             .scalar_subquery()

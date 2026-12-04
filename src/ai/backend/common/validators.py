@@ -4,7 +4,7 @@ An extension module to Trafaret which provides additional type checkers.
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import enum
 import ipaddress
 import json
@@ -493,7 +493,7 @@ class VFolderID(t.Trafaret):
 
 
 class TimeZone(t.Trafaret):
-    def check_and_return(self, value: Any) -> datetime.tzinfo:
+    def check_and_return(self, value: Any) -> dt.tzinfo:
         if not isinstance(value, str):
             self._failure("value must be string", value=value)
         tz = dateutil.tz.gettz(value)
@@ -502,7 +502,7 @@ class TimeZone(t.Trafaret):
         return tz
 
 
-TimeDelta = datetime.timedelta | relativedelta
+TimeDelta = dt.timedelta | relativedelta
 
 
 class TimeDuration(t.Trafaret):
@@ -537,7 +537,7 @@ class TimeDuration(t.Trafaret):
         if not isinstance(value, (int, float, str)):
             self._failure("value must be a number or string", value=value)
         if isinstance(value, (int, float)):
-            return datetime.timedelta(seconds=value)
+            return dt.timedelta(seconds=value)
         if not isinstance(value, str):
             raise TypeError("value must be a string")
         if len(value) == 0:
@@ -548,7 +548,7 @@ class TimeDuration(t.Trafaret):
                 t = float(value)
                 if not self._allow_negative and t < 0:
                     self._failure("value must be positive", value=value)
-                return datetime.timedelta(seconds=t)
+                return dt.timedelta(seconds=t)
             if value[-2:].isalpha():
                 t = int(value[:-2])
                 if not self._allow_negative and t < 0:
@@ -563,15 +563,15 @@ class TimeDuration(t.Trafaret):
                 if not self._allow_negative and t < 0:
                     self._failure("value must be positive", value=value)
                 if value[-1] == "w":
-                    return datetime.timedelta(weeks=t)
+                    return dt.timedelta(weeks=t)
                 if value[-1] == "d":
-                    return datetime.timedelta(days=t)
+                    return dt.timedelta(days=t)
                 if value[-1] == "h":
-                    return datetime.timedelta(hours=t)
+                    return dt.timedelta(hours=t)
                 if value[-1] == "m":
-                    return datetime.timedelta(minutes=t)
+                    return dt.timedelta(minutes=t)
                 if value[-1] == "s":
-                    return datetime.timedelta(seconds=t)
+                    return dt.timedelta(seconds=t)
                 self._failure("value is not a known time duration", value=value)
         except ValueError:
             self._failure(f"invalid numeric literal: {value[:-1]}", value=value)

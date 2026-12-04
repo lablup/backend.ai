@@ -58,7 +58,7 @@ class UpdateRoleRequest(BaseRequestModel):
     name: str | None = Field(default=None, description="Updated role name")
     source: RoleSource | None = Field(default=None, description="Updated role source")
     status: RoleStatus | None = Field(default=None, description="Updated role status")
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET, description="Updated role description. Omit to leave unchanged; null clears."
     )
 

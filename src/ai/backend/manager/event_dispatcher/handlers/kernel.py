@@ -85,7 +85,8 @@ class KernelEventHandler:
                 async def _update_log() -> None:
                     async with self._db.begin() as conn:
                         update_query = (
-                            sa.update(kernels)
+                            sa
+                            .update(kernels)
                             .values(container_log=log_data)
                             .where(kernels.c.id == event.kernel_id)
                         )

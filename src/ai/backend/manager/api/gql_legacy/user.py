@@ -129,7 +129,8 @@ def _project_membership_join(base_table: sa.Table | sa.sql.Join) -> sa.sql.Join:
 def _default_access_key() -> sa.ScalarSelect[str]:
     """The owner's default keypair access key, correlated to the enclosing ``users`` row."""
     return (
-        sa.select(KeyPairRow.access_key)
+        sa
+        .select(KeyPairRow.access_key)
         .where((KeyPairRow.user == UserRow.uuid) & KeyPairRow.is_default)
         .correlate(UserRow)
         .scalar_subquery()
@@ -432,7 +433,8 @@ class UserNode(graphene.ObjectType):
                 query = updated_query.distinct().where(ext_clause)
 
             cnt_query = (
-                sa.select(sa.func.count(sa.distinct(UserRow.uuid)))
+                sa
+                .select(sa.func.count(sa.distinct(UserRow.uuid)))
                 .select_from(join_clause)
                 .where(ext_clause)
             )
@@ -536,7 +538,8 @@ class UserGroup(graphene.ObjectType):
             ms = user_scope_membership_query(ProjectEntityType()).subquery()
             j = groups.join(ms, groups.c.id == ms.c.scope_id)
             query = (
-                sa.select(
+                sa
+                .select(
                     ms.c.user_id,
                     groups.c.name,
                     groups.c.id,
@@ -789,7 +792,8 @@ class User(graphene.ObjectType):
         order: str | None = None,
     ) -> Sequence[User]:
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .limit(limit)
             .offset(offset)
@@ -831,7 +835,8 @@ class User(graphene.ObjectType):
         if not emails:
             return []
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .where(users.c.email.in_(emails))
         )
@@ -865,7 +870,8 @@ class User(graphene.ObjectType):
         if not user_ids:
             return []
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .where(users.c.uuid.in_(user_ids))
         )

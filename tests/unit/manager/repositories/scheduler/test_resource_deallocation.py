@@ -463,7 +463,8 @@ class TestForceTerminateResourceDeallocation:
                         )
                     else:
                         await db_sess.execute(
-                            sa.update(AgentResourceRow)
+                            sa
+                            .update(AgentResourceRow)
                             .where(
                                 AgentResourceRow.agent_id == agent_id,
                                 AgentResourceRow.slot_name == slot_name,
@@ -1045,7 +1046,8 @@ class TestBulkTerminateResourceDeallocation:
                     )
                 else:
                     await db_sess.execute(
-                        sa.update(AgentResourceRow)
+                        sa
+                        .update(AgentResourceRow)
                         .where(
                             AgentResourceRow.agent_id == agent_id,
                             AgentResourceRow.slot_name == slot_name,

@@ -126,7 +126,9 @@ action_name / the spec getter (+ the shape's target method). Real code,
 
 ```python
 @dataclass(frozen=True)
-class CreateResourceSlotTypeAction(CreateGlobalOpsAction[ResourceSlotTypeRow, ResourceSlotTypeData]):
+class CreateResourceSlotTypeAction(
+    CreateGlobalOpsAction[ResourceSlotTypeRow, ResourceSlotTypeData]
+):
     creator: ResourceSlotTypeCreator
 
     @override
@@ -136,6 +138,7 @@ class CreateResourceSlotTypeAction(CreateGlobalOpsAction[ResourceSlotTypeRow, Re
     @classmethod
     def action_name(cls) -> str:
         return "create_resource_slot_type"
+
     @override
     def to_creator(self) -> ResourceSlotTypeCreator:
         return self.creator

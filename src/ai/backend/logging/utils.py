@@ -35,7 +35,7 @@ def _register_custom_loglevels() -> None:
 type _SysExcInfoType = (
     tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
 )
-type _ExcInfoType = None | bool | _SysExcInfoType | BaseException
+type _ExcInfoType = bool | _SysExcInfoType | BaseException | None
 
 
 class ContextKWArgs(TypedDict):

@@ -563,7 +563,8 @@ class TestDomainRepository:
         and the bits the group lends the domain."""
         async with db.begin_readonly_session() as session:
             associations = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ResourceGroupForDomainRow)
                 .where(
                     ResourceGroupForDomainRow.domain_id == domain_id,
@@ -586,7 +587,8 @@ class TestDomainRepository:
             )
             lent = (
                 await session.scalars(
-                    sa.select(EntityMembershipCapRow.permission)
+                    sa
+                    .select(EntityMembershipCapRow.permission)
                     .join(
                         EntityMembershipRow,
                         EntityMembershipRow.id == EntityMembershipCapRow.membership_id,

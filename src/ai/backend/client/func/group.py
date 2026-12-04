@@ -180,8 +180,8 @@ class Group(BaseFunction):
         name: str | Undefined = undefined,
         description: str | Undefined = undefined,
         is_active: bool | Undefined = undefined,
-        total_resource_slots: str | None | Undefined = undefined,
-        allowed_vfolder_hosts: str | None | Undefined = undefined,
+        total_resource_slots: str | Undefined | None = undefined,
+        allowed_vfolder_hosts: str | Undefined | None = undefined,
         integration_id: str | Undefined = undefined,
         _fields: Iterable[FieldSpec | str] | None = None,
     ) -> dict[str, Any]:

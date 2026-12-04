@@ -83,7 +83,8 @@ class ServiceCatalogEventHandler:
         """Mark service as DEREGISTERED."""
         async with self._db.begin_session() as session:
             await session.execute(
-                sa.update(ServiceCatalogRow)
+                sa
+                .update(ServiceCatalogRow)
                 .where(
                     (ServiceCatalogRow.service_group == event.service_group)
                     & (ServiceCatalogRow.instance_id == event.instance_id)
@@ -116,7 +117,8 @@ class ServiceCatalogEventHandler:
             result = cast(
                 CursorResult[tuple[()]],
                 await session.execute(
-                    sa.update(ServiceCatalogRow)
+                    sa
+                    .update(ServiceCatalogRow)
                     .where(
                         (ServiceCatalogRow.last_heartbeat < cutoff)
                         & (ServiceCatalogRow.status == ServiceCatalogStatus.HEALTHY)

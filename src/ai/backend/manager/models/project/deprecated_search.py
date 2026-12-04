@@ -48,7 +48,8 @@ class DeprecatedProjectConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(UserRow)
                 .where(
                     user_scope_membership_exists(
@@ -71,7 +72,8 @@ class DeprecatedProjectOrders:
         column: sa.ColumnElement[Any] | sa.orm.InstrumentedAttribute[Any],
     ) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(sa.func.min(column))
+            sa
+            .select(sa.func.min(column))
             .select_from(UserRow)
             .where(
                 user_scope_membership_exists(

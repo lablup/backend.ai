@@ -259,7 +259,7 @@ class SessionProvisioner:
         if self._is_rejection(error):
             log.trace("session scheduling failed: {}", error)
         else:
-            log.exception("session scheduling failed")
+            log.error("session scheduling failed", exc_info=error)
         scheduling_failures.append(
             SchedulingFailure(
                 session_id=session_workload.meta.session_id,

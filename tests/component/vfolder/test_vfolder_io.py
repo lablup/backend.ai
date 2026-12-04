@@ -102,17 +102,20 @@ async def no_upload_permission_vfolder(
     host_perms = VFolderHostPermissionMap({"local": restricted})
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(domains)
+            sa
+            .update(domains)
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == "default")
             .values(allowed_vfolder_hosts=host_perms)
         )
@@ -135,17 +138,20 @@ async def no_download_permission_vfolder(
     host_perms = VFolderHostPermissionMap({"local": restricted})
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(domains)
+            sa
+            .update(domains)
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == "default")
             .values(allowed_vfolder_hosts=host_perms)
         )

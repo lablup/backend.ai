@@ -64,7 +64,8 @@ class SessionGroupCreator(EntityCreator[SessionGroupRow, SessionGroupData]):
     @override
     def build_row(self) -> SessionGroupRow:
         return SessionGroupRow(
-            domain_id=sa.select(DomainRow.id)
+            domain_id=sa
+            .select(DomainRow.id)
             .join(ProjectRow, ProjectRow.domain_name == DomainRow.name)
             .where(ProjectRow.id == self.project_id)
             .scalar_subquery(),

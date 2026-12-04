@@ -72,7 +72,8 @@ This email is sent from Backend.AI SMTP Reporter.
 """
 
 manager_local_config_iv = (
-    t.Dict({
+    t
+    .Dict({
         t.Key("db"): t.Dict({
             t.Key("type", default="postgresql"): t.Enum("postgresql"),
             t.Key("addr"): tx.HostPortPair,

@@ -45,11 +45,12 @@ class AgentAlreadyExited(EntityError, web.HTTPConflict):
 
     @override
     def entity_error_code(self) -> EntityErrorCode:
-        return EntityErrorCode(
-            AgentEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
-        )
+        return EntityErrorCode(AgentEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT)
 
-raise EntityNotFoundError(msg, entity_type=entity_id.entity_type(), operation=ActionOperationType.PURGE)
+
+raise EntityNotFoundError(
+    msg, entity_type=entity_id.entity_type(), operation=ActionOperationType.PURGE
+)
 raise FieldNotFoundError(msg, field_type=field_id.field_type())
 ```
 

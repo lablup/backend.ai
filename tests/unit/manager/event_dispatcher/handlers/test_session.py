@@ -53,7 +53,7 @@ _DEFAULT_CALLBACK_URL = yarl.URL("https://example.com/callback")
 def _make_mock_session_row(
     *,
     session_type: SessionTypes = SessionTypes.BATCH,
-    callback_url: yarl.URL | None | object = _SENTINEL,
+    callback_url: yarl.URL | object | None = _SENTINEL,
     status_history: dict[str, Any] | None = None,
     result: SessionResult | None = SessionResult.SUCCESS,
     status_data: dict[str, Any] | None = None,

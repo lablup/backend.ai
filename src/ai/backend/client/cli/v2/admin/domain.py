@@ -164,12 +164,12 @@ def update(
         )
 
     # An option the user did not pass stays UNSET so the field is left unchanged.
-    description_value: str | None | Unset = UNSET
+    description_value: str | Unset | None = UNSET
     if set_null_description:
         description_value = None
     elif description is not None:
         description_value = description
-    integration_name_value: str | None | Unset = UNSET
+    integration_name_value: str | Unset | None = UNSET
     if set_null_integration_name:
         integration_name_value = None
     elif integration_name is not None:

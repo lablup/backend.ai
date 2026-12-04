@@ -97,7 +97,7 @@ action = ModifyDomainAction(
         total_resource_slots=TriState.update(ResourceSlot({"cpu": 200, "mem": "400g"})),
         # Other fields remain unchanged
     ),
-    user_info=user_info
+    user_info=user_info,
 )
 
 result = await domain_service.modify_domain(action)
@@ -108,10 +108,7 @@ result = await domain_service.modify_domain(action)
 ```python
 from ai.backend.manager.services.domain.actions.delete_domain import DeleteDomainAction
 
-action = DeleteDomainAction(
-    name="development",
-    user_info=user_info
-)
+action = DeleteDomainAction(name="development", user_info=user_info)
 result = await domain_service.delete_domain(action)
 ```
 
@@ -120,10 +117,7 @@ result = await domain_service.delete_domain(action)
 ```python
 from ai.backend.manager.services.domain.actions.purge_domain import PurgeDomainAction
 
-action = PurgeDomainAction(
-    name="development",
-    user_info=user_info
-)
+action = PurgeDomainAction(name="development", user_info=user_info)
 result = await domain_service.purge_domain(action)
 ```
 

@@ -246,7 +246,8 @@ def move_rows_into_roles_of_their_scope(conn: sa.engine.Connection) -> None:
         ]
         permissions = _permissions_table()
         conn.execute(
-            sa.update(permissions)
+            sa
+            .update(permissions)
             .where(
                 permissions.c.role_id == sa.bindparam("b_original_id"),
                 permissions.c.scope_type == sa.bindparam("b_scope_type"),
@@ -279,7 +280,8 @@ def _create_roles(conn: sa.engine.Connection, pairs: Sequence[sa.Row[Any]]) -> S
     roles = _roles_table()
     return [
         conn.execute(
-            sa.insert(roles)
+            sa
+            .insert(roles)
             .values(
                 name=pair.name,
                 description=pair.description,

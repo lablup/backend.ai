@@ -138,7 +138,8 @@ class ResourcePreset(graphene.ObjectType):
         ids: Sequence[UUID],
     ) -> Sequence[ResourcePreset | None]:
         query = (
-            sa.select(ResourcePresetRow)
+            sa
+            .select(ResourcePresetRow)
             .where(ResourcePresetRow.id.in_(ids))
             .order_by(ResourcePresetRow.id)
         )
@@ -159,7 +160,8 @@ class ResourcePreset(graphene.ObjectType):
         names: Sequence[str],
     ) -> Sequence[ResourcePreset | None]:
         query = (
-            sa.select(resource_presets)
+            sa
+            .select(resource_presets)
             .select_from(resource_presets)
             .where(resource_presets.c.name.in_(names))
             .order_by(resource_presets.c.name)
@@ -191,8 +193,8 @@ class CreateResourcePresetInput(graphene.InputObjectType):
         return ResourcePresetCreator(
             name=name,
             resource_slots=ResourceSlot.from_user_input(self.resource_slots, None),
-            shared_memory=self.shared_memory if self.shared_memory else None,
-            resource_group_name=self.scaling_group_name if self.scaling_group_name else None,
+            shared_memory=self.shared_memory or None,
+            resource_group_name=self.scaling_group_name or None,
             resource_group_id=resource_group_id,
         )
 

@@ -205,7 +205,8 @@ def _build_session_fetch_query(
     if not allow_stale:
         cond = cond & (~SessionRow.status.in_(SessionStatus.terminal_statuses()))
     query = (
-        sa.select(SessionRow)
+        sa
+        .select(SessionRow)
         .where(cond)
         .order_by(sa.desc(SessionRow.created_at))
         .execution_options(populate_existing=True)

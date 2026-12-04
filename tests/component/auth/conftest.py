@@ -182,7 +182,8 @@ async def auth_user_fixture(
                 domain_name=domain_fixture.domain_name,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture.domain_name)
                 .scalar_subquery(),
             )

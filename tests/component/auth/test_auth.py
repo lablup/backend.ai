@@ -229,7 +229,8 @@ async def expired_password_user(
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
                 password_changed_at=expired_at,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture.domain_name)
                 .scalar_subquery(),
             )
@@ -357,7 +358,8 @@ async def cross_domain_fixture(
                 domain_name=domain_name,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.ADMIN,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_name)
                 .scalar_subquery(),
             )
@@ -400,7 +402,8 @@ async def cross_domain_fixture(
                 domain_name=domain_name,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_name)
                 .scalar_subquery(),
             )
@@ -493,7 +496,8 @@ def rsa_public_key() -> str:
         key_size=2048,
     )
     return (
-        private_key.public_key()
+        private_key
+        .public_key()
         .public_bytes(
             serialization.Encoding.OpenSSH,
             serialization.PublicFormat.OpenSSH,
@@ -1116,7 +1120,8 @@ class TestSignup:
             member = sa.orm.aliased(VirtualEntityRow, name="member_node")
             scope = sa.orm.aliased(VirtualEntityRow, name="scope_node")
             membership_count = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(EntityMembershipRow)
                 .join(scope, scope.id == EntityMembershipRow.virtual_entity_id)
                 .join(member, member.id == EntityMembershipRow.member_entity_id)

@@ -810,8 +810,10 @@ class SummaryFormat(ReportFormat):
     @override
     def render(self, report: Report) -> str:
         out = [
-            f"{len(report.rows)} scenarios over {len(report.components)} components, "
-            f"{report.failing} failing."
+            (
+                f"{len(report.rows)} scenarios over {len(report.components)} components, "
+                f"{report.failing} failing."
+            )
         ]
         for component in report.components:
             gap = f", {len(component.gaps)} {OperationWords.GAP_MARK}" if component.gaps else ""

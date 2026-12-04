@@ -100,7 +100,8 @@ def upgrade() -> None:
     for kernel in all_kernels:
         # Get kernel's keypair (access_key).
         select_keypair_query = (
-            sa.select(keypairs.c.user)
+            sa
+            .select(keypairs.c.user)
             .select_from(keypairs)
             .where(keypairs.c.access_key == kernel.access_key)
         )

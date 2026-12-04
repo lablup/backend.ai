@@ -130,7 +130,6 @@ __all__ = (
     "InferenceSession",
     "InferenceSessionList",
     "ModifyComputeSession",
-    "ModifyComputeSession",
 )
 
 
@@ -362,7 +361,8 @@ class ComputeSessionNode(graphene.ObjectType):
         visible = cls._visible_to(graphene_ctx.user)
         async with graphene_ctx.db.begin_readonly_session_read_committed() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(visible & (SessionRow.id == session_id))
                 .options(selectinload(SessionRow.kernels), joinedload(SessionRow.user))
             )
@@ -634,7 +634,8 @@ class ComputeSessionNode(graphene.ObjectType):
 
         async with ctx.db.begin_readonly_session() as db_sess:
             dependency_cte = (
-                sa.select(SessionRow.id)
+                sa
+                .select(SessionRow.id)
                 .filter(SessionRow.id == self.row_id)
                 .cte(name="dependency_cte", recursive=True)
             )
@@ -650,7 +651,8 @@ class ComputeSessionNode(graphene.ObjectType):
             session_ids = (await db_sess.execute(query)).scalars().all()
             # Get the session rows in the graph
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(session_ids))
                 .options(
                     selectinload(SessionRow.user),
@@ -705,7 +707,8 @@ class ComputeSessionNode(graphene.ObjectType):
 
             # Step 2: Fetch the dependent SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependent_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
@@ -749,7 +752,8 @@ class ComputeSessionNode(graphene.ObjectType):
 
             # Step 2: Fetch the dependee SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependee_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
@@ -1372,7 +1376,8 @@ class ComputeSession(graphene.ObjectType):
             status_list = [SessionStatus[s] for s in status.split(",")]
         j = (
             # joins with ProjectRow and UserRow do not need to be LEFT OUTER JOIN since those foreign keys are not nullable.
-            sa.join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
+            sa
+            .join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
             .join(UserRow, SessionRow.user_uuid == UserRow.uuid)
             .join(KernelRow, SessionRow.id == KernelRow.session_id)
         )
@@ -1421,7 +1426,8 @@ class ComputeSession(graphene.ObjectType):
             )
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 agg_to_array(ProjectRow.name).label("group_name"),
                 UserRow.email,
@@ -1469,7 +1475,8 @@ class ComputeSession(graphene.ObjectType):
             UserRow, SessionRow.user_uuid == UserRow.uuid
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 ProjectRow.name.label("group_name"),
                 UserRow.email,
@@ -1504,7 +1511,8 @@ class ComputeSession(graphene.ObjectType):
             SessionRow.id == SessionDependencyRow.depends_on,
         )
         query = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .select_from(j)
             .where(SessionDependencyRow.session_id.in_(session_ids))
             .options(selectinload(SessionRow.kernels))

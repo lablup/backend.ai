@@ -214,7 +214,8 @@ async def populate_fixture(
                         row_groups.setdefault(tuple(sorted(row)), []).append(row)
                     for row_group in row_groups.values():
                         insert_stmt = (
-                            sa.dialects.postgresql.insert(table)
+                            sa.dialects.postgresql
+                            .insert(table)
                             .values(row_group)
                             .on_conflict_do_nothing()
                         )

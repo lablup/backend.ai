@@ -1226,7 +1226,7 @@ class BaseRunner(metaclass=ABCMeta):
         results = await asyncio.gather(*intrinsic_spawn_coros, return_exceptions=True)
         for result in results:
             if isinstance(result, Exception):
-                log.exception(
+                log.error(
                     "error during starting intrinsic services",
                     exc_info=result,
                 )

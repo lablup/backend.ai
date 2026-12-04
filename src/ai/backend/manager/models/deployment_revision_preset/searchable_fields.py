@@ -178,13 +178,15 @@ def _meets_every_minimum() -> sa.sql.expression.ColumnElement[bool]:
     requirement = ModelCardResourceRequirementRow.__table__
     slot = PresetResourceSlotRow.__table__
     return ~sa.exists(
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(requirement)
         .correlate(preset, card)
         .where(
             requirement.c.model_card_id == card.c.id,
             ~sa.exists(
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(slot)
                 .correlate(preset, requirement)
                 .where(

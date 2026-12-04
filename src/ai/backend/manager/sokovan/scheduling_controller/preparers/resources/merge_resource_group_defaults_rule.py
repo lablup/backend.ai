@@ -152,8 +152,7 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                         ),
                         "resources": (
                             draft_exec.resource_input.resources
-                            if draft_exec.resource_input.resources
-                            else tuple(rg_exec.resource_input.resources)
+                            or tuple(rg_exec.resource_input.resources)
                         ),
                         "resource_opts": (
                             draft_exec.resource_input.resource_opts
@@ -162,8 +161,8 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                         ),
                     }
                 ),
-                "environ": (draft_exec.environ if draft_exec.environ else dict(rg_exec.environ)),
-                "mounts": (draft_exec.mounts if draft_exec.mounts else tuple(rg_exec.mounts)),
+                "environ": (draft_exec.environ or dict(rg_exec.environ)),
+                "mounts": (draft_exec.mounts or tuple(rg_exec.mounts)),
                 "startup_command": (
                     draft_exec.startup_command
                     if draft_exec.startup_command is not None

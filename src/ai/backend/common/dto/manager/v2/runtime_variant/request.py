@@ -24,11 +24,11 @@ class CreateRuntimeVariantInput(BaseRequestModel):
 
 class UpdateRuntimeVariantInput(BaseRequestModel):
     id: UUID = Field(description="ID of the runtime variant to update.")
-    name: String128 | None | Unset = Field(
+    name: String128 | Unset | None = Field(
         default=UNSET,
         description="New name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET, description="Updated description. Omit to leave unchanged; null clears."
     )
 

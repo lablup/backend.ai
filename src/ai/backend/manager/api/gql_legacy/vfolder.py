@@ -315,7 +315,8 @@ class VirtualFolderNode(graphene.ObjectType):
         folder_ids: Sequence[uuid.UUID],
     ) -> Sequence[Sequence[Self]]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(folder_ids))
             .options(
                 joinedload(VFolderRow.user_row),
@@ -757,7 +758,8 @@ class ModelCard(graphene.ObjectType):
         vfolder_id = resolve_entity_id(id, VFolderUUID)
         visible = cls._visible_condition(graph_ctx.user["domain_name"])
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(visible & (VFolderRow.id == vfolder_id))
             .options(selectinload(VFolderRow.user_row), selectinload(VFolderRow.group_row))
         )
@@ -1084,7 +1086,8 @@ class VirtualFolder(graphene.ObjectType):
             groups, vfolders.c.group == groups.c.id, isouter=True
         )
         query = (
-            sa.select(vfolders, users.c.email, groups.c.name.label("groups_name"))
+            sa
+            .select(vfolders, users.c.email, groups.c.name.label("groups_name"))
             .select_from(j)
             .limit(limit)
             .offset(offset)
@@ -1122,7 +1125,8 @@ class VirtualFolder(graphene.ObjectType):
         filter: str | None = None,
     ) -> Sequence[VirtualFolder | None]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(ids))
             .options(joinedload(VFolderRow.user_row), joinedload(VFolderRow.group_row))
             .order_by(sa.desc(VFolderRow.created_at))
@@ -1160,7 +1164,8 @@ class VirtualFolder(graphene.ObjectType):
         # TODO: num_attached count group-by
         j = sa.join(vfolders, users, vfolders.c.user == users.c.uuid)
         query = (
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .select_from(j)
             .where(vfolders.c.user.in_(user_uuids))
             .order_by(sa.desc(vfolders.c.created_at))
@@ -1200,7 +1205,8 @@ class VirtualFolder(graphene.ObjectType):
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1240,7 +1246,8 @@ class VirtualFolder(graphene.ObjectType):
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(vfolders, users.c.email)
+            sa
+            .select(vfolders, users.c.email)
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1287,7 +1294,8 @@ class VirtualFolder(graphene.ObjectType):
         group_ids = [g.scope_id for g in grps]
         j = sa.join(vfolders, groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (vfolders.c.ownership_type == VFolderOwnershipType.GROUP)
@@ -1326,7 +1334,8 @@ class VirtualFolder(graphene.ObjectType):
         group_ids = [g.scope_id for g in grps]
         j = vfolders.join(groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(
+            sa
+            .select(
                 vfolders,
                 groups.c.name.label("groups_name"),
             )
@@ -1416,9 +1425,8 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):
         shares = EntityShareRow.__table__
         policies = VFolderUserMountPolicyRow.__table__
         return (
-            shares.join(
-                vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users())
-            )
+            shares
+            .join(vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users()))
             .join(users, users.c.uuid == shares.c.recipient_entity_id)
             .outerjoin(
                 policies,
@@ -1545,7 +1553,8 @@ class QuotaScope(graphene.ObjectType):
                 await ensure_quota_scope_accessible_by_user(sess, qsid, graph_ctx.user)
                 if qsid.scope_type == QuotaScopeType.USER:
                     user_query = (
-                        sa.select(UserRow)
+                        sa
+                        .select(UserRow)
                         .where(UserRow.uuid == qsid.scope_id)
                         .options(selectinload(UserRow.resource_policy_row))
                     )
@@ -1559,7 +1568,8 @@ class QuotaScope(graphene.ObjectType):
                     )
                 else:
                     group_query = (
-                        sa.select(ProjectRow)
+                        sa
+                        .select(ProjectRow)
                         .where(ProjectRow.id == qsid.scope_id)
                         .options(selectinload(ProjectRow.resource_policy_row))
                     )

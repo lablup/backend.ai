@@ -295,7 +295,7 @@ class BaseSession(metaclass=abc.ABCMeta):
         proxy_mode: bool = False,
     ) -> None:
         self._closed = False
-        self._config = config if config else get_config()
+        self._config = config or get_config()
         self._proxy_mode = proxy_mode
         self.api_version = parse_api_version(self._config.version)
 
@@ -380,14 +380,14 @@ class BaseSession(metaclass=abc.ABCMeta):
         return self._proxy_mode
 
     @abc.abstractmethod
-    def open(self) -> None | Awaitable[None]:
+    def open(self) -> Awaitable[None] | None:
         """
         Initializes the session and perform version negotiation.
         """
         raise NotImplementedError
 
     @abc.abstractmethod
-    def close(self) -> None | Awaitable[None]:
+    def close(self) -> Awaitable[None] | None:
         """
         Terminates the session and releases underlying resources.
         """

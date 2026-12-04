@@ -115,7 +115,8 @@ class Routing(graphene.ObjectType):
         user_uuid: uuid.UUID | None = None,
     ) -> Sequence[Routing]:
         query = (
-            sa.select(RoutingRow)
+            sa
+            .select(RoutingRow)
             .limit(limit)
             .offset(offset)
             .order_by(sa.desc(RoutingRow.created_at))

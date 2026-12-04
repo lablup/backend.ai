@@ -408,14 +408,16 @@ class TestRoleAssignment:
                 await session.scalars(
                     sa.select(EntityMembershipRow.id).where(
                         EntityMembershipRow.virtual_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == ProjectEntityType(),
                             VirtualEntityRow.entity_id == test_project,
                         )
                         .scalar_subquery(),
                         EntityMembershipRow.member_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == UserEntityType(),
                             VirtualEntityRow.entity_id == user_1,
@@ -487,14 +489,16 @@ class TestRoleAssignment:
                 await session.scalars(
                     sa.select(EntityMembershipRow.id).where(
                         EntityMembershipRow.virtual_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == ProjectEntityType(),
                             VirtualEntityRow.entity_id == test_project,
                         )
                         .scalar_subquery(),
                         EntityMembershipRow.member_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == UserEntityType(),
                             VirtualEntityRow.entity_id == user_1,
@@ -521,14 +525,16 @@ class TestRoleAssignment:
                 await session.scalars(
                     sa.select(EntityMembershipRow.id).where(
                         EntityMembershipRow.virtual_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == ProjectEntityType(),
                             VirtualEntityRow.entity_id == test_project,
                         )
                         .scalar_subquery(),
                         EntityMembershipRow.member_entity_id
-                        == sa.select(VirtualEntityRow.id)
+                        == sa
+                        .select(VirtualEntityRow.id)
                         .where(
                             VirtualEntityRow.entity_type == UserEntityType(),
                             VirtualEntityRow.entity_id == user_1,

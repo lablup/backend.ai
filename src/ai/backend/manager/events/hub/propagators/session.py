@@ -168,7 +168,8 @@ class SessionEventPropagator(EventPropagator):
         try:
             async with self._db.begin_readonly(isolation_level="READ COMMITTED") as conn:
                 query = (
-                    sa.select(
+                    sa
+                    .select(
                         kernels.c.id,
                         kernels.c.session_id,
                         kernels.c.session_name,
@@ -206,7 +207,8 @@ class SessionEventPropagator(EventPropagator):
                 isolation_level="READ COMMITTED"
             ) as db_session:
                 query = (
-                    sa.select(SessionRow)
+                    sa
+                    .select(SessionRow)
                     .where(SessionRow.id == event.session_id)
                     .options(
                         load_only(

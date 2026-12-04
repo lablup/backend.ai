@@ -238,7 +238,8 @@ async def _row_count(database: ExtendedAsyncSAEngine) -> int:
 
 def _node(entity: EntityIdentifier) -> sa.ScalarSelect[Any]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity.entity_type(),
             VirtualEntityRow.entity_id == entity,
@@ -249,7 +250,7 @@ def _node(entity: EntityIdentifier) -> sa.ScalarSelect[Any]:
 
 async def _govern_cap(
     database: ExtendedAsyncSAEngine, scope: EntityIdentifier, entity: EntityIdentifier
-) -> Permission | None | bool:
+) -> Permission | bool | None:
     """The cap under which the scope governs the entity; ``False`` when it does not."""
     async with database.begin_readonly_session() as sess:
         row = (
@@ -268,7 +269,8 @@ async def _share_cap(
 ) -> Permission | None:
     """The cap under which the scope owns the member; ``None`` when it does not."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == scope.entity_type(),
             VirtualEntityRow.entity_id == scope,
@@ -276,7 +278,8 @@ async def _share_cap(
         .scalar_subquery()
     )
     member_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == member.entity_type(),
             VirtualEntityRow.entity_id == member,
