@@ -786,7 +786,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The domain is not soft deleted, or its desired_state is purged.
+          description: The desired_state of the domain is purged.
       summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
       tags:
         - domains
