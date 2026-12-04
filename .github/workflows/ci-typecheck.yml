@@ -1,14 +1,10 @@
 name: ci-typecheck
 
-# ty run directly on the files to check. Called by `ci.yml`.
+# ty over the whole tree, with `[tool.ty]` of `pyproject.toml`. Called by `ci.yml`.
 
 on:
   workflow_call:
     inputs:
-      targets-artifact:
-        description: The artifact holding `typecheck.txt`, the targets to check, one file path per line
-        type: string
-        required: true
       annotate:
         description: Register the problem matchers that annotate the pull request (off for a fork)
         type: boolean
@@ -27,11 +23,6 @@ jobs:
       with:
         fetch-depth: 1
         lfs: false
-    - name: Download the targets
-      uses: actions/download-artifact@v5
-      with:
-        name: ${{ inputs.targets-artifact }}
-        path: dist/ci-targets
     - name: Set up the venv
       id: venv
       uses: ./.github/actions/python-venv
@@ -48,10 +39,4 @@ jobs:
           echo "(skipping annotations for fork pull request)"
           FORMAT=concise
         fi
-        .github/scripts/list-typecheck-files.sh dist/ci-targets/typecheck.txt > dist/ci-targets/typecheck-files.txt
-        if [ ! -s dist/ci-targets/typecheck-files.txt ]; then
-          echo "No targets to typecheck"
-          exit 0
-        fi
-        mapfile -t FILES < dist/ci-targets/typecheck-files.txt
-        ty check --python "$VENV" --output-format "$FORMAT" "${FILES[@]}"
+        ty check --python "$VENV" --output-format "$FORMAT"

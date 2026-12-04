@@ -138,7 +138,7 @@ jobs:
       full-run: ${{ needs.detect-changes.outputs.full-run == 'true' }}
       cache-branch: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref_name || '' }}
 
-  # Builds the dependents map once and hands every typecheck and test job its
+  # Builds the dependents map once and hands every test job its
   # targets in the `ci-targets` artifact, with the shards that hold a target. A
   # job with no targets is not started, so each gate below also checks this job.
   plan-targets:
@@ -153,7 +153,6 @@ jobs:
       )
     runs-on: ubuntu-latest
     outputs:
-      typecheck: ${{ steps.plan.outputs.typecheck }}
       unit-shards: ${{ steps.plan.outputs.unit-shards }}
       component-shards: ${{ steps.plan.outputs.component-shards }}
       integration-shards: ${{ steps.plan.outputs.integration-shards }}
@@ -201,29 +200,31 @@ jobs:
   typecheck:
     permissions:
       contents: read
-    needs: plan-targets
-    # Always runs on a tag push: a skipped `typecheck` skips `release` even past `lint-and-typecheck`.
-    if: >-
-      needs.plan-targets.result == 'success'
-      && (needs.plan-targets.outputs.typecheck == 'true' || startsWith(github.ref, 'refs/tags/'))
+    needs: detect-changes
+    # Checks the whole tree. Always runs on a tag push: a skipped `typecheck` skips `release`
+    # even past `lint-and-typecheck`.
+    if: |
+      needs.detect-changes.result == 'success'
+      && (
+        needs.detect-changes.outputs.code == 'true'
+        || startsWith(github.ref, 'refs/tags/')
+        || needs.detect-changes.outputs.release == 'true'
+      )
     uses: ./.github/workflows/ci-typecheck.yml
     with:
-      targets-artifact: ci-targets
       annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
 
   lint-and-typecheck:
-    needs: [check-build-and-lint, plan-targets, typecheck]
+    needs: [check-build-and-lint, typecheck]
     if: always()
     runs-on: ubuntu-latest
     steps:
     - run: |
         lint_result="${{ needs.check-build-and-lint.result }}"
-        plan_result="${{ needs.plan-targets.result }}"
         typecheck_result="${{ needs.typecheck.result }}"
         echo "check-build-and-lint: $lint_result"
-        echo "plan-targets: $plan_result"
         echo "typecheck: $typecheck_result"
-        for r in "$lint_result" "$plan_result" "$typecheck_result"; do
+        for r in "$lint_result" "$typecheck_result"; do
           if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
             echo "FAIL: unexpected result $r"
             exit 1
