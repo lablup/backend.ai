@@ -37,9 +37,9 @@ from ai.backend.common.types import (
     SlotTypes,
 )
 from ai.backend.manager.data.agent.types import AgentStatus
-from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
