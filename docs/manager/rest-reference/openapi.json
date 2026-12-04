@@ -50314,7 +50314,7 @@
             "title": "Scaling Group"
           },
           "group": {
-            "description": "User group name",
+            "description": "Project name, or project id when it is a UUID",
             "title": "Group",
             "type": "string"
           }
