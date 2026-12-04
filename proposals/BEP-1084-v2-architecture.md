@@ -98,7 +98,7 @@ The Manager DB is the only source of truth, and entities are split into reversib
 | Item | Rule |
 |---|---|
 | `desired_state` | The state the user requested. Only on entities, written by the api. The worker writes it only for child entities on an owner purge. Fields (kernel, replica group, replica) have none |
-| `state` | The state the worker decides from the request and the observation. Only the worker writes it; the api inserts only the first value with the row on creation. The `health` of a replica is the same. domain, project, user and image have none |
+| `state` | The state the worker decides from the request and the observation. Only the worker writes it; the api inserts only the first value with the row on creation. The `health` of a replica is the same. role, role preset and artifact have none |
 | Targets and attributes | Replica count, target revision and traffic are target value columns. A bool is an attribute, and detailed stages are computed, not stored (BEP-1087) |
 | Observation | Values sent by Kubernetes, the agent and Storage Proxy. One `runtime_objects` row per external object (the mapping of the external object to its target and the latest observed values), and `runtime_observations` accumulates when the observed state changes. Written by the report receipt path of the api (BEP-1087) |
 | Retry | The attempt count and the next attempt time are stored and not exposed by the API. The storage location is left to the implementation |

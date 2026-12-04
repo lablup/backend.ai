@@ -89,7 +89,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 | 항목 | 규칙 |
 |---|---|
 | `desired_state` | 사용자가 요청한 상태. 엔티티에만 있고 api 가 씀. 소유자 purge 의 하위 엔티티만 worker 가 씀. field(kernel, replica group, replica)에는 없음 |
-| `state` | 요청과 관측을 보고 worker 가 정한 상태. worker 만 쓰고 생성할 때의 첫 값만 api 가 row 와 함께 넣음. replica 의 `health` 도 같음. domain, project, 사용자, image 에는 없음 |
+| `state` | 요청과 관측을 보고 worker 가 정한 상태. worker 만 쓰고 생성할 때의 첫 값만 api 가 row 와 함께 넣음. replica 의 `health` 도 같음. role, role preset, artifact 에는 없음 |
 | 목표와 속성 | replica 수, 목표 리비전, traffic 은 목표 값 column. bool 은 속성이고 세부 단계는 저장하지 않고 계산(BEP-1087) |
 | 관측 | Kubernetes, agent, Storage Proxy 가 보내온 값. 외부 객체 하나에 `runtime_objects` row 하나(외부 객체와 대상의 매핑, 최신 관측 값)를 두고, 관측 상태가 바뀌면 `runtime_observations` 에 쌓음. api 의 보고 수신 경로가 기록(BEP-1087) |
 | 재시도 | 시도 횟수와 다음 시도 시각을 저장하고 API 로 내보내지 않음. 저장 위치는 구현에서 정함 |
