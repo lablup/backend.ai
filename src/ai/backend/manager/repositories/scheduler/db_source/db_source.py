@@ -144,7 +144,6 @@ from ai.backend.manager.models.kernel_group_vfolder_mount.row import KernelGroup
 from ai.backend.manager.models.keypair.row import KeyPairRow, keypairs
 from ai.backend.manager.models.network.row import NetworkRow
 from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.resource_group.row import ResourceGroupRow
 from ai.backend.manager.models.resource_group.searchers import AllowedResourceGroupsSearch
 from ai.backend.manager.models.resource_policy.row import KeyPairResourcePolicyRow
