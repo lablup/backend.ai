@@ -70,7 +70,7 @@ from ai.backend.storage.volumes.abc import (
 )
 from ai.backend.storage.volumes.vfs import BaseFSOpModel, BaseQuotaModel, BaseVolume
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class QTreeQuotaModel(BaseQuotaModel):

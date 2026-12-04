@@ -179,7 +179,7 @@ def export_users(
                     )
                 click.echo(f"Exported to {output}")
             else:
-                for chunk in session.Export.stream_users_csv(
+                for chunk in session.Export.stream_users_csv(  # ty: ignore[not-iterable]
                     fields=field_list, filter=user_filter, order=user_orders, encoding=encoding
                 ):
                     sys.stdout.buffer.write(chunk)
@@ -353,7 +353,7 @@ def export_sessions(
                     )
                 click.echo(f"Exported to {output}")
             else:
-                for chunk in session.Export.stream_sessions_csv(
+                for chunk in session.Export.stream_sessions_csv(  # ty: ignore[not-iterable]
                     fields=field_list,
                     filter=session_filter,
                     order=session_orders,
@@ -444,7 +444,7 @@ def export_keypairs(
                     )
                 click.echo(f"Exported to {output}")
             else:
-                for chunk in session.Export.stream_keypairs_csv(
+                for chunk in session.Export.stream_keypairs_csv(  # ty: ignore[not-iterable]
                     fields=field_list,
                     encoding=encoding,
                 ):
@@ -559,7 +559,7 @@ def export_projects(
                     )
                 click.echo(f"Exported to {output}")
             else:
-                for chunk in session.Export.stream_projects_csv(
+                for chunk in session.Export.stream_projects_csv(  # ty: ignore[not-iterable]
                     fields=field_list,
                     filter=project_filter,
                     order=project_orders,
@@ -692,7 +692,7 @@ def export_audit_logs(
                     )
                 click.echo(f"Exported to {output}")
             else:
-                for chunk in session.Export.stream_audit_logs_csv(
+                for chunk in session.Export.stream_audit_logs_csv(  # ty: ignore[not-iterable]
                     fields=field_list,
                     filter=audit_log_filter,
                     order=audit_log_orders,

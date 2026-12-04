@@ -3,7 +3,7 @@
 import logging
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncGenerator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -298,7 +298,7 @@ class DeploymentDBSource:
         self._storage_manager = storage_manager
 
     @actxmgr
-    async def _begin_readonly_read_committed(self) -> AsyncIterator[SAConnection]:
+    async def _begin_readonly_read_committed(self) -> AsyncGenerator[SAConnection]:
         """
         Begin a read-only connection with READ COMMITTED isolation level.
         """
@@ -312,7 +312,7 @@ class DeploymentDBSource:
                 yield conn_with_isolation
 
     @actxmgr
-    async def _begin_readonly_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_readonly_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-only session with READ COMMITTED isolation level.
         """
@@ -332,7 +332,7 @@ class DeploymentDBSource:
                 yield session
 
     @actxmgr
-    async def _begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-write session with READ COMMITTED isolation level.
         """

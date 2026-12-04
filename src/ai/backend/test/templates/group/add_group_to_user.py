@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass
 from typing import Any, override
@@ -24,7 +24,7 @@ class AddGroupToKeypairTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         created_group_meta = CreatedGroupContext.current()
         keypair = KeypairContext.current()
         client_session = ClientSessionContext.current()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -104,7 +104,7 @@ class AgentsComposer(DependencyComposer[AgentsInput, AgentsResources]):
         self,
         stack: DependencyStack,
         setup_input: AgentsInput,
-    ) -> AsyncIterator[AgentsResources]:
+    ) -> AsyncGenerator[AgentsResources]:
         valkey_schedule = setup_input.valkey_clients.schedule
 
         # 1. Scheduling controller

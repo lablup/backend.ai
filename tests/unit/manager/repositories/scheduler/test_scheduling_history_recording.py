@@ -602,13 +602,11 @@ class TestEnqueueSessionSchedulingHistory:
         resource_group_name: str,
     ) -> ResourceGroupID:
         async with db.begin_readonly_session() as db_sess:
-            return ResourceGroupID(
-                await db_sess.scalar(
-                    sa.select(ResourceGroupRow.id).where(
-                        ResourceGroupRow.name == resource_group_name
-                    )
-                )
+            resource_group_id = await db_sess.scalar(
+                sa.select(ResourceGroupRow.id).where(ResourceGroupRow.name == resource_group_name)
             )
+            assert resource_group_id is not None
+            return ResourceGroupID(resource_group_id)
 
     async def test_enqueue_writes_a_row_per_designated_agent(
         self,

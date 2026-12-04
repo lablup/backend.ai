@@ -24,7 +24,7 @@ from ai.backend.manager.models.reservoir_registry.row import ReservoirRegistryRo
 if TYPE_CHECKING:
     from ai.backend.manager.models.artifact_revision.row import ArtifactRevisionRow
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("ArtifactRow",)
 

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import override
 
@@ -24,7 +24,7 @@ class VFolderInviteTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = ClientSessionContext.current()
         vfolder_meta = CreatedVFolderMetaContext.current()
         test_user = CreatedUserContext.current()
@@ -54,7 +54,7 @@ class AcceptInvitationTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = CreatedUserClientSessionContext.current()
         created_user_meta = CreatedUserContext.current()
         mount_permission = VFolderInvitationPermissionContext.current()
@@ -84,7 +84,7 @@ class RejectInvitationTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = CreatedUserClientSessionContext.current()
         created_user_meta = CreatedUserContext.current()
         mount_permission = VFolderInvitationPermissionContext.current()

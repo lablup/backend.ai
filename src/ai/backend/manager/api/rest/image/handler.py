@@ -48,7 +48,7 @@ from ai.backend.manager.services.image.processors import ImageProcessors
 
 from .adapter import ImageAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ImageHandler:

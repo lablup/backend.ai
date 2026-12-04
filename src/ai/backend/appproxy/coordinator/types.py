@@ -4,7 +4,7 @@ import asyncio
 import itertools
 import logging
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass, field
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
     from .services.endpoint import EndpointService
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class CoordinatorMetricRegistry:
@@ -124,7 +124,7 @@ class CircuitManager:
         self._circuit_locks.pop(circuit_id, None)
 
     @actxmgr
-    async def circuit_lock(self, circuit_id: UUID) -> AsyncIterator[None]:
+    async def circuit_lock(self, circuit_id: UUID) -> AsyncGenerator[None]:
         async with self._get_lock(circuit_id):
             yield
 

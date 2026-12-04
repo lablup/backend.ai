@@ -32,7 +32,7 @@ class StubStack(DependencyStack):
         provider: DependencyProvider[SetupInputT, ResourceT],
         setup_input: SetupInputT,
     ) -> ResourceT:
-        return self._resource  # type: ignore[return-value]
+        return self._resource  # ty: ignore[invalid-explicit-return]
 
     @override
     async def enter_composer(

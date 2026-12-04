@@ -208,7 +208,7 @@ async def _select_kernel_row(
 ) -> Row[Any]:
     query = kernels.select().select_from(kernels).where(kernels.c.session_id == session_id)
     result = await conn.execute(query)
-    return result.first()  # type: ignore[no-any-return]
+    return result.first()
 
 
 async def test_sql_json_merge__default(session_info: tuple[str, Any]) -> None:

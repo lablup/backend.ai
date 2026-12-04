@@ -26,7 +26,7 @@ from ai.backend.manager.actions.v2.lookup.log_context import with_bulk_lookup_ac
 
 __all__ = ("BulkLookupActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class BulkLookupActionProcessor[TAction: BaseBulkLookupAction, TResult: BaseBulkLookupActionResult]:

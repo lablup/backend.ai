@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -67,7 +67,7 @@ class AgentValkeyDependency(DependencyProvider[AgentValkeyInput, AgentValkeyClie
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentValkeyInput) -> AsyncIterator[AgentValkeyClients]:
+    async def provide(self, setup_input: AgentValkeyInput) -> AsyncGenerator[AgentValkeyClients]:
         """Initialize and provide all agent Valkey clients.
 
         Args:

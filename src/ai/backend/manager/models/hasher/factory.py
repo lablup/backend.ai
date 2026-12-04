@@ -14,7 +14,7 @@ from .bcrypt import BcryptHasher
 from .pbkdf2 import PBKDF2_SHA3_256Hasher, PBKDF2_SHA256Hasher
 from .sha import SHA3_256Hasher, SHA256Hasher
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PasswordHasherFactory:

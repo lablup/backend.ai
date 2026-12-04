@@ -20,7 +20,7 @@ def test_auth() -> None:
         request.set_json({
             "echo": random_msg,
         })
-        with request.fetch() as resp:
+        with request.fetch() as resp:  # ty: ignore[invalid-context-manager]
             assert resp.status == 200
             data = resp.json()
             assert data["authorized"] == "yes"
@@ -35,7 +35,7 @@ def test_auth_missing_signature(monkeypatch: Any) -> None:
         # let it bypass actual signing
         noop_sign: Callable[..., tuple[dict[str, Any], None]] = lambda *args, **kwargs: ({}, None)
         monkeypatch.setattr(request, "generate_signature", noop_sign)
-        with pytest.raises(BackendAPIError) as e, rqst.fetch():
+        with pytest.raises(BackendAPIError) as e, rqst.fetch():  # ty: ignore[invalid-context-manager]
             pass
         assert e.value.status == 401
 
@@ -47,7 +47,7 @@ def test_auth_malformed() -> None:
             b"<this is not json>",
             content_type="application/json",
         )
-        with pytest.raises(BackendAPIError) as e, request.fetch():
+        with pytest.raises(BackendAPIError) as e, request.fetch():  # ty: ignore[invalid-context-manager]
             pass
         assert e.value.status == 400
 
@@ -55,7 +55,7 @@ def test_auth_malformed() -> None:
 def test_auth_missing_body() -> None:
     with Session():
         request = Request("GET", "/auth")
-        with pytest.raises(BackendAPIError) as e, request.fetch():
+        with pytest.raises(BackendAPIError) as e, request.fetch():  # ty: ignore[invalid-context-manager]
             pass
         assert e.value.status == 400
 

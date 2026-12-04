@@ -33,7 +33,7 @@ from opentelemetry.util.types import Attributes
 from ai.backend.logging.formatter import CustomJsonFormatter
 from ai.backend.logging.structured import StructuredLogger, StructuredMessage
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _UNTRACED_PATH: Final = re.compile(r"^/(health|metrics|livez|readyz)(/|$)")
 _UNMATCHED_ROUTE: Final = "<unmatched>"

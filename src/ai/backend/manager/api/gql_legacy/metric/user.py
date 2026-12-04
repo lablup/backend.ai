@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.api.gql_legacy.schema import GraphQueryContext
 
 
-class UserUtilizationMetricQueryInput(graphene.InputObjectType):  # type: ignore[misc]
+class UserUtilizationMetricQueryInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 25.6.0."
 
@@ -66,7 +66,7 @@ class UserUtilizationMetricQueryInput(graphene.InputObjectType):  # type: ignore
         )
 
 
-class UserUtilizationMetric(graphene.ObjectType):  # type: ignore[misc]
+class UserUtilizationMetric(graphene.ObjectType):
     class Meta:
         description = "Added in 25.6.0."
 

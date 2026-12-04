@@ -1,5 +1,5 @@
 from contextlib import AbstractAsyncContextManager
-from typing import NamedTuple, Protocol, TypeVar
+from typing import Any, NamedTuple, Protocol, TypeVar
 
 from ai.backend.agent.resources import AbstractComputeDevice
 from ai.backend.common.types import DeviceId
@@ -11,7 +11,7 @@ class MockDevice(AbstractComputeDevice):
     mother_uuid: DeviceId
 
     def __init__(
-        self, plugin_name: str, model_name: str, mother_uuid: DeviceId, *args, **kwargs
+        self, plugin_name: str, model_name: str, mother_uuid: DeviceId, *args: Any, **kwargs: Any
     ) -> None:
         super().__init__(*args, **kwargs)
         self.plugin_name = plugin_name
@@ -28,7 +28,7 @@ class MockDevice(AbstractComputeDevice):
 class CUDADevice(MockDevice):
     is_mig_device: bool
 
-    def __init__(self, is_mig_device: bool, *args, **kwargs) -> None:
+    def __init__(self, is_mig_device: bool, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.is_mig_device = is_mig_device
 
@@ -74,5 +74,5 @@ class closing_async(AbstractAsyncContextManager[_SupportsAsyncCloseT]):
     async def __aenter__(self) -> _SupportsAsyncCloseT:
         return self.obj
 
-    async def __aexit__(self, *exc_info) -> None:
+    async def __aexit__(self, *exc_info: Any) -> None:
         await self.obj.close()

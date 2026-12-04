@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 
 __all__ = ("DeploymentRevisionRow",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _get_image_join_condition() -> sa.sql.elements.ColumnElement[Any]:

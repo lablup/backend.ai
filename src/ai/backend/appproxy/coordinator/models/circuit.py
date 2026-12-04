@@ -41,7 +41,7 @@ __all__ = [
 ]
 
 
-class Circuit(Base, BaseMixin):  # type: ignore[misc]
+class Circuit(Base, BaseMixin):
     __tablename__ = "circuits"
 
     """

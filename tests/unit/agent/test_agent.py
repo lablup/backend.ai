@@ -42,10 +42,10 @@ def mock_etcd() -> Mock:
 @pytest.fixture
 def base_agent_config(rpc_auth_key_config: dict[str, Path]) -> AgentUnifiedConfig:
     """Create a base agent configuration for testing."""
-    return AgentUnifiedConfig(  # type: ignore[call-arg]
+    return AgentUnifiedConfig(
         agent=AgentConfig.model_validate({"backend": AgentBackend.DOCKER, **rpc_auth_key_config}),
-        container=ContainerConfig(scratch_type=ScratchType.HOSTDIR),  # type: ignore[call-arg]
-        resource=ResourceConfig(),  # type: ignore[call-arg]
+        container=ContainerConfig(scratch_type=ScratchType.HOSTDIR),
+        resource=ResourceConfig(),
         etcd=EtcdConfig.model_validate({
             "namespace": "test",
             "addrs": [HostPortPair(host="127.0.0.1", port=2379)],

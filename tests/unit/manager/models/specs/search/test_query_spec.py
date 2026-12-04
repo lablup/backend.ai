@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import ClassVar
 
 import pytest
 import sqlalchemy as sa
@@ -49,8 +50,8 @@ class _ShelfNestedColumns(QueryNestedSection):
 
 
 class _ShelfQuerySpec(QuerySpec):
-    own = _ShelfOwnColumns()
-    nested = _ShelfNestedColumns
+    own: ClassVar[_ShelfOwnColumns] = _ShelfOwnColumns()  # ty: ignore[incompatible-mutable-override]
+    nested: ClassVar[type[_ShelfNestedColumns]] = _ShelfNestedColumns  # ty: ignore[incompatible-mutable-override]
 
 
 class _OwnOnlyQuerySpec(QuerySpec):

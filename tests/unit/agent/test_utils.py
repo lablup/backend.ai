@@ -47,10 +47,10 @@ def test_read_sysfs() -> None:
     assert custom_default_val == -1
 
     with pytest.raises(TypeError):
-        utils.read_sysfs("/tmp/xxxxx-non-existent-file", object)  # type: ignore[arg-type]
+        utils.read_sysfs("/tmp/xxxxx-non-existent-file", object)  # ty: ignore[no-matching-overload]
 
     with pytest.raises(TypeError):
-        utils.read_sysfs("/tmp/xxxxx-non-existent-file", object, -1)  # type: ignore[arg-type]
+        utils.read_sysfs("/tmp/xxxxx-non-existent-file", object, -1)  # ty: ignore[no-matching-overload]
 
 
 def test_update_nested_dict() -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any, cast
@@ -50,7 +50,7 @@ def _make_context(
 
 
 @asynccontextmanager
-async def _noop_lock(_circuit_id: object) -> AsyncIterator[None]:
+async def _noop_lock(_circuit_id: object) -> AsyncGenerator[None]:
     yield
 
 
@@ -370,7 +370,7 @@ class TestReconcileWorkerOccupiedSlots:
     """
 
     @asynccontextmanager
-    async def _writable_session(self, worker_store: dict[UUID, int]) -> AsyncIterator[Any]:
+    async def _writable_session(self, worker_store: dict[UUID, int]) -> AsyncGenerator[Any]:
         # Stand-in for a writable AsyncSession; the helper only calls
         # ``Worker.get(sess, worker.id)`` and assigns ``occupied_slots``.
         sess: Any = MagicMock()
@@ -378,14 +378,14 @@ class TestReconcileWorkerOccupiedSlots:
         yield sess
 
     @asynccontextmanager
-    async def _connect_ctx(self) -> AsyncIterator[Any]:
+    async def _connect_ctx(self) -> AsyncGenerator[Any]:
         yield None
 
     def _make_context(self, worker_store: dict[UUID, int]) -> Any:
         ctx_self = self
 
         @asynccontextmanager
-        async def begin_session() -> AsyncIterator[Any]:
+        async def begin_session() -> AsyncGenerator[Any]:
             async with ctx_self._writable_session(worker_store) as sess:
                 yield sess
 

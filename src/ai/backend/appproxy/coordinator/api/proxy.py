@@ -41,7 +41,7 @@ from ai.backend.logging.structured import StructuredLogger
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _SETUP_TOKEN_LIFETIME: Final = timedelta(minutes=5)
 

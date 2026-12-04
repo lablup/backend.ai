@@ -49,7 +49,7 @@ class SearchableField[V, F: FieldConditions | None, O: SearchOrder | None]:
     order: O
 
     def read(self, row: object) -> V:
-        return self.column.__get__(row, type(row))
+        return self.column.__get__(row, type(row))  # ty: ignore[missing-attribute]
 
 
 @dataclass(frozen=True)

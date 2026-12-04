@@ -643,7 +643,7 @@ class TestCreateAccessTokenInput:
     def test_missing_expires_at_raises_validation_error(self) -> None:
         # BA-5881: expires_at is required — there is no safe default lifetime.
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CreateAccessTokenInput(model_deployment_id=uuid.uuid4())  # type: ignore[call-arg]
+            CreateAccessTokenInput(model_deployment_id=uuid.uuid4())  # ty: ignore[missing-argument]
 
     def test_expires_at_none_raises_validation_error(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):

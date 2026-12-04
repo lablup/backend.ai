@@ -195,11 +195,11 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.session.processors import SessionProcessors
     from ai.backend.manager.services.vfolder.processors.vfolder import VFolderProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _validate_creation_config(
-    api_version: tuple[int, ...],
+    api_version: tuple[int, str],
     config: dict[str, Any],
     *,
     template: bool = False,

@@ -1,5 +1,5 @@
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -34,7 +34,7 @@ from ai.backend.manager.errors.storage import (
 AUTH_TOKEN_HDR: Final = "X-BackendAI-Storage-Auth-Token"
 DEFAULT_TIMEOUT: Final = ClientTimeout(total=300, sock_connect=30)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -152,7 +152,7 @@ class StorageProxyHTTPClient:
         body: Mapping[str, Any] | None = None,
         params: Mapping[str, Any] | None = None,
         request_timeout: ClientTimeout,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         """
         Make an HTTP request using the session client.
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -51,7 +51,7 @@ class ServiceDiscoveryProvider(
     @override
     async def provide(
         self, setup_input: ServiceDiscoveryInput
-    ) -> AsyncIterator[ServiceDiscoveryResources]:
+    ) -> AsyncGenerator[ServiceDiscoveryResources]:
         config = setup_input.config
         sentinel_monitors = setup_input.sentinel_monitors
         sd_type = config.service_discovery.type

@@ -10,7 +10,7 @@ from glide import GlideClient
 from ai.backend.common.clients.valkey_client.client import AbstractValkeyClient
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ValkeyCache:

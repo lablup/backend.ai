@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import urllib.parse
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,7 +55,7 @@ from ai.backend.common.dto.clients.storage_backends.gpfs.types import (
 )
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _SUPPORTED_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 
@@ -142,7 +142,7 @@ class GPFSAPIClient:
         method: str,
         path: str,
         body: dict[str, Any] | None = None,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         if method not in _SUPPORTED_METHODS:
             raise GPFSInternalError(extra_msg=f"Unsupported request method {method}")
         json_body = None if method in ("GET", "DELETE") else body

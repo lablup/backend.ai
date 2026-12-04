@@ -426,4 +426,4 @@ async def deployment_status_changed(
     """Subscribe to deployment status changes."""
     # TODO: Implement actual subscription logic using pub/sub system
     raise NotImplementedAPI("Subscription not implemented")
-    yield  # type: ignore[unreachable]  # Makes this an async generator
+    yield  # Makes this an async generator

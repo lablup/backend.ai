@@ -428,6 +428,7 @@ preview = true  # enable the black's preview style
 [tool.ty.environment]
 python = "dist/export/python/virtualenvs/python-default/3.13.18"
 python-version = "3.13"
+python-platform = "linux"
 # The Pants source roots (`[source].root_patterns` of pants.toml)
 root = ["src", "tests/scenario", "stubs", "tools/flake8-plugins", "."]
 
@@ -436,6 +437,9 @@ include = ["src", "tests"]
 exclude = [
     "src/ai/backend/webui",
     "src/ai/backend/web/static",
+    # Alembic migrations: frozen once merged, and main takes no new one
+    "src/ai/backend/*/models/alembic/versions",
+    "src/ai/backend/*/*/models/alembic/versions",
     # Vendor code, accelerators, and build tools
     "src/ai/backend/kernel/vendor",
     "src/ai/backend/accelerator",
@@ -451,8 +455,9 @@ missing-type-argument = "error"
 possibly-unresolved-reference = "error"
 
 [tool.ty.analysis]
-# graphene ships no type information; the legacy GraphQL API (gql_legacy) uses it
-replace-imports-with-any = ["graphene.**"]
+# graphene ships no type information; the legacy GraphQL API (gql_legacy) uses it.
+# etcd_client ships a compiled module without stubs, so ty sees none of its members.
+replace-imports-with-any = ["graphene.**", "etcd_client.**"]
 
 # Disable errors in client CLI, web server, and tests
 # Client SDK will be rewritten, so defer all type fixes

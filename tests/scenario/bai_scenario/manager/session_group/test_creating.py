@@ -12,6 +12,7 @@ from typing import override
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.orm
 
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.session_group import SessionGroupEntityType

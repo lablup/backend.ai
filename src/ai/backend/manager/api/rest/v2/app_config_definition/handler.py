@@ -22,7 +22,7 @@ if TYPE_CHECKING:
         AppConfigDefinitionAdapter,
     )
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2AppConfigDefinitionHandler:

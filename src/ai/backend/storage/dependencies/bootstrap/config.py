@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,7 +34,7 @@ class ConfigProvider(
     @override
     async def provide(
         self, setup_input: ConfigProviderInput
-    ) -> AsyncIterator[StorageProxyUnifiedConfig]:
+    ) -> AsyncGenerator[StorageProxyUnifiedConfig]:
         """Load and provide storage proxy configuration."""
         config = load_local_config(setup_input.config_path, log_level=setup_input.log_level)
         yield config

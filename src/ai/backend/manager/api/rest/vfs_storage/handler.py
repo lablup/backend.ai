@@ -36,7 +36,7 @@ from ai.backend.manager.services.vfs_storage.actions.lookup import (
 )
 from ai.backend.manager.services.vfs_storage.processors import VFSStorageProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFSDirectoryDownloadProxyStreamReader(StreamReader):

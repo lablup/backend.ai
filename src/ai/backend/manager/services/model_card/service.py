@@ -42,7 +42,7 @@ from ai.backend.manager.services.model_card.actions.update import (
     UpdateModelCardActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_unmanaged(path: str | None) -> bool:

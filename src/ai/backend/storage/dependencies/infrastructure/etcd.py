@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -22,7 +22,7 @@ class EtcdProvider(DependencyProvider[StorageProxyUnifiedConfig, AsyncEtcd]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: StorageProxyUnifiedConfig) -> AsyncIterator[AsyncEtcd]:
+    async def provide(self, setup_input: StorageProxyUnifiedConfig) -> AsyncGenerator[AsyncEtcd]:
         """Create and provide an etcd client."""
         async with make_etcd(setup_input) as etcd:
             yield etcd

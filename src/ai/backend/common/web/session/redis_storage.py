@@ -91,7 +91,7 @@ class RedisStorage(AbstractStorage):
         if key is None:
             # New login case
             key = self._key_factory()
-            response._headers["X-BackendAI-SessionID"] = key
+            response.headers["X-BackendAI-SessionID"] = key
             # session.set_new_identity(key)
             self.save_cookie(
                 response=response,
@@ -110,7 +110,7 @@ class RedisStorage(AbstractStorage):
             # response.headers.set('X-BackendAI-SessionID', "")
         else:
             key = str(key)
-            response._headers["X-BackendAI-SessionID"] = key
+            response.headers["X-BackendAI-SessionID"] = key
             self.save_cookie(
                 response=response,
                 cookie_data=key,

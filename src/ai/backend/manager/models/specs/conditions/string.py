@@ -22,7 +22,7 @@ class StringEqualityConditions:
     _column: FilterColumn
 
     def __init__(self, column: FilterColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def equals(self, spec: StringMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
@@ -121,7 +121,5 @@ class DelimitedStringConditions(StringConditions):
 
         return inner
 
-    def _elements(
-        self, column: sa.sql.expression.ColumnElement[str]
-    ) -> sa.sql.expression.ColumnElement[Any]:
+    def _elements(self, column: FilterColumn) -> sa.sql.expression.ColumnElement[Any]:
         return sa.func.string_to_array(column, self._delimiter)

@@ -71,7 +71,7 @@ from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.project.types import ProjectSearchResult
 from ai.backend.manager.repositories.vfolder.deletion import initiate_vfolder_deletion
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ProjectDBSource:
@@ -163,7 +163,7 @@ class ProjectDBSource:
         kernel_ids = [str(row.id) for row in rows]
         raw_stats = await valkey_stat_client.get_user_kernel_statistics_batch(kernel_ids)
 
-        objs_per_group = {}
+        objs_per_group: dict[str, dict[str, Any]] = {}
         local_tz = config_provider.config.system.timezone
 
         for row, raw_stat in zip(rows, raw_stats, strict=True):
@@ -203,7 +203,7 @@ class ProjectDBSource:
             for key, value in row.occupied_slots.items():
                 if SlotName(key).is_accelerator():
                     gpu_allocated += value
-            c_info = {
+            c_info: dict[str, Any] = {
                 "id": str(row.id),
                 "session_id": str(row.session_id),
                 "container_id": row.container_id,
@@ -432,7 +432,7 @@ class ProjectDBSource:
         """Hand the project's purgable vfolders to the storage-side deletion."""
         if not target_vfs:
             return
-        storage_ptask_group = aiotools.PersistentTaskGroup()
+        storage_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
         await initiate_vfolder_deletion(
             self._db,
             target_vfs,

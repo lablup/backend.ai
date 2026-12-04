@@ -33,7 +33,7 @@ if TYPE_CHECKING:
         AppConfigFragmentAdapter,
     )
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2AppConfigFragmentHandler:

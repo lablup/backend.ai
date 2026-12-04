@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -23,7 +23,7 @@ class NotificationCenterDependency(DomainDependency[None, NotificationCenter]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: None) -> AsyncIterator[NotificationCenter]:
+    async def provide(self, setup_input: None) -> AsyncGenerator[NotificationCenter]:
         """Initialize and provide a NotificationCenter.
 
         Args:

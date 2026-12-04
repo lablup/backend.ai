@@ -12,7 +12,6 @@ import sys
 import traceback
 from collections.abc import (
     AsyncGenerator,
-    AsyncIterator,
     Callable,
     Iterable,
     Mapping,
@@ -79,7 +78,7 @@ from .config.unified import EventLoopType
 from .data.manager_status.types import ManagerStatus
 from .plugin.webapp import WebappPluginContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 EVENT_DISPATCHER_CONSUMER_GROUP: Final = "manager"
 SHUTDOWN_CLEANUP_MARGIN: Final = 10.0
@@ -92,7 +91,7 @@ async def webapp_plugin_ctx(
     *,
     dep_resources: DependencyResources,
     pidx: int,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     r = dep_resources
     plugin_ctx = WebappPluginContext(
         r.bootstrap.etcd,
@@ -127,7 +126,7 @@ async def webapp_plugin_ctx(
 async def manager_status_ctx(
     pidx: int,
     config_provider: Any,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     if pidx == 0:
         mgr_status = await config_provider.legacy_etcd_config_loader.get_manager_status()
         if mgr_status is None or mgr_status not in (ManagerStatus.RUNNING, ManagerStatus.FROZEN):
@@ -261,7 +260,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     args: ServerMainArgs,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     boostrap_config = args.bootstrap_cfg
     loop.set_debug(boostrap_config.debug.asyncio)
     manager_init_stack = AsyncExitStack()
@@ -269,7 +268,7 @@ async def server_main(
     drain_notifier = ServerDrainNotifier()
 
     @asynccontextmanager
-    async def aiomonitor_ctx() -> AsyncIterator[aiomonitor.Monitor]:
+    async def aiomonitor_ctx() -> AsyncGenerator[aiomonitor.Monitor]:
         # Port is set by config where the defaults are:
         # termui_port = 38100 + pidx
         # webui_port = 39100 + pidx

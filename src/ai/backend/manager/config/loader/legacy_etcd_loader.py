@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import urllib
+import urllib.parse
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextvars import ContextVar
 from typing import Any, cast, override
@@ -18,7 +19,7 @@ from ai.backend.manager.data.manager_status.types import ManagerStatus
 from ai.backend.manager.defs import INTRINSIC_SLOTS
 from ai.backend.manager.errors.common import ServerMisconfiguredError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 current_vfolder_types: ContextVar[list[str]] = ContextVar("current_vfolder_types")
 

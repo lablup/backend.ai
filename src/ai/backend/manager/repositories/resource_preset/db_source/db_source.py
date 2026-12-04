@@ -91,7 +91,7 @@ from .types import (
     UserIdFilter,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourcePresetDBSource:
@@ -769,20 +769,14 @@ class ResourcePresetDBSource:
         """
         Private method to get a preset by ID using an existing session.
         """
-        return cast(
-            ResourcePresetRow | None,
-            await session.scalar(
-                sa.select(ResourcePresetRow).where(ResourcePresetRow.id == preset_id)
-            ),
+        return await session.scalar(
+            sa.select(ResourcePresetRow).where(ResourcePresetRow.id == preset_id)
         )
 
     async def _get_preset_by_name(self, session: SASession, name: str) -> ResourcePresetRow | None:
         """
         Private method to get a preset by name using an existing session.
         """
-        return cast(
-            ResourcePresetRow | None,
-            await session.scalar(
-                sa.select(ResourcePresetRow).where(ResourcePresetRow.name == name)
-            ),
+        return await session.scalar(
+            sa.select(ResourcePresetRow).where(ResourcePresetRow.name == name)
         )

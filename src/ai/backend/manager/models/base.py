@@ -56,7 +56,7 @@ from ai.backend.manager.secret.types import SecretValue
 if TYPE_CHECKING:
     from sqlalchemy.engine.interfaces import Dialect
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The common shared metadata instance
 convention = {
@@ -75,7 +75,7 @@ class Base(DeclarativeBase):
     metadata = mapper_registry.metadata
     # Narrowed from the stubs' ClassVar[FromClause]; declarative mapping always
     # materializes __table__ as a real Table.
-    __table__: ClassVar[sa.Table]
+    __table__: ClassVar[sa.Table]  # ty: ignore[incompatible-mutable-override]
 
 
 # Subpackages to skip when dynamically importing model modules
@@ -175,7 +175,7 @@ class EnumType[T_Enum: enum.Enum](TypeDecorator[T_Enum], SchemaType):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return EnumType(self._enum_cls, **self._opts)  # type: ignore[return-value]
+        return EnumType(self._enum_cls, **self._opts)  # ty: ignore[invalid-explicit-return]
 
     @property
     @override
@@ -233,7 +233,7 @@ class EnumValueType[T_Enum: enum.Enum](TypeDecorator[T_Enum], SchemaType):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return EnumValueType(self._enum_cls, **self._opts)  # type: ignore[return-value]
+        return EnumValueType(self._enum_cls, **self._opts)  # ty: ignore[invalid-explicit-return]
 
     @property
     @override
@@ -283,7 +283,7 @@ class StrEnumType[T_StrEnum: enum.Enum](TypeDecorator[T_StrEnum]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return StrEnumType(self._enum_cls, self._use_name, **self._opts)  # type: ignore[return-value]
+        return StrEnumType(self._enum_cls, self._use_name, **self._opts)  # ty: ignore[invalid-explicit-return]
 
     @property
     @override
@@ -332,7 +332,7 @@ class IntFlagType[T_IntFlag: enum.IntFlag](TypeDecorator[T_IntFlag]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return IntFlagType(self._enum_cls, **self._opts)  # type: ignore[return-value]
+        return IntFlagType(self._enum_cls, **self._opts)  # ty: ignore[invalid-explicit-return]
 
     @property
     @override
@@ -487,7 +487,7 @@ class StructuredJSONColumn(TypeDecorator[Any]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return StructuredJSONColumn(self._schema)  # type: ignore[return-value]
+        return StructuredJSONColumn(self._schema)  # ty: ignore[invalid-explicit-return]
 
 
 class StructuredJSONObjectColumn(TypeDecorator[JSONSerializableMixin]):
@@ -504,7 +504,7 @@ class StructuredJSONObjectColumn(TypeDecorator[JSONSerializableMixin]):
 
     @override
     def process_bind_param(
-        self, value: JSONSerializableMixin | None, _dialect: Dialect
+        self, value: JSONSerializableMixin | None, dialect: Dialect
     ) -> dict[str, Any] | None:
         if value is None:
             return None
@@ -520,7 +520,7 @@ class StructuredJSONObjectColumn(TypeDecorator[JSONSerializableMixin]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return StructuredJSONObjectColumn(self._schema)  # type: ignore[return-value]
+        return StructuredJSONObjectColumn(self._schema)  # ty: ignore[invalid-explicit-return]
 
 
 class StructuredJSONObjectListColumn(TypeDecorator[list[JSONSerializableMixin]]):
@@ -537,18 +537,18 @@ class StructuredJSONObjectListColumn(TypeDecorator[list[JSONSerializableMixin]])
         self._schema = schema
 
     @override
-    def coerce_compared_value(self, _op: Any, _value: Any) -> JSONB:
+    def coerce_compared_value(self, op: Any, value: Any) -> JSONB:
         return JSONB()
 
     @override
     def process_bind_param(
-        self, value: list[JSONSerializableMixin] | None, _dialect: Dialect
+        self, value: list[JSONSerializableMixin] | None, dialect: Dialect
     ) -> list[dict[str, Any]]:
         return [self._schema.to_json(item) for item in value] if value is not None else []
 
     @override
     def process_result_value(
-        self, value: list[Any] | None, _dialect: Dialect
+        self, value: list[Any] | None, dialect: Dialect
     ) -> list[JSONSerializableMixin]:
         if value is None:
             return []
@@ -556,7 +556,7 @@ class StructuredJSONObjectListColumn(TypeDecorator[list[JSONSerializableMixin]])
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return StructuredJSONObjectListColumn(self._schema)  # type: ignore[return-value]
+        return StructuredJSONObjectListColumn(self._schema)  # ty: ignore[invalid-explicit-return]
 
 
 class PydanticColumn[TBaseModel: BaseModel](TypeDecorator[TBaseModel]):
@@ -598,7 +598,7 @@ class PydanticColumn[TBaseModel: BaseModel](TypeDecorator[TBaseModel]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return PydanticColumn(self._schema, exclude_unset=self._exclude_unset)  # type: ignore[return-value]
+        return PydanticColumn(self._schema, exclude_unset=self._exclude_unset)  # ty: ignore[invalid-explicit-return]
 
 
 class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]]):
@@ -615,12 +615,12 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
         self._schema = schema
 
     @override
-    def coerce_compared_value(self, _op: Any, _value: Any) -> JSONB:
+    def coerce_compared_value(self, op: Any, value: Any) -> JSONB:
         return JSONB()
 
     @override
     def process_bind_param(
-        self, value: list[TBaseModel] | None, _dialect: Dialect
+        self, value: list[TBaseModel] | None, dialect: Dialect
     ) -> list[dict[str, Any]]:
         # JSONB accepts Python objects directly, not JSON strings
         if value is not None:
@@ -629,7 +629,7 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
 
     @override
     def process_result_value(
-        self, value: list[dict[str, Any]] | str | None, _dialect: Dialect
+        self, value: list[dict[str, Any]] | str | None, dialect: Dialect
     ) -> list[TBaseModel]:
         # JSONB returns already parsed Python objects, not strings
         # Handle case where value is stored as JSON string (legacy data)
@@ -641,7 +641,7 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return PydanticListColumn(self._schema)  # type: ignore[return-value]
+        return PydanticListColumn(self._schema)  # ty: ignore[invalid-explicit-return]
 
 
 class ABCColumnPayload(abc.ABC):
@@ -698,7 +698,7 @@ class ABCColumn(TypeDecorator[ABCColumnPayload]):
 
     @override
     def copy(self, **_kw: Any) -> Self:
-        return ABCColumn(self._schema)  # type: ignore[return-value]
+        return ABCColumn(self._schema)  # ty: ignore[invalid-explicit-return]
 
 
 class URLColumn(TypeDecorator[yarl.URL]):
@@ -710,11 +710,11 @@ class URLColumn(TypeDecorator[yarl.URL]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: yarl.URL | None, _dialect: Dialect) -> str | None:
+    def process_bind_param(self, value: yarl.URL | None, dialect: Dialect) -> str | None:
         return str(value)
 
     @override
-    def process_result_value(self, value: str | None, _dialect: Dialect) -> yarl.URL | None:
+    def process_result_value(self, value: str | None, dialect: Dialect) -> yarl.URL | None:
         if value is None:
             return None
         return yarl.URL(value)
@@ -732,7 +732,7 @@ class IPColumn(TypeDecorator[ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6
     def process_bind_param(
         self,
         value: str | ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] | None,
-        _dialect: Dialect,
+        dialect: Dialect,
     ) -> str | None:
         if value is None:
             return value
@@ -747,7 +747,7 @@ class IPColumn(TypeDecorator[ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6
 
     @override
     def process_result_value(
-        self, value: str | None, _dialect: Dialect
+        self, value: str | None, dialect: Dialect
     ) -> ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] | None:
         if value is None:
             return None
@@ -775,13 +775,13 @@ class IPAddressColumn(TypeDecorator[str]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: _INETValue | None, _dialect: Dialect) -> str | None:
+    def process_bind_param(self, value: _INETValue | None, dialect: Dialect) -> str | None:
         if value is None:
             return None
         return str(value)
 
     @override
-    def process_result_value(self, value: _INETValue | None, _dialect: Dialect) -> str | None:
+    def process_result_value(self, value: _INETValue | None, dialect: Dialect) -> str | None:
         if value is None:
             return None
         return str(value)
@@ -852,8 +852,8 @@ class VFolderHostPermissionColumn(TypeDecorator[VFolderHostPermissionMap]):
     ) -> VFolderHostPermissionMap:
         if value is None:
             return VFolderHostPermissionMap()
-        return VFolderHostPermissionMap({
-            host: self.perm_col.process_result_value(perms, dialect)  # type: ignore[misc]
+        return VFolderHostPermissionMap({  # ty: ignore[no-matching-overload]
+            host: self.perm_col.process_result_value(perms, dialect)
             for host, perms in value.items()
         })
 
@@ -920,7 +920,7 @@ class GUID[TUUIDSubType: uuid.UUID](TypeDecorator[TUUIDSubType]):
         return type(self).uuid_subtype_func(raw)
 
     @override
-    def process_result_value(self, value: Any, _dialect: Dialect) -> TUUIDSubType | None:
+    def process_result_value(self, value: Any, dialect: Dialect) -> TUUIDSubType | None:
         if value is None:
             return value
         if isinstance(value, bytes):
@@ -958,7 +958,7 @@ class SecretColumn(TypeDecorator[SecretValue]):
         self.context = context
 
     @override
-    def process_bind_param(self, value: Any, _dialect: Dialect) -> str | None:
+    def process_bind_param(self, value: Any, dialect: Dialect) -> str | None:
         if value is None:
             return None
         if not isinstance(value, SecretValue):
@@ -968,7 +968,7 @@ class SecretColumn(TypeDecorator[SecretValue]):
         return value.serialize()
 
     @override
-    def process_result_value(self, value: str | None, _dialect: Dialect) -> SecretValue | None:
+    def process_result_value(self, value: str | None, dialect: Dialect) -> SecretValue | None:
         if value is None:
             return None
         return SecretValue.parse(value)
@@ -981,13 +981,13 @@ class EntityTypeColumn(TypeDecorator[EntityType]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: Any | None, _dialect: Dialect) -> str | None:
+    def process_bind_param(self, value: Any | None, dialect: Dialect) -> str | None:
         if value is None:
             return None
         return str(value)
 
     @override
-    def process_result_value(self, value: Any | None, _dialect: Dialect) -> EntityType | None:
+    def process_result_value(self, value: Any | None, dialect: Dialect) -> EntityType | None:
         if value is None:
             return None
         return EntityType(value)
@@ -1018,7 +1018,7 @@ class SlugType(TypeDecorator[str]):
         )
 
     @override
-    def coerce_compared_value(self, _op: Any, _value: Any) -> Unicode:
+    def coerce_compared_value(self, op: Any, value: Any) -> Unicode:
         return Unicode()
 
     def check(self, value: str) -> None:
@@ -1029,7 +1029,7 @@ class SlugType(TypeDecorator[str]):
             raise ValueError(e.error, value) from e
 
     @override
-    def process_bind_param(self, value: Any | None, _dialect: Dialect) -> str | None:
+    def process_bind_param(self, value: Any | None, dialect: Dialect) -> str | None:
         if value is None:
             return value
         self.check(value)

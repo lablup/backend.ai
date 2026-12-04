@@ -76,7 +76,7 @@ from ai.backend.manager.repositories.ops.v2.retention.write import (
     RetentionWriteOps,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # usage_bucket_entries.bucket_type discriminators: the three bucket kinds share
 # one FK-less entries table, so each parent purge matches its own entries.

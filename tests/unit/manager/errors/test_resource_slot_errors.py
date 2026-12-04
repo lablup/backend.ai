@@ -42,7 +42,7 @@ class TestResourceSlotErrorStatuses:
         self, error_cls: type[Exception], expected: HTTPStatus
     ) -> None:
         error = error_cls("boom")
-        assert error.status_code == expected  # type: ignore[attr-defined]
+        assert error.status_code == expected  # ty: ignore[missing-attribute]
 
     @pytest.mark.parametrize(
         ("error_cls", "expected"),
@@ -53,5 +53,5 @@ class TestResourceSlotErrorStatuses:
         self, error_cls: type[Exception], expected: HTTPStatus
     ) -> None:
         error = error_cls("boom")
-        assert error.body_dict["msg"] == "boom"  # type: ignore[attr-defined]
-        assert error.content_type == "application/problem+json"  # type: ignore[attr-defined]
+        assert error.body_dict["msg"] == "boom"  # ty: ignore[missing-attribute]
+        assert error.content_type == "application/problem+json"  # ty: ignore[missing-attribute]

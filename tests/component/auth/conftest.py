@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -249,7 +249,7 @@ async def _create_auth_user(
     description_prefix: str,
     status: UserStatus,
     extra_user_values: dict[str, Any] | None = None,
-) -> AsyncIterator[AuthUserFixtureData]:
+) -> AsyncGenerator[AuthUserFixtureData]:
     """Shared helper that inserts a user + keypair + group membership, then cleans up."""
     unique_id = secrets.token_hex(4)
     email = f"{email_prefix}-{unique_id}@test.local"

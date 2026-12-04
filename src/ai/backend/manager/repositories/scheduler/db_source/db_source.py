@@ -258,7 +258,7 @@ from ai.backend.manager.views.sokovan.workload import (
 
 from .types import AgentResourcesByAgent
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _create_resource_slot_from_policy(

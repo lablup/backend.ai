@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Final, override
@@ -38,7 +38,7 @@ class MessageQueueDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: MessageQueueInput) -> AsyncIterator[AbstractMessageQueue]:
+    async def provide(self, setup_input: MessageQueueInput) -> AsyncGenerator[AbstractMessageQueue]:
         """Initialize and provide the message queue.
 
         Args:

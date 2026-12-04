@@ -58,11 +58,11 @@ __all__ = (
     "NetworkNode",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @graphene_federation.key("id")
-class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
+class NetworkNode(graphene.ObjectType):
     """Added in 24.12.0."""
 
     class Meta:
@@ -244,7 +244,7 @@ class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
         return ConnectionResolverResult(result, cursor, pagination_order, page_size, total_cnt)
 
 
-class CreateNetwork(graphene.Mutation):  # type: ignore[misc]
+class CreateNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -325,13 +325,13 @@ class CreateNetwork(graphene.Mutation):  # type: ignore[misc]
         return await gql_mutation_wrapper(CreateNetwork, _do_mutate)
 
 
-class ModifyNetworkInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyNetworkInput(graphene.InputObjectType):
     """Added in 24.12.0."""
 
     name = graphene.String(required=True)
 
 
-class ModifyNetwork(graphene.Mutation):  # type: ignore[misc]
+class ModifyNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -385,7 +385,7 @@ class ModifyNetwork(graphene.Mutation):  # type: ignore[misc]
             return await gql_mutation_wrapper(ModifyNetwork, _do_mutate)
 
 
-class DeleteNetwork(graphene.Mutation):  # type: ignore[misc]
+class DeleteNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -439,6 +439,6 @@ class DeleteNetwork(graphene.Mutation):  # type: ignore[misc]
 class NetworkConnection(Connection):
     """Added in 24.12.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = NetworkNode
         description = "Added in 24.12.0."

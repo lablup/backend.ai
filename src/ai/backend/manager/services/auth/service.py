@@ -141,7 +141,7 @@ from ai.backend.manager.services.auth.actions.upload_ssh_keypair import (
 )
 from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _FAILURE_MAP: dict[type[Exception], LoginAttemptResult] = {
     AuthorizationFailed: LoginAttemptResult.FAILED_INVALID_CREDENTIALS,

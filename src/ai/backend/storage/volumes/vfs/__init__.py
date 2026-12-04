@@ -73,7 +73,7 @@ from ai.backend.storage.volumes.abc import (
 )
 from ai.backend.storage.watcher import DeletePathTask, WatcherClient
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class BaseQuotaModel(AbstractQuotaModel):
@@ -205,7 +205,7 @@ class SetGIDQuotaModel(BaseQuotaModel):
     async def update_quota_scope(
         self,
         quota_scope_id: QuotaScopeID,
-        options: QuotaConfig,
+        config: QuotaConfig,
     ) -> None:
         # TODO: setgid impl.
         raise NotImplementedError

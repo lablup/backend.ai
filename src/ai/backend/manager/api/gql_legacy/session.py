@@ -193,7 +193,7 @@ _queryorder_colmap: ColumnMapType = {
 }
 
 
-class SessionPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class SessionPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in ComputeSessionPermission]}."
 
@@ -248,7 +248,7 @@ async def _load_session_allocation(
 
 
 @graphene_federation.key("id")
-class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -550,7 +550,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         loader = ctx.dataloader_manager.get_loader_by_func(ctx, VirtualFolderNode.batch_load_by_id)
         result = cast(list[list[VirtualFolderNode]], await loader.load_many(_folder_ids))
 
-        vf_nodes = cast(list[VirtualFolderNode], list(more_itertools.flatten(result)))
+        vf_nodes = list(more_itertools.flatten(result))
 
         # Calculate permissions for each node
         if vf_nodes:
@@ -905,12 +905,12 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ComputeSessionConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ComputeSessionNode
         description = "Added in 24.09.0."
 
 
-class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
+class TotalResourceSlot(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
         description = "Added in 25.5.0."
@@ -958,7 +958,7 @@ class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
             occupied_slots += aggregate.used
             requested_slots += aggregate.requested
 
-        return TotalResourceSlot(
+        return cls(
             occupied_slots=occupied_slots.to_json(),
             requested_slots=requested_slots.to_json(),
         )
@@ -979,7 +979,7 @@ def _validate_name_input(name: str) -> None:
         raise ValueError(f"Not allowed session name (n:{name})") from e
 
 
-class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[misc]
+class ModifyComputeSession(graphene.relay.ClientIDMutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)  # TODO: check if working
 
     class Meta:
@@ -1031,7 +1031,7 @@ class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[mis
         )
 
 
-class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc]
+class CheckAndTransitStatusInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 24.12.0."
 
@@ -1039,7 +1039,7 @@ class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc
     client_mutation_id = graphene.String(required=False)  # input for relay
 
 
-class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
+class CheckAndTransitStatus(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Meta:
@@ -1072,7 +1072,7 @@ class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1528,19 +1528,19 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         return [commit_statuses[kernel_id] for kernel_id in kernel_ids]
 
 
-class ComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(ComputeSession, required=True)
 
 
-class InferenceSession(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
 
-class InferenceSessionList(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any
 
@@ -23,7 +23,7 @@ from ai.backend.manager.models.agent.row import agents
 from .exceptions import AgentError, RPCError
 from .models.utils import ExtendedAsyncSAEngine, execute_with_retry
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AgentRPCCache:
@@ -83,7 +83,7 @@ class AgentRPCCache:
         *,
         invoke_timeout: float | None = None,
         _order_key: str | None = None,
-    ) -> AsyncIterator[PeerInvoker]:
+    ) -> AsyncGenerator[PeerInvoker]:
         agent_addr, agent_public_key = await self.get_rpc_args(agent_id)
         keepalive_retry_count = 3
         keepalive_interval = self.rpc_keepalive_timeout // keepalive_retry_count

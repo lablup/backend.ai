@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from ai.backend.common.plugin.hook_context import HookPluginContext
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 TRUSTED_PROXY_NETWORKS_KEY: Final = "_trusted_proxy_networks"
 FORWARDED_URL_HEADER: Final = "X-Forwarded-URL"

@@ -37,7 +37,7 @@ from ai.backend.storage.watcher import WatcherClient
 
 from .config import config_iv
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class DellEMCOneFSQuotaModel(BaseQuotaModel):

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any, override
 
@@ -21,13 +21,15 @@ from .base import (
     progress_reporter,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class LocalRegistry(BaseContainerRegistry):
     @actxmgr
     @override
-    async def prepare_client_session(self) -> AsyncIterator[tuple[yarl.URL, aiohttp.ClientSession]]:
+    async def prepare_client_session(
+        self,
+    ) -> AsyncGenerator[tuple[yarl.URL, aiohttp.ClientSession]]:
         connector = get_docker_connector()
         async with aiohttp.ClientSession(connector=connector.connector) as sess:
             yield connector.docker_host, sess

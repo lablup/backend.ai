@@ -42,7 +42,7 @@ from ai.backend.manager.api.rest.v2.path_params import ProjectIdPathParam, RoleI
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.rbac.adapter import RBACAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PermissionMatrixPayload(

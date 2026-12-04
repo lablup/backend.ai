@@ -29,7 +29,7 @@ from ai.backend.manager.models.deployment_revision.creators import (
     DeploymentRevisionCreator,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)

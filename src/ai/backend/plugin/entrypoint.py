@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from importlib.metadata import EntryPoint, distributions, entry_points
 from pathlib import Path
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 def scan_entrypoints(

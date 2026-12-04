@@ -75,7 +75,7 @@ RUNNER_RESERVED_ENVIRON_KEYS: Final[frozenset[str]] = frozenset({
     "ADDITIONAL_GIDS",
 })
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 default_registry = "index.docker.io"
 default_repository = "lablup"
@@ -428,7 +428,7 @@ class PlatformTagSet(Mapping[str, str]):
     def __eq__(self, other: Any) -> bool:
         if isinstance(other, (set, frozenset)):
             return set(self._data.keys()) == other
-        return cast(bool, self._data == other)
+        return self._data == other
 
 
 class ParsedImageStr(NamedTuple):

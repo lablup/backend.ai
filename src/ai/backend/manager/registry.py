@@ -205,7 +205,7 @@ from .types import UserScope
 type MSetType = Mapping[str | bytes, bytes | float | int | str]
 __all__ = ["AgentRegistry"]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 SESSION_NAME_LEN_LIMIT = 10
 DEFAULT_WAIT_TIMEOUT_SECONDS = 60
@@ -227,8 +227,8 @@ class AgentRegistry:
 
     session_creation_tracker: dict[str, asyncio.Event]
     pending_waits: set[asyncio.Task[None]]
-    database_ptask_group: aiotools.PersistentTaskGroup
-    webhook_ptask_group: aiotools.PersistentTaskGroup
+    database_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
+    webhook_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     _client_pool: ClientPool
     _agent_client_pool: AgentClientPool
 
@@ -396,8 +396,8 @@ class AgentRegistry:
         self.heartbeat_lock = asyncio.Lock()
         self.session_creation_tracker = {}
         self.pending_waits = set()
-        self.database_ptask_group = aiotools.PersistentTaskGroup()
-        self.webhook_ptask_group = aiotools.PersistentTaskGroup()
+        self.database_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
+        self.webhook_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
 
     async def shutdown(self) -> None:
         await cancel_tasks(self.pending_waits)
@@ -859,7 +859,7 @@ class AgentRegistry:
         kernel_configs: list[KernelEnqueueingConfig] = []
         for node in template["spec"]["nodes"]:
             # Resolve session template.
-            kernel_config = {
+            kernel_config: dict[str, Any] = {
                 "image": template["spec"]["kernel"]["image"],
                 "architecture": template["spec"]["kernel"].get("architecture", DEFAULT_IMAGE_ARCH),
                 "cluster_role": node["cluster_role"],

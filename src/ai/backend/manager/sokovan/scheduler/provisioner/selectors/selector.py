@@ -50,7 +50,7 @@ from .tracker import AgentStateTracker
 from .types import PlacementFailure, ResourceRequirements
 from .victims.selector import VictimSelector
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

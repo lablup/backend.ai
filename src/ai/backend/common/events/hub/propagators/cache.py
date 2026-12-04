@@ -9,7 +9,7 @@ from ai.backend.common.events.hub.hub import EventPropagator
 from ai.backend.common.events.types import AbstractEvent
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class WithCachePropagator(EventPropagator):

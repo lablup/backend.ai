@@ -87,7 +87,7 @@ __all__ = (
 )
 
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _get_primary_replica_group_join_condition() -> sa.ColumnElement[bool]:

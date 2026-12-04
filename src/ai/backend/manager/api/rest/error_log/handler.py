@@ -40,7 +40,7 @@ from ai.backend.manager.services.user.error_log.actions.global_search import (
 from ai.backend.manager.services.user.error_log.actions.search import SearchErrorLogsAction
 from ai.backend.manager.services.user.error_log.processors import ErrorLogProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ErrorLogHandler:

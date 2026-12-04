@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -25,7 +25,7 @@ class AgentEtcdDependency(DependencyProvider[AgentUnifiedConfig, AsyncEtcd]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncIterator[AsyncEtcd]:
+    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncGenerator[AsyncEtcd]:
         """Initialize and provide etcd client.
 
         Args:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -26,7 +26,7 @@ class DockerDependency(DependencyProvider[AgentUnifiedConfig, Docker]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncIterator[Docker]:
+    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncGenerator[Docker]:
         """Initialize and provide a Docker client.
 
         Args:

@@ -5,7 +5,7 @@ import base64
 import json
 import logging
 import posixpath
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any, Final, cast
@@ -46,7 +46,7 @@ from .auth import (
     get_api_session,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 HTTP_HEADERS_TO_FORWARD = [
     "Accept-Language",
@@ -636,7 +636,7 @@ async def web_plugin_handler(
 
 
 @asynccontextmanager
-async def _direct_acquire(endpoint: str) -> AsyncIterator[AcquiredEndpoint]:
+async def _direct_acquire(endpoint: str) -> AsyncGenerator[AcquiredEndpoint]:
     """Pool-free acquire for Apollo Router URLs.
 
     The Apollo Router upstream is not part of HealthyEndpointPool yet (the

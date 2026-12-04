@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -36,7 +36,7 @@ class BackgroundTaskManagerDependency(
     @override
     async def provide(
         self, setup_input: BackgroundTaskManagerInput
-    ) -> AsyncIterator[BackgroundTaskManager]:
+    ) -> AsyncGenerator[BackgroundTaskManager]:
         manager = BackgroundTaskManager(
             BackgroundTaskManagerArgs(
                 event_producer=setup_input.event_producer,

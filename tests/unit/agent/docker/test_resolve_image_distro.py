@@ -6,7 +6,7 @@ resolve the C library of images that have no ``ldd`` by executing the library it
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -126,7 +126,7 @@ def probe_docker(mocker: MockerFixture) -> Callable[[ProbeAnswers], FakeProbeDoc
         fake = FakeProbeDocker(answers)
 
         @asynccontextmanager
-        async def _docker() -> AsyncIterator[FakeProbeDocker]:
+        async def _docker() -> AsyncGenerator[FakeProbeDocker]:
             yield fake
 
         mocker.patch("ai.backend.agent.docker.agent.Docker", _docker)

@@ -142,7 +142,7 @@ class TestDispatchConsumers:
         mq: StubMessageQueue,
         received: list[DummyAnycastEvent],
     ) -> EventDispatcher:
-        dispatcher = EventDispatcher(mq)  # type: ignore[arg-type]
+        dispatcher = EventDispatcher(mq)  # ty: ignore[invalid-argument-type]
 
         async def handler(ctx: object, source: AgentId, ev: DummyAnycastEvent) -> None:
             received.append(ev)
@@ -155,7 +155,7 @@ class TestDispatchConsumers:
         self,
         mq: StubMessageQueue,
     ) -> EventDispatcher:
-        return EventDispatcher(mq)  # type: ignore[arg-type]
+        return EventDispatcher(mq)  # ty: ignore[invalid-argument-type]
 
     async def test_registered_consumer_receives_event(
         self,
@@ -200,7 +200,7 @@ class TestDispatchSubscribers:
         mq: StubMessageQueue,
         received: list[DummyBroadcastEvent],
     ) -> EventDispatcher:
-        dispatcher = EventDispatcher(mq)  # type: ignore[arg-type]
+        dispatcher = EventDispatcher(mq)  # ty: ignore[invalid-argument-type]
 
         async def handler(ctx: object, source: AgentId, ev: DummyBroadcastEvent) -> None:
             received.append(ev)
@@ -213,7 +213,7 @@ class TestDispatchSubscribers:
         self,
         mq: StubMessageQueue,
     ) -> EventDispatcher:
-        return EventDispatcher(mq)  # type: ignore[arg-type]
+        return EventDispatcher(mq)  # ty: ignore[invalid-argument-type]
 
     async def test_registered_subscriber_receives_event(
         self,
@@ -268,7 +268,7 @@ class TestUndecodablePayload:
         mq: StubMessageQueue,
         received: list[DummyAnycastEvent],
     ) -> EventDispatcher:
-        dispatcher = EventDispatcher(mq)  # type: ignore[arg-type]
+        dispatcher = EventDispatcher(mq)  # ty: ignore[invalid-argument-type]
 
         async def handler(ctx: object, source: AgentId, ev: DummyAnycastEvent) -> None:
             received.append(ev)

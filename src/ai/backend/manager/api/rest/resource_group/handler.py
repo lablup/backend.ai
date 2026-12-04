@@ -47,7 +47,7 @@ from ai.backend.manager.services.resource_group.actions.scoped_search import (
 )
 from ai.backend.manager.services.resource_group.processors import ResourceGroupProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceGroupHandler:

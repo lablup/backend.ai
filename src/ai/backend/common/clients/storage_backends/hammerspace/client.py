@@ -43,7 +43,7 @@ from ai.backend.logging.structured import StructuredLogger
 NFS_CHECK_RETRY_COUNT: Final = 5
 NFS_CHECK_WAIT_SEC: Final = 1
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

@@ -83,9 +83,9 @@ class TestSeedDomainSystemSessionEnviron(TestSeedRowFrom[DomainData, SystemSessi
         return self.key
 
     @override
-    def seed(self, name: str, domain: DomainData) -> SystemSessionEnvironCreator:
+    def seed(self, name: str, source: DomainData) -> SystemSessionEnvironCreator:
         return SystemSessionEnvironCreator(
-            owner=DomainID(domain.id),
+            owner=DomainID(source.id),
             value_source=self.value_source,
             key=self.key,
         )

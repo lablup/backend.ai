@@ -206,7 +206,7 @@ async def check_docker(ctx: Context) -> None:
     docker_version = await detect_snap_docker()
     if docker_version is not None:
         ctx.log.write(f"Detected Docker installation: Snap package ({docker_version})")
-        if parse_version(docker_version) < (20, 10, 15):
+        if parse_version(docker_version) < (20, 10, 15):  # ty: ignore[unsupported-operator]
             fail_with_snap_docker_refresh_request()
     else:
         docker_version = await detect_system_docker(ctx)
@@ -229,7 +229,7 @@ async def check_docker(ctx: Context) -> None:
         raise PrerequisiteError("Failed to retrieve the docker-compose version!")
     compose_version = m.group(0)
     ctx.log.write(f"Detected docker-compose installation ({compose_version})")
-    if parse_version(compose_version) < (2, 0, 0):
+    if parse_version(compose_version) < (2, 0, 0):  # ty: ignore[unsupported-operator]
         fail_with_compose_install_request()
 
 

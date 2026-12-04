@@ -174,7 +174,7 @@ class RedisQueue(AbstractMessageQueue):
         If the consumer does not call `done`, the message will be re-delivered after the
         `autoclaim_idle_timeout` period.
         """
-        async for message in self._consumer.consume_queue():  # type: ignore[attr-defined]
+        async for message in self._consumer.consume_queue():  # ty: ignore[not-iterable]
             yield message
 
     @override
@@ -191,7 +191,7 @@ class RedisQueue(AbstractMessageQueue):
         """
         Subscribe to broadcast messages.
         """
-        async for message in self._subscriber.subscribe_queue():  # type: ignore[attr-defined]
+        async for message in self._subscriber.subscribe_queue():  # ty: ignore[not-iterable]
             yield message
 
     # Management methods

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import cast, override
 
@@ -82,13 +82,13 @@ class UserTemplate(WrapperTestTemplate):
         return CreatedUserMeta(
             email=user_info["email"],
             password=password,
-            access_key=keypair_info["access_key"],  # type: ignore[call-overload]
-            secret_key=keypair_info["secret_key"],  # type: ignore[call-overload]
+            access_key=keypair_info["access_key"],
+            secret_key=keypair_info["secret_key"],
         )
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         client_session = ClientSessionContext.current()

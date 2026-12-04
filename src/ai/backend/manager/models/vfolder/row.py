@@ -11,6 +11,7 @@ from typing import (
 )
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession

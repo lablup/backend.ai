@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from ai.backend.storage.volumes.pool import VolumePool
 
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VolumeState:

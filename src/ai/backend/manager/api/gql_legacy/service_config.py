@@ -18,10 +18,10 @@ if TYPE_CHECKING:
 _PREFIX: Final[str] = "ai/backend/config"
 
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
-class AvailableServiceNode(graphene.ObjectType):  # type: ignore[misc]
+class AvailableServiceNode(graphene.ObjectType):
     """
     Available services for configuration.
     Added in 25.8.0.
@@ -55,12 +55,12 @@ class AvailableServiceNode(graphene.ObjectType):  # type: ignore[misc]
 class AvailableServiceConnection(Connection):
     """Added in 25.8.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = AvailableServiceNode
         description = "Added in 25.8.0."
 
 
-class ServiceConfigNode(graphene.ObjectType):  # type: ignore[misc]
+class ServiceConfigNode(graphene.ObjectType):
     """
     Configuration data for a specific service.
     Added in 25.8.0.
@@ -114,7 +114,7 @@ class ServiceConfigNode(graphene.ObjectType):  # type: ignore[misc]
         first: int | None = None,
         before: str | None = None,
         last: int | None = None,
-    ) -> ConnectionResolverResult[Self]:
+    ) -> ConnectionResolverResult["ServiceConfigNode"]:
         tasks = [asyncio.create_task(ServiceConfigNode.load(info, svc)) for svc in services]
 
         result: list[ServiceConfigNode] = []
@@ -140,12 +140,12 @@ class ServiceConfigNode(graphene.ObjectType):  # type: ignore[misc]
 class ServiceConfigConnection(Connection):
     """Added in 25.8.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ServiceConfigNode
         description = "Added in 25.8.0."
 
 
-class ModifyServiceConfigNodeInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyServiceConfigNodeInput(graphene.InputObjectType):
     """
     Input data for modifying configuration.
     Added in 25.8.0.
@@ -161,7 +161,7 @@ class ModifyServiceConfigNodeInput(graphene.InputObjectType):  # type: ignore[mi
     )
 
 
-class ModifyServiceConfigNodePayload(graphene.ObjectType):  # type: ignore[misc]
+class ModifyServiceConfigNodePayload(graphene.ObjectType):
     """
     Payload for the ModifyServiceConfigNode mutation.
     Added in 25.8.0.
@@ -175,7 +175,7 @@ class ModifyServiceConfigNodePayload(graphene.ObjectType):  # type: ignore[misc]
     allowed_roles = (UserRole.SUPERADMIN,)
 
 
-class ModifyServiceConfigNode(graphene.Mutation):  # type: ignore[misc]
+class ModifyServiceConfigNode(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     Output = ModifyServiceConfigNodePayload

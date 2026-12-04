@@ -27,7 +27,7 @@ class TestConfigExample:
 
         # Should be frozen
         with pytest.raises(AttributeError):
-            example.local = "changed"  # type: ignore[misc]
+            example.local = "changed"  # ty: ignore[invalid-assignment]
 
 
 class TestBackendAIFieldMeta:
@@ -57,7 +57,7 @@ class TestBackendAIFieldMeta:
             added_version="25.1.0",
         )
         with pytest.raises(AttributeError):
-            meta.description = "changed"  # type: ignore[misc]
+            meta.description = "changed"  # ty: ignore[invalid-assignment]
 
 
 class TestBackendAIConfigMeta:

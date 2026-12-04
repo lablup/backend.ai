@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from ai.backend.manager.config.provider import ManagerConfigProvider
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 OPENAPI_HTML = """

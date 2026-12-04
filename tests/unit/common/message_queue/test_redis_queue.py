@@ -48,13 +48,13 @@ async def redis_queue(
     )
     queue = await RedisQueue.create(redis_target, queue_args)
     yield queue
-    async with queue._anycaster._client._client.client() as conn:  # type: ignore[attr-defined]
+    async with queue._anycaster._client._client.client() as conn:  # ty: ignore[missing-attribute]
         await conn.flushdb()
-    async with queue._broadcaster._client._client.client() as conn:  # type: ignore[attr-defined]
+    async with queue._broadcaster._client._client.client() as conn:  # ty: ignore[missing-attribute]
         await conn.flushdb()
-    async with queue._consumer._client._client.client() as conn:  # type: ignore[attr-defined]
+    async with queue._consumer._client._client.client() as conn:  # ty: ignore[missing-attribute]
         await conn.flushdb()
-    async with queue._subscriber._client._client.client() as conn:  # type: ignore[attr-defined]
+    async with queue._subscriber._client._client.client() as conn:  # ty: ignore[missing-attribute]
         await conn.flushdb()
     await queue.close()
 

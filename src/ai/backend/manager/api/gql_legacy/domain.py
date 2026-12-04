@@ -111,7 +111,7 @@ __all__ = (
 )
 
 
-class DomainPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class DomainPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.12.0. One of {[val.value for val in DomainPermission]}."
 
@@ -152,7 +152,7 @@ _queryorder_colmap: Mapping[str, OrderSpecItem] = {
 
 
 @graphene_federation.key("id")
-class DomainNode(graphene.ObjectType):  # type: ignore[misc]
+class DomainNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.12.0."
@@ -350,7 +350,7 @@ class DomainNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class DomainConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = DomainNode
         description = "Added in 24.12.0"
 
@@ -386,7 +386,7 @@ async def _apply_is_active(
     return deleted.data
 
 
-class CreateDomainNodeInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateDomainNodeInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 24.12.0."
 
@@ -432,7 +432,7 @@ class CreateDomainNodeInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateDomainNode(graphene.Mutation):  # type: ignore[misc]
+class CreateDomainNode(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:
@@ -480,7 +480,7 @@ class CreateDomainNode(graphene.Mutation):  # type: ignore[misc]
         return CreateDomainNode(ok=True, msg="", item=DomainNode.from_dto(res.data))
 
 
-class ModifyDomainNodeInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyDomainNodeInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 24.12.0."
 
@@ -535,7 +535,7 @@ class ModifyDomainNodeInput(graphene.InputObjectType):  # type: ignore[misc]
         return UpdateDomainAction(updater=updater)
 
 
-class ModifyDomainNode(graphene.Mutation):  # type: ignore[misc]
+class ModifyDomainNode(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN, UserRole.ADMIN)
 
     class Meta:
@@ -626,7 +626,7 @@ class ModifyDomainNode(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class Domain(graphene.ObjectType):  # type: ignore[misc]
+class Domain(graphene.ObjectType):
     name = graphene.String()
     description = graphene.String()
     is_active = graphene.Boolean()
@@ -717,7 +717,7 @@ class Domain(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class DomainInput(graphene.InputObjectType):  # type: ignore[misc]
+class DomainInput(graphene.InputObjectType):
     description = graphene.String(required=False, default_value="")
     is_active = graphene.Boolean(required=False, default_value=True)
     total_resource_slots = graphene.JSONString(required=False, default_value={})
@@ -746,7 +746,7 @@ class DomainInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyDomainInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyDomainInput(graphene.InputObjectType):
     name = graphene.String(required=False)
     description = graphene.String(required=False)
     is_active = graphene.Boolean(required=False)
@@ -787,7 +787,7 @@ class ModifyDomainInput(graphene.InputObjectType):  # type: ignore[misc]
         return UpdateDomainAction(updater=updater)
 
 
-class CreateDomain(graphene.Mutation):  # type: ignore[misc]
+class CreateDomain(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -817,7 +817,7 @@ class CreateDomain(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyDomain(graphene.Mutation):  # type: ignore[misc]
+class ModifyDomain(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -851,7 +851,7 @@ class ModifyDomain(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class DeleteDomain(graphene.Mutation):  # type: ignore[misc]
+class DeleteDomain(graphene.Mutation):
     """
     Instead of deleting the domain, just mark it as inactive.
     """
@@ -879,7 +879,7 @@ class DeleteDomain(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg=f"domain {name} deleted successfully")
 
 
-class PurgeDomain(graphene.Mutation):  # type: ignore[misc]
+class PurgeDomain(graphene.Mutation):
     """
     Completely delete domain from DB.
 

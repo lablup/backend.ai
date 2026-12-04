@@ -70,7 +70,7 @@ class TestHttpHealthChecker:
 
         # Get the dynamically assigned port
         assert site._server is not None
-        port = site._server.sockets[0].getsockname()[1]  # type: ignore[attr-defined]
+        port = site._server.sockets[0].getsockname()[1]  # ty: ignore[missing-attribute]
         url = f"http://127.0.0.1:{port}"
 
         yield url

@@ -135,7 +135,7 @@ class TestListPageInfo:
             ),
         )
 
-        result = await cast(Any, getattr(module, field)).base_resolver(info, limit=PAGE)
+        result = await getattr(module, field).base_resolver(info, limit=PAGE)
 
         assert len(result.edges) == PAGE
         assert result.page_info.has_next_page is True

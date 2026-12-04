@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .domains.compute_session import ComputeSessionClient
     from .domains.config import ConfigClient
     from .domains.container_registry import ContainerRegistryClient
-    from .domains.deployment import DeploymentClient
+    from .domains.deployment import DeploymentClient  # ty: ignore[deprecated]
     from .domains.domain import DomainClient
     from .domains.error_log import ErrorLogClient
     from .domains.event_stream import EventStreamClient
@@ -156,10 +156,10 @@ class BackendAIClientRegistry:
         return ContainerRegistryClient(self._client)
 
     @cached_property
-    def deployment(self) -> DeploymentClient:
-        from .domains.deployment import DeploymentClient
+    def deployment(self) -> DeploymentClient:  # ty: ignore[deprecated]
+        from .domains.deployment import DeploymentClient  # ty: ignore[deprecated]
 
-        return DeploymentClient(self._client)
+        return DeploymentClient(self._client)  # ty: ignore[deprecated]
 
     @cached_property
     def domain(self) -> DomainClient:

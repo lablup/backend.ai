@@ -7,7 +7,7 @@ manager health status to the database.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -29,7 +29,7 @@ from aiotools import aclosing
 
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _WATCH_MAX_RETRY_DELAY_SEC = 30.0
 
@@ -129,7 +129,7 @@ class ManagerStatusWatcherDependency(
     @override
     async def provide(
         self, setup_input: ManagerStatusWatcherInput
-    ) -> AsyncIterator[ManagerStatusWatcherResult]:
+    ) -> AsyncGenerator[ManagerStatusWatcherResult]:
         status_watch_task: asyncio.Task[None] = asyncio.create_task(
             _detect_status_update(setup_input.config_provider, setup_input.pidx)
         )

@@ -98,7 +98,7 @@ class _VersionSegmentOrder(SearchOrder):
     _open_end_first: bool
 
     def __init__(self, column: FilterColumn, *, open_end_first: bool) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
         self._open_end_first = open_end_first
 
     @override

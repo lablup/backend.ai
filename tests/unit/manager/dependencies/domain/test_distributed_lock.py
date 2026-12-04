@@ -64,7 +64,7 @@ class TestCreateLockFactory:
         db = MagicMock()
         etcd = MagicMock()
 
-        factory = create_lock_factory(config_provider, db, etcd)  # type: ignore[arg-type]
+        factory = create_lock_factory(config_provider, db, etcd)  # ty: ignore[invalid-argument-type]
         assert callable(factory)
 
     def test_pg_advisory_backend(self) -> None:
@@ -73,7 +73,7 @@ class TestCreateLockFactory:
         db = MagicMock()
         etcd = MagicMock()
 
-        factory = create_lock_factory(config_provider, db, etcd)  # type: ignore[arg-type]
+        factory = create_lock_factory(config_provider, db, etcd)  # ty: ignore[invalid-argument-type]
         assert callable(factory)
 
     def test_redlock_backend(self) -> None:
@@ -83,7 +83,7 @@ class TestCreateLockFactory:
         etcd = MagicMock()
         valkey_lock = MagicMock()
 
-        factory = create_lock_factory(config_provider, db, etcd, valkey_lock)  # type: ignore[arg-type]
+        factory = create_lock_factory(config_provider, db, etcd, valkey_lock)  # ty: ignore[invalid-argument-type]
         lock = factory(LockID.LOCKID_SCHEDULE, 10.0)
         assert isinstance(lock, RedisLock)
 
@@ -94,7 +94,7 @@ class TestCreateLockFactory:
         etcd = MagicMock()
 
         with pytest.raises(ValueError, match="requires a Valkey lock client"):
-            create_lock_factory(config_provider, db, etcd)  # type: ignore[arg-type]
+            create_lock_factory(config_provider, db, etcd)  # ty: ignore[invalid-argument-type]
 
     def test_etcd_backend(self) -> None:
         """Should create an etcd lock factory."""
@@ -102,7 +102,7 @@ class TestCreateLockFactory:
         db = MagicMock()
         etcd = MagicMock()
 
-        factory = create_lock_factory(config_provider, db, etcd)  # type: ignore[arg-type]
+        factory = create_lock_factory(config_provider, db, etcd)  # ty: ignore[invalid-argument-type]
         assert callable(factory)
 
     def test_invalid_backend_raises_error(self) -> None:
@@ -112,7 +112,7 @@ class TestCreateLockFactory:
         etcd = MagicMock()
 
         with pytest.raises(ValueError, match="Invalid lock backend: invalid"):
-            create_lock_factory(config_provider, db, etcd)  # type: ignore[arg-type]
+            create_lock_factory(config_provider, db, etcd)  # ty: ignore[invalid-argument-type]
 
 
 class TestDistributedLockFactoryDependency:

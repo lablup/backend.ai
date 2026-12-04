@@ -70,7 +70,7 @@ from ai.backend.manager.services.auth.actions.update_password_no_auth import (
 from ai.backend.manager.services.auth.actions.upload_ssh_keypair import UploadSSHKeypairAction
 from ai.backend.manager.services.auth.processors import AuthProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AuthHandler:

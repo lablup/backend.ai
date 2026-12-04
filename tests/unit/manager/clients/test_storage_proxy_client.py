@@ -54,7 +54,7 @@ async def storage_proxy_client_factory(
     ) -> tuple[StorageProxyHTTPClient, HealthyEndpointPool]:
         app = web.Application()
         app.router.add_get(f"/{endpoint_path}", handler)
-        client: TestClient[Any] = await aiohttp_client(app)  # type: ignore[type-arg]
+        client: TestClient[Any] = await aiohttp_client(app)  # ty: ignore[invalid-type-arguments]
 
         pool = HealthyEndpointPool(
             endpoints=[str(client.make_url("/"))],
@@ -262,8 +262,8 @@ class TestStorageProxyClient:
         http_client, pool = await storage_proxy_client_factory("volumes", volumes_handler)
 
         # Create manager client with custom very short timeout for get_volumes
-        custom_timeout = HttpTimeoutConfig(total=0.1, sock_connect=0.05)  # type: ignore[call-arg]
-        timeout_config = StorageProxyClientTimeoutConfig(get_volumes=custom_timeout)  # type: ignore[call-arg]
+        custom_timeout = HttpTimeoutConfig(total=0.1, sock_connect=0.05)
+        timeout_config = StorageProxyClientTimeoutConfig(get_volumes=custom_timeout)
         manager_client = StorageProxyManagerFacingClient(
             client=http_client,
             endpoint_pool=pool,
@@ -291,8 +291,8 @@ class TestStorageProxyClient:
         http_client, pool = await storage_proxy_client_factory("volumes", volumes_handler)
 
         # Create manager client with sufficient timeout for get_volumes
-        custom_timeout = HttpTimeoutConfig(total=5.0, sock_connect=1.0)  # type: ignore[call-arg]
-        timeout_config = StorageProxyClientTimeoutConfig(get_volumes=custom_timeout)  # type: ignore[call-arg]
+        custom_timeout = HttpTimeoutConfig(total=5.0, sock_connect=1.0)
+        timeout_config = StorageProxyClientTimeoutConfig(get_volumes=custom_timeout)
         manager_client = StorageProxyManagerFacingClient(
             client=http_client,
             endpoint_pool=pool,

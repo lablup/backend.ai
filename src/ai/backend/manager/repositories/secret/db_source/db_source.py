@@ -26,7 +26,7 @@ from ai.backend.manager.repositories.ops.v2.secret.provider import SecretOpsProv
 from ai.backend.manager.repositories.ops.v2.secret.read import SecretTarget
 from ai.backend.manager.secret.pool import KeyProviderPool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Rows one chunk reads and writes back in a single transaction, so a large table never
 # becomes one long-held transaction.

@@ -13,6 +13,7 @@ from typing import Final
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 
 from ai.backend.manager.models.alembic.audit_log_rebuild import AuditLogRebuild
 from ai.backend.manager.models.alembic.table_rebuild import TableRebuild

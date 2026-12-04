@@ -360,11 +360,11 @@ class ComputeSession(BaseFunction):
             params["clusterSize"] = cluster_size
             params["clusterMode"] = cluster_mode
         else:
-            params["config"]["clusterSize"] = cluster_size
+            params["config"]["clusterSize"] = cluster_size  # ty: ignore[invalid-assignment]
         if api_session.get().api_version >= (5, "20191215"):
             params["starts_at"] = starts_at
             params["bootstrap_script"] = bootstrap_script
-            params["config"].update({
+            params["config"].update({  # ty: ignore[no-matching-overload]
                 "mount_map": mount_map,
                 "mount_id_map": mount_id_map,
                 "mount_options": {
@@ -554,7 +554,7 @@ class ComputeSession(BaseFunction):
             params["clusterSize"] = cluster_size
             params["clusterMode"] = cluster_mode
         else:
-            params["config"]["clusterSize"] = cluster_size
+            params["config"]["clusterSize"] = cluster_size  # ty: ignore[invalid-assignment]
         params = cast(dict[str, Any], drop(params, undefined))
         rqst.set_json(params)
         async with rqst.fetch() as resp:
@@ -1629,7 +1629,7 @@ class StreamPty(WebSocketResponse):
     __slots__ = ("ws",)
 
     async def resize(self, rows: int, cols: int) -> None:
-        await self.ws.send_str(  # type: ignore[attr-defined]
+        await self.ws.send_str(
             json.dumps({
                 "type": "resize",
                 "rows": rows,
@@ -1638,7 +1638,7 @@ class StreamPty(WebSocketResponse):
         )
 
     async def restart(self) -> None:
-        await self.ws.send_str(  # type: ignore[attr-defined]
+        await self.ws.send_str(
             json.dumps({
                 "type": "restart",
             })

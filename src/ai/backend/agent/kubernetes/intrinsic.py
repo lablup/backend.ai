@@ -42,7 +42,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .resources import get_resource_spec_from_container
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def fetch_api_stats(container: DockerContainer) -> dict[str, Any] | None:
@@ -103,7 +103,7 @@ class CPUPlugin(AbstractComputePlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override
@@ -287,7 +287,7 @@ class MemoryPlugin(AbstractComputePlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override

@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -29,14 +29,14 @@ EtcdContainerFixture = tuple[str, HostPortPairModel]
 PostgresContainerFixture = tuple[str, HostPortPairModel]
 PrometheusContainerFixture = tuple[str, HostPortPairModel]
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 PORT_POOL_BASE: Final = int(os.environ.get("BACKEND_TEST_PORT_POOL_BASE", "10000"))
 PORT_POOL_SIZE: Final = int(os.environ.get("BACKEND_TEST_PORT_POOL_SIZE", "1000"))
 
 
 @contextlib.contextmanager
-def sync_file_lock(path: Path, max_retries: int = 60, retry_interval: int = 2) -> Iterator[None]:
+def sync_file_lock(path: Path, max_retries: int = 60, retry_interval: int = 2) -> Generator[None]:
     if not path.exists():
         path.touch()
     file = path.open("wb")
@@ -351,7 +351,7 @@ _pool_users = 0
 
 
 @contextlib.contextmanager
-def _pooled(spec: PooledContainerSpec) -> Iterator[tuple[HostPortPairModel, bool]]:
+def _pooled(spec: PooledContainerSpec) -> Generator[tuple[HostPortPairModel, bool]]:
     global _pool, _pool_users
     if _pool is None:
         _pool = ContainerPool.from_env()

@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, override
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 
 from ai.backend.common.config import PresetModelDefinition
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID

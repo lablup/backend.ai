@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -23,7 +23,7 @@ class AbstractTaskHook(ABC):
 
     @abstractmethod
     @asynccontextmanager
-    async def apply(self, context: TaskContext) -> AsyncIterator[TaskContext]:
+    async def apply(self, context: TaskContext) -> AsyncGenerator[TaskContext]:
         """
         Context manager for task execution hooks.
         Pre-execution logic runs before yield.
@@ -32,4 +32,4 @@ class AbstractTaskHook(ABC):
         Yields the context object that can be modified during execution.
         """
         raise NotImplementedError("Subclasses must implement this method")
-        yield context  # type: ignore[unreachable]
+        yield context

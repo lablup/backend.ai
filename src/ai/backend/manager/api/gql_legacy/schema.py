@@ -318,7 +318,7 @@ from .vfolder import (
 )
 from .viewer import Viewer
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_legacy_mutation(mutation_cls: Any) -> bool:
@@ -359,7 +359,7 @@ class GraphQueryContext:
     network_repository: OpsRepository[NetworkData]
 
 
-class Mutation(graphene.ObjectType):  # type: ignore[misc]
+class Mutation(graphene.ObjectType):
     """
     All available GraphQL mutations.
     Type name changed from 'Mutations' to 'Mutation' in 25.13.0
@@ -543,7 +543,7 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
     delete_network = DeleteNetwork.Field()
 
 
-class Query(graphene.ObjectType):  # type: ignore[misc]
+class Query(graphene.ObjectType):
     """
     All available GraphQL queries.
     Type name changed from 'Queries' to 'Query' in 25.14.0

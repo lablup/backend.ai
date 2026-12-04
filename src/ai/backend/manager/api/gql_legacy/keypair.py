@@ -68,7 +68,7 @@ from .base import (
 )
 
 
-class UserInfo(graphene.ObjectType):  # type: ignore[misc]
+class UserInfo(graphene.ObjectType):
     email = graphene.String()
     full_name = graphene.String()
 
@@ -106,7 +106,7 @@ class UserInfo(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class KeyPair(graphene.ObjectType):  # type: ignore[misc]
+class KeyPair(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -494,14 +494,14 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class KeyPairList(graphene.ObjectType):  # type: ignore[misc]
+class KeyPairList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(KeyPair, required=True)
 
 
-class KeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
+class KeyPairInput(graphene.InputObjectType):
     is_active = graphene.Boolean(required=False, default_value=True)
     is_admin = graphene.Boolean(required=False, default_value=False)
     resource_policy = graphene.String(required=True)
@@ -520,7 +520,7 @@ class KeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyKeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyKeyPairInput(graphene.InputObjectType):
     is_active = graphene.Boolean(required=False)
     is_admin = graphene.Boolean(required=False)
     resource_policy = graphene.String(required=False)
@@ -537,7 +537,7 @@ class ModifyKeyPairInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateKeyPair(graphene.Mutation):  # type: ignore[misc]
+class CreateKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -579,7 +579,7 @@ class CreateKeyPair(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success", keypair=keypair)
 
 
-class ModifyKeyPair(graphene.Mutation):  # type: ignore[misc]
+class ModifyKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -608,7 +608,7 @@ class ModifyKeyPair(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class DeleteKeyPair(graphene.Mutation):  # type: ignore[misc]
+class DeleteKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:

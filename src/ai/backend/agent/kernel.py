@@ -83,7 +83,7 @@ from .types import AgentEventData, KernelLifecycleStatus, KernelOwnershipData
 
 __all__ = ["KernelOwnershipData"]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Must exceed the launch timeout that ai.backend.kernel.base grants a service port, which cannot
 # be imported here because that package runs inside the container.

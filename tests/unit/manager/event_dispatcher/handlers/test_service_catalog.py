@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -29,7 +29,7 @@ def _make_mock_db(mock_session: AsyncMock) -> MagicMock:
     mock_db = MagicMock()
 
     @asynccontextmanager
-    async def _begin_session(**kwargs: Any) -> AsyncIterator[AsyncMock]:
+    async def _begin_session(**kwargs: Any) -> AsyncGenerator[AsyncMock]:
         yield mock_session
 
     mock_db.begin_session = _begin_session

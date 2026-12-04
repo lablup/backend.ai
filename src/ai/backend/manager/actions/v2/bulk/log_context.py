@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from ai.backend.common.data.entity.action import ActionID
@@ -10,7 +10,7 @@ __all__ = ("with_bulk_action_context",)
 
 
 @contextmanager
-def with_bulk_action_context(action: BaseBulkAction) -> Iterator[ActionID]:
+def with_bulk_action_context(action: BaseBulkAction) -> Generator[ActionID]:
     entity_ids = action.entity_ids()
     entity_types = {entity_id.entity_type() for entity_id in entity_ids}
     fields: dict[str, LogValue] = {"entity_count": len(entity_ids)}

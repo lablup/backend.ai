@@ -64,7 +64,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .resources import get_resource_spec_from_container
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 # The list of pruned fstype when checking the filesystem usage statistics.
@@ -202,7 +202,7 @@ class CPUPlugin(AbstractComputePlugin):
         await self._docker.close()
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override
@@ -280,7 +280,7 @@ class CPUPlugin(AbstractComputePlugin):
             return []
 
         async def sysfs_impl(container_id: str) -> float | None:
-            version = ctx.agent.docker_info["CgroupVersion"]  # type: ignore[attr-defined]
+            version = ctx.agent.docker_info["CgroupVersion"]  # ty: ignore[missing-attribute]
             try:
                 cpu_path = await ctx.agent.get_cgroup_path(
                     CgroupController.CPUACCT, ContainerId(container_id)
@@ -578,7 +578,7 @@ class MemoryPlugin(AbstractComputePlugin):
         return DeviceId(disk_info.device) not in per_disk_stat
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     @override
@@ -901,10 +901,7 @@ class MemoryPlugin(AbstractComputePlugin):
         tasks = []
         for cid in container_ids:
             tasks.append(asyncio.create_task(impl(cid)))
-        results = cast(
-            list[ContainerStatResult | None | BaseException],
-            await asyncio.gather(*tasks, return_exceptions=True),
-        )
+        results = await asyncio.gather(*tasks, return_exceptions=True)
         for cid, result in zip(container_ids, results, strict=True):
             if result is None:
                 continue

@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder

@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from typing import cast
 
 import pytest
+from glide import TEncodable
 
 from ai.backend.common.clients.valkey_client.valkey_image.client import ValkeyImageClient
 from ai.backend.common.data.image.types import InstalledImageInfo
@@ -44,7 +45,7 @@ class TestValkeyImageClient:
                         cursor = cast(bytes, result[0])
                         keys = cast(list[bytes], result[1])
                         if keys:
-                            await conn.delete(cast(list[str | bytes], keys))
+                            await conn.delete(cast(list[TEncodable], keys))
                         if cursor == b"0":
                             break
             except ClientNotConnectedError:

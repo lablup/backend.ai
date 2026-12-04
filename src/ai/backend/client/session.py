@@ -6,7 +6,7 @@ import inspect
 import queue
 import threading
 import warnings
-from collections.abc import AsyncIterator, Awaitable, Coroutine, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Coroutine, Iterator
 from contextvars import Context, ContextVar, copy_context
 from typing import (
     Any,
@@ -566,7 +566,7 @@ class AsyncSession(BaseSession):
 
 # TODO: Remove this after refactoring session management with contextvars
 @actxmgr
-async def set_api_context(session: BaseSession) -> AsyncIterator[None]:
+async def set_api_context(session: BaseSession) -> AsyncGenerator[None]:
     token = api_session.set(session)
     try:
         yield

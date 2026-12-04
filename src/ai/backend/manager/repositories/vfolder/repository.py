@@ -1,9 +1,10 @@
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
@@ -2118,9 +2119,7 @@ class VfolderRepository:
                 allowed_hosts_by_user = await get_allowed_vfolder_hosts_by_user(
                     conn, resource_policy, domain_name, user_uuid, group_id
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_user
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_user
             if "group" in allowed_vfolder_types:
                 allowed_hosts_by_group = await get_allowed_vfolder_hosts_by_group(
                     conn,
@@ -2128,9 +2127,7 @@ class VfolderRepository:
                     domain_name,
                     group_id,
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_group
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_group
             return allowed_hosts
 
     @vfolder_repository_resilience.apply()

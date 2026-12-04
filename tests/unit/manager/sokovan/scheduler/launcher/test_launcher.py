@@ -320,7 +320,7 @@ class TestSessionLauncherKernelCreation:
         assert record.__dict__["log_tag_session_id"] == str(
             session_for_start_single_kernel.session_id
         )
-        assert record.exc_info is not None
+        assert record.exc_info
         assert record.exc_info[1] is error
         mock_valkey_schedule.record_session_failed_agents.assert_awaited_once()
 

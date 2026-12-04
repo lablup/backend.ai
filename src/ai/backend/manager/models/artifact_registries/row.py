@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.models.huggingface_registry.row import HuggingFaceRegistryRow
     from ai.backend.manager.models.reservoir_registry.row import ReservoirRegistryRow
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("ArtifactRegistryRow",)
 

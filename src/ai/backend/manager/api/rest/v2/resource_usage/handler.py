@@ -17,7 +17,7 @@ from ai.backend.logging.structured import StructuredLogger
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.resource_usage.adapter import ResourceUsageAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2ResourceUsageHandler:

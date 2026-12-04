@@ -28,7 +28,7 @@ from .constant import MANAGER_LOCAL_CFG_OVERRIDE_ENVS
 # TODO: Remove useless config fields from this
 class BootstrapConfig(BackendAISchema):
     db: DatabaseConfig = Field(
-        default_factory=DatabaseConfig,  # type: ignore[arg-type]
+        default_factory=DatabaseConfig,
         description="""
         Database configuration settings.
         Defines how the manager connects to its PostgreSQL database.
@@ -36,7 +36,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     etcd: EtcdConfig = Field(
-        default_factory=EtcdConfig,  # type: ignore[arg-type]
+        default_factory=EtcdConfig,
         description="""
         Etcd configuration settings.
         Used for distributed coordination between manager instances.
@@ -44,7 +44,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     manager: ManagerConfig = Field(
-        default_factory=ManagerConfig,  # type: ignore[arg-type]
+        default_factory=ManagerConfig,
         description="""
         Core manager service configuration.
         Controls how the manager operates, communicates, and scales.
@@ -52,7 +52,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     logging: LoggingConfig = Field(
-        default_factory=LoggingConfig,  # type: ignore[arg-type]
+        default_factory=LoggingConfig,
         description="""
         Logging system configuration.
         Controls how logs are formatted, filtered, and stored.
@@ -60,7 +60,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     pyroscope: PyroscopeConfig = Field(
-        default_factory=PyroscopeConfig,  # type: ignore[arg-type]
+        default_factory=PyroscopeConfig,
         description="""
         Pyroscope profiling configuration.
         Controls integration with the Pyroscope performance profiling tool.
@@ -75,7 +75,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     debug: DebugConfig = Field(
-        default_factory=DebugConfig,  # type: ignore[arg-type]
+        default_factory=DebugConfig,
         description="""
         Debugging options configuration.
         Controls various debugging features and tools.

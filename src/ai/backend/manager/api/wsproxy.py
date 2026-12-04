@@ -17,7 +17,7 @@ from aiohttp import WSCloseCode, web
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.config_legacy import DEFAULT_CHUNK_SIZE
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 TArg = TypeVar("TArg")
 TRet = TypeVar("TRet")
@@ -208,7 +208,7 @@ class WebSocketProxy:
 
     async def downstream(self) -> None:
         try:
-            async with aiotools.TaskScope() as ts:
+            async with aiotools.TaskScope() as ts:  # ty: ignore[invalid-context-manager]
                 self.upstream_buffer_task = ts.create_task(self.consume_upstream_buffer())
                 async for msg in self.up_conn:
                     if msg.type == aiohttp.WSMsgType.TEXT:

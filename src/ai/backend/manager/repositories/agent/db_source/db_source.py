@@ -40,7 +40,7 @@ from ai.backend.manager.models.session_designated_agent.row import SessionDesign
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

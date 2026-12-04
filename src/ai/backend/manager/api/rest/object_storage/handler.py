@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.object_storage.processors import ObjectStorageProcessors
     from ai.backend.manager.services.storage_namespace.processors import StorageNamespaceProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ObjectStorageHandler:

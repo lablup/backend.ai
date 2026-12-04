@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import inspect
 import logging
 import secrets
 import time
@@ -20,7 +21,7 @@ from typing import (
 
 import attrs
 from aiomonitor.task import preserve_termination_log
-from aiotools.taskgroup import PersistentTaskGroup
+from aiotools.taskgroup import PersistentTaskGroup  # ty: ignore[deprecated]
 from aiotools.taskgroup.types import AsyncExceptionHandler
 from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
@@ -51,7 +52,7 @@ __all__ = (
     "EventProducer",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class _EventHandlerType(enum.StrEnum):
@@ -328,8 +329,8 @@ class EventDispatcher(EventDispatcherGroup):
 
     _consumer_loop_task: asyncio.Task[Any] | None
     _subscriber_loop_task: asyncio.Task[Any] | None
-    _consumer_taskgroup: PersistentTaskGroup
-    _subscriber_taskgroup: PersistentTaskGroup
+    _consumer_taskgroup: PersistentTaskGroup  # ty: ignore[deprecated]
+    _subscriber_taskgroup: PersistentTaskGroup  # ty: ignore[deprecated]
 
     _log_events: bool
     _metric_observer: EventObserver
@@ -349,11 +350,11 @@ class EventDispatcher(EventDispatcherGroup):
         self._subscribers = defaultdict(set)
         self._msg_queue = message_queue
         self._metric_observer = event_observer if event_observer is not None else NopEventObserver()
-        self._consumer_taskgroup = PersistentTaskGroup(
+        self._consumer_taskgroup = PersistentTaskGroup(  # ty: ignore[deprecated]
             name="consumer_taskgroup",
             exception_handler=consumer_exception_handler or IgnoreTaskExceptionHandler(),
         )
-        self._subscriber_taskgroup = PersistentTaskGroup(
+        self._subscriber_taskgroup = PersistentTaskGroup(  # ty: ignore[deprecated]
             name="subscriber_taskgroup",
             exception_handler=subscriber_exception_handler or IgnoreTaskExceptionHandler(),
         )
@@ -563,7 +564,7 @@ class EventDispatcher(EventDispatcherGroup):
                     return
                 if self._log_events:
                     log.debug("event dispatched", handler_type=evh_type)
-                if asyncio.iscoroutinefunction(cb):
+                if inspect.iscoroutinefunction(cb):
                     # mypy cannot catch the meaning of asyncio.iscoroutinefunction().
                     await cb(evh.context, source, event)
                 else:

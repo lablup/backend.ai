@@ -12,7 +12,7 @@ from ai.backend.manager.models.rbac.base import (
 )
 
 
-class ScopeField(graphene.Scalar):  # type: ignore[misc]
+class ScopeField(graphene.Scalar):
     class Meta:
         description = (
             "Added in 24.12.0. A string value in the format '<SCOPE_TYPE>:<SCOPE_ID>'. "
@@ -36,7 +36,7 @@ class ScopeField(graphene.Scalar):  # type: ignore[misc]
         return deserialize_scope(value)
 
 
-class AgentPermissionField(graphene.Scalar):  # type: ignore[misc]
+class AgentPermissionField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.12.0. One of {[val.value for val in AgentPermission]}."
 

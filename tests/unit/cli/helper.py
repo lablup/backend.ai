@@ -15,7 +15,7 @@ def modules_loaded_by_cli(load_entry_points: Callable[..., object], package: str
         [
             sys.executable,
             __file__,
-            f"{load_entry_points.__module__}:{load_entry_points.__qualname__}",
+            f"{load_entry_points.__module__}:{load_entry_points.__qualname__}",  # ty: ignore[missing-attribute]
             package,
         ],
         env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},

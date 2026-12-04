@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -22,7 +22,7 @@ class EtcdDependency(BootstrapDependency[AsyncEtcd]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: BootstrapConfig) -> AsyncIterator[AsyncEtcd]:
+    async def provide(self, setup_input: BootstrapConfig) -> AsyncGenerator[AsyncEtcd]:
         """Initialize and provide an etcd client.
 
         Args:

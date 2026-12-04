@@ -24,7 +24,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import AgentId, ImageCanonical, ImageID, ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_image layer
 valkey_image_resilience = Resilience(

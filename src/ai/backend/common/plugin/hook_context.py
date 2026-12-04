@@ -20,7 +20,7 @@ from .hook import (
     Reject,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("HookPluginContext",)
 

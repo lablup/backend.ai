@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -20,7 +20,7 @@ class AppProxyClientPoolDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: None) -> AsyncIterator[AppProxyClientPool]:
+    async def provide(self, setup_input: None) -> AsyncGenerator[AppProxyClientPool]:
         """Initialize and provide an app proxy client pool.
 
         Args:

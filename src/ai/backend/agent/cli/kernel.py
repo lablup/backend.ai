@@ -21,7 +21,7 @@ import asyncio
 import functools
 import json
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -115,7 +115,7 @@ async def _connect_agent(
     config_path: Path | None,
     agent_id: str | None,
     manager_keypair: Path | None,
-) -> AsyncIterator[AgentClient]:
+) -> AsyncGenerator[AgentClient]:
     """Open a single ``AgentClient`` to the local running agent.
 
     Mirrors ``AgentClientPool._create_peer`` for the peer construction, but
@@ -191,7 +191,7 @@ async def _inspect_local_image(canonical: str) -> dict[str, Any] | None:
     from aiodocker.exceptions import DockerError
     from aiotools import closing_async
 
-    async with closing_async(Docker()) as docker:
+    async with closing_async(Docker()) as docker:  # ty: ignore[invalid-context-manager]
         try:
             return await docker.images.inspect(canonical)
         except DockerError as e:

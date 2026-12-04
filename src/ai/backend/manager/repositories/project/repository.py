@@ -54,7 +54,7 @@ from ai.backend.manager.repositories.ops.v2.resource_policy.provider import (
 from ai.backend.manager.repositories.project.db_source.db_source import ProjectDBSource
 from ai.backend.manager.repositories.project.types import DanglingPersonalProjectPurgeResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 project_repository_resilience = Resilience(

@@ -55,7 +55,7 @@ class TestAContainerThatIsUpWhenSomethingFails:
         ctx._provision_started_container = _refuses
         with pytest.raises(ContainerCreationError) as caught:
             await DockerKernelCreationContext._provision_or_name_the_container(
-                cast(Any, ctx), MagicMock(), MagicMock(), "cid-1", cast(Any, {}), MagicMock()
+                ctx, MagicMock(), MagicMock(), "cid-1", cast(Any, {}), MagicMock()
             )
 
         assert caught.value.container_id == "cid-1"
@@ -70,7 +70,7 @@ class TestAContainerThatIsUpWhenSomethingFails:
         ctx._provision_started_container = _refuses
         with pytest.raises(ContainerCreationError) as caught:
             await DockerKernelCreationContext._provision_or_name_the_container(
-                cast(Any, ctx), MagicMock(), MagicMock(), "cid-1", cast(Any, {}), MagicMock()
+                ctx, MagicMock(), MagicMock(), "cid-1", cast(Any, {}), MagicMock()
             )
 
         assert caught.value is original
@@ -292,9 +292,9 @@ class TestADestroyThatComesBeforeTheContainer:
     async def _handle(self, agent: Any, ev: ContainerLifecycleEvent) -> None:
         # Each in its own task, as `process_lifecycle_events` runs them.
         if ev.event == LifecycleEvent.DESTROY:
-            await asyncio.create_task(AbstractAgent._handle_destroy_event(cast(Any, agent), ev))
+            await asyncio.create_task(AbstractAgent._handle_destroy_event(agent, ev))
         else:
-            await asyncio.create_task(AbstractAgent._handle_clean_event(cast(Any, agent), ev))
+            await asyncio.create_task(AbstractAgent._handle_clean_event(agent, ev))
 
     async def _drain(self, agent: Any) -> None:
         while not agent.container_lifecycle_queue.empty():
@@ -493,9 +493,7 @@ class TestARestartWhoseReCreationFails:
 
     async def _restart(self, agent: Any, kernel_id: Any) -> None:
         ownership = SimpleNamespace(kernel_id=kernel_id, session_id=uuid.uuid4())
-        await AbstractAgent.restart_kernel(
-            cast(Any, agent), cast(Any, ownership), MagicMock(), cast(Any, {})
-        )
+        await AbstractAgent.restart_kernel(agent, cast(Any, ownership), MagicMock(), cast(Any, {}))
 
     async def test_an_old_kernel_left_by_a_failure_before_registration_gets_a_clean(
         self,
@@ -847,7 +845,7 @@ class TestCreateKernelWhoseContainerStartFails:
             pytest.raises(ContainerCreationFailedError),
         ):
             await AbstractAgent.create_kernel(
-                cast(Any, agent),
+                agent,
                 cast(Any, SimpleNamespace(kernel_id=kernel_id, session_id=session_id)),
                 MagicMock(),
                 cast(Any, kernel_config),
@@ -894,7 +892,7 @@ class TestCreateKernelWhoseContainerStartFails:
             pytest.raises(ContainerStartupCancelledError),
         ):
             await AbstractAgent.create_kernel(
-                cast(Any, agent),
+                agent,
                 cast(Any, SimpleNamespace(kernel_id=kernel_id, session_id=session_id)),
                 MagicMock(),
                 cast(Any, kernel_config),

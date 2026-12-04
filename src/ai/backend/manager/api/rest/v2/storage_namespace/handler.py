@@ -24,7 +24,7 @@ from ai.backend.manager.api.rest.v2.path_params import StorageIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.storage_namespace.adapter import StorageNamespaceAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ListStorageNamespacesPayload(BaseRootResponseModel[list[StorageNamespaceNode]]):

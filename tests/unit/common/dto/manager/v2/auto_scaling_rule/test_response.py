@@ -32,7 +32,7 @@ def make_rule_node(**kwargs: object) -> AutoScalingRuleNode:
         "last_triggered_at": now,
     }
     defaults.update(kwargs)
-    return AutoScalingRuleNode(**defaults)  # type: ignore[arg-type]
+    return AutoScalingRuleNode(**defaults)  # ty: ignore[invalid-argument-type]
 
 
 class TestAutoScalingRuleNodeCreation:

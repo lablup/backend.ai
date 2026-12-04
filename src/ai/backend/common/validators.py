@@ -101,21 +101,21 @@ class AliasedKey(t.Key):
                 break
 
         if key is None:  # not specified
-            if self.default is not _empty:  # type: ignore[attr-defined]
-                default = self.default() if callable(self.default) else self.default  # type: ignore[attr-defined]
+            if self.default is not _empty:  # ty: ignore[missing-attribute]
+                default = self.default() if callable(self.default) else self.default  # ty: ignore[missing-attribute]
                 try:
-                    result = self.trafaret(default, context=context)  # type: ignore[attr-defined]
+                    result = self.trafaret(default, context=context)  # ty: ignore[missing-attribute]
                 except t.DataError as inner_error:
                     yield self.get_name(), inner_error, self.names
                 else:
                     yield self.get_name(), result, self.names
                 return
-            if not self.optional:  # type: ignore[attr-defined]
+            if not self.optional:  # ty: ignore[missing-attribute]
                 yield self.get_name(), t.DataError(error="is required"), self.names
             # if optional, just bypass
         else:
             try:
-                result = self.trafaret(data[key], context=context)  # type: ignore[attr-defined]
+                result = self.trafaret(data[key], context=context)  # ty: ignore[missing-attribute]
             except t.DataError as inner_error:
                 yield key, inner_error, self.names
             else:
@@ -125,9 +125,9 @@ class AliasedKey(t.Key):
 class MultiKey(t.Key):
     def get_data(self, data: Any, default: Any) -> list[Any]:
         if isinstance(data, (multidict.MultiDict, multidict.MultiDictProxy)):
-            return data.getall(self.name, default)  # type: ignore[attr-defined]
+            return data.getall(self.name, default)  # ty: ignore[missing-attribute]
         # fallback for plain dicts
-        raw_value = data.get(self.name, default)  # type: ignore[attr-defined]
+        raw_value = data.get(self.name, default)  # ty: ignore[missing-attribute]
         if isinstance(raw_value, (list, tuple)):
             # if plain dict already contains list of values, just return it.
             return list(raw_value)

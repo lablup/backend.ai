@@ -93,7 +93,7 @@ def create_mock_aiohttp_session() -> tuple[Mock, Mock]:
 @pytest.fixture
 def mock_huggingface_config() -> HuggingfaceConfig:
     """Mock HuggingfaceConfig object."""
-    return HuggingfaceConfig(  # type: ignore[call-arg]
+    return HuggingfaceConfig(
         token="test_token",
         endpoint="https://huggingface.co",
     )
@@ -214,7 +214,7 @@ def mock_progress_reporter() -> MagicMock:
 @pytest.fixture
 def mock_reservoir_config() -> ReservoirConfig:
     """Mock ReservoirConfig object."""
-    return ReservoirConfig(  # type: ignore[call-arg]
+    return ReservoirConfig(
         endpoint="https://s3.amazonaws.com",
         object_storage_region="us-west-2",
         object_storage_access_key="test_access_key",
@@ -225,7 +225,7 @@ def mock_reservoir_config() -> ReservoirConfig:
 @pytest.fixture
 def mock_object_storage_config() -> ObjectStorageConfig:
     """Mock ObjectStorageConfig object."""
-    return ObjectStorageConfig(  # type: ignore[call-arg]
+    return ObjectStorageConfig(
         endpoint="https://s3.amazonaws.com",
         region="us-west-2",
         access_key="test_access_key",
@@ -260,7 +260,7 @@ def mock_import_step_context(
 def mock_reservoir_registry_configs() -> dict[str, ReservoirConfig]:
     """Mock Reservoir registry configurations."""
     return {
-        "test_registry": ReservoirConfig(  # type: ignore[call-arg]
+        "test_registry": ReservoirConfig(
             endpoint="https://s3.amazonaws.com",
             object_storage_region="us-west-2",
             object_storage_access_key="test_access_key",
@@ -298,7 +298,7 @@ def reservoir_download_step(
     # Create ManagerHTTPClientPool
     manager_client_pool = ManagerHTTPClientPool(
         registry_configs=mock_reservoir_registry_configs,
-        client_config=ReservoirClientConfig(),  # type: ignore[call-arg]
+        client_config=ReservoirClientConfig(),
     )
     return ReservoirDownloadStep(
         registry_configs=mock_reservoir_registry_configs,
@@ -599,7 +599,7 @@ class TestHuggingFaceDownloadStep:
         # Create an async generator that immediately raises a non-retriable error
         async def mock_iter_chunked_error(chunk_size: int) -> AsyncIterator[bytes]:
             raise RuntimeError("HTTP 404 Not Found")
-            yield  # type: ignore[unreachable]  # Never reached, but needed for generator syntax
+            yield  # Never reached, but needed for generator syntax
 
         # Configure response with error status
         mock_response.status = 404
@@ -1036,7 +1036,7 @@ class TestReservoirDownloadStep:
         # Create ManagerHTTPClientPool with empty configs
         manager_client_pool = ManagerHTTPClientPool(
             registry_configs={},
-            client_config=ReservoirClientConfig(),  # type: ignore[call-arg]
+            client_config=ReservoirClientConfig(),
         )
         step = ReservoirDownloadStep(
             registry_configs={},

@@ -9,7 +9,7 @@ import asyncpg
 from ai.backend.common.db.socket_options import TCPOptions
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PrimaryMemberConnector:

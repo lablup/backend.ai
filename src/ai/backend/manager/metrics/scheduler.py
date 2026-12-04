@@ -1,7 +1,7 @@
 """Scheduler metrics for monitoring session scheduling performance."""
 
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Self
 
@@ -67,7 +67,7 @@ class SchedulerOperationMetricObserver:
         self._operation_duration_sec.labels(operation=operation, status=status).observe(duration)
 
     @contextmanager
-    def measure_operation(self, operation: str) -> Iterator[None]:
+    def measure_operation(self, operation: str) -> Generator[None]:
         """
         Context manager to measure a scheduler operation.
 
@@ -154,7 +154,7 @@ class SchedulerPhaseMetricObserver:
     @contextmanager
     def measure_phase(
         self, component: str, resource_group_id: ResourceGroupID | None, phase: str
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         """
         Context manager to measure a phase execution.
 

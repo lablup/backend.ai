@@ -40,7 +40,7 @@ from .exceptions import (
 from .session import AsyncSession, BaseSession, api_session
 from .session import Session as SyncSession
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 __all__ = [
     "AttachedFile",
@@ -93,14 +93,14 @@ def _connection_failure(msg: str, error: aiohttp.ClientConnectionError) -> Backe
 
 class ExtendedJSONEncoder(modjson.JSONEncoder):
     @override
-    def default(self, obj: Any) -> Any:
-        if isinstance(obj, uuid.UUID):
-            return str(obj)
-        if isinstance(obj, Path):
-            return str(obj)
-        if isinstance(obj, Decimal):
-            return str(obj)
-        return super().default(obj)
+    def default(self, o: Any) -> Any:
+        if isinstance(o, uuid.UUID):
+            return str(o)
+        if isinstance(o, Path):
+            return str(o)
+        if isinstance(o, Decimal):
+            return str(o)
+        return super().default(o)
 
 
 class SessionMode(StrEnum):

@@ -15,7 +15,7 @@ from ai.backend.agent.errors import InitializationError, SubprocessStreamError
 from ai.backend.agent.utils import closing_async, get_arch_name, update_nested_dict
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 IMAGE_CHUNK_SIZE: Final[int] = 1 * 1024 * 1024 * 1024  # 1MiB

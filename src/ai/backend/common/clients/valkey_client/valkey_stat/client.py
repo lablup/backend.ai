@@ -13,6 +13,7 @@ from glide import (
     Batch,
     ExpirySet,
     ExpiryType,
+    TEncodable,
 )
 from msgpack.exceptions import ExtraData, UnpackException
 
@@ -37,7 +38,7 @@ from ai.backend.common.resource.types import TotalResourceData
 from ai.backend.common.types import ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_stat layer
 valkey_stat_resilience = Resilience(
@@ -544,9 +545,7 @@ class ValkeyStatClient:
         """
         # TODO: Changed to allow setting expiration using the `set` method instead of the `hset` method.
         async with self._client.client() as conn:
-            await conn.hset(
-                _COMPUTER_METADATA_KEY, cast(Mapping[str | bytes, str | bytes], metadata)
-            )
+            await conn.hset(_COMPUTER_METADATA_KEY, cast(Mapping[TEncodable, TEncodable], metadata))
 
     @valkey_stat_resilience.apply()
     async def get_computer_metadata(self) -> dict[str, bytes]:
@@ -677,7 +676,7 @@ class ValkeyStatClient:
         if not keys:
             return []
         async with self._client.client() as conn:
-            return await conn.mget(cast(list[str | bytes], keys))
+            return await conn.mget(cast(list[TEncodable], keys))
 
     @valkey_stat_resilience.apply()
     async def set_multiple_keys(
@@ -882,7 +881,7 @@ class ValkeyStatClient:
                     break
             if not matched_keys:
                 return []
-            return await conn.mget(cast(list[str | bytes], matched_keys))
+            return await conn.mget(cast(list[TEncodable], matched_keys))
 
     def _create_batch(self, is_atomic: bool = False) -> Batch:
         """
@@ -957,7 +956,7 @@ class ValkeyStatClient:
         :return: Dictionary mapping parameter names to their values.
         """
         async with self._client.client() as conn:
-            return await conn.config_get(cast(list[str | bytes], list(parameters)))
+            return await conn.config_get(list(parameters))
 
     @valkey_stat_resilience.apply()
     async def execute_command(self, args: Sequence[str]) -> Any:
@@ -968,4 +967,4 @@ class ValkeyStatClient:
         :return: Command result.
         """
         async with self._client.client() as conn:
-            return await conn.custom_command(cast(list[str | bytes], list(args)))
+            return await conn.custom_command(list(args))

@@ -258,7 +258,7 @@ from ai.backend.manager.types import UserScope
 from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
 from ai.backend.manager.views.sokovan.session import MarkTerminatingResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -288,8 +288,8 @@ class SessionService:
     _user_repository: UserRepository
     _scheduling_controller: SchedulingController
     _appproxy_client_pool: AppProxyClientPool
-    _database_ptask_group: aiotools.PersistentTaskGroup
-    _rpc_ptask_group: aiotools.PersistentTaskGroup
+    _database_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
+    _rpc_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
 
     def __init__(
         self,
@@ -306,11 +306,11 @@ class SessionService:
         self._user_repository = args.user_repository
         self._scheduling_controller = args.scheduling_controller
         self._appproxy_client_pool = args.appproxy_client_pool
-        self._database_ptask_group = aiotools.PersistentTaskGroup()
-        self._rpc_ptask_group = aiotools.PersistentTaskGroup(
+        self._database_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
+        self._rpc_ptask_group = aiotools.PersistentTaskGroup(  # ty: ignore[deprecated]
             exception_handler=IgnoreTaskExceptionHandler()
         )
-        self._webhook_ptask_group = aiotools.PersistentTaskGroup()
+        self._webhook_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
 
     async def compute_schedule(self, action: ComputeScheduleAction) -> ComputeScheduleActionResult:
         """Build a resource-only draft (one kernel group per requested
@@ -1433,7 +1433,7 @@ class SessionService:
 
         file_count = 0
 
-        async with aiotools.TaskScope() as ts:
+        async with aiotools.TaskScope() as ts:  # ty: ignore[invalid-context-manager]
             async for file in aiotools.aiter(reader.next, None):
                 if file_count == 20:
                     raise InvalidAPIParameters("Too many files")

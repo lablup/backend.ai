@@ -1,6 +1,6 @@
 import asyncio
 import socket
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -278,7 +278,7 @@ async def disconnecting_upstreams() -> AsyncIterator[tuple[list[str], list[bytes
 
 
 @asynccontextmanager
-async def _endpoint_pool(endpoints: list[str]) -> AsyncIterator[HealthyEndpointPool]:
+async def _endpoint_pool(endpoints: list[str]) -> AsyncGenerator[HealthyEndpointPool]:
     pool = HealthyEndpointPool(
         endpoints=endpoints,
         spec=EndpointPoolSpec("/readyz", 3600, 3, 60, 1),

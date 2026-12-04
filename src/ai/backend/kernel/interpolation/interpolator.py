@@ -8,8 +8,8 @@ from ai.backend.kernel.interpolation.types import InterpolationDelimiter
 
 # The syntax image service-defs are written in: ``${{ var }}`` (github-style) and ``{var}`` (python-style).
 LEGACY_DELIMITERS: Final[Sequence[InterpolationDelimiter]] = (
-    {"start": "${{", "end": "}}"},
-    {"start": "{", "end": "}"},
+    InterpolationDelimiter(start="${{", end="}}"),
+    InterpolationDelimiter(start="{", end="}"),
 )
 
 

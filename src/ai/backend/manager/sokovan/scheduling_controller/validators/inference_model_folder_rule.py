@@ -33,7 +33,7 @@ class InferenceModelFolderRule(SessionSpecValidatorRule):
     def validate(
         self,
         spec: SessionSpec,
-        _context: SessionSpecContext,
+        context: SessionSpecContext,
     ) -> None:
         if spec.resource_spec.classification.session_type != SessionTypes.INFERENCE:
             return
