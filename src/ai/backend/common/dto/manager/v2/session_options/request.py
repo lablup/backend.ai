@@ -397,6 +397,6 @@ class DefaultSessionOptionsInput(BaseRequestModel):
         default=None,
         description=(
             f"Added in {NEXT_RELEASE_VERSION}. Variable syntax of the service arguments, "
-            "frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`."
+            "frozen onto new sessions. Omit to use the default `${{ }}`."
         ),
     )
