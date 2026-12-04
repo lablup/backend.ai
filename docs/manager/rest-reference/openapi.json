@@ -73560,11 +73560,38 @@
           {
             "name": "group",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "Group ID or name",
-              "title": "Group",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Project name in the caller's domain",
+              "title": "Group"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Group Id"
             }
           }
         ],
@@ -73610,8 +73637,27 @@
                 }
               ],
               "default": null,
-              "description": "Group ID or name",
+              "description": "Project name in the caller's domain",
               "title": "Group"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Group Id"
             }
           }
         ],
