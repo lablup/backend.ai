@@ -25,7 +25,7 @@ class PgAdvisoryLock(AbstractDistributedLock):
         await self._lock_ctx.__aenter__()
 
     @override
-    async def __aexit__(  # ty: ignore[incompatible-method-override]
+    async def __aexit__(
         self,
         exc_type: type[BaseException] | None,
         exc_val: BaseException | None,
