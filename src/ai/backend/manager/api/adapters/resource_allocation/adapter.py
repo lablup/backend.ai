@@ -46,7 +46,9 @@ from ai.backend.manager.data.resource_allocation.types import (
 from ai.backend.manager.errors.auth import AuthenticationRequired
 from ai.backend.manager.services.domain.actions.lookup import LookupDomainAction
 from ai.backend.manager.services.domain.processors import DomainProcessors
-from ai.backend.manager.services.project.actions.search_projects import GetProjectAction
+from ai.backend.manager.services.project.actions.get_project_domain import (
+    PublicGetProjectDomainAction,
+)
 from ai.backend.manager.services.project.processors import ProjectProcessors
 from ai.backend.manager.services.session.processors import SessionProcessors
 from ai.backend.manager.services.session.resource_allocation.actions.check_preset_availability import (
@@ -265,15 +267,15 @@ class ResourceAllocationAdapter(BaseAdapter):
         if me is None:
             raise AuthenticationRequired()
         grv, hide = self._visibility_settings()
-        project = await self._project.get_project.run(
-            GetProjectAction(project_id=ProjectID(input.project_id))
+        project_domain = await self._project.public_get_project_domain.run(
+            PublicGetProjectDomainAction(project_id=ProjectID(input.project_id))
         )
         result = await self._session.resource_allocation.get_effective_allocation.run(
             GetEffectiveAllocationAction(
                 access_key=AccessKey(access_key),
                 user_id=UserID(me.user_id),
                 project_id=ProjectID(input.project_id),
-                domain_name=project.data.domain_name,
+                domain_name=project_domain.domain_name,
                 resource_policy=resource_policy,
                 rg_name=input.resource_group_name,
                 group_resource_visibility=grv,

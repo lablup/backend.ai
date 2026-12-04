@@ -37,8 +37,10 @@ from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.searcher import ScopedSearcher
 from ai.backend.manager.services.domain.actions.lookup import LookupDomainAction
 from ai.backend.manager.services.domain.processors import DomainProcessors
+from ai.backend.manager.services.project.actions.get_project_domain import (
+    PublicGetProjectDomainAction,
+)
 from ai.backend.manager.services.project.actions.lookup import LookupProjectAction
-from ai.backend.manager.services.project.actions.search_projects import GetProjectAction
 from ai.backend.manager.services.project.processors import ProjectProcessors
 from ai.backend.manager.services.resource_group.actions.get_wsproxy_version import (
     GetWsproxyVersionAction,
@@ -78,8 +80,10 @@ class ResourceGroupHandler:
 
     async def _project_domain(self, project_id: ProjectID) -> DomainName:
         """The domain the project belongs to."""
-        result = await self._project.get_project.run(GetProjectAction(project_id=project_id))
-        return DomainName(result.data.domain_name)
+        result = await self._project.public_get_project_domain.run(
+            PublicGetProjectDomainAction(project_id=project_id)
+        )
+        return result.domain_name
 
     async def list_available_sgroups(
         self,

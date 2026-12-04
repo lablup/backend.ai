@@ -9,22 +9,23 @@ from uuid import uuid4
 import pytest
 
 from ai.backend.common.contexts.user import with_user_context
-from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.common.dto.manager.v2.resource_allocation.request import (
     EffectiveResourceAllocationInput,
 )
-from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.actions.v2.ops.result import EntityOpsResult, LookupOpsResult
+from ai.backend.manager.actions.v2.ops.result import LookupOpsResult
 from ai.backend.manager.api.adapters.resource_allocation import adapter as adapter_module
 from ai.backend.manager.api.adapters.resource_allocation.adapter import (
     ResourceAllocationAdapter,
 )
 from ai.backend.manager.api.rest.resource_group.handler import ResourceGroupHandler
-from ai.backend.manager.data.project.types import ProjectData, ProjectType
 from ai.backend.manager.dto.context import UserContext
 from ai.backend.manager.models.resource_group.scopes import DomainResourceGroupTarget
+from ai.backend.manager.services.project.actions.get_project_domain import (
+    PublicGetProjectDomainActionResult,
+)
 
 PROJECT_ID = ProjectID(uuid4())
 DEFAULT_DOMAIN = DomainID(uuid4())
@@ -32,29 +33,11 @@ FRONTEND_DOMAIN = DomainID(uuid4())
 DOMAIN_IDS = {"default": DEFAULT_DOMAIN, "frontend": FRONTEND_DOMAIN}
 
 
-def _project(domain_name: str) -> EntityOpsResult[ProjectData]:
-    return EntityOpsResult(
-        data=ProjectData(
-            id=PROJECT_ID,
-            name="proj",
-            description=None,
-            is_active=True,
-            created_at=None,
-            modified_at=None,
-            integration_name=None,
-            domain_name=domain_name,
-            total_resource_slots=ResourceSlot(),
-            allowed_vfolder_hosts=VFolderHostPermissionMap(),
-            dotfiles=b"",
-            resource_policy="default",
-            type=ProjectType.GENERAL,
-        )
-    )
-
-
 def _project_processors(project_domain: str) -> MagicMock:
     project = MagicMock()
-    project.get_project.run = AsyncMock(return_value=_project(project_domain))
+    project.public_get_project_domain.run = AsyncMock(
+        return_value=PublicGetProjectDomainActionResult(domain_name=DomainName(project_domain))
+    )
     project.lookup.run = AsyncMock(return_value=LookupOpsResult(resolved_entity_id=PROJECT_ID))
     return project
 
@@ -133,7 +116,7 @@ class TestWsproxyVersion:
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
         assert _domain_ids(action.targets) == [DEFAULT_DOMAIN]
-        project.get_project.run.assert_not_called()
+        project.public_get_project_domain.run.assert_not_called()
 
 
 def _caller(domain: str) -> UserData:

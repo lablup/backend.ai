@@ -273,6 +273,15 @@ class ProjectRepository:
         return await self._db_source.get_project(project_id)
 
     @project_repository_resilience.apply()
+    async def get_project_domain_name(self, project_id: UUID) -> str:
+        """Get the name of the domain a project belongs to.
+
+        Raises:
+            ProjectNotFound: If project does not exist.
+        """
+        return await self._db_source.get_project_domain_name(project_id)
+
+    @project_repository_resilience.apply()
     async def project_id_by_name_in_domain(
         self, domain_name: str, project_name: str
     ) -> ProjectID | None:

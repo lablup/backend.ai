@@ -480,6 +480,21 @@ class ProjectDBSource:
                 raise ProjectNotFound(f"Project {project_id} not found")
             return ProjectSearchableFields.own.to_data(row)
 
+    async def get_project_domain_name(self, project_id: UUID) -> str:
+        """Get the name of the domain a project belongs to.
+
+        Raises:
+            ProjectNotFound: If project does not exist.
+        """
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            result = await db_sess.execute(
+                sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
+            )
+            domain_name = result.scalar_one_or_none()
+            if domain_name is None:
+                raise ProjectNotFound(f"Project {project_id} not found")
+            return domain_name
+
     async def project_id_by_name_in_domain(
         self, domain_name: str, project_name: str
     ) -> ProjectID | None:
