@@ -354,7 +354,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is not deleted is in failed. The status is 202 even when some
+          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is ready is in failed. The status is 202 even when some
             or all failed, so check failed.
         '400':
           content:
@@ -368,7 +368,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is not a superadmin.
-      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
       tags: *id001
   /v2/domains/partial-bulk-restore:
     post:
@@ -622,6 +622,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The domain is not soft deleted, or its desired_state is purged.
+          description: The desired_state of the domain is ready. A domain whose desired_state is purged returns the same domain.
       summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
       tags: *id001

@@ -246,7 +246,7 @@ type Mutation {
   """
   restoreDomain(id: UUID!): Domain!
   """
-  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. Only a domain whose `desiredState` is `DELETED` is accepted; any other answers a conflict. Sending it again returns the same domain. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
+  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. A domain whose `desiredState` is `READY` answers a conflict, and sending it again to a domain whose `desiredState` is `PURGED` returns the same domain. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
   """
   adminPurgeDomain(input: PurgeDomainInput!): PurgeDomainPayload!
   """
@@ -262,7 +262,7 @@ type Mutation {
   """
   partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
   """
-  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker, and a domain whose `desiredState` is not `DELETED` is in `failed` with a conflict.
+  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker, and a domain whose `desiredState` is `READY` is in `failed` with a conflict.
   """
   adminPartialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
 }

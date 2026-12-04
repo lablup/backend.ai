@@ -427,7 +427,7 @@ type ServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -1403,7 +1403,7 @@ type StrictServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(ctx context.Context, request AdminPartialBulkPurgeDomainRequestObject) (AdminPartialBulkPurgeDomainResponseObject, error)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
