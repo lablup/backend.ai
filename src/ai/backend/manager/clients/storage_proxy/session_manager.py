@@ -29,7 +29,9 @@ from ai.backend.manager.clients.storage_proxy.manager_facing_client import (
 from ai.backend.manager.config.unified import VolumesConfig
 from ai.backend.manager.defs import is_noop_host
 from ai.backend.manager.errors.storage import (
+    StorageProxyConnectionError,
     StorageProxyNotFound,
+    StorageProxyTimeoutError,
 )
 
 _ctx_volumes_cache: ContextVar[list[tuple[str, VolumeInfo]]] = ContextVar("_ctx_volumes")
@@ -167,6 +169,7 @@ class StorageSessionManager:
         """
         Returns a list of tuple
         [(proxy_name: str, volume_info: VolumeInfo), ...]
+        A storage proxy that cannot be reached is left out, so the others are still listed.
         """
         try:
             # per-asyncio-task cache
@@ -179,7 +182,15 @@ class StorageSessionManager:
             proxy_name: str,
             client: StorageProxyManagerFacingClient,
         ) -> Iterable[tuple[str, VolumeInfo]]:
-            reply = await client.get_volumes()
+            try:
+                reply = await client.get_volumes()
+            except (StorageProxyConnectionError, StorageProxyTimeoutError) as e:
+                log.warning(
+                    "storage proxy unavailable, leaving its volumes out",
+                    storage_proxy_name=proxy_name,
+                    error=str(e),
+                )
+                return []
             return ((proxy_name, volume_data) for volume_data in reply["volumes"])
 
         for proxy_name, client in self._manager_facing_clients.items():
