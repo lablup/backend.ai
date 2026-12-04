@@ -48,6 +48,7 @@ from ai.backend.manager.api.adapters.resource_allocation.adapter import (
     ResourceAllocationAdapter,
 )
 from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
+from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.kernel.types import KernelInfo
 from ai.backend.manager.data.kernel_group.types import (
@@ -69,7 +70,12 @@ from ai.backend.manager.repositories.ops.v2.reconciler.provider import Reconcile
 from ai.backend.manager.repositories.ops.v2.resource_allocation.provider import (
     ResourceAllocationOpsProvider,
 )
+from ai.backend.manager.repositories.ops.v2.resource_policy.provider import (
+    ResourcePolicyOpsProvider,
+)
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
+from ai.backend.manager.repositories.project.repositories import ProjectRepositories
+from ai.backend.manager.repositories.project.repository import ProjectRepository
 from ai.backend.manager.repositories.rbac.permission_check_repository import (
     RbacPermissionCheckRepository,
 )
@@ -83,6 +89,8 @@ from ai.backend.manager.repositories.user.repository import UserRepository
 from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.manager.services.domain.processors import DomainProcessors
 from ai.backend.manager.services.domain.service import DomainService
+from ai.backend.manager.services.project.processors import ProjectProcessors
+from ai.backend.manager.services.project.service import ProjectService
 from ai.backend.manager.services.session.actions.lookup_bulk_kernel_group_environ_owner import (
     LookupBulkKernelGroupEnvironOwnerAction,
 )
@@ -266,6 +274,25 @@ async def adapter(
             registry.concern(ConcernMeta(Concern.ORGANIZATION)).relation_group(),
             registry.group(GroupMeta(ContainerRegistryEntityType())),
             DomainService(DomainRepository(engine, DomainOpsProvider(engine))),
+        ),
+        ProjectProcessors(
+            registry.group(GroupMeta(ProjectEntityType())),
+            registry.concern(ConcernMeta(Concern.ORGANIZATION)).relation_group(),
+            ProjectService(
+                unwired(StorageSessionManager, "only folder work reaches it"),
+                config,
+                valkey.stat,
+                ProjectRepositories(
+                    ProjectRepository(
+                        engine,
+                        provider,
+                        ResourcePolicyOpsProvider(engine),
+                        config,
+                        valkey.stat,
+                        unwired(StorageSessionManager, "only folder work reaches it"),
+                    )
+                ),
+            ),
         ),
         config,
     )

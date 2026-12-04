@@ -135,7 +135,7 @@ class AUserReadingSessionsReadsTheirEffectiveAllocation(
 
     @override
     def given(self) -> Given[TestSeedingSession, AUsagePlace]:
-        return APlaceAndSomeone(sessions_read=True, self_read=True)
+        return APlaceAndSomeone(sessions_read=True, self_read=True, project_read=True)
 
     @override
     def when(
@@ -215,7 +215,7 @@ class AUserReadingSessionsReadsTheEffectiveAllocation(
 
     @override
     def given(self) -> Given[TestSeedingSession, AUsagePlace]:
-        return APlaceAndSomeone(sessions_read=True)
+        return APlaceAndSomeone(sessions_read=True, project_read=True)
 
     @override
     def when(
@@ -259,7 +259,7 @@ class TurningVisibilityOnShowsTheProject(
 
     @override
     def given(self) -> Given[TestSeedingSession, AUsagePlace]:
-        return APlaceAndSomeone(sessions_read=True)
+        return APlaceAndSomeone(sessions_read=True, project_read=True)
 
     @override
     def when(
@@ -303,7 +303,7 @@ class HidingAgentsDropsTheResourceGroup(
 
     @override
     def given(self) -> Given[TestSeedingSession, AUsagePlace]:
-        return APlaceAndSomeone(sessions_read=True)
+        return APlaceAndSomeone(sessions_read=True, project_read=True)
 
     @override
     def when(
