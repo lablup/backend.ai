@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide which targets each CI job runs and across which shards, without Pants.
+"""Decide which targets each CI test job runs and across which shards, without Pants.
 
     plan-ci-targets.py --base-ref <rev> [--full-run] [--durations <file>] --out <dir>
 
@@ -9,7 +9,6 @@ output:
 =================== ================================================================
 Key                 Value
 =================== ================================================================
-``typecheck``       ``true`` when ``typecheck.txt`` holds any target
 ``<suite>-shards``  The ``--shard`` values whose shard holds a target in
                     ``<suite>.txt``, as a JSON list; ``[]`` when the suite has none
 =================== ================================================================
@@ -17,8 +16,6 @@ Key                 Value
 ========================= ================================================== ==========
 Spec file                 Changed-only run (against <rev>)                    Full run
 ========================= ================================================== ==========
-``typecheck.txt``         the ``.py`` files, transitive dependents            every
-                                                                              ``.py``
 ``unit.txt``              ``tests/unit/`` tests, direct dependents            the suite
 ``component.txt``         ``tests/component/`` tests, direct dependents       the suite
 ``integration.txt``       ``tests/integration/`` tests, no dependents         the suite
@@ -26,7 +23,7 @@ Spec file                 Changed-only run (against <rev>)                    Fu
                           dependent falls in, plus the setup
 ========================= ================================================== ==========
 
-``typecheck.txt``, ``unit.txt`` and ``component.txt`` list file paths, one per line;
+``unit.txt`` and ``component.txt`` list file paths, one per line;
 ``integration.txt`` and ``scenario.txt`` list Pants addresses. A test is a file a ``python_tests`` of its ``BUILD`` owns; its address is
 ``<file>:<name>``, or ``<file>`` when the target has no name.
 
@@ -36,7 +33,6 @@ which holds the import edges only (``--isolated``, so the ``[tool.ruff]`` exclud
 ``pyproject.toml`` do not drop a directory such as ``plugins``); the ``.pyi`` files of
 ``stubs/`` are nodes of it. The nodes must equal the ``.py`` and ``.pyi`` files that
 ``git ls-files src tests stubs`` lists, or the script fails and prints the difference.
-A full typecheck lists those tracked files.
 The graph gets the edges Pants adds on top of import inference:
 
 - a non-empty ``__init__.py`` to every module under it
@@ -47,7 +43,6 @@ The graph gets the edges Pants adds on top of import inference:
 Changed files that are not Python source:
 
 - ``python.lock``, ``python.lock.metadata``: a full run
-- ``pyproject.toml``, ``pants.toml``, a file under ``stubs/``: every ``.py`` is typechecked
 - a ``BUILD`` under ``src/``: a full run
 - any other file under ``src/`` or ``tests/`` that is not ``.py`` or a ``.md``, ``.rst``
   document (a ``BUILD`` under ``tests/`` included): the ``.py`` files of its directory
@@ -97,8 +92,6 @@ SCENARIO_SETUP = "tests/scenario/bai_scenario/setup"
 SCENARIO_COMPONENT = re.compile(r"^tests/scenario/bai_scenario/manager/([^/]+)/")
 
 FULL_RUN_FILES = {"python.lock", "python.lock.metadata"}
-TYPECHECK_ALL_FILES = {"pyproject.toml", "pants.toml"}
-TYPECHECK_ALL_DIRS = ("stubs/",)
 DOC_SUFFIXES = (".md", ".rst")
 
 DEFAULT_SOURCES = {
@@ -455,15 +448,10 @@ def main() -> int:
         f in FULL_RUN_FILES or (f.startswith("src/") and pathlib.PurePosixPath(f).name == "BUILD")
         for f in changed
     )
-    typecheck_all = full_run or any(
-        f in TYPECHECK_ALL_FILES or f.startswith(TYPECHECK_ALL_DIRS) for f in changed
-    )
 
     sources = changed_sources(changed, every)
     direct, transitive = dependents(graph, sources)
-    files: dict[str, list[str]] = {
-        "typecheck": sorted(f for f in (tracked if typecheck_all else transitive) if is_py(f))
-    }
+    files: dict[str, list[str]] = {}
     if full_run:
         for suite in SUITES:
             files[suite] = in_suite(tests, suite)
@@ -473,7 +461,7 @@ def main() -> int:
         files["integration"] = in_suite(sources & tests, "integration")
         files["scenario"] = scenario_tests(transitive, tests)
 
-    addresses = {"typecheck": files["typecheck"]}
+    addresses: dict[str, list[str]] = {}
     for suite in SUITES:
         addresses[suite] = (
             files[suite] if suite in PYTEST_SUITES else [owners[f].address(f) for f in files[suite]]
@@ -484,7 +472,6 @@ def main() -> int:
         (args.out / f"{name}.txt").write_text("".join(f"{line}\n" for line in lines))
 
     durations = read_durations(args.durations)
-    sys.stdout.write(f"typecheck={'true' if addresses['typecheck'] else 'false'}\n")
     for suite in SUITES:
         if suite in PYTEST_SUITES:
             count = shard_count(addresses[suite], SHARD_LIMIT[suite], SHARD_FLOOR[suite])

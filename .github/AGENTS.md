@@ -16,7 +16,7 @@
 
 ## Typecheck
 
-- `ci-typecheck.yml` installs `ty` from the `typecheck` dependency group of `pyproject.toml` and runs it on the `.py` and `.pyi` files of `typecheck.txt`, against the venv of the `python-venv` action.
+- `ci-typecheck.yml` installs `ty` from the `typecheck` dependency group of `pyproject.toml` and runs it over the whole tree that `[tool.ty.src]` of `pyproject.toml` selects, against the venv of the `python-venv` action. It does not depend on the target plan.
 - A Pants source root `ty` needs goes in `[tool.ty.environment] root` of `pyproject.toml`.
 
 ## Where a decision goes
@@ -34,13 +34,13 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
 
 ## CI target plan
 
-`scripts/plan-ci-targets.py` (job `plan-targets` of `ci.yml`) plans the targets of typecheck and each test suite without Pants. Its docstring holds the selection rules.
+`scripts/plan-ci-targets.py` (job `plan-targets` of `ci.yml`) plans the targets of each test suite without Pants. Its docstring holds the selection rules.
 
-- The changed files are `git diff --name-only <base-ref>`; the dependents come from `ruff analyze graph --direction dependents` (`RUFF_GRAPH_VERSION`) over `src`, `tests` and `stubs`; the `.pyi` files of `stubs/` are graph nodes. ruff runs with `--isolated` so the `extend-exclude` of `pyproject.toml` does not drop directories; the script fails when the graph nodes differ from `git ls-files src tests stubs` (`.py`, `.pyi`), and a full typecheck lists those files.
+- The changed files are `git diff --name-only <base-ref>`; the dependents come from `ruff analyze graph --direction dependents` (`RUFF_GRAPH_VERSION`) over `src`, `tests` and `stubs`; the `.pyi` files of `stubs/` are graph nodes. ruff runs with `--isolated` so the `extend-exclude` of `pyproject.toml` does not drop directories; the script fails when the graph nodes differ from `git ls-files src tests stubs` (`.py`, `.pyi`)
 - The graph gets three edges Pants adds to import inference: a non-empty `__init__.py` to the modules under it, a `conftest.py` to the tests under it, and a `src/` or `tests/` BUILD `dependencies` entry (also one in an `overrides` entry, for the files it names) to the files of the target listing it. An entry naming a target by address reaches the target's files in two steps, as it does in Pants.
-- `python.lock`, `python.lock.metadata`, a `BUILD` under `src/` changed: full run. `pyproject.toml`, `pants.toml`, `stubs/` changed: typecheck of every `.py`. Any other file under `src/` or `tests/` that is not `.py`, `.md` or `.rst` changed (a `BUILD` under `tests/` included): the `.py` files of its directory count as changed.
+- `python.lock`, `python.lock.metadata`, a `BUILD` under `src/` changed: full run. Any other file under `src/` or `tests/` that is not `.py`, `.md` or `.rst` changed (a `BUILD` under `tests/` included): the `.py` files of its directory count as changed.
 - The script reads the `python_tests`, `python_test_utils` and `python_sources` calls of the `src/` and `tests/` BUILD files itself and fails on a BUILD it cannot read or on a test file two `python_tests` own.
-- `typecheck.txt` lists file paths for ty (`ci-typecheck.yml`), `unit.<k>.txt` and `component.<k>.txt` the file paths of shard `k` for pytest (`ci-pytest.yml`); `integration.txt` and `scenario.txt` list Pants addresses (`ci-test.yml`, `ci-test-scenario.yml`).
+- `unit.<k>.txt` and `component.<k>.txt` list the file paths of shard `k` for pytest (`ci-pytest.yml`); `integration.txt` and `scenario.txt` list Pants addresses (`ci-test.yml`, `ci-test-scenario.yml`).
 - `unit` and `component` have at most 3 shards (one per 40 and 20 tests). With `--durations` (`test-durations.json`, restored by `plan-targets`) the files are assigned longest first, each to the shard with the smallest total; a file the record lacks counts as the suite's mean, and without a record every file counts as 1 second. The files of shard `k` go to `<suite>.<k>.txt`. `integration` and `scenario` use `crc32(address) % N`.
 - A run is a full run (every target) for a tag, a release PR, a push to a version branch (`YY.S`) and a PR whose base is one. `detect-changes` decides it as its output `full-run`.
 
