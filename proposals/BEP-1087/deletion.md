@@ -21,7 +21,7 @@ The deletion lifecycle of domain, project, user, vfolder and image is the reques
 | `desired_state` `deleted` → `purged` | api. The purge request. Irreversible, and a repeated request returns the same entity |
 | `desired_state` `ready`, `deleted` → `purged` | worker. Children on an owner purge |
 | `state` `ready` ↔ `deleted` | worker. Follows `desired_state`. A vfolder also goes from `failed` to `deleted` and returns to the value before the deletion on restore |
-| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted when it ends. A child on an owner purge, or a purge before `state` followed `deleted`, goes from `ready` directly |
+| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted when it ends. A child on an owner purge, or a purge before `state` followed `deleted`, goes from `ready` (and `failed` for a vfolder) directly |
 
 | Item | Rule |
 |---|---|
