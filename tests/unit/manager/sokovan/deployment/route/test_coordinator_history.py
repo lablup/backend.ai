@@ -13,6 +13,9 @@ from dateutil.tz import tzutc
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.replica import ReplicaID
+from ai.backend.common.events.event_types.schedule.broadcast import (
+    ReplicaStatusChangedBroadcastEvent,
+)
 from ai.backend.manager.data.deployment.types import (
     RouteData,
     RouteHandlerCategory,
@@ -360,6 +363,67 @@ class TestProcessRouteLifecycle:
         )
 
         mock_deployment_repository.update_route_status_bulk_with_history.assert_called_once()
+
+    async def test_broadcasts_replica_status_changed_on_success(
+        self,
+        coordinator_with_provisioning_routes: RouteCoordinator,
+        mock_event_producer: AsyncMock,
+        mock_handler_with_success: MagicMock,
+        sample_route_data: RouteData,
+    ) -> None:
+        """An event naming the replica and its revision is broadcast after the update."""
+        coordinator_with_provisioning_routes._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_success
+        }
+
+        await coordinator_with_provisioning_routes.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        mock_event_producer.broadcast_events_batch.assert_called_once()
+        (events,) = mock_event_producer.broadcast_events_batch.call_args.args
+        assert len(events) == 1
+        event = events[0]
+        assert isinstance(event, ReplicaStatusChangedBroadcastEvent)
+        assert event.replica_id == sample_route_data.route_id
+        assert event.revision_id == sample_route_data.revision_id
+        assert event.domain_id() == str(sample_route_data.revision_id)
+
+    async def test_broadcasts_replica_status_changed_on_failure(
+        self,
+        coordinator_with_provisioning_routes: RouteCoordinator,
+        mock_event_producer: AsyncMock,
+        mock_handler_with_failure: MagicMock,
+        sample_route_data: RouteData,
+    ) -> None:
+        """A failed replica is announced too."""
+        coordinator_with_provisioning_routes._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_failure
+        }
+
+        await coordinator_with_provisioning_routes.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        (events,) = mock_event_producer.broadcast_events_batch.call_args.args
+        assert [e.replica_id for e in events] == [sample_route_data.route_id]
+
+    async def test_no_broadcast_without_transitions(
+        self,
+        coordinator_with_provisioning_routes: RouteCoordinator,
+        mock_event_producer: AsyncMock,
+        mock_handler_with_empty_result: MagicMock,
+    ) -> None:
+        """No event is broadcast when the handler changed nothing."""
+        coordinator_with_provisioning_routes._route_handlers = {
+            RouteLifecycleType.PROVISIONING: mock_handler_with_empty_result
+        }
+
+        await coordinator_with_provisioning_routes.process_route_lifecycle(
+            RouteLifecycleType.PROVISIONING
+        )
+
+        mock_event_producer.broadcast_events_batch.assert_not_called()
 
     async def test_records_history_on_failure(
         self,

@@ -74,6 +74,9 @@ from ai.backend.common.events.event_types.schedule.anycast import (
     DoSokovanProcessIfNeededEvent,
     DoSokovanProcessScheduleEvent,
 )
+from ai.backend.common.events.event_types.schedule.broadcast import (
+    ReplicaStatusChangedBroadcastEvent,
+)
 from ai.backend.common.events.event_types.service_discovery.anycast import (
     DoSweepStaleServicesEvent,
     ServiceDeregisteredEvent,
@@ -454,6 +457,11 @@ class Dispatchers:
             SchedulingBroadcastEvent,
             None,
             self._schedule_event_handler.handle_scheduling_broadcast,
+        )
+        event_dispatcher.subscribe(
+            ReplicaStatusChangedBroadcastEvent,
+            None,
+            self._propagator_handler.propagate_event,
         )
         # Deployment lifecycle events
         event_dispatcher.consume(
