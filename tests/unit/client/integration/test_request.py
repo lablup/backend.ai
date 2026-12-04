@@ -2,27 +2,29 @@ import pytest
 
 from ai.backend.client.exceptions import BackendAPIError
 from ai.backend.client.request import Request
-from ai.backend.client.session import AsyncSession, Session
+from ai.backend.client.session import AsyncSession
 
 pytestmark = pytest.mark.integration
 
 
-def test_connection() -> None:
-    with Session():
+async def test_connection() -> None:
+    async with AsyncSession():
         request = Request("GET", "/")
-        with request.fetch() as resp:  # ty: ignore[invalid-context-manager]
-            assert "version" in resp.json()
+        async with request.fetch() as resp:
+            assert "version" in await resp.json()
 
 
-def test_not_found() -> None:
-    with Session():
+async def test_not_found() -> None:
+    async with AsyncSession():
         request = Request("GET", "/invalid-url-wow")
-        with pytest.raises(BackendAPIError) as e, request.fetch():  # ty: ignore[invalid-context-manager]
-            pass
+        with pytest.raises(BackendAPIError) as e:
+            async with request.fetch():
+                pass
         assert e.value.status == 404
         request = Request("GET", "/auth/uh-oh")
-        with pytest.raises(BackendAPIError) as e, request.fetch():  # ty: ignore[invalid-context-manager]
-            pass
+        with pytest.raises(BackendAPIError) as e:
+            async with request.fetch():
+                pass
         assert e.value.status == 404
 
 
