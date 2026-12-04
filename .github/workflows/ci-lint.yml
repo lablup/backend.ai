@@ -72,10 +72,30 @@ jobs:
       run: python ./scripts/test_freeze_release_version.py
     - name: Check the changelog fragment names
       run: python ./scripts/validate-changelog-fragments.py
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: '0.13.12'
+        # Holds the `lint` group and import-linter.
+        cache-dependency-glob: |
+          pyproject.toml
+          .github/workflows/ci-lint.yml
     - name: Check the import contracts
+      run: PYTHONPATH=src uvx --from import-linter==2.16 lint-imports --config pyproject.toml
+    # ruff and flake8 run before Pants so that their findings do not wait for the Pants bootstrap.
+    - name: Lint
+      env:
+        ANNOTATE: ${{ inputs.annotate }}
       run: |
-        pip install import-linter==2.16
-        PYTHONPATH=src lint-imports --config pyproject.toml
+        uv pip install --system --group pyproject.toml:lint
+        if [ "$ANNOTATE" == "true" ]; then
+          FORMAT=github
+        else
+          FORMAT=full
+        fi
+        # Every file, every run: the version, paths and rules are in pyproject.toml.
+        ruff format --check
+        ruff check --output-format="$FORMAT"
+        flake8
     - name: Restore the Pants caches
       uses: ./.github/actions/pants-caches
       with:
@@ -98,23 +118,9 @@ jobs:
         else
           pants tailor --check update-build-files --check --changed-since=$BASE_REF
         fi
-    - name: Lint
-      env:
-        ANNOTATE: ${{ inputs.annotate }}
-      run: |
-        pip install uv
-        uv pip install --system --group pyproject.toml:lint
-        if [ "$ANNOTATE" == "true" ]; then
-          FORMAT=github
-        else
-          FORMAT=full
-        fi
-        # Every file, every run: the version, paths and rules are in pyproject.toml.
-        ruff format --check
-        ruff check --output-format="$FORMAT"
-        flake8
-        # Only the visibility rules are left in pants lint.
-        pants lint --changed-since=$BASE_REF
+    - name: Check the visibility rules
+      # Only the visibility rules are left in pants lint.
+      run: pants lint --changed-since=$BASE_REF
     - name: Decide whether this run saves the caches
       id: cache-save
       if: inputs.cache-branch != ''

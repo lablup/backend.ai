@@ -7,6 +7,10 @@ dynamic = ["version"]
 lint = ["ruff==0.14.0", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai"]
 typecheck = ["ty==1.1.0"]
 
+[tool.uv]
+# CI pins the exact version in the `version` input of astral-sh/setup-uv.
+required-version = ">=0.13.4"
+
 [tool.uv.sources]
 flake8-bai = { path = "tools/flake8-plugins", editable = true }
 
