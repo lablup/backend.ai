@@ -10,6 +10,8 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+import sqlalchemy as sa
+
 if TYPE_CHECKING:
     from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
     from ai.backend.manager.data.session.draft import SessionSpecDraft
@@ -23,6 +25,7 @@ from ai.backend.common.data.entity.network import NetworkID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.data.vfolder_auto_mount.types import VFolderAutoMountScopeType
 from ai.backend.common.events.event_types.kernel.types import (
     KernelCreationInfo,
@@ -65,6 +68,7 @@ from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
 from ai.backend.manager.models.session_group.searchers import SessionGroupSearcher
 from ai.backend.manager.models.specs.orders.condition import ConditionOrder
 from ai.backend.manager.models.specs.pagination import NoPagination
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.vfolder_auto_mount.scopes import (
     ProjectVFolderAutoMountTarget,
@@ -429,12 +433,6 @@ class SchedulerRepository:
                 "allowed_vfolder_hosts": user_enqueue_policy.allowed_vfolder_hosts,
             }
 
-        user_scope_for_mounts = UserScope(
-            domain_name=domain_name,
-            group_id=project_id if project_id is not None else UUID(int=0),
-            user_uuid=user_uuid,
-            user_role="user",
-        )
         auto_mount_scopes: list[OperationScope] = [
             UserVFolderAutoMountTarget(user_id=UserID(user_uuid))
         ]
@@ -442,6 +440,13 @@ class SchedulerRepository:
             auto_mount_scopes.append(ProjectVFolderAutoMountTarget(project_id=project_id))
         auto_mounts = await self._search_live_auto_mounts(auto_mount_scopes)
         async with self._db.begin_readonly_read_committed() as conn:
+            owner_role = await conn.scalar(sa.select(UserRow.role).where(UserRow.uuid == user_uuid))
+            user_scope_for_mounts = UserScope(
+                domain_name=domain_name,
+                group_id=project_id if project_id is not None else UUID(int=0),
+                user_uuid=user_uuid,
+                user_role=(owner_role or UserRole.USER).value,
+            )
             for group in kernel_specs:
                 per_group_requests: list[VFolderMountRequest] = []
                 for entry in group.execution_spec.mounts:
