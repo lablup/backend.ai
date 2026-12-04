@@ -18,6 +18,7 @@
 
 - `ci-typecheck.yml` installs `ty` from the `typecheck` dependency group of `pyproject.toml` and runs it over the whole tree that `[tool.ty.src]` of `pyproject.toml` selects, against the venv of the `python-venv` action. It does not depend on the target plan.
 - A Pants source root `ty` needs goes in `[tool.ty.environment] root` of `pyproject.toml`.
+- The `typecheck` group of `pyproject.toml` and `Ty.default_version` of `tools/pants-plugins/ty_check/register.py` (`pants check`) pin the same ty version.
 
 ## Where a decision goes
 

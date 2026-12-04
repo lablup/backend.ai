@@ -86,13 +86,16 @@ Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
 Install the version the ``typecheck`` group of ``pyproject.toml`` pins and run it over the whole tree
 or over the paths you work on.
 It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
-``pants check`` does not run ty, and CI runs ``ty check`` over the whole tree.
+CI runs ``ty check`` over the whole tree.
+``pants check`` also runs ty, through the ``ty_check`` plugin of ``tools/pants-plugins``.
+It is slower than running ty directly, because Pants builds a virtualenv of the third-party packages for it first.
 
 .. code-block:: console
 
     $ uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
     $ dist/lint-venv/bin/ty check
     $ dist/lint-venv/bin/ty check src/ai/backend/manager
+    $ pants check src/ai/backend/manager::
 
 Running formatters
 ------------------
