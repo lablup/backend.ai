@@ -204,8 +204,8 @@ class StorageSessionManager:
             except (StorageProxyConnectionError, StorageProxyTimeoutError) as e:
                 log.warning(
                     "storage proxy unavailable, leaving its volumes out",
-                    exc_info=e,
                     storage_proxy_name=proxy_name,
+                    error=str(e),
                 )
                 return []
             return ((proxy_name, volume_data) for volume_data in reply["volumes"])
