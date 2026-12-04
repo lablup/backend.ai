@@ -78,9 +78,14 @@ func (e OrderDirection) Valid() bool {
 
 // AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.
 type AdminDomainFilter struct {
+	// AND All of these conditions apply. At least one condition.
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
 	NOT *[]AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
-	OR  *[]AdminDomainFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]AdminDomainFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
@@ -92,7 +97,7 @@ type AdminDomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include. Without it only ready domains match.
+	// DesiredState Desired states to include, at least one. Without it only ready domains match.
 	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
@@ -126,6 +131,7 @@ type AdminSearchDomainsInput struct {
 
 // CreateDomainInput defines model for CreateDomainInput.
 type CreateDomainInput struct {
+	// Description Description, at most 512 characters.
 	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
 
 	// Name Domain name. 1 to 64 characters, unique across the system.
@@ -189,7 +195,7 @@ type DomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include. Without it only ready domains match.
+	// DesiredState Desired states to include, at least one. Without it only ready domains match.
 	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
@@ -422,8 +428,11 @@ type UUIDFilter struct {
 
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
+	// Description Description, at most 512 characters.
 	Description *string `json:"description" validate:"omitnil,max=512"`
-	Name        *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// Name New domain name. 1 to 64 characters, unique across the system.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
 
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.

@@ -6,26 +6,23 @@ components:
         - $ref: '#/components/schemas/DomainFilter'
         - properties:
             AND:
+              description: All of these conditions apply. At least one condition.
               items:
                 $ref: '#/components/schemas/AdminDomainFilter'
               minItems: 1
               type: array
-              x-oapi-codegen-extra-tags:
-                validate: omitnil,min=1,dive
             NOT:
+              description: None of these conditions applies. At least one condition.
               items:
                 $ref: '#/components/schemas/AdminDomainFilter'
               minItems: 1
               type: array
-              x-oapi-codegen-extra-tags:
-                validate: omitnil,min=1,dive
             OR:
+              description: At least one of these conditions applies. At least one condition.
               items:
                 $ref: '#/components/schemas/AdminDomainFilter'
               minItems: 1
               type: array
-              x-oapi-codegen-extra-tags:
-                validate: omitnil,min=1,dive
           type: object
       description: 'Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.'
     AdminSearchDomainsInput:
@@ -39,24 +36,19 @@ components:
                 $ref: '#/components/schemas/DomainOrderBy'
               minItems: 1
               type: array
-              x-oapi-codegen-extra-tags:
-                validate: omitnil,min=1,dive
           type: object
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
     CreateDomainInput:
       properties:
         description:
+          description: Description, at most 512 characters.
           maxLength: 512
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=512
         name:
           description: Domain name. 1 to 64 characters, unique across the system.
           maxLength: 64
           minLength: 1
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=64
       required:
         - name
       type: object
@@ -150,13 +142,11 @@ components:
         description:
           $ref: '#/components/schemas/StringFilter'
         desired_state:
-          description: Desired states to include. Without it only ready domains match.
+          description: Desired states to include, at least one. Without it only ready domains match.
           items:
             $ref: '#/components/schemas/DomainDesiredState'
           minItems: 1
           type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1
         id:
           $ref: '#/components/schemas/UUIDFilter'
         name:
@@ -171,16 +161,10 @@ components:
       properties:
         created_at:
           $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name
         name:
           $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt
         updated_at:
           $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=CreatedAt Name,excluded_with=CreatedAt Name
       type: object
     DomainPage:
       description: One page of domains.
@@ -248,8 +232,6 @@ components:
           maxItems: 100
           minItems: 1
           type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique
       required:
         - ids
       type: object
@@ -294,8 +276,6 @@ components:
           maxItems: 100
           minItems: 1
           type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique
       required:
         - ids
       type: object
@@ -309,8 +289,6 @@ components:
           maxItems: 100
           minItems: 1
           type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique
       required:
         - ids
       type: object
@@ -323,8 +301,6 @@ components:
           maxItems: 100
           minItems: 1
           type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique=Id,dive
       required:
         - items
       type: object
@@ -586,17 +562,15 @@ components:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
         description:
+          description: Description, at most 512 characters.
           maxLength: 512
           nullable: true
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,max=512
         name:
+          description: New domain name. 1 to 64 characters, unique across the system.
           maxLength: 64
           minLength: 1
           type: string
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1,max=64
       type: object
 info:
   title: Backend.AI API
