@@ -2401,27 +2401,33 @@ class VolumeTypeConfig(BaseConfigSchema):
 # Same as aiohttp default timeout settings
 _DEFAULT_TIMEOUT = HttpTimeoutConfig()  # type: ignore[call-arg]
 
+# Listing volumes answers a user's request, so an unreachable proxy must give up before
+# the browser does instead of holding the response for the aiohttp default.
+_GET_VOLUMES_TIMEOUT = HttpTimeoutConfig.model_validate({"total": 10.0, "sock-connect": 5.0})
+
 
 class StorageProxyClientTimeoutConfig(BaseConfigSchema):
     """
     Per-method timeout configuration for StorageProxyManagerFacingClient.
     Each field corresponds to a method in the client class.
-    If not specified, the default timeout (total=300s, sock_connect=30s) is used.
+    If not specified, the default timeout (total=300s, sock_connect=30s) is used,
+    except for get_volumes.
     """
 
     # Volume operations
     get_volumes: Annotated[
         HttpTimeoutConfig,
         Field(
-            default_factory=lambda: _DEFAULT_TIMEOUT,
+            default_factory=lambda: _GET_VOLUMES_TIMEOUT,
             validation_alias=AliasChoices("get-volumes", "get_volumes"),
             serialization_alias="get-volumes",
         ),
         BackendAIConfigMeta(
             description=(
                 "Timeout for the get_volumes storage proxy operation. This operation lists all "
-                "available storage volumes from the proxy. Default timeout is sufficient for most "
-                "deployments, but may need adjustment for proxies with many volumes."
+                "available storage volumes from the proxy. The default is shorter than the other "
+                "operations, because an unreachable proxy otherwise holds the volume list until "
+                "it times out."
             ),
             added_version="25.8.0",
             composite=CompositeType.FIELD,
