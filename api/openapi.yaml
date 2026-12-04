@@ -32,9 +32,9 @@ components:
             filter:
               $ref: '#/components/schemas/AdminDomainFilter'
             order_by:
+              description: Order of the result, the first key first. An empty list is the default order.
               items:
                 $ref: '#/components/schemas/DomainOrderBy'
-              minItems: 1
               type: array
           type: object
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
