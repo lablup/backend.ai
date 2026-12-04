@@ -39,7 +39,7 @@ action = CreateResourcePresetAction(
         name="cpu-small",
         resource_slots=ResourceSlot({"cpu": "2", "memory": "4G"}),
         shared_memory="1G",
-        scaling_group_name=None  # Global preset
+        scaling_group_name=None,  # Global preset
     )
 )
 result = await resource_preset_service.create_preset(action)
@@ -52,11 +52,8 @@ result = await resource_preset_service.create_preset(action)
 action = ModifyResourcePresetAction(
     name="cpu-small",
     modifier=ResourcePresetModifier(
-        resource_slots=OptionalState(
-            ResourceSlot({"cpu": "4", "memory": "8G"}),
-            has_value=True
-        )
-    )
+        resource_slots=OptionalState(ResourceSlot({"cpu": "4", "memory": "8G"}), has_value=True)
+    ),
 )
 result = await resource_preset_service.modify_preset(action)
 ```
@@ -71,7 +68,7 @@ action = CheckResourcePresetsAction(
     domain_name="default",
     group="research-team",
     user_id=user_uuid,
-    scaling_group="gpu-cluster"
+    scaling_group="gpu-cluster",
 )
 result = await resource_preset_service.check_presets(action)
 
@@ -91,7 +88,7 @@ resource_preset_service = ResourcePresetService(
     db=db_engine,
     agent_registry=agent_registry,
     config_provider=config_provider,
-    resource_preset_repository=resource_preset_repository
+    resource_preset_repository=resource_preset_repository,
 )
 ```
 
@@ -102,14 +99,9 @@ resource_preset_service = ResourcePresetService(
 gpu_preset = CreateResourcePresetAction(
     creator=ResourcePresetCreator(
         name="ml-training",
-        resource_slots=ResourceSlot({
-            "cpu": "8",
-            "memory": "32G",
-            "gpu": "2",
-            "gpu_memory": "16G"
-        }),
+        resource_slots=ResourceSlot({"cpu": "8", "memory": "32G", "gpu": "2", "gpu_memory": "16G"}),
         shared_memory="4G",
-        scaling_group_name="gpu-cluster"
+        scaling_group_name="gpu-cluster",
     )
 )
 
@@ -120,10 +112,10 @@ custom_preset = CreateResourcePresetAction(
         resource_slots=ResourceSlot({
             "cpu": "4",
             "memory": "16G",
-            "qpu": "1"  # Custom quantum processing unit
+            "qpu": "1",  # Custom quantum processing unit
         }),
         shared_memory="2G",
-        scaling_group_name="quantum-cluster"
+        scaling_group_name="quantum-cluster",
     )
 )
 ```

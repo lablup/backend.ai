@@ -54,7 +54,8 @@ async def check_if_requester_is_eligible_to_act_as_target_user_uuid(
     target_user_uuid: UUID,
 ) -> bool:
     query = (
-        sa.select(users.c.domain_name, users.c.role)
+        sa
+        .select(users.c.domain_name, users.c.role)
         .select_from(users)
         .where(users.c.uuid == target_user_uuid)
     )
@@ -95,7 +96,8 @@ async def query_userinfo(
     if keypair_resource_policy is None or requester_access_key != owner_access_key:
         # The session is for another keypair: read its owner and resource policy.
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs.c.user,
                 keypairs.c.resource_policy,
                 users.c.role,
@@ -132,7 +134,8 @@ async def query_userinfo(
             # For delegated sessions, the owner's actual role determines group access.
             role_for_group_resolution = actual_owner_role
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == row.resource_policy)
         )
@@ -152,7 +155,8 @@ async def query_userinfo(
         resource_policy = keypair_resource_policy or {}
 
     query = (
-        sa.select(domains.c.name)
+        sa
+        .select(domains.c.name)
         .select_from(domains)
         .where(
             (domains.c.name == owner_domain) & (domains.c.is_active),
@@ -194,7 +198,8 @@ async def query_userinfo(
         if requesting_domain != owner_domain:
             raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .select_from(groups)
             .where(
                 (groups.c.domain_name == owner_domain) & (group_match_query) & (groups.c.is_active),
@@ -207,7 +212,8 @@ async def query_userinfo(
         if requesting_domain != owner_domain:
             raise InvalidAPIParameters("You can only set the domain to your domain.")
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .select_from(groups)
             .where(
                 user_scope_membership_exists(ProjectEntityType(), groups.c.id, owner_uuid)
@@ -258,7 +264,8 @@ async def query_userinfo_from_session(
     if keypair_resource_policy is None or requester_access_key != owner_access_key:
         # The session is for another keypair: read its owner and resource policy.
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs.c.user,
                 keypairs.c.resource_policy,
                 users.c.role,
@@ -292,7 +299,8 @@ async def query_userinfo_from_session(
             # For delegated sessions, the owner's actual role determines group access.
             role_for_group_resolution = actual_owner_role
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == row.resource_policy)
         )
@@ -310,7 +318,8 @@ async def query_userinfo_from_session(
         resource_policy = keypair_resource_policy or {}
 
     query = (
-        sa.select(domains.c.name)
+        sa
+        .select(domains.c.name)
         .select_from(domains)
         .where(
             (domains.c.name == owner_domain) & (domains.c.is_active),
@@ -328,7 +337,8 @@ async def query_userinfo_from_session(
     if role_for_group_resolution == UserRole.SUPERADMIN:
         # superadmin can spawn container in any designated domain/group.
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .select_from(groups)
             .where(
                 (groups.c.domain_name == requesting_domain)
@@ -343,7 +353,8 @@ async def query_userinfo_from_session(
         if requesting_domain != owner_domain:
             raise InvalidAPIParameters("You can only set the domain to the owner's domain.")
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .select_from(groups)
             .where(
                 (groups.c.domain_name == owner_domain) & (group_match_query) & (groups.c.is_active),
@@ -356,7 +367,8 @@ async def query_userinfo_from_session(
         if requesting_domain != owner_domain:
             raise InvalidAPIParameters("You can only set the domain to your domain.")
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .select_from(groups)
             .where(
                 user_scope_membership_exists(ProjectEntityType(), groups.c.id, owner_uuid)

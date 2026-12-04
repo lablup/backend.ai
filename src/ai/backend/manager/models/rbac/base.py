@@ -85,7 +85,8 @@ async def _calculate_role_in_scope_for_suadmin(
             return frozenset([PredefinedRole.ADMIN])
         case DomainScope(domain_name):
             stmt = (
-                sa.select(DomainRow)
+                sa
+                .select(DomainRow)
                 .where(DomainRow.name == domain_name)
                 .options(load_only(DomainRow.name))
             )
@@ -129,7 +130,8 @@ async def _calculate_role_in_scope_for_monitor(
             return frozenset([PredefinedRole.MONITOR])
         case DomainScope(domain_name):
             stmt = (
-                sa.select(DomainRow)
+                sa
+                .select(DomainRow)
                 .where(DomainRow.name == domain_name)
                 .options(load_only(DomainRow.name))
             )
@@ -198,7 +200,8 @@ async def _calculate_role_in_scope_for_admin(
                 _domain_name = domain_name
             else:
                 user_stmt = (
-                    sa.select(UserRow)
+                    sa
+                    .select(UserRow)
                     .where(UserRow.uuid == user_id)
                     .options(load_only(UserRow.domain_name))
                 )

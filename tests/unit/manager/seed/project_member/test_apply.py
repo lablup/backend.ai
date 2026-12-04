@@ -119,7 +119,8 @@ def _seeds(plan: SeedPlan) -> list[ProjectMemberSeed]:
 
 def _node(entity_type: EntityType, entity_id: uuid.UUID) -> sa.ScalarSelect[Any]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == entity_type, VirtualEntityRow.entity_id == entity_id)
         .scalar_subquery()
     )
@@ -128,7 +129,8 @@ def _node(entity_type: EntityType, entity_id: uuid.UUID) -> sa.ScalarSelect[Any]
 async def _place(db: ExtendedAsyncSAEngine, project_id: ProjectID, user_id: UserID) -> _Place:
     async with db.begin_readonly() as conn:
         caps = await conn.execute(
-            sa.select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
+            sa
+            .select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
             .join(
                 EntityMembershipRow, EntityMembershipRow.id == EntityMembershipCapRow.membership_id
             )
@@ -138,7 +140,8 @@ async def _place(db: ExtendedAsyncSAEngine, project_id: ProjectID, user_id: User
             )
         )
         roles = await conn.scalars(
-            sa.select(UserRoleRow.role_id)
+            sa
+            .select(UserRoleRow.role_id)
             .join(RoleRow, RoleRow.id == UserRoleRow.role_id)
             .where(
                 UserRoleRow.user_id == user_id,

@@ -39,10 +39,10 @@ await repository.search(scope, filters, pagination)
 await repository.update(id, data)
 await repository.delete(id)
 await repository.purge(id)
-await repository.batch_update(ids, data)   # atomic
+await repository.batch_update(ids, data)  # atomic
 await repository.batch_delete(ids)
 await repository.batch_purge(ids)
-await repository.bulk_create(specs)         # partial failures allowed
+await repository.bulk_create(specs)  # partial failures allowed
 await repository.bulk_upsert(specs)
 ```
 
@@ -132,7 +132,7 @@ sequence procedurally (no tree object):
 ```python
 async with self._ops.write_ops() as w:
     parent = (await w.create(Creator(spec=parent_spec))).row
-    dep = ChildDependency(parent_id=parent.id)          # build dependency from the result
+    dep = ChildDependency(parent_id=parent.id)  # build dependency from the result
     children = (await w.bulk_create_dependent(child_specs, dep)).rows
 ```
 

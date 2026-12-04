@@ -200,7 +200,8 @@ async def _personal_projects(
 
 def _node_of(entity_type: str, entity_id: uuid.UUID) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -217,7 +218,8 @@ async def _project_member_ids(db: ExtendedAsyncSAEngine, project_id: ProjectID) 
             str(entity_id)
             for entity_id in (
                 await session.scalars(
-                    sa.select(VirtualEntityRow.entity_id)
+                    sa
+                    .select(VirtualEntityRow.entity_id)
                     .join(
                         EntityMembershipRow,
                         EntityMembershipRow.member_entity_id == VirtualEntityRow.id,
@@ -304,7 +306,8 @@ class TestPersonalProjectProvisioning:
 
         async with db.begin_readonly_session() as session:
             owned = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(EntityMembershipRow)
                 .where(
                     EntityMembershipRow.virtual_entity_id
@@ -456,7 +459,8 @@ class TestUserGraphProvisioning:
         async with db.begin_readonly_session() as session:
             role = (
                 await session.scalars(
-                    sa.select(RoleRow)
+                    sa
+                    .select(RoleRow)
                     .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
                     .where(UserRoleRow.user_id == user_id)
                 )
@@ -486,7 +490,8 @@ class TestUserGraphProvisioning:
         async with db.begin_readonly_session() as session:
             held = (
                 await session.scalars(
-                    sa.select(RoleRow.role_preset_id)
+                    sa
+                    .select(RoleRow.role_preset_id)
                     .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
                     .where(
                         UserRoleRow.user_id == user_id,
@@ -509,7 +514,8 @@ class TestUserGraphProvisioning:
         async with db.begin_readonly_session() as session:
             held = (
                 await session.scalars(
-                    sa.select(RoleRow.role_preset_id)
+                    sa
+                    .select(RoleRow.role_preset_id)
                     .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
                     .where(
                         UserRoleRow.user_id == user_id,

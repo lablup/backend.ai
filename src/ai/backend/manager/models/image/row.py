@@ -666,7 +666,8 @@ class ImagePermissionContextBuilder(
         image_id_permission_map: dict[UUID, frozenset[ImagePermission]] = {}
 
         img_query_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 load_only(
@@ -717,7 +718,8 @@ class ImagePermissionContextBuilder(
         allowed_registries = set(await self.db_session.scalars(allowed_registries_stmt))
 
         img_query_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 load_only(
@@ -798,7 +800,8 @@ class ImagePermissionContextBuilder(
             project_id_to_permission_map[str(scope.project_id)] = permissions
 
         image_select_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 joinedload(ImageRow.registry_row).joinedload(

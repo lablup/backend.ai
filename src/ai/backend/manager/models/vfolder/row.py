@@ -541,7 +541,8 @@ class VFolderPermissionContextBuilder(
         """The legacy permission set on each folder lent to the user, from the mount
         level they get: their policy row, or the folder's default."""
         stmt = (
-            sa.select(
+            sa
+            .select(
                 EntityShareRow.target_entity_id,
                 sa.func.coalesce(
                     VFolderUserMountPolicyRow.permission, VFolderRow.default_mount_permission
@@ -591,7 +592,8 @@ class VFolderPermissionContextBuilder(
         result = VFolderPermissionContext()
 
         _project_stmt = (
-            sa.select(ProjectRow)
+            sa
+            .select(ProjectRow)
             .where(
                 ProjectRow.domain_name == domain_name,
                 user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, ctx.user_id),
@@ -614,7 +616,8 @@ class VFolderPermissionContextBuilder(
         permissions = await self.calculate_permission(ctx, UserRBACScope(user_id, domain_name))
 
         _vfolder_stmt = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where((VFolderRow.user == user_id) & (VFolderRow.domain_name == domain_name))
             .options(load_only(VFolderRow.id))
         )

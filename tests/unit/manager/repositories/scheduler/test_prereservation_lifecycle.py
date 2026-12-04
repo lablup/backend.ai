@@ -53,7 +53,8 @@ async def _assert_ledger_invariant(
             row.slot_name: row
             for row in (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         ResourceAllocationRow.slot_name,
                         sa.func.coalesce(sa.func.sum(ResourceAllocationRow.prereserved), 0).label(
                             "prereserved"

@@ -323,7 +323,8 @@ class ScalingGroupNode(graphene.ObjectType):
             ResourceGroupRow.id == ResourceGroupForProjectRow.resource_group_id,
         )
         _stmt = (
-            sa.select(ResourceGroupRow)
+            sa
+            .select(ResourceGroupRow)
             .select_from(j)
             .where(ResourceGroupForProjectRow.group.in_(group_ids))
         )
@@ -371,7 +372,8 @@ class ScalingGroupNode(graphene.ObjectType):
             ResourceGroupRow.id == ResourceGroupForKeypairsRow.resource_group_id,
         )
         _stmt = (
-            sa.select(ResourceGroupRow)
+            sa
+            .select(ResourceGroupRow)
             .select_from(j)
             .where(ResourceGroupForKeypairsRow.access_key.in_(access_keys))
         )
@@ -471,7 +473,8 @@ class ScalingGroup(graphene.ObjectType):
         async with graph_ctx.db.begin_readonly_session() as db_session:
             j = sa.join(AgentResourceRow, AgentRow, AgentResourceRow.agent_id == AgentRow.id)
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentResourceRow.slot_name,
                     sa.func.sum(AgentResourceRow.capacity).label("total_capacity"),
                     sa.func.sum(AgentResourceRow.used).label("total_used"),
@@ -507,7 +510,8 @@ class ScalingGroup(graphene.ObjectType):
         async with graph_ctx.db.begin_readonly_session() as db_session:
             j = sa.join(AgentResourceRow, AgentRow, AgentResourceRow.agent_id == AgentRow.id)
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentResourceRow.slot_name,
                     sa.func.max(AgentResourceRow.capacity).label("max_capacity"),
                 )
@@ -540,7 +544,8 @@ class ScalingGroup(graphene.ObjectType):
             ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id
         ).join(AgentRow, KernelRow.agent == AgentRow.id)
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(ResourceAllocationRow.used).label("total"),
             )
@@ -651,7 +656,8 @@ class ScalingGroup(graphene.ObjectType):
             resource_groups.c.id == sgroups_for_domains.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(j)
             .where(
                 sgroups_for_domains.c.domain_id
@@ -704,7 +710,8 @@ class ScalingGroup(graphene.ObjectType):
             resource_groups.c.id == sgroups_for_keypairs.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(j)
             .where(sgroups_for_keypairs.c.access_key == access_key)
         )
@@ -729,7 +736,8 @@ class ScalingGroup(graphene.ObjectType):
             resource_groups.c.id == sgroups_for_groups.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups, sgroups_for_groups.c.group)
+            sa
+            .select(resource_groups, sgroups_for_groups.c.group)
             .select_from(j)
             .where(sgroups_for_groups.c.group.in_(group_ids))
         )
@@ -750,7 +758,8 @@ class ScalingGroup(graphene.ObjectType):
         names: Sequence[str],
     ) -> Sequence[ScalingGroup | None]:
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(resource_groups)
             .where(resource_groups.c.name.in_(names))
         )

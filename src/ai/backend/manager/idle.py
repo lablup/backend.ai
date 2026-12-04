@@ -243,7 +243,8 @@ class IdleCheckerHost:
         self, conn: SAConnection, access_key: AccessKey
     ) -> Row[Any] | None:
         query = (
-            sa.select(
+            sa
+            .select(
                 keypair_resource_policies.c.max_session_lifetime,
                 keypair_resource_policies.c.idle_timeout,
             )
@@ -271,7 +272,8 @@ class IdleCheckerHost:
                 (keypairs.c.user == users.c.uuid) & keypairs.c.is_default,
             )
             query = (
-                sa.select(
+                sa
+                .select(
                     kernels.c.id,
                     kernels.c.access_key,
                     kernels.c.session_id,

@@ -236,14 +236,16 @@ async def project_host_permission_fixture(
     host_perms = VFolderHostPermissionMap({"local": all_perms})
     async with db_engine.begin() as conn:
         await conn.execute(
-            groups.update()
+            groups
+            .update()
             .where(groups.c.id == group_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
     yield
     async with db_engine.begin() as conn:
         await conn.execute(
-            groups.update()
+            groups
+            .update()
             .where(groups.c.id == group_fixture)
             .values(allowed_vfolder_hosts=VFolderHostPermissionMap())
         )

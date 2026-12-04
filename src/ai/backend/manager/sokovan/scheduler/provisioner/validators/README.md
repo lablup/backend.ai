@@ -215,7 +215,10 @@ sequenceDiagram
 
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.validators.validator import ValidatorRule
-from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import SchedulingValidationError
+from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import (
+    SchedulingValidationError,
+)
+
 
 class CustomValidator(ValidatorRule):
     async def validate(
@@ -242,10 +245,14 @@ class CustomValidator(ValidatorRule):
 ### 2. Define Custom Exception (Optional)
 
 ```python
-from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import SchedulingValidationError
+from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import (
+    SchedulingValidationError,
+)
+
 
 class CustomValidationError(SchedulingValidationError):
     """Custom validation failure exception"""
+
     pass
 ```
 

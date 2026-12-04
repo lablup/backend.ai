@@ -58,7 +58,8 @@ class AutoScalingRuleSearcher(
 def current_revision_id_subquery() -> sa.ScalarSelect[Any]:
     """The primary replica group's current revision id, for ``EndpointRow.current_revision_id``."""
     return (
-        sa.select(ReplicaGroupRow.current_revision_id)
+        sa
+        .select(ReplicaGroupRow.current_revision_id)
         .where(ReplicaGroupRow.id == EndpointRow.primary_replica_group_id)
         .scalar_subquery()
     )

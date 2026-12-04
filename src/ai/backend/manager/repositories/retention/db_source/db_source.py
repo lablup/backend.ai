@@ -115,13 +115,15 @@ class RetentionDBSource:
         # RESTRICT-guarded routing points at it, then purged once the blocker
         # ages out -- expressed as correlated NOT EXISTS guards.
         session_has_kernel = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(KernelRow.session_id == SessionRow.id)
             .correlate(SessionRow)
             .exists()
         )
         session_has_routing = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(RoutingRow.session == SessionRow.id)
             .correlate(SessionRow)
             .exists()
@@ -129,7 +131,8 @@ class RetentionDBSource:
         # A placement group outlives its owner replica group, so it is collected
         # once nothing references it any more.
         group_has_replica_group = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(ReplicaGroupRow.session_group_id == SessionGroupRow.id)
             .correlate(SessionGroupRow)
             .exists()

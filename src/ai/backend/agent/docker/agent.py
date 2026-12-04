@@ -1239,8 +1239,10 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     # executed on behalf of root user
                     "sh",
                     "-c",
-                    'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" >'
-                    " /etc/sudoers.d/01-bai-work",
+                    (
+                        'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" >'
+                        " /etc/sudoers.d/01-bai-work"
+                    ),
                 ],
                 user="root",
             )
@@ -2212,7 +2214,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         if image_ref.is_local:
             return

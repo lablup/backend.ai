@@ -44,7 +44,7 @@ class CreateFromTemplateActionParams:
     reuse_if_exists: bool
     startup_command: str | None
     batch_timeout: timedelta | None
-    bootstrap_script: str | None | Undefined
+    bootstrap_script: str | Undefined | None
     dependencies: list[uuid.UUID] | None
     callback_url: yarl.URL | None
     # Scope-local preemption priority (ranks the requester's own sessions).

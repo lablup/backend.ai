@@ -185,8 +185,8 @@ class TheSameRowRewritten(Then[AMaskingPolicyAndACaller, ClientIPMaskingPolicyNo
 
     started: datetime
     mode: ClientIPMaskingMode | Kept = KEPT
-    ipv4: int | None | Kept = KEPT
-    ipv6: int | None | Kept = KEPT
+    ipv4: int | Kept | None = KEPT
+    ipv6: int | Kept | None = KEPT
 
     @override
     def says(self) -> str:

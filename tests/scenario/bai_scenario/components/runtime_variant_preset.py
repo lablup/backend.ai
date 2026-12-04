@@ -462,7 +462,7 @@ class ThePresetNode(Then[APresetAndACaller, RuntimeVariantPresetNode]):
 
     started: datetime
     named: str | Kept = KEPT
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     rank: int | Kept = KEPT
 
     @override

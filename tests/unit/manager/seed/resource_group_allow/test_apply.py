@@ -189,7 +189,8 @@ _ITEMS = [item for _, item, _ in _KINDS]
 
 def _node(scope: EntityIdentifier) -> sa.ScalarSelect[Any]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == scope.entity_type(),
             VirtualEntityRow.entity_id == scope,
@@ -233,7 +234,8 @@ async def _reads(db: ExtendedAsyncSAEngine, item: SeedRelationItem) -> tuple[Any
     )
     shares = await _scalars(
         db,
-        sa.select(EntityMembershipCapRow.permission)
+        sa
+        .select(EntityMembershipCapRow.permission)
         .join(EntityMembershipRow, EntityMembershipRow.id == EntityMembershipCapRow.membership_id)
         .where(
             EntityMembershipRow.virtual_entity_id == _node(write.target),

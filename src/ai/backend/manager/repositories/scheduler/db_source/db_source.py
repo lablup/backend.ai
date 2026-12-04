@@ -415,7 +415,8 @@ class ScheduleDBSource:
         ar = AgentResourceRow.__table__
         inventory_rows = (
             await db_sess.execute(
-                sa.select(ar.c.slot_name)
+                sa
+                .select(ar.c.slot_name)
                 .distinct()
                 .select_from(ar.join(AgentRow, ar.c.agent_id == AgentRow.id))
                 .where(
@@ -433,7 +434,8 @@ class ScheduleDBSource:
     async def _fetch_slot_type_info(self, db_sess: SASession) -> SlotTypeInfo:
         """Registry slot types in ``rank`` order (dict order preserves it)."""
         stmt = (
-            sa.select(
+            sa
+            .select(
                 ResourceSlotTypeRow.slot_name,
                 ResourceSlotTypeRow.slot_type,
                 ResourceSlotTypeRow.required,
@@ -491,7 +493,8 @@ class ScheduleDBSource:
         sorted by session creation time (oldest first).
         """
         session_result = await db_sess.scalars(
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .options(
                 load_only(
                     SessionRow.id,
@@ -522,7 +525,8 @@ class ScheduleDBSource:
 
         # Pending kernels of those sessions (one row per kernel)
         kernel_result = await db_sess.scalars(
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .options(
                 load_only(
                     KernelRow.id,
@@ -560,7 +564,8 @@ class ScheduleDBSource:
         # Designated agents by id, the name the selectors match agents on
         designated_agents: dict[SessionId, list[AgentId]] = defaultdict(list)
         designation_result = await db_sess.execute(
-            sa.select(SessionDesignatedAgentRow.session_id, AgentRow.id)
+            sa
+            .select(SessionDesignatedAgentRow.session_id, AgentRow.id)
             .join(AgentRow, AgentRow.uuid == SessionDesignatedAgentRow.agent_uuid)
             .where(SessionDesignatedAgentRow.session_id.in_(session_rows.keys()))
         )
@@ -680,7 +685,8 @@ class ScheduleDBSource:
         k = KernelRow.__table__
         s = SessionRow.__table__
         stmt = (
-            sa.select(
+            sa
+            .select(
                 s.c.session_group_id,
                 k.c.agent,
                 sa.func.count(sa.distinct(s.c.id)).label("member_count"),
@@ -758,7 +764,8 @@ class ScheduleDBSource:
             return {}
         rows = (
             await db_sess.scalars(
-                sa.select(AgentResourceRow)
+                sa
+                .select(AgentResourceRow)
                 .where(AgentResourceRow.agent_id.in_(agent_ids))
                 .order_by(AgentResourceRow.agent_id)
             )
@@ -777,7 +784,8 @@ class ScheduleDBSource:
             KernelStatus.resource_occupied_statuses() | KernelStatus.resource_requested_statuses()
         )
         count_stmt = (
-            sa.select(
+            sa
+            .select(
                 k.c.agent,
                 sa.func.count().label("container_count"),
             )
@@ -833,7 +841,8 @@ class ScheduleDBSource:
             "used"
         )
         occ_stmt = (
-            sa.select(
+            sa
+            .select(
                 s.c.user_uuid,
                 s.c.group_id,
                 s.c.domain_id,
@@ -889,7 +898,8 @@ class ScheduleDBSource:
         # rather than derived from the allocation scan above.
         is_private = SessionRow.session_type.in_(SessionTypes.private_types())
         count_stmt = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.user_uuid,
                 sa.func.count().filter(~is_private).label("session_count"),
                 sa.func.count().filter(is_private).label("sftp_session_count"),
@@ -1018,7 +1028,8 @@ class ScheduleDBSource:
             return user_limits
 
         user_policy_result = await db_sess.execute(
-            sa.select(
+            sa
+            .select(
                 KeyPairRow.user,
                 KeyPairResourcePolicyRow.name,
                 KeyPairResourcePolicyRow.total_resource_slots,
@@ -1061,7 +1072,8 @@ class ScheduleDBSource:
             return {}
 
         dependency_query = (
-            sa.select(
+            sa
+            .select(
                 SessionDependencyRow.session_id,
                 SessionDependencyRow.depends_on,
                 SessionRow.name,
@@ -1137,7 +1149,8 @@ class ScheduleDBSource:
         # the ``requested`` reservation — the amount freed on preemption.
         allocated_sum = sa.func.sum(sa.func.coalesce(ra.c.used, ra.c.requested)).label("allocated")
         stmt = (
-            sa.select(
+            sa
+            .select(
                 s.c.id,
                 s.c.job_priority,
                 s.c.starts_at,
@@ -1406,7 +1419,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             waiting_rows = (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         k.c.id.label("kernel_id"),
                         k.c.agent,
                     )
@@ -1437,7 +1451,8 @@ class ScheduleDBSource:
                         # on this agent wait for the next cycle.
                         break
                     await db_sess.execute(
-                        sa.update(KernelRow)
+                        sa
+                        .update(KernelRow)
                         .where(
                             KernelRow.id == kernel_id,
                             KernelRow.status == KernelStatus.RESERVED,
@@ -1474,7 +1489,8 @@ class ScheduleDBSource:
         savepoint = await db_sess.begin_nested()
         moved_rows = (
             await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(
                     ResourceAllocationRow.kernel_id == kernel_id,
                     ResourceAllocationRow.free_at.is_(None),
@@ -1497,7 +1513,8 @@ class ScheduleDBSource:
             name="admit_amounts",
         ).data([(row.slot_name, row.reserved) for row in moved_rows])
         result = await db_sess.execute(
-            sa.update(ar)
+            sa
+            .update(ar)
             .where(
                 ar.c.agent_id == agent_id,
                 ar.c.slot_name == amounts.c.slot_name,
@@ -1528,7 +1545,8 @@ class ScheduleDBSource:
         if not kernel_ids:
             return
         await db_sess.execute(
-            sa.update(ResourceAllocationRow)
+            sa
+            .update(ResourceAllocationRow)
             .where(
                 ResourceAllocationRow.kernel_id.in_(kernel_ids),
                 ResourceAllocationRow.free_at.is_(None),
@@ -1544,7 +1562,8 @@ class ScheduleDBSource:
         """
         # Lock the rows and capture from_statuses before update
         status_query = (
-            sa.select(SessionRow.id, SessionRow.status)
+            sa
+            .select(SessionRow.id, SessionRow.status)
             .where(
                 sa.and_(SessionRow.id.in_(session_ids), SessionRow.status == SessionStatus.PENDING)
             )
@@ -1556,7 +1575,8 @@ class ScheduleDBSource:
         }
 
         cancel_stmt = (
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .values(
                 status=SessionStatus.CANCELLED,
                 status_info=reason,
@@ -1577,7 +1597,8 @@ class ScheduleDBSource:
 
         if cancelled_sessions:
             kernel_update_result = await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .values(
                     status=KernelStatus.CANCELLED,
                     status_info=reason,
@@ -1629,7 +1650,8 @@ class ScheduleDBSource:
         """Mark terminatable sessions and their kernels as terminating."""
         # Lock the rows and capture from_statuses before update
         status_query = (
-            sa.select(SessionRow.id, SessionRow.status)
+            sa
+            .select(SessionRow.id, SessionRow.status)
             .where(
                 sa.and_(
                     SessionRow.id.in_(session_ids),
@@ -1645,7 +1667,8 @@ class ScheduleDBSource:
 
         # Mark sessions as terminating
         terminating_stmt = (
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .values(
                 status=SessionStatus.TERMINATING,
                 status_info=reason,
@@ -1669,7 +1692,8 @@ class ScheduleDBSource:
         # Mark kernels as terminating
         if terminating_sessions:
             await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .values(
                     status=KernelStatus.TERMINATING,
                     status_info=reason,
@@ -1719,7 +1743,8 @@ class ScheduleDBSource:
         now_iso = now.isoformat()
         # Lock the rows and capture from_statuses before update
         status_query = (
-            sa.select(SessionRow.id, SessionRow.status)
+            sa
+            .select(SessionRow.id, SessionRow.status)
             .where(
                 sa.and_(
                     SessionRow.id.in_(session_ids),
@@ -1734,7 +1759,8 @@ class ScheduleDBSource:
         }
         # Mark sessions as TERMINATED directly, recording both TERMINATING and TERMINATED timestamps
         terminated_stmt = (
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .values(
                 status=SessionStatus.TERMINATED,
                 status_info=reason,
@@ -1772,7 +1798,8 @@ class ScheduleDBSource:
             force_terminated_kernel_ids = (await db_sess.execute(kernel_id_query)).scalars().all()
 
             await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .values(
                     status=KernelStatus.TERMINATED,
                     status_info=reason,
@@ -1846,7 +1873,8 @@ class ScheduleDBSource:
 
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(session_ids))
                 .options(
                     selectinload(SessionRow.kernels).options(
@@ -1922,7 +1950,8 @@ class ScheduleDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             query = (
-                sa.select(
+                sa
+                .select(
                     SessionRow.id,
                     SessionRow.creation_id,
                     SessionRow.access_key,
@@ -2389,7 +2418,8 @@ class ScheduleDBSource:
         if user_uuid is not None:
             policy_row = (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         KeyPairResourcePolicyRow.max_containers_per_session,
                         KeyPairResourcePolicyRow.max_pending_session_count,
                         KeyPairResourcePolicyRow.max_pending_session_resource_slots,
@@ -2432,7 +2462,8 @@ class ScheduleDBSource:
         default_bootstrap_script: BootstrapScript | None = None
         if user_uuid is not None:
             default_bootstrap_script = await db_sess.scalar(
-                sa.select(BootstrapScriptRevisionRow.script)
+                sa
+                .select(BootstrapScriptRevisionRow.script)
                 .join(
                     BootstrapScriptRow,
                     BootstrapScriptRow.id == BootstrapScriptRevisionRow.script_id,
@@ -2466,7 +2497,8 @@ class ScheduleDBSource:
             pending_session_count = int(pending_count_result.scalar_one())
 
             pending_slots_result = await db_sess.execute(
-                sa.select(
+                sa
+                .select(
                     ResourceAllocationRow.slot_name,
                     sa.func.sum(ResourceAllocationRow.requested),
                 )
@@ -2619,7 +2651,8 @@ class ScheduleDBSource:
 
         later_revision = aliased(AutoGeneratedFileRevisionRow)
         latest_revision_number = (
-            sa.select(sa.func.max(later_revision.revision_number))
+            sa
+            .select(sa.func.max(later_revision.revision_number))
             .where(later_revision.file_id == AutoGeneratedFileRow.id)
             .scalar_subquery()
         )
@@ -2629,7 +2662,8 @@ class ScheduleDBSource:
             (ProjectEntityType(), user_scope.group_id),
             (
                 DomainEntityType(),
-                sa.select(DomainRow.id)
+                sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == user_scope.domain_name)
                 .scalar_subquery(),
             ),
@@ -2638,7 +2672,8 @@ class ScheduleDBSource:
         seen_paths: set[str] = set()
         for entity_type, entity_id in owners:
             owned_files = await conn.execute(
-                sa.select(
+                sa
+                .select(
                     AutoGeneratedFileRow.path,
                     AutoGeneratedFileRevisionRow.perm,
                     AutoGeneratedFileRevisionRow.data,
@@ -2786,7 +2821,8 @@ class ScheduleDBSource:
         """
         for kernel_alloc in allocation.kernel_allocations:
             promoted = await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_alloc.kernel_id,
@@ -2814,7 +2850,8 @@ class ScheduleDBSource:
             )
 
         await db_sess.execute(
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .where(SessionRow.id == allocation.session_id)
             .values(agent_ids=allocation.unique_agent_ids())
         )
@@ -2843,7 +2880,8 @@ class ScheduleDBSource:
         """
         for kernel_alloc in allocation.kernel_allocations:
             promoted = await db_sess.execute(
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_alloc.kernel_id,
@@ -2873,7 +2911,8 @@ class ScheduleDBSource:
         # Resource-assignment metadata on the session (not status); the
         # resource group columns are already written at enqueue.
         await db_sess.execute(
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .where(SessionRow.id == allocation.session_id)
             .values(agent_ids=allocation.unique_agent_ids())
         )
@@ -2890,7 +2929,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -2923,7 +2963,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -2995,7 +3036,8 @@ class ScheduleDBSource:
             }
             service_ports = [port.model_dump(mode="json") for port in creation_info.service_ports]
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -3071,7 +3113,8 @@ class ScheduleDBSource:
             # ``reserved`` is not SET here, so RETURNING yields the amount the
             # row still held; it is zeroed right after the move.
             alloc_result = await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(
                     ResourceAllocationRow.kernel_id == kernel_id,
                     ResourceAllocationRow.slot_name == s.slot_name,
@@ -3085,7 +3128,8 @@ class ScheduleDBSource:
             if alloc_row is None:
                 continue
             await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(
                     ResourceAllocationRow.kernel_id == kernel_id,
                     ResourceAllocationRow.slot_name == s.slot_name,
@@ -3093,7 +3137,8 @@ class ScheduleDBSource:
                 .values(reserved=0)
             )
             await db_sess.execute(
-                sa.update(ar)
+                sa
+                .update(ar)
                 .where(ar.c.agent_id == agent_id, ar.c.slot_name == s.slot_name)
                 .values(
                     reserved=sa.func.greatest(ar.c.reserved - alloc_row.reserved, 0),
@@ -3122,7 +3167,8 @@ class ScheduleDBSource:
         ar = AgentResourceRow.__table__
         requested_rows = (
             await db_sess.execute(
-                sa.select(ResourceAllocationRow.slot_name, ResourceAllocationRow.requested)
+                sa
+                .select(ResourceAllocationRow.slot_name, ResourceAllocationRow.requested)
                 .where(
                     ResourceAllocationRow.kernel_id == kernel_id,
                     ResourceAllocationRow.free_at.is_(None),
@@ -3134,7 +3180,8 @@ class ScheduleDBSource:
         for r in requested_rows:
             new_reserved = ar.c.reserved + r.requested
             result = await db_sess.execute(
-                sa.update(ar)
+                sa
+                .update(ar)
                 .where(
                     ar.c.agent_id == agent_id,
                     ar.c.slot_name == r.slot_name,
@@ -3169,7 +3216,8 @@ class ScheduleDBSource:
         ar = AgentResourceRow.__table__
         stamped_rows = (
             await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(
                     ResourceAllocationRow.kernel_id == kernel_id,
                     ResourceAllocationRow.prereserved_at.is_(None),
@@ -3191,7 +3239,8 @@ class ScheduleDBSource:
             name="prereserve_amounts",
         ).data([(row.slot_name, row.prereserved) for row in stamped_rows])
         result = await db_sess.execute(
-            sa.update(ar)
+            sa
+            .update(ar)
             .where(
                 ar.c.agent_id == agent_id,
                 ar.c.slot_name == amounts.c.slot_name,
@@ -3213,7 +3262,8 @@ class ScheduleDBSource:
         the amount into the row's ``reserved`` bucket and the time into
         ``reserved_at`` (idempotent via the ``reserved_at IS NULL`` guard)."""
         await db_sess.execute(
-            sa.update(ResourceAllocationRow)
+            sa
+            .update(ResourceAllocationRow)
             .where(
                 ResourceAllocationRow.kernel_id == kernel_id,
                 ResourceAllocationRow.free_at.is_(None),
@@ -3254,7 +3304,8 @@ class ScheduleDBSource:
 
         freed = (
             await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(
                     ResourceAllocationRow.kernel_id.in_(kernel_ids),
                     ResourceAllocationRow.free_at.is_(None),
@@ -3288,7 +3339,8 @@ class ScheduleDBSource:
         for key in sorted(set(reserved_delta) | set(prereserved_delta) | set(used_delta)):
             agent_id, slot_name = key
             await db_sess.execute(
-                sa.update(ar)
+                sa
+                .update(ar)
                 .where(ar.c.agent_id == agent_id, ar.c.slot_name == slot_name)
                 .values(
                     reserved=sa.func.greatest(ar.c.reserved - reserved_delta[key], 0),
@@ -3309,7 +3361,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -3343,7 +3396,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -3399,7 +3453,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id == kernel_id,
@@ -3467,7 +3522,8 @@ class ScheduleDBSource:
                 db_sess, [row.id for row in held_kernel_rows], now
             )
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(KernelRow.session_id.in_(session_ids))
                 .values(
                     agent=None,
@@ -3492,7 +3548,8 @@ class ScheduleDBSource:
             )
             kernel_ids = [row.id for row in await db_sess.execute(stmt)]
             await db_sess.execute(
-                sa.update(ResourceAllocationRow)
+                sa
+                .update(ResourceAllocationRow)
                 .where(ResourceAllocationRow.kernel_id.in_(kernel_ids))
                 .values(
                     prereserved=0,
@@ -3558,7 +3615,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             now = await self._get_db_now_in_session(db_sess)
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.session_id.in_(session_ids),
@@ -3599,7 +3657,8 @@ class ScheduleDBSource:
             now = await self._get_db_now_in_session(db_sess)
 
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.id.in_(kernel_uuids),
@@ -3648,13 +3707,14 @@ class ScheduleDBSource:
                 image_condition = KernelRow.image_id == image_id
             else:
                 # Use image_ref if provided (canonical format), otherwise use image
-                image_to_match = image_ref if image_ref else image
+                image_to_match = image_ref or image
                 image_condition = KernelRow.image == image_to_match
             # Find kernels on this agent with this image in SCHEDULED or PREPARING state.
             # SCHEDULED is included because image pulling can start before kernel
             # transitions to PREPARING (which happens in create_kernel RPC).
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.agent == agent_id,
@@ -3701,14 +3761,15 @@ class ScheduleDBSource:
                 image_condition = KernelRow.image_id == image_id
             else:
                 # Use image_ref if provided (canonical format), otherwise use image
-                image_to_match = image_ref if image_ref else image
+                image_to_match = image_ref or image
                 image_condition = KernelRow.image == image_to_match
             # Find kernels on this agent with this image in SCHEDULED, PULLING or PREPARING state
             # and update them to PREPARED.
             # SCHEDULED is included because when image already exists, ImagePullFinishedEvent
             # arrives before kernel transitions to PREPARING (which happens in create_kernel RPC).
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.agent == agent_id,
@@ -3750,12 +3811,13 @@ class ScheduleDBSource:
             if image_id is not None:
                 image_condition = KernelRow.image_id == image_id
             else:
-                image_to_match = image_ref if image_ref else image
+                image_to_match = image_ref or image
                 image_condition = KernelRow.image == image_to_match
             # SCHEDULED is included because image pull failure can occur
             # before the kernel transitions to PREPARING.
             stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(
                     sa.and_(
                         KernelRow.agent == agent_id,
@@ -3800,7 +3862,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             # Check if all kernels for this session are cancelled
             kernel_check = await db_sess.execute(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(KernelRow)
                 .where(
                     sa.and_(
@@ -3830,7 +3893,8 @@ class ScheduleDBSource:
                 return None
             now = await self._get_db_now_in_session(db_sess)
             await db_sess.execute(
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(cancellable)
                 .values(
                     status=SessionStatus.CANCELLED,
@@ -3907,7 +3971,8 @@ class ScheduleDBSource:
         # Query all images at once with registry info using ImageConditions
         condition = ImageConditions.by_identifiers(identifiers)
         stmt = (
-            sa.select(ImageRow, ContainerRegistryRow)
+            sa
+            .select(ImageRow, ContainerRegistryRow)
             .join(ContainerRegistryRow, ImageRow.registry_id == ContainerRegistryRow.id)
             .where(condition())
         )
@@ -3986,7 +4051,8 @@ class ScheduleDBSource:
         # Get sessions with specified statuses AND their kernels with specified kernel statuses
         # Using outerjoin to include sessions and filter by kernel status
         stmt = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.id,
                 SessionRow.creation_id,
                 SessionRow.access_key,
@@ -4086,7 +4152,8 @@ class ScheduleDBSource:
 
             # Update session status with status_history
             stmt = (
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id == session_id)
                 .values(
                     status=SessionStatus.CANCELLED,
@@ -4103,7 +4170,8 @@ class ScheduleDBSource:
 
             # Update kernel statuses with status_history
             kernel_stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(KernelRow.session_id == session_id)
                 .values(
                     status=KernelStatus.CANCELLED,
@@ -4136,7 +4204,8 @@ class ScheduleDBSource:
         async with self._db.begin_session_read_committed() as db_sess:
             # Update session status_data with error info
             update_stmt = (
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id == session_id)
                 .values(
                     status_data=sql_json_merge(
@@ -4150,7 +4219,8 @@ class ScheduleDBSource:
 
             # Also update kernel status_data
             kernel_stmt = (
-                sa.update(KernelRow)
+                sa
+                .update(KernelRow)
                 .where(KernelRow.session_id == session_id)
                 .values(
                     status_data=sql_json_merge(
@@ -4166,7 +4236,8 @@ class ScheduleDBSource:
         """The user's active non-private sessions, counted as the scheduler's concurrency check does."""
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             count = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(SessionRow)
                 .where(
                     SessionRow.user_uuid == user_id,
@@ -4205,7 +4276,8 @@ class ScheduleDBSource:
         """
         async with self._db.begin_session_read_committed() as db_sess:
             update_stmt = (
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id == session_id)
                 .values(
                     network_id=network_id,
@@ -4224,7 +4296,8 @@ class ScheduleDBSource:
 
         async with self._db.begin_readonly_read_committed() as conn:
             stmt = (
-                sa.select(
+                sa
+                .select(
                     ar.c.slot_name,
                     sa.func.sum(ar.c.capacity).label("total_capacity"),
                     sa.func.sum(ar.c.used).label("total_used"),
@@ -4284,7 +4357,8 @@ class ScheduleDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(
                     SessionRow.resource_group_id == resource_group_id,
                     SessionRow.status.in_(session_statuses),
@@ -4434,7 +4508,8 @@ class ScheduleDBSource:
 
         if merge_ids:
             await db_sess.execute(
-                sa.update(SessionSchedulingHistoryRow)
+                sa
+                .update(SessionSchedulingHistoryRow)
                 .where(SessionSchedulingHistoryRow.id.in_(merge_ids))
                 .values(attempts=SessionSchedulingHistoryRow.attempts + 1)
             )
@@ -4456,7 +4531,8 @@ class ScheduleDBSource:
 
         # Use DISTINCT ON to get latest record per session
         query = (
-            sa.select(SessionSchedulingHistoryRow)
+            sa
+            .select(SessionSchedulingHistoryRow)
             .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
             .distinct(SessionSchedulingHistoryRow.session_id)
             .order_by(
@@ -4490,7 +4566,8 @@ class ScheduleDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             # Use DISTINCT ON to get latest record per session (no phase filter)
             query = (
-                sa.select(SessionSchedulingHistoryRow)
+                sa
+                .select(SessionSchedulingHistoryRow)
                 .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
                 .distinct(SessionSchedulingHistoryRow.session_id)
                 .order_by(
@@ -4546,7 +4623,8 @@ class ScheduleDBSource:
         Get sessions with minimal fields needed for image pulling by session IDs.
         """
         stmt = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.id,
                 SessionRow.creation_id,
                 SessionRow.access_key,
@@ -4677,7 +4755,8 @@ class ScheduleDBSource:
 
             # 2. Query kernels for these sessions
             kernel_query = (
-                sa.select(
+                sa
+                .select(
                     KernelRow.id,
                     KernelRow.session_id,
                     KernelRow.agent,
@@ -4820,7 +4899,8 @@ class ScheduleDBSource:
 
             # 2. Query kernels for these sessions
             kernel_query = (
-                sa.select(
+                sa
+                .select(
                     KernelRow.id,
                     KernelRow.session_id,
                     KernelRow.agent,
@@ -4965,7 +5045,8 @@ class ScheduleDBSource:
 
             # 2. Query kernels for these sessions (full rows for to_kernel_info conversion)
             kernel_query = (
-                sa.select(KernelRow)
+                sa
+                .select(KernelRow)
                 .where(
                     KernelSearchableFields.own.session_id.filter.in_(
                         UUIDInMatchSpec(values=session_ids, negated=False)
@@ -5007,7 +5088,8 @@ class ScheduleDBSource:
             # Use GREATEST to ensure priority doesn't go below min_priority
             new_priority = sa.func.greatest(SessionRow.priority - amount, min_priority)
             update_stmt = (
-                sa.update(SessionRow)
+                sa
+                .update(SessionRow)
                 .where(SessionRow.id.in_(session_ids))
                 .values(priority=new_priority)
             )

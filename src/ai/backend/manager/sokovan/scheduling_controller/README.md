@@ -149,10 +149,7 @@ ClusterValidationRule verifies the multi-kernel session configuration.
 }
 
 # Success case
-{
-    "cluster_size": 3,
-    "cluster_mode": "multi-container"
-}
+{"cluster_size": 3, "cluster_mode": "multi-container"}
 ```
 
 #### MountValidationRule
@@ -171,7 +168,7 @@ MountValidationRule verifies the volume mount paths and configuration.
 {
     "mounts": [
         {"path": "/data", "vfolder": "folder1"},
-        {"path": "/data", "vfolder": "folder2"}  # Error: duplicate path
+        {"path": "/data", "vfolder": "folder2"},  # Error: duplicate path
     ]
 }
 
@@ -179,7 +176,7 @@ MountValidationRule verifies the volume mount paths and configuration.
 {
     "mounts": [
         {"path": "/data", "vfolder": "folder1", "mode": "rw"},
-        {"path": "/model", "vfolder": "folder2", "mode": "ro"}
+        {"path": "/model", "vfolder": "folder2", "mode": "ro"},
     ]
 }
 ```
@@ -243,10 +240,7 @@ InternalDataPreparer prepares the data needed for internal system processing.
 **Examples:**
 ```python
 # Input
-{
-    "image": "python:3.11",
-    "resources": {...}
-}
+{"image": "python:3.11", "resources": {...}}
 
 # Output
 {
@@ -254,10 +248,7 @@ InternalDataPreparer prepares the data needed for internal system processing.
     "image": "python:3.11",
     "resources": {...},
     "created_at": "2024-01-15T10:30:00Z",
-    "metadata": {
-        "user_id": "user123",
-        "project_id": "proj456"
-    }
+    "metadata": {"user_id": "user123", "project_id": "proj456"},
 }
 ```
 
@@ -279,9 +270,7 @@ ClusterPreparer prepares the multi-kernel session configuration.
 **Examples:**
 ```python
 # Input
-{
-    "cluster_size": 3
-}
+{"cluster_size": 3}
 
 # Output
 {
@@ -290,8 +279,8 @@ ClusterPreparer prepares the multi-kernel session configuration.
     "cluster_config": {
         "ssh_keypair": "generated_keypair",
         "node_roles": ["main", "worker", "worker"],
-        "network_config": {...}
-    }
+        "network_config": {...},
+    },
 }
 ```
 
@@ -308,11 +297,7 @@ MountPreparer prepares the volume mount configuration.
 **Examples:**
 ```python
 # Input
-{
-    "mounts": [
-        {"path": "/data", "vfolder": "my-data"}
-    ]
-}
+{"mounts": [{"path": "/data", "vfolder": "my-data"}]}
 
 # Output
 {
@@ -322,7 +307,7 @@ MountPreparer prepares the volume mount configuration.
             "vfolder": "my-data",
             "vfolder_id": "vf123",
             "mode": "rw",
-            "mount_options": ["bind", "rw"]
+            "mount_options": ["bind", "rw"],
         }
     ]
 }
@@ -501,6 +486,7 @@ class Pipeline:
             result = rule.process(result)
         return result
 
+
 # Usage
 validation_pipeline = Pipeline()
 validation_pipeline.add_rule(ClusterValidationRule())
@@ -525,7 +511,7 @@ ValidationError(
     message="Cluster size must be at least 1",
     field="cluster_size",
     value=0,
-    suggestion="Set cluster_size to 1 or more"
+    suggestion="Set cluster_size to 1 or more",
 )
 ```
 
@@ -553,6 +539,7 @@ class CustomValidationRule(ValidationRule):
             raise ValidationError("Invalid data")
         return data
 
+
 # Registration
 controller = SchedulingController()
 controller.add_validation_rule(CustomValidationRule())
@@ -567,6 +554,7 @@ class CustomPreparationRule(PreparationRule):
         prepared_data = self._prepare(data)
         return prepared_data
 
+
 # Registration
 controller.add_preparation_rule(CustomPreparationRule())
 ```
@@ -579,7 +567,7 @@ When the rule execution order is important, the order can be specified explicitl
 controller.set_validation_order([
     ClusterValidationRule,
     MountValidationRule,
-    ScalingGroupFilteringRule
+    ScalingGroupFilteringRule,
 ])
 ```
 

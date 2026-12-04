@@ -303,7 +303,8 @@ class TestProvisionPresetRoles:
                 )
             )
             owned = await sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(EntityMembershipRow)
                 .where(
                     EntityMembershipRow.virtual_entity_id == scope,

@@ -144,7 +144,8 @@ class TestBulkRolePermissions:
         entity_type: EntityType | None = None,
     ) -> int:
         stmt = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(PermissionRow)
             .where(PermissionRow.role_id == role_id)
         )

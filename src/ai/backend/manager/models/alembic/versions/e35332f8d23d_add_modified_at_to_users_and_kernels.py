@@ -80,7 +80,8 @@ def upgrade() -> None:
         updates.append({"b_uuid": row_mapping["uuid"], "modified_at": row_mapping["created_at"]})
     if updates:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values(modified_at=bindparam("modified_at"))
             .where(users.c.uuid == bindparam("b_uuid"))
         )
@@ -97,7 +98,8 @@ def upgrade() -> None:
         })
     if updates:
         update_query = (
-            sa.update(keypairs)
+            sa
+            .update(keypairs)
             .values(modified_at=bindparam("modified_at"))
             .where(keypairs.c.access_key == bindparam("b_access_key"))
         )

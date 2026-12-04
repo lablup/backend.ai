@@ -110,9 +110,11 @@ async def _owning_resource_groups(db: ExtendedAsyncSAEngine, agent_id: str) -> s
     binding = ScopeBindingRow.__table__
     async with db.begin_readonly_session() as db_sess:
         rows = await db_sess.scalars(
-            sa.select(group_node.c.entity_id)
+            sa
+            .select(group_node.c.entity_id)
             .select_from(
-                AgentRow.__table__.join(
+                AgentRow.__table__
+                .join(
                     agent_node,
                     sa.and_(
                         agent_node.c.entity_type == AgentEntityType(),

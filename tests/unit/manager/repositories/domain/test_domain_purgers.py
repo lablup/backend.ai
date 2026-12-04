@@ -296,7 +296,8 @@ class TestDomainPurgersIntegration:
         # Verify kernels are deleted
         async with db_with_cleanup.begin_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(KernelRow)
                 .where(KernelRow.domain_name == domain_name)
             )
@@ -320,7 +321,8 @@ class TestDomainPurgersIntegration:
         # Verify domain is deleted
         async with db_with_cleanup.begin_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(DomainRow)
                 .where(DomainRow.name == domain_name)
             )
@@ -343,7 +345,8 @@ class TestDomainPurgersIntegration:
 
         async with db_with_cleanup.begin_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(DomainRow)
                 .where(DomainRow.name == domain_name)
             )
@@ -366,7 +369,8 @@ class TestDomainPurgersIntegration:
 
         async with db_with_cleanup.begin_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(DomainRow)
                 .where(DomainRow.name == domain_name)
             )
@@ -389,7 +393,8 @@ class TestDomainPurgersIntegration:
 
         async with db_with_cleanup.begin_session() as session:
             count = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(DomainRow)
                 .where(DomainRow.name == domain_name)
             )

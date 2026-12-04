@@ -162,7 +162,7 @@ class DRFSequencer(WorkloadSequencer):
             key=lambda w: (
                 user_dominant.get(w.access_key, 0.0),  # Primary: dominant resource
                 w.created_at,  # Secondary: creation time (FIFO)
-            )
+            ),
         )
 ```
 
@@ -203,6 +203,7 @@ sequenceDiagram
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.sequencers.sequencer import WorkloadSequencer
 
+
 class PrioritySequencer(WorkloadSequencer):
     """Priority field-based sorting"""
 
@@ -214,9 +215,9 @@ class PrioritySequencer(WorkloadSequencer):
         return sorted(
             workloads,
             key=lambda w: (
-                -w.priority,      # Primary: priority (higher value first)
-                w.created_at,     # Secondary: creation time (FIFO)
-            )
+                -w.priority,  # Primary: priority (higher value first)
+                w.created_at,  # Secondary: creation time (FIFO)
+            ),
         )
 ```
 
@@ -242,10 +243,7 @@ class WeightedSequencer(WorkloadSequencer):
             resource_size = sum(w.requested_slots.values())
 
             # Higher score for longer wait time and smaller resource request
-            return (
-                self._wait_time_weight * wait_time +
-                self._resource_weight * (1 / resource_size)
-            )
+            return self._wait_time_weight * wait_time + self._resource_weight * (1 / resource_size)
 
         return sorted(workloads, key=calculate_score, reverse=True)
 ```

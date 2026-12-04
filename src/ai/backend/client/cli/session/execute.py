@@ -130,7 +130,7 @@ def exec_loop_sync(
     """
     Old synchronous polling version of the execute loop.
     """
-    opts = opts if opts else {}
+    opts = opts or {}
     run_id = None  # use server-assigned run ID
     while True:
         result = compute_session.execute(run_id, code, mode=mode, opts=opts)
@@ -841,7 +841,7 @@ def run(
                 else:
                     _name = name_prefix
                 envs = dict(case[0])
-                clean_cmd = clean if clean else "*"
+                clean_cmd = clean or "*"
                 build_cmd = case[1]
                 exec_cmd = case[2]
                 t = loop.create_task(

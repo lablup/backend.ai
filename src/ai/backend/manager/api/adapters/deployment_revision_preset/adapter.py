@@ -656,7 +656,7 @@ class DeploymentRevisionPresetAdapter(BaseAdapter):
 
     @staticmethod
     def _convert_model_definition_state(
-        value: UpdatePresetModelDefinitionInput | None | Unset,
+        value: UpdatePresetModelDefinitionInput | Unset | None,
         current: PresetModelDefinitionInfoDTO | None,
     ) -> TriState[PresetModelDefinition]:
         if isinstance(value, Unset):

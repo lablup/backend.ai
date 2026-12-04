@@ -111,7 +111,8 @@ async def _share_of(
     """The scope's share of the entity; the provisioning self own is not one."""
     async with database.begin_readonly_session() as sess:
         node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == _ENTITY_TYPE,
                 VirtualEntityRow.entity_id == entity,
@@ -135,7 +136,8 @@ async def _caps(
     async with database.begin_readonly_session() as sess:
         rows = (
             await sess.execute(
-                sa.select(
+                sa
+                .select(
                     EntityMembershipCapRow.permission,
                     EntityMembershipCapRow.all_fields,
                     EntityMembershipFieldRow.path,

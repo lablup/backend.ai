@@ -49,7 +49,8 @@ async def _rows(db: ExtendedAsyncSAEngine, row_class: type[Base]) -> dict[str, d
 
 async def _global_members(db: ExtendedAsyncSAEngine, entity_type: str) -> set[str]:
     global_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.GLOBAL),
@@ -58,7 +59,8 @@ async def _global_members(db: ExtendedAsyncSAEngine, entity_type: str) -> set[st
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == global_node,

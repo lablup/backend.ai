@@ -50,7 +50,8 @@ async def _categories(db: ExtendedAsyncSAEngine) -> dict[str, tuple[str, str | N
 async def _public_members(db: ExtendedAsyncSAEngine) -> set[str]:
     """The categories the public node holds as members."""
     public_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.PUBLIC),
@@ -59,7 +60,8 @@ async def _public_members(db: ExtendedAsyncSAEngine) -> set[str]:
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == public_node,
@@ -72,7 +74,8 @@ async def _public_members(db: ExtendedAsyncSAEngine) -> set[str]:
 async def _update(db: ExtendedAsyncSAEngine, category_id: str, **values: str | None) -> None:
     async with db.begin_session() as sess:
         await sess.execute(
-            sa.update(PrometheusQueryPresetCategoryRow)
+            sa
+            .update(PrometheusQueryPresetCategoryRow)
             .where(PrometheusQueryPresetCategoryRow.id == uuid.UUID(category_id))
             .values(**values)
         )

@@ -637,7 +637,8 @@ async def _query_auth_context(
     default_keypair = aliased(KeyPairRow)
     async with db.begin_readonly_session_read_committed() as sess:
         result = await sess.execute(
-            sa.select(
+            sa
+            .select(
                 KeyPairRow,
                 UserRow,
                 KeyPairResourcePolicyRow,

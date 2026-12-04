@@ -84,7 +84,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     try:
         op.execute(
-            sa.update(AuditLogRowInDowngrade)
+            sa
+            .update(AuditLogRowInDowngrade)
             .where(AuditLogRowInDowngrade.duration.is_(None))
             .values(duration=timedelta(0))
         )

@@ -18,7 +18,8 @@ def generate_ssh_keypair() -> tuple[str, str]:
         crypto_serialization.NoEncryption(),
     ).decode("utf-8")
     public_key = (
-        key.public_key()
+        key
+        .public_key()
         .public_bytes(
             crypto_serialization.Encoding.OpenSSH,
             crypto_serialization.PublicFormat.OpenSSH,

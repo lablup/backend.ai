@@ -61,7 +61,8 @@ class ServiceDiscoveryProvider(
             case ServiceDiscoveryType.REDIS:
                 # Workers register in the AppProxy redis, which core redis may not be.
                 worker_live_target = (
-                    RedisProfileTarget.from_dict(config.redis.to_dict())
+                    RedisProfileTarget
+                    .from_dict(config.redis.to_dict())
                     .profile_target(RedisRole.LIVE)
                     .to_valkey_target()
                 )
@@ -75,7 +76,8 @@ class ServiceDiscoveryProvider(
                     core_service_discovery = worker_service_discovery
                 else:
                     core_live_target = (
-                        RedisProfileTarget.from_dict(config.core_redis.to_dict())
+                        RedisProfileTarget
+                        .from_dict(config.core_redis.to_dict())
                         .profile_target(RedisRole.LIVE)
                         .to_valkey_target()
                     )

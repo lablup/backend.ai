@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import decimal
 import uuid
 from collections.abc import Mapping, Sequence
@@ -378,7 +378,7 @@ class ModifyEndpointAutoScalingRuleInput(graphene.InputObjectType):
         self, deployment_id: DeploymentID, id: RuleId
     ) -> UpdateEndpointAutoScalingRuleAction:
         def convert_to_decimal(
-            value: str | None | UndefinedType,
+            value: str | UndefinedType | None,
         ) -> decimal.Decimal | UndefinedType:
             if isinstance(value, UndefinedType):
                 return value
@@ -811,7 +811,8 @@ class Endpoint(graphene.ObjectType):
         order: str | None = None,
     ) -> Sequence[Self]:
         query = (
-            sa.select(EndpointRow)
+            sa
+            .select(EndpointRow)
             .select_from(
                 sa.join(
                     EndpointRow,
@@ -948,7 +949,8 @@ class Endpoint(graphene.ObjectType):
             extra_mounts = current_rev.extra_mounts if current_rev else []
             extra_mount_folder_ids = [m.vfolder_id for m in extra_mounts]
             query = (
-                sa.select(VFolderRow)
+                sa
+                .select(VFolderRow)
                 .where(VFolderRow.id.in_(extra_mount_folder_ids))
                 .options(selectinload(VFolderRow.user_row))
                 .options(selectinload(VFolderRow.group_row))
@@ -1225,7 +1227,8 @@ class EndpointToken(graphene.ObjectType):
         user_uuid: UUID | None = None,
     ) -> Sequence[Self]:
         query = (
-            sa.select(EndpointTokenRow)
+            sa
+            .select(EndpointTokenRow)
             .limit(limit)
             .offset(offset)
             .order_by(sa.desc(EndpointTokenRow.created_at))
@@ -1292,7 +1295,7 @@ class EndpointToken(graphene.ObjectType):
     async def resolve_valid_until(
         self,
         info: graphene.ResolveInfo,
-    ) -> datetime.datetime | None:
+    ) -> dt.datetime | None:
         try:
             decoded = jwt.decode(
                 self.token,
@@ -1303,7 +1306,7 @@ class EndpointToken(graphene.ObjectType):
             return None
         if "exp" not in decoded:
             return None
-        return datetime.datetime.fromtimestamp(decoded["exp"], tz=tzutc())
+        return dt.datetime.fromtimestamp(decoded["exp"], tz=tzutc())
 
 
 class EndpointTokenList(graphene.ObjectType):

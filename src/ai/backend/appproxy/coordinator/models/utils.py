@@ -246,7 +246,7 @@ TQueryResult = TypeVar("TQueryResult")
 
 
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]],
     connection: SAConnection,
@@ -258,7 +258,7 @@ async def execute_with_txn_retry(
 # Setting "type ignore" here becuase Mypy deduces all fields and attributes in `sqlalchemy` module to `Any` type
 # including `SASession` and `SAConnection`.
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SAConnection]],
     connection: SAConnection,
@@ -268,7 +268,7 @@ async def execute_with_txn_retry(
 
 
 # TODO: Allow `SASession` parameter only, remove type overloading and remove `begin_trx` after migrating Core APIs to ORM APIs.
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]]
     | Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]]

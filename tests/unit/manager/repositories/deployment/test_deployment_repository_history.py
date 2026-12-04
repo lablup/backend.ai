@@ -1236,7 +1236,8 @@ class TestDeploymentHistoryMergeLogic:
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stmt = (
-                sa.select(DeploymentHistoryRow)
+                sa
+                .select(DeploymentHistoryRow)
                 .where(DeploymentHistoryRow.deployment_id == endpoint_id)
                 .order_by(DeploymentHistoryRow.created_at)
             )
@@ -1592,7 +1593,8 @@ class TestRouteHistoryMergeLogic:
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stmt = (
-                sa.select(RouteHistoryRow)
+                sa
+                .select(RouteHistoryRow)
                 .where(RouteHistoryRow.route_id == route_id)
                 .order_by(RouteHistoryRow.created_at)
             )

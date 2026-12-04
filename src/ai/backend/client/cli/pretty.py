@@ -177,7 +177,7 @@ def format_error(exc: Exception) -> Iterator[str]:
         if content:
             yield "\n" + content
     else:
-        args = exc.args if exc.args else [""]
+        args = exc.args or [""]
         yield f"{exc.__class__.__name__}: {args[0]}\n"
         yield "\n".join(map(str, args[1:]))
         yield ("*** Traceback ***\n" + "".join(traceback.format_tb(exc.__traceback__)).strip())

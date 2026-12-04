@@ -143,7 +143,8 @@ class DomainV2Handler:
     ) -> APIResponse:
         payload = await self._adapters.domain.admin_search(body.parsed)
         return APIResponse.build(
-            status_code=HTTPStatus.OK, response_model=payload,
+            status_code=HTTPStatus.OK,
+            response_model=payload,
         )
 ```
 
@@ -235,6 +236,7 @@ class PaginationQuery(BaseModel):
     offset: int = 0
     limit: int = 20
 
+
 # Response
 class SearchResult(BaseModel):
     items: list[Item]
@@ -300,13 +302,17 @@ When a GQL node references another entity node, use `strawberry.lazy()` to avoid
 if TYPE_CHECKING:
     from ai.backend.manager.api.gql.domain_v2.types.node import DomainV2GQL
 
+
 # 2. Return type: Annotated with strawberry.lazy() for runtime resolution
 # 3. Function body: runtime import + DataLoader
-async def domain(self, info: Info[StrawberryGQLContext]) -> Annotated[
+async def domain(
+    self, info: Info[StrawberryGQLContext]
+) -> Annotated[
     DomainV2GQL,
     strawberry.lazy("ai.backend.manager.api.gql.domain_v2.types.node"),
 ]:
     from ai.backend.manager.api.gql.domain_v2.types.node import DomainV2GQL
+
     data = await info.context.data_loaders.domain_loader.load(self.domain_name)
     return DomainV2GQL.from_data(data)
 ```
@@ -359,6 +365,7 @@ class PageInfo:
     has_previous_page: bool
     start_cursor: str | None
     end_cursor: str | None
+
 
 @strawberry.type
 class UserConnection:

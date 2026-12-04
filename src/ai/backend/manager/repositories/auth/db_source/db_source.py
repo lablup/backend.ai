@@ -191,7 +191,8 @@ class AuthDBSource:
         """Modify user's full name in database."""
         async with self._db.begin() as conn:
             query = (
-                sa.select(users)
+                sa
+                .select(users)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
             )
@@ -228,7 +229,8 @@ class AuthDBSource:
                 "password_changed_at": sa.func.now(),
             }
             query = (
-                sa.update(users)
+                sa
+                .update(users)
                 .values(data)
                 .where(users.c.uuid == user_uuid)
                 .returning(users.c.password_changed_at)
@@ -251,7 +253,8 @@ class AuthDBSource:
 
             # Deactivate keypairs
             keypair_query = (
-                keypairs.update()
+                keypairs
+                .update()
                 .values(is_active=False)
                 .where(keypairs.c.user.in_(sa.select(users.c.uuid).where(users.c.email == email)))
             )
@@ -310,7 +313,8 @@ class AuthDBSource:
         """
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.uuid, users.c.domain_name, users.c.role)
+                sa
+                .select(users.c.uuid, users.c.domain_name, users.c.role)
                 .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
                 .where(keypairs.c.access_key == access_key)
             )
@@ -332,7 +336,8 @@ class AuthDBSource:
         """
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.uuid, users.c.role, users.c.domain_name)
+                sa
+                .select(users.c.uuid, users.c.role, users.c.domain_name)
                 .select_from(users)
                 .where(users.c.email == email)
             )
@@ -347,7 +352,8 @@ class AuthDBSource:
         """Fetch user UUID by email and domain. Returns None if user not found."""
         async with self._db.begin_readonly() as conn:
             return await conn.scalar(
-                sa.select(users.c.uuid)
+                sa
+                .select(users.c.uuid)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
             )
@@ -404,7 +410,8 @@ class AuthDBSource:
         current_hash_info = HashInfo.from_hash_string(row.password)
         if target_password_info.need_migration(current_hash_info):
             await conn.execute(
-                sa.update(users)
+                sa
+                .update(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
                 .values(password=target_password_info)
             )
@@ -470,7 +477,8 @@ class AuthDBSource:
         """
         async with self._db.connect() as conn:
             result = await conn.execute(
-                sa.select(users)
+                sa
+                .select(users)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name)),
             )
@@ -486,7 +494,8 @@ class AuthDBSource:
                     LoginSessionRow.__table__.c.login_client_type_id == login_client_type_id
                 )
             session_result = await conn.execute(
-                sa.select(
+                sa
+                .select(
                     LoginSessionRow.__table__.c.session_token,
                     LoginSessionRow.__table__.c.created_at,
                 )
@@ -522,7 +531,8 @@ class AuthDBSource:
         lh = LoginHistoryRow.__table__
         async with self._db.connect() as conn:
             deleted = (
-                sa.delete(ls)
+                sa
+                .delete(ls)
                 .where(ls.c.session_token.in_(session_tokens))
                 .returning(ls.c.user_id)
                 .cte("deleted")
@@ -655,7 +665,8 @@ class AuthDBSource:
                     LoginSessionRow.login_client_type_id == login_client_type_id
                 )
             query = (
-                sa.select(
+                sa
+                .select(
                     LoginSessionRow.session_token,
                     LoginSessionRow.created_at,
                 )
@@ -683,7 +694,8 @@ class AuthDBSource:
         lh = LoginHistoryRow.__table__
         async with self._db.begin() as conn:
             session_id = await conn.scalar(
-                sa.select(ls.c.id)
+                sa
+                .select(ls.c.id)
                 .where((ls.c.session_token == session_token) & (ls.c.user_id == user_id))
                 .with_for_update()
             )
@@ -757,7 +769,8 @@ class AuthDBSource:
         async with self._db.connect() as conn:
             # First, delete and get token + user_id
             delete_result = await conn.execute(
-                sa.delete(ls)
+                sa
+                .delete(ls)
                 .where(ls.c.id == session_id)
                 .returning(ls.c.session_token, ls.c.user_id)
             )
@@ -791,7 +804,8 @@ class AuthDBSource:
         """
         async with self._db.begin_session() as db_session:
             result = await db_session.execute(
-                sa.update(LoginSessionRow)
+                sa
+                .update(LoginSessionRow)
                 .where(
                     (LoginSessionRow.user_id == user_id)
                     & (LoginSessionRow.status == LoginSessionStatus.ACTIVE)

@@ -51,7 +51,8 @@ class PresetResourceSlotSearcher(Searcher[PresetResourceSlotRow, PresetResourceS
     @override
     def build_select(self) -> sa.sql.Select[Any]:
         return (
-            sa.select(PresetResourceSlotRow)
+            sa
+            .select(PresetResourceSlotRow)
             .join(
                 ResourceSlotTypeRow,
                 PresetResourceSlotRow.slot_name == ResourceSlotTypeRow.slot_name,

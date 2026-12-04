@@ -183,8 +183,8 @@ class ScalingGroup(BaseFunction):
         scheduler: str | Undefined = undefined,
         scheduler_opts: Mapping[str, str] | Undefined = undefined,
         use_host_network: bool | Undefined = undefined,
-        wsproxy_addr: str | None | Undefined = undefined,
-        wsproxy_api_token: str | None | Undefined = undefined,
+        wsproxy_addr: str | Undefined | None = undefined,
+        wsproxy_api_token: str | Undefined | None = undefined,
         fields: Iterable[FieldSpec | str] | None = None,
     ) -> dict[str, Any]:
         """

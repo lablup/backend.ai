@@ -148,7 +148,8 @@ def _query_projects_missing_member_role(db_conn: Connection) -> Sequence[Row[Any
     )
 
     member_exists_subq = (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(
             assoc_table.join(
                 roles_table,
@@ -264,7 +265,8 @@ def _promote_legacy_member_roles_to_system(db_conn: Connection) -> None:
     assoc_table = get_association_scopes_entities_table()
 
     legacy_scope_subq = (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(assoc_table)
         .where(
             assoc_table.c.scope_type == ScopeType.PROJECT,
@@ -275,7 +277,8 @@ def _promote_legacy_member_roles_to_system(db_conn: Connection) -> None:
     )
 
     stmt = (
-        sa.update(roles_table)
+        sa
+        .update(roles_table)
         .where(
             roles_table.c.name.like("role_project_%_member"),
             roles_table.c.source == RoleSource.CUSTOM,

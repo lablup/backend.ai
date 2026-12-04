@@ -64,7 +64,8 @@ def upgrade() -> None:
 
     connection = op.get_bind()
     query = (
-        sa.select(
+        sa
+        .select(
             kernels.c.id,
             kernels.c.created_at,
             kernels.c.terminated_at,
@@ -150,7 +151,8 @@ def upgrade() -> None:
 
     if updates:
         update_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values(last_stat=bindparam("last_stat"))
             .where(kernels.c.id == bindparam("row_id"))
         )
@@ -235,7 +237,8 @@ def downgrade() -> None:
         })
     if updates:
         update_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values({
                 "cpu_used": bindparam("cpu_used"),
                 "io_read_bytes": bindparam("io_read_bytes"),

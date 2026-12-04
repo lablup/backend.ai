@@ -137,7 +137,8 @@ async def get_health_summary(request: web.Request) -> PydanticResponse[HealthSta
 
         # Query all circuits that have endpoints with health checking enabled and are in INFERENCE mode
         circuit_query = (
-            sa.select(Circuit)
+            sa
+            .select(Circuit)
             .join(Endpoint, Circuit.endpoint_id == Endpoint.id)
             .where(
                 sa.and_(

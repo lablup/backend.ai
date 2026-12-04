@@ -410,7 +410,7 @@ class DomainAdapter(BaseAdapter):
         return PurgeDomainContainerRegistryRelationsPayload(items=purged)
 
     async def _apply_deprecated_is_active(
-        self, data: DomainData, is_active: bool | None | Unset
+        self, data: DomainData, is_active: bool | Unset | None
     ) -> DomainData:
         """Soft-delete (``False``) or restore (``True``) the domain; nothing when it is
         already there."""

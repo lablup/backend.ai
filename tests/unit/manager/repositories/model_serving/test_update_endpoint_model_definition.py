@@ -364,7 +364,8 @@ class TestModifyEndpointModelDefinitionRefresh:
             )
             await sess.flush()
             await sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(primary_replica_group_id=group_id)
             )
@@ -434,7 +435,8 @@ class TestModifyEndpointModelDefinitionRefresh:
             rows = (
                 (
                     await sess.execute(
-                        sa.select(DeploymentRevisionRow)
+                        sa
+                        .select(DeploymentRevisionRow)
                         .where(DeploymentRevisionRow.endpoint == endpoint_id)
                         .order_by(DeploymentRevisionRow.revision_number)
                     )

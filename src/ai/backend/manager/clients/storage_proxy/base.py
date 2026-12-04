@@ -115,7 +115,7 @@ class StorageProxyHTTPClient:
                 exc_info=e,
                 response_status=resp.status,
                 content_type=resp.content_type,
-                response_text=resp_text if resp_text else "",
+                response_text=resp_text or "",
             )
             raise PassthroughError(
                 status_code=resp.status,
@@ -124,7 +124,7 @@ class StorageProxyHTTPClient:
                     operation=ErrorOperation.REQUEST,
                     error_detail=ErrorDetail.CONTENT_TYPE_MISMATCH,
                 ),
-                error_message=f"Failed to parse error response from storage proxy. Original response: {resp_text if resp_text else ''}",
+                error_message=f"Failed to parse error response from storage proxy. Original response: {resp_text or ''}",
             ) from e
         self._log_error_response(resp.status, data)
         try:

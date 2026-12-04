@@ -193,7 +193,8 @@ class V2ShareWriteOps(V2WriteOps, V2CapOps):
         table = EntityShareRow.__table__
         pending = EntityShareRow.status == EntityShareStatus.PENDING
         stmt = (
-            sa.update(table)
+            sa
+            .update(table)
             .values({
                 "permission_cap": creator.permission_cap,
                 "sharer_user_id": sa.case(

@@ -276,7 +276,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
         )
         return (
             await self._sess.execute(
-                sa.insert(EntityMembershipRow)
+                sa
+                .insert(EntityMembershipRow)
                 .values({
                     "virtual_entity_id": scope_node,
                     "member_entity_id": entity_node,
@@ -371,7 +372,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
                 pg_insert(EntityMembershipFieldRow)
                 .from_select(
                     ["cap_id", "path"],
-                    sa.select(EntityMembershipCapRow.id, requested.c.path)
+                    sa
+                    .select(EntityMembershipCapRow.id, requested.c.path)
                     .select_from(requested)
                     .join(
                         EntityMembershipCapRow,
@@ -465,7 +467,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
             return
         cap_ids = (
             await self._sess.execute(
-                sa.insert(EntityMembershipCapRow)
+                sa
+                .insert(EntityMembershipCapRow)
                 .values([
                     {"membership_id": membership_id, "permission": bit, "all_fields": paths is None}
                     for bit, paths in caps.items()
@@ -492,7 +495,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
         """The entity's virtual entity id as a scalar subquery; NULL without one, so a
         comparison on it matches nothing."""
         return (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,

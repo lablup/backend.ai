@@ -124,7 +124,8 @@ class TestNestedQueryColumn:
         assert render(sa.select(ShelfRow.id).where(condition())) == render(
             sa.select(ShelfRow.id).where(
                 sa.exists(
-                    sa.select(sa.literal(1))
+                    sa
+                    .select(sa.literal(1))
                     .select_from(BoxRow)
                     .where(BoxRow.shelf_id == ShelfRow.id)
                     .where(BoxRow.label == "a")

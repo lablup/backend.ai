@@ -24,7 +24,8 @@ def make_correlated_exists(
     def factory(child_conditions: list[QueryCondition]) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subquery = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(child_row)
                 .where(join_predicate)
                 .correlate(correlate_row)

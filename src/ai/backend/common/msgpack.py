@@ -2,7 +2,7 @@
 Wrapper of msgpack-python with good defaults.
 """
 
-import datetime
+import datetime as dt
 import enum
 import os
 import pickle
@@ -44,7 +44,7 @@ def _default(obj: object) -> _msgpack.ExtType | list[Any]:
             return list(obj)
         case uuid.UUID():
             return _msgpack.ExtType(ExtTypes.UUID, obj.bytes)
-        case datetime.datetime():
+        case dt.datetime():
             return _msgpack.ExtType(ExtTypes.DATETIME, temporenc.packb(obj))
         case BinarySize():
             return _msgpack.ExtType(ExtTypes.BACKENDAI_BINARY_SIZE, pickle.dumps(obj, protocol=5))

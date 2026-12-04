@@ -222,7 +222,10 @@ sequenceDiagram
 
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.validators.validator import ValidatorRule
-from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import SchedulingValidationError
+from ai.backend.manager.sokovan.scheduler.provisioner.validators.exceptions import (
+    SchedulingValidationError,
+)
+
 
 class CustomValidator(ValidatorRule):
     async def validate(
@@ -242,6 +245,7 @@ class CustomValidator(ValidatorRule):
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.sequencers.sequencer import WorkloadSequencer
 
+
 class CustomSequencer(WorkloadSequencer):
     def sequence(
         self,
@@ -255,6 +259,7 @@ class CustomSequencer(WorkloadSequencer):
 
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.selector import AgentSelector
+
 
 class CustomSelector(AgentSelector):
     def select(
@@ -276,7 +281,7 @@ Each plugin is configured per resource group:
 ```python
 # In scaling group configuration
 scaling_group_config = {
-    "scheduler": "fifo",           # Sequencer selection
+    "scheduler": "fifo",  # Sequencer selection
     "scheduler_opts": {
         "agent_selector": "dispersed",  # Selector selection
     },

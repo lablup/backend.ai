@@ -272,9 +272,7 @@ class Image(graphene.ObjectType):
             ],
             supported_accelerators=data.image.supported_accelerators,
             installed=data.agent_install_status.installed,
-            installed_agents=data.agent_install_status.agent_names
-            if data.agent_install_status.agent_names
-            else None,
+            installed_agents=data.agent_install_status.agent_names or None,
             # legacy
             hash=data.image.digest,
         )
@@ -393,7 +391,8 @@ class Image(graphene.ObjectType):
         from ai.backend.manager.models.image.row import ImageRow
 
         related_registries = (
-            sa.select(DomainContainerRegistryRelationRow.container_registry_id)
+            sa
+            .select(DomainContainerRegistryRelationRow.container_registry_id)
             .join(DomainRow, DomainRow.id == DomainContainerRegistryRelationRow.domain_id)
             .where(DomainRow.name == domain_name)
         )
@@ -543,7 +542,8 @@ class ImageNode(graphene.ObjectType):
         if filter_by_statuses is None:
             filter_by_statuses = [ImageStatus.ALIVE]
         query = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .where(sa.tuple_(ImageRow.name, ImageRow.architecture).in_(name_and_arch))
             .options(selectinload(ImageRow.aliases))
         )
@@ -695,7 +695,8 @@ class ImageNode(graphene.ObjectType):
                 return None
 
             query = (
-                sa.select(ImageRow)
+                sa
+                .select(ImageRow)
                 .where(cond & (ImageRow.id == UUID(image_id)))
                 .options(selectinload(ImageRow.aliases))
             )

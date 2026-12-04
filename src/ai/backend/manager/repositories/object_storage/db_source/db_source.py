@@ -60,7 +60,8 @@ class ObjectStorageDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             query = (
-                sa.select(ObjectStorageRow)
+                sa
+                .select(ObjectStorageRow)
                 .join(
                     StorageNamespaceRow,
                     StorageNamespaceRow.storage_id == ObjectStorageRow.id,

@@ -654,7 +654,8 @@ class TestBuildSessionQueryUserFilter:
 
         # The full statement (outer join + correlated EXISTS) must compile without raising.
         stmt = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .select_from(query_user_column_selected.select_from)
             .where(query_user_column_selected.conditions[0]())
         )

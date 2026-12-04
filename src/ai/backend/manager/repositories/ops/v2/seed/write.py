@@ -110,7 +110,8 @@ class V2SeedWriteOps(V2RelationWriteOps, V2RosterWriteOps, V2ResourcePolicyWrite
 
     async def _preset_role(self, scope: EntityIdentifier, preset_name: str) -> RoleID:
         role_id = await self._sess.scalar(
-            sa.select(RoleRow.id)
+            sa
+            .select(RoleRow.id)
             .join(RolePresetRow, RolePresetRow.id == RoleRow.role_preset_id)
             .where(
                 RoleRow.scope_type == scope.entity_type(),

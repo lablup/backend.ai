@@ -41,10 +41,10 @@ await repository.search(scope, filters, pagination)
 await repository.update(id, data)
 await repository.delete(id)
 await repository.purge(id)
-await repository.batch_update(ids, data)   # atomic
+await repository.batch_update(ids, data)  # atomic
 await repository.batch_delete(ids)
 await repository.batch_purge(ids)
-await repository.bulk_create(specs)         # partial failures allowed
+await repository.bulk_create(specs)  # partial failures allowed
 await repository.bulk_upsert(specs)
 ```
 
@@ -126,6 +126,7 @@ Repositories hold db_source or cache_source as fields. db_source manages the dat
 ```python
 class SessionDBSource:
     """DB data access"""
+
     _db: ExtendedAsyncSAEngine
 
     def __init__(self, db: ExtendedAsyncSAEngine) -> None:
@@ -151,6 +152,7 @@ class SessionDBSource:
 
 class SessionRepository:
     """Repository: orchestrates Sources"""
+
     _db_source: SessionDBSource
     _cache_source: Optional[SessionCacheSource]
 
@@ -325,6 +327,7 @@ async def get_session_info(
             created_at=session_row.created_at,
         )
 
+
 # Private method - can return Row
 async def _fetch_session(
     self,
@@ -408,11 +411,13 @@ Database
 from dataclasses import dataclass
 from typing import Optional
 
+
 @dataclass(frozen=True)
 class Querier:
     """Unified query specification."""
+
     conditions: list[QueryCondition]  # WHERE clauses
-    orders: list[QueryOrder]          # ORDER BY clauses
+    orders: list[QueryOrder]  # ORDER BY clauses
     pagination: Optional[QueryPagination]  # LIMIT/OFFSET or cursor
 
 
@@ -420,16 +425,19 @@ class Querier:
 QueryCondition = Callable[[], ColumnElement[bool]]
 QueryOrder = Callable[[SAColumn], ColumnElement]
 
+
 # Pagination strategies
 @dataclass(frozen=True)
 class OffsetPagination:
     limit: int
     offset: int
 
+
 @dataclass(frozen=True)
 class CursorForwardPagination:
     first: int
     after: str  # base64 encoded cursor
+
 
 @dataclass(frozen=True)
 class CursorBackwardPagination:
@@ -449,26 +457,32 @@ class NotificationChannelConditions:
     @staticmethod
     def name_equals(value: str, case_insensitive: bool = False) -> QueryCondition:
         """Build name equals condition."""
+
         def condition() -> ColumnElement[bool]:
             if case_insensitive:
                 return sa.func.lower(NotificationChannelRow.name) == value.lower()
             return NotificationChannelRow.name == value
+
         return condition
 
     @staticmethod
     def name_contains(value: str, case_insensitive: bool = False) -> QueryCondition:
         """Build name contains condition."""
+
         def condition() -> ColumnElement[bool]:
             if case_insensitive:
                 return sa.func.lower(NotificationChannelRow.name).contains(value.lower())
             return NotificationChannelRow.name.contains(value)
+
         return condition
 
     @staticmethod
     def enabled_equals(value: bool) -> QueryCondition:
         """Build enabled equals condition."""
+
         def condition() -> ColumnElement[bool]:
             return NotificationChannelRow.enabled == value
+
         return condition
 ```
 
@@ -481,15 +495,19 @@ class NotificationChannelOrders:
     @staticmethod
     def name(ascending: bool = True) -> QueryOrder:
         """Order by name."""
+
         def order(column: SAColumn) -> ColumnElement:
             return column.asc() if ascending else column.desc()
+
         return lambda: order(NotificationChannelRow.name)
 
     @staticmethod
     def created_at(ascending: bool = True) -> QueryOrder:
         """Order by creation time."""
+
         def order(column: SAColumn) -> ColumnElement:
             return column.asc() if ascending else column.desc()
+
         return lambda: order(NotificationChannelRow.created_at)
 ```
 
@@ -565,6 +583,7 @@ async def search_channels(
 
     return APIResponse(data=results)
 
+
 # 2. Adapter: Convert DTO to Querier
 class NotificationChannelAdapter:
     def build_querier(self, request: SearchNotificationChannelsReq) -> Querier:
@@ -574,15 +593,11 @@ class NotificationChannelAdapter:
         if request.filter:
             if request.filter.name:
                 conditions.append(
-                    NotificationChannelConditions.name_contains(
-                        request.filter.name.contains
-                    )
+                    NotificationChannelConditions.name_contains(request.filter.name.contains)
                 )
             if request.filter.enabled is not None:
                 conditions.append(
-                    NotificationChannelConditions.enabled_equals(
-                        request.filter.enabled
-                    )
+                    NotificationChannelConditions.enabled_equals(request.filter.enabled)
                 )
 
         # Build orders
@@ -593,22 +608,17 @@ class NotificationChannelAdapter:
         # Build pagination
         pagination = None
         if request.limit:
-            pagination = OffsetPagination(
-                limit=request.limit,
-                offset=request.offset or 0
-            )
+            pagination = OffsetPagination(limit=request.limit, offset=request.offset or 0)
 
-        return Querier(
-            conditions=conditions,
-            orders=orders,
-            pagination=pagination
-        )
+        return Querier(conditions=conditions, orders=orders, pagination=pagination)
+
 
 # 3. Service Layer: Pass through to repository
 class NotificationService:
     async def search_channels(self, querier: Querier) -> list[ChannelData]:
         """Service delegates to repository."""
         return await self._repository.search_channels(querier)
+
 
 # 4. Repository: Execute query
 class NotificationChannelRepository:
@@ -654,9 +664,10 @@ class UserFairShareTarget:
     These parameters are validated before query execution.
     If validation fails, an appropriate error is raised.
     """
+
     resource_group: str  # Required, always validated
     project_id: uuid.UUID | None = None  # Optional, validated if provided
-    user_uuid: uuid.UUID | None = None   # Optional, validated if provided
+    user_uuid: uuid.UUID | None = None  # Optional, validated if provided
 
 
 class FairShareRepository:
@@ -664,7 +675,7 @@ class FairShareRepository:
     async def search_user_fair_shares(
         self,
         scope: UserFairShareTarget,  # Required, validated
-        querier: BatchQuerier,            # Optional filters, pagination
+        querier: BatchQuerier,  # Optional filters, pagination
     ) -> UserFairShareSearchResult:
         """Search user fair shares within the specified scope."""
         async with self._db.begin_readonly_session() as db_sess:
@@ -737,6 +748,7 @@ async def get_session_by_id(
             raise SessionNotFound(session_id)
         return self._to_session_info(session_row)
 
+
 async def list_by_access_key(
     self,
     access_key: AccessKey,
@@ -786,6 +798,7 @@ async def update_status(
     async with self._db.begin_session() as db_sess:
         await self._update_session_status(db_sess, session_id, status)
 
+
 async def _update_session_status(
     self,
     db_sess: SASession,
@@ -794,7 +807,8 @@ async def _update_session_status(
 ) -> None:
     """Perform actual update"""
     stmt = (
-        sa.update(SessionRow)
+        sa
+        .update(SessionRow)
         .where(SessionRow.id == session_id)
         .values(
             status=status,
@@ -824,6 +838,7 @@ async def get_scheduling_data(
     # Perform transformation after closing DB connection
     return self._transform_to_scheduling_data(raw_data)
 
+
 async def _fetch_all_scheduling_data(
     self,
     db_sess: SASession,
@@ -841,6 +856,7 @@ async def _fetch_all_scheduling_data(
         occupied_resources=occupied_resources,
     )
 
+
 def _transform_to_scheduling_data(
     self,
     raw_data: RawSchedulingData,
@@ -857,6 +873,7 @@ def _transform_to_scheduling_data(
 ```python
 class SessionDBSource:
     """DB data access"""
+
     _db: ExtendedAsyncSAEngine
 
     def __init__(self, db: ExtendedAsyncSAEngine) -> None:
@@ -872,6 +889,7 @@ class SessionDBSource:
 
 class SessionCacheSource:
     """Cache data access - only handles cache operations"""
+
     _redis: ValkeyLiveClient
 
     def __init__(self, redis: ValkeyLiveClient) -> None:
@@ -888,6 +906,7 @@ class SessionCacheSource:
 
 class SessionRepository:
     """Repository: orchestrates db_source and cache_source"""
+
     _db_source: SessionDBSource
     _cache_source: SessionCacheSource
 
@@ -940,6 +959,7 @@ async def get_session(self, session_id: SessionId) -> SessionInfo:
             raise SessionNotFound(session_id)
         return self._to_session_info(session_row)
 
+
 # Optional: Use Optional only when existence is uncertain
 async def find_session(self, session_id: SessionId) -> Optional[SessionInfo]:
     """Query session - return None if not found (when existence is uncertain)"""
@@ -982,6 +1002,7 @@ from ai.backend.common.types import (
     AccessKey,
 )
 
+
 class SessionRepository:
     async def get_session(self, session_id: SessionId) -> Optional[SessionInfo]:
         """Use SessionId type"""
@@ -1001,18 +1022,22 @@ class SessionRepository:
 @dataclass(frozen=True)
 class WidgetCreationSpec:
     """Widget creation specification (illustrative example)."""
+
     name: str
     access_key: AccessKey
     requested_slots: ResourceSlot
 
+
 @dataclass(frozen=True)
 class WidgetSummary:
     """Widget summary data (for external exposure)."""
+
     id: WidgetId
     name: str
     status: WidgetStatus
     created_at: datetime
     requested_slots: ResourceSlot
+
 
 async def create_widget(
     self,
@@ -1020,6 +1045,7 @@ async def create_widget(
 ) -> WidgetRow:
     """Structured input type."""
     ...
+
 
 async def get_widget(
     self,
@@ -1142,12 +1168,14 @@ async def get_session_by_id(
     """Query session by ID"""
     ...
 
+
 async def list_sessions_by_access_key(
     self,
     access_key: AccessKey,
 ) -> list[SessionInfo]:
     """Query session list by access key"""
     ...
+
 
 async def count_active_sessions_by_scaling_group(
     self,
@@ -1156,10 +1184,12 @@ async def count_active_sessions_by_scaling_group(
     """Count active sessions in scaling group"""
     ...
 
+
 # Bad examples
 async def get(self, id: str) -> Any:
     """Ambiguous name"""
     ...
+
 
 async def fetch(self, params: dict) -> list:
     """Unclear intent"""

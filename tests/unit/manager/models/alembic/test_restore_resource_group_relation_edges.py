@@ -146,7 +146,8 @@ async def _read_edges(
         ).all()
         lent = (
             await session.execute(
-                sa.select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
+                sa
+                .select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
                 .join(
                     EntityMembershipRow,
                     EntityMembershipRow.id == EntityMembershipCapRow.membership_id,
@@ -192,12 +193,14 @@ async def test_an_association_whose_group_has_no_node_is_left_alone(
 
     async with db.begin_readonly_session() as session:
         nodes = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(VirtualEntityRow)
             .where(VirtualEntityRow.entity_id == seeded.unreachable_group_id)
         )
         bindings = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(ScopeBindingRow)
             .where(ScopeBindingRow.scope_entity_id == seeded.domain_node)
         )

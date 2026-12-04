@@ -563,7 +563,8 @@ class Group(graphene.ObjectType):
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = sa.join(groups, ms, groups.c.id == ms.c.scope_id)
         query = (
-            sa.select(
+            sa
+            .select(
                 ProjectRow,
                 ms.c.user_id,
             )

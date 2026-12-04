@@ -1282,7 +1282,8 @@ class TestContainerRegistryRepository:
 
     def _node(self, entity: EntityIdentifier) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,
@@ -1348,7 +1349,8 @@ class TestContainerRegistryRepository:
 
         async with db_with_cleanup.begin_readonly_session() as session:
             left = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(AssociationContainerRegistriesGroupsRow)
                 .where(AssociationContainerRegistriesGroupsRow.registry_id == registry_id)
             )
@@ -1486,7 +1488,8 @@ class TestContainerRegistryPublicMembership:
         """Whether `public` both owns and governs the entity."""
         public = global_entity_id(GlobalEntityName.PUBLIC)
         node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,
@@ -1494,7 +1497,8 @@ class TestContainerRegistryPublicMembership:
             .scalar_subquery()
         )
         public_node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == "global",
                 VirtualEntityRow.entity_id == public,

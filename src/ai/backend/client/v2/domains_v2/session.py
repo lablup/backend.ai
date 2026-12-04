@@ -239,7 +239,7 @@ class V2SessionClient(BaseDomainClient):
         return await self._client.typed_request(
             "GET",
             f"{_PATH}/{session_id}/logs",
-            params=params if params else None,
+            params=params or None,
             response_model=SessionLogsPayload,
         )
 

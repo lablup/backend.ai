@@ -42,8 +42,8 @@ async def aexecute_interactive(
         allow_stdin=allow_stdin,
         stop_on_error=stop_on_error,
     )
-    stdin_hook = stdin_hook if stdin_hook else kernel_client._stdin_hook_default  # ty: ignore[invalid-assignment]
-    output_hook = output_hook if output_hook else kernel_client._output_hook_default  # ty: ignore[invalid-assignment]
+    stdin_hook = stdin_hook or kernel_client._stdin_hook_default  # ty: ignore[invalid-assignment]
+    output_hook = output_hook or kernel_client._output_hook_default  # ty: ignore[invalid-assignment]
 
     # set deadline based on timeout
     deadline: float = 0.0

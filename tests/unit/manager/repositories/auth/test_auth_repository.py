@@ -584,7 +584,8 @@ class TestAuthRepository:
     ) -> UserTestData:
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(KeyPairRow)
+                sa
+                .update(KeyPairRow)
                 .where(KeyPairRow.access_key == sample_user_data.access_key)
                 .values(is_active=False)
             )

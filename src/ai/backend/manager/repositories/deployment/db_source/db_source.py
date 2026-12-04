@@ -419,7 +419,8 @@ class DeploymentDBSource:
         group_id: uuid.UUID,
     ) -> None:
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .where(
                 sa.and_(
                     groups.c.domain_name == domain_name,
@@ -697,7 +698,8 @@ class DeploymentDBSource:
         """
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(EndpointRow.lifecycle_values(lifecycle))
             )
@@ -781,7 +783,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(
                     sa.and_(
                         EndpointRow.id.in_(endpoint_ids),
@@ -853,7 +856,8 @@ class DeploymentDBSource:
             return {}
 
         query = (
-            sa.select(DeploymentHistoryRow)
+            sa
+            .select(DeploymentHistoryRow)
             .where(
                 DeploymentHistoryRow.deployment_id.in_(deployment_ids),
                 DeploymentHistoryRow.handler_category == category,
@@ -946,7 +950,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointAutoScalingRuleRow)
+                sa
+                .update(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id == rule_id)
                 .values(**updates)
                 .returning(EndpointAutoScalingRuleRow)
@@ -979,7 +984,8 @@ class DeploymentDBSource:
             return []
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.delete(EndpointAutoScalingRuleRow)
+                sa
+                .delete(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id.in_(rule_ids))
                 .returning(EndpointAutoScalingRuleRow.id)
             )
@@ -1150,7 +1156,8 @@ class DeploymentDBSource:
         """Update route traffic ratio."""
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(RoutingRow.id == route_id)
                 .values(traffic_ratio=traffic_ratio)
             )
@@ -1282,7 +1289,8 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # Join route -> session -> kernel -> endpoint to get all needed info
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id.label("route_id"),
                     RoutingRow.endpoint.label("endpoint_id"),
                     EndpointRow.name.label("endpoint_name"),
@@ -1384,7 +1392,8 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # Fetch endpoints that have autoscaling rules
             query = (
-                sa.select(EndpointRow.id)
+                sa
+                .select(EndpointRow.id)
                 .where(EndpointRow.lifecycle_stage.in_(EndpointLifecycle.need_scaling_states()))
                 .join(
                     EndpointAutoScalingRuleRow,
@@ -1440,7 +1449,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for endpoint_id, desired_replicas in updates.items():
                 query = (
-                    sa.update(EndpointRow)
+                    sa
+                    .update(EndpointRow)
                     .where(
                         sa.and_(
                             EndpointRow.id == endpoint_id,
@@ -1459,7 +1469,8 @@ class DeploymentDBSource:
         """Update the last triggered time for an autoscaling rule."""
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointAutoScalingRuleRow)
+                sa
+                .update(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id == rule_id)
                 .values(last_triggered_at=triggered_at)
             )
@@ -1538,7 +1549,8 @@ class DeploymentDBSource:
     ) -> Mapping[str, ResourceGroupProxyTarget | None]:
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(
+                sa
+                .select(
                     resource_groups.c.name,
                     resource_groups.c.wsproxy_addr,
                     resource_groups.c.wsproxy_api_token,
@@ -1679,7 +1691,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(
                     sa.and_(
                         RoutingRow.id.in_(route_ids),
@@ -1742,7 +1755,8 @@ class DeploymentDBSource:
             return {}
 
         query = (
-            sa.select(RouteHistoryRow)
+            sa
+            .select(RouteHistoryRow)
             .where(
                 RouteHistoryRow.route_id.in_(route_ids),
                 RouteHistoryRow.category == category,
@@ -1773,7 +1787,8 @@ class DeploymentDBSource:
             return
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(
                     RoutingRow.id.in_(route_ids),
                 )
@@ -1792,7 +1807,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for endpoint_id, desired_replicas in replica_updates.items():
                 query = (
-                    sa.update(EndpointRow)
+                    sa
+                    .update(EndpointRow)
                     .where(
                         sa.and_(
                             EndpointRow.id == endpoint_id,
@@ -1833,7 +1849,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for route_id, session_id in route_session_ids.items():
                 query = (
-                    sa.update(RoutingRow)
+                    sa
+                    .update(RoutingRow)
                     .where(sa.and_(RoutingRow.id == route_id, RoutingRow.session.is_(None)))
                     .values(session=session_id)
                 )
@@ -1844,7 +1861,8 @@ class DeploymentDBSource:
                 # serving another), and `replica_id IS NULL` keeps first-bind-wins
                 # to match the migration backfill.
                 await db_sess.execute(
-                    sa.update(SessionRow)
+                    sa
+                    .update(SessionRow)
                     .where(
                         sa.and_(
                             SessionRow.id == session_id,
@@ -1895,7 +1913,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for route_id, kernel in updates.items():
                 query = (
-                    sa.update(RoutingRow)
+                    sa
+                    .update(RoutingRow)
                     .where(RoutingRow.id == route_id)
                     .values(replica_host=kernel.replica_host, replica_port=kernel.replica_port)
                 )
@@ -1962,7 +1981,8 @@ class DeploymentDBSource:
         # The default keypair, else the earliest active one. The marker is backfilled
         # only from the former main_access_key and can be absent.
         active_stmt = (
-            sa.select(UserRow, keypairs.c.access_key)
+            sa
+            .select(UserRow, keypairs.c.access_key)
             .select_from(sa.join(UserRow, keypairs, UserRow.uuid == keypairs.c.user))
             .where(UserRow.uuid == user_uuid)
             .where(keypairs.c.is_active.is_(True))
@@ -2150,7 +2170,8 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # One LEFT JOIN reads the route and its session together.
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id,
                     SessionRow.status,
                 )
@@ -2183,7 +2204,8 @@ class DeploymentDBSource:
 
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(RoutingRow.id, ReplicaGroupRow.session_group_id)
+                sa
+                .select(RoutingRow.id, ReplicaGroupRow.session_group_id)
                 .select_from(RoutingRow)
                 .join(ReplicaGroupRow, RoutingRow.replica_group_id == ReplicaGroupRow.id)
                 .where(RoutingRow.id.in_(route_ids))
@@ -2215,7 +2237,8 @@ class DeploymentDBSource:
 
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id,
                     SessionRow.status,
                     KernelRow.kernel_host,
@@ -2396,7 +2419,8 @@ class DeploymentDBSource:
             )
             # The current revision wins; the deploying one stands in until it is set.
             model_definition = await db_sess.scalar(
-                sa.select(DeploymentRevisionRow.model_definition)
+                sa
+                .select(DeploymentRevisionRow.model_definition)
                 .where(
                     DeploymentRevisionRow.id.in_(current_revision_ids)
                     | (DeploymentRevisionRow.id == endpoint.deploying_revision_id)
@@ -2418,7 +2442,8 @@ class DeploymentDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             rows = (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         VFolderRow.id,
                         VFolderRow.user,
                         VFolderRow.default_mount_permission,
@@ -2562,7 +2587,8 @@ class DeploymentDBSource:
         session: SASession, endpoint_id: DeploymentID
     ) -> DeploymentRevisionRow:
         latest_revision_id = (
-            sa.select(DeploymentRevisionRow.id)
+            sa
+            .select(DeploymentRevisionRow.id)
             .where(DeploymentRevisionRow.endpoint == endpoint_id)
             .order_by(DeploymentRevisionRow.revision_number.desc())
             .limit(1)
@@ -2571,7 +2597,8 @@ class DeploymentDBSource:
         row = (
             (
                 await session.execute(
-                    sa.select(DeploymentRevisionRow)
+                    sa
+                    .select(DeploymentRevisionRow)
                     .where(DeploymentRevisionRow.id == latest_revision_id)
                     .outerjoin(
                         DeploymentRevisionResourceSlotRow,
@@ -2709,7 +2736,8 @@ class DeploymentDBSource:
         async with self._db.begin_readonly_session() as db_sess:
             # Current revision lives on the primary replica group.
             endpoint_query = (
-                sa.select(ReplicaGroupRow.current_revision_id)
+                sa
+                .select(ReplicaGroupRow.current_revision_id)
                 .select_from(EndpointRow)
                 .join(
                     ReplicaGroupRow,
@@ -2805,7 +2833,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             if agent_selection_policy is None:
                 stored_options = await db_sess.scalar(
-                    sa.select(EndpointRow.options)
+                    sa
+                    .select(EndpointRow.options)
                     .where(EndpointRow.id == deployment_id)
                     .with_for_update()
                 )
@@ -2813,7 +2842,8 @@ class DeploymentDBSource:
                     raise EndpointNotFound(f"Endpoint {deployment_id} not found")
                 agent_selection_policy = stored_options.agent_selection_policy
             stmt = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == deployment_id)
                 .values(
                     options=DeploymentOptions(
@@ -2872,7 +2902,8 @@ class DeploymentDBSource:
 
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(DeploymentDesignatedAgentRow.endpoint_id, AgentRow.id)
+                sa
+                .select(DeploymentDesignatedAgentRow.endpoint_id, AgentRow.id)
                 .join(AgentRow, AgentRow.uuid == DeploymentDesignatedAgentRow.agent_uuid)
                 .where(DeploymentDesignatedAgentRow.endpoint_id.in_(deployment_ids))
                 .order_by(AgentRow.id)
@@ -2910,7 +2941,8 @@ class DeploymentDBSource:
             # the primary replica group.
             previous_current_revision_id = (
                 await db_sess.execute(
-                    sa.select(ReplicaGroupRow.current_revision_id)
+                    sa
+                    .select(ReplicaGroupRow.current_revision_id)
                     .select_from(EndpointRow)
                     .join(
                         ReplicaGroupRow,
@@ -2921,7 +2953,8 @@ class DeploymentDBSource:
             ).scalar_one_or_none()
 
             result = await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(
                     deploying_revision_id=revision_id,
@@ -2955,7 +2988,8 @@ class DeploymentDBSource:
             primary_group = aliased(ReplicaGroupRow)
             target_group = aliased(ReplicaGroupRow)
             endpoint_query = (
-                sa.select(
+                sa
+                .select(
                     primary_group.current_revision_id,
                     target_group.target_revision_id,
                 )
@@ -2983,7 +3017,8 @@ class DeploymentDBSource:
 
             # Find revisions to keep (newest N by revision_number)
             keep_query = (
-                sa.select(DeploymentRevisionRow.id)
+                sa
+                .select(DeploymentRevisionRow.id)
                 .where(DeploymentRevisionRow.endpoint == endpoint_id)
                 .order_by(DeploymentRevisionRow.revision_number.desc())
                 .limit(revision_history_limit)
@@ -2996,7 +3031,8 @@ class DeploymentDBSource:
 
             # Delete everything else
             delete_query = (
-                sa.delete(DeploymentRevisionRow)
+                sa
+                .delete(DeploymentRevisionRow)
                 .where(
                     DeploymentRevisionRow.endpoint == endpoint_id,
                     DeploymentRevisionRow.id.notin_(keep_ids),
@@ -3099,7 +3135,8 @@ class DeploymentDBSource:
             return []
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.delete(EndpointTokenRow)
+                sa
+                .delete(EndpointTokenRow)
                 .where(EndpointTokenRow.id.in_(token_ids))
                 .returning(EndpointTokenRow)
             )
@@ -3176,7 +3213,8 @@ class DeploymentDBSource:
             return
         async with self._begin_session_read_committed() as db_sess:
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id.in_(deployment_ids))
                 .where(ReplicaGroupRow.lifecycle != ReplicaGroupLifecycle.DRAINED)
                 .values(
@@ -3187,7 +3225,8 @@ class DeploymentDBSource:
                 )
             )
             await db_sess.execute(
-                sa.update(SessionGroupRow)
+                sa
+                .update(SessionGroupRow)
                 .where(
                     SessionGroupRow.id.in_(
                         sa.select(ReplicaGroupRow.session_group_id).where(
@@ -3199,7 +3238,8 @@ class DeploymentDBSource:
                 .values(deleted_at=sa.func.now())
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id.in_(deployment_ids))
                 .values(
                     deploying_revision_id=None,
@@ -3226,12 +3266,14 @@ class DeploymentDBSource:
                 EndpointRow.id.in_(deployment_ids)
             )
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.id.in_(primary_group_ids))
                 .values(target_revision_id=None)
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id.in_(deployment_ids))
                 .values(
                     deploying_revision_id=None,

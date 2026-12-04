@@ -43,7 +43,8 @@ async def _set_kernel_status(
 ) -> None:
     async with db.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(KernelRow)
+            sa
+            .update(KernelRow)
             .where(KernelRow.id == kernel_id)
             .values(status=status, status_info=status_info)
         )

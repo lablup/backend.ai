@@ -96,7 +96,8 @@ class RevisionResourceSlotSearcher(
     @override
     def build_select(self) -> sa.sql.Select[Any]:
         return (
-            sa.select(DeploymentRevisionResourceSlotRow)
+            sa
+            .select(DeploymentRevisionResourceSlotRow)
             .join(
                 ResourceSlotTypeRow,
                 DeploymentRevisionResourceSlotRow.slot_name == ResourceSlotTypeRow.slot_name,

@@ -161,14 +161,17 @@ def _unlinked_system_roles_by_scope(
     memberships = _entity_memberships_table()
     unlinked = sa.and_(roles.c.source == "system", roles.c.role_preset_id.is_(None))
     via_association = (
-        sa.select(assoc.c.scope_id, roles.c.id, roles.c.name)
+        sa
+        .select(assoc.c.scope_id, roles.c.id, roles.c.name)
         .select_from(assoc.join(roles, assoc.c.entity_id == sa.cast(roles.c.id, sa.String)))
         .where(assoc.c.scope_type == scope_type, assoc.c.entity_type == "role", unlinked)
     )
     via_graph = (
-        sa.select(sa.cast(scope_node.c.entity_id, sa.String), roles.c.id, roles.c.name)
+        sa
+        .select(sa.cast(scope_node.c.entity_id, sa.String), roles.c.id, roles.c.name)
         .select_from(
-            memberships.join(scope_node, scope_node.c.id == memberships.c.virtual_entity_id)
+            memberships
+            .join(scope_node, scope_node.c.id == memberships.c.virtual_entity_id)
             .join(role_node, role_node.c.id == memberships.c.member_entity_id)
             .join(roles, roles.c.id == role_node.c.entity_id)
         )
@@ -227,7 +230,8 @@ def backfill(conn: Connection) -> None:
         return
     roles = _roles_table()
     conn.execute(
-        sa.update(roles)
+        sa
+        .update(roles)
         .where(roles.c.id == sa.bindparam("b_role_id"))
         .values(role_preset_id=sa.bindparam("b_preset_id")),
         updates,

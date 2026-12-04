@@ -57,10 +57,10 @@ class ModifyQueryDefinitionOptionsRequest(BaseRequestModel):
     absent field.
     """
 
-    filter_labels: list[str] | None | Unset = Field(
+    filter_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed filter label keys"
     )
-    group_labels: list[str] | None | Unset = Field(
+    group_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed group-by label keys"
     )
 
@@ -72,19 +72,19 @@ class ModifyQueryDefinitionRequest(BaseRequestModel):
     clears ``time_window`` -- the only nullable DB column -- and is ignored on the rest.
     """
 
-    name: str | None | Unset = Field(default=UNSET, description="Human-readable name")
-    metric_name: str | None | Unset = Field(default=UNSET, description="Prometheus metric name")
-    query_template: str | None | Unset = Field(
+    name: str | Unset | None = Field(default=UNSET, description="Human-readable name")
+    metric_name: str | Unset | None = Field(default=UNSET, description="Prometheus metric name")
+    query_template: str | Unset | None = Field(
         default=UNSET, description="PromQL template with placeholders"
     )
-    time_window: str | None | Unset = Field(default=UNSET, description="Default time window")
-    options: ModifyQueryDefinitionOptionsRequest | None | Unset = Field(
+    time_window: str | Unset | None = Field(default=UNSET, description="Default time window")
+    options: ModifyQueryDefinitionOptionsRequest | Unset | None = Field(
         default=UNSET, description="Query definition options"
     )
 
     @field_validator("time_window", mode="after")
     @classmethod
-    def _validate_time_window(cls, v: str | None | Unset) -> str | None | Unset:
+    def _validate_time_window(cls, v: str | Unset | None) -> str | Unset | None:
         if isinstance(v, str) and not re.match(PROMETHEUS_DURATION_PATTERN, v):
             raise ValueError(f"Invalid Prometheus duration format: {v!r}")
         return v

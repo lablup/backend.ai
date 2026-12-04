@@ -171,7 +171,8 @@ class TestRoleCreate:
 
     async def _owning_scope_ids(self, db: ExtendedAsyncSAEngine, role_id: RoleID) -> set[uuid.UUID]:
         role_node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == RoleEntityType(),
                 VirtualEntityRow.entity_id == role_id,
@@ -180,7 +181,8 @@ class TestRoleCreate:
         )
         async with db.begin_readonly_session() as db_sess:
             rows = await db_sess.scalars(
-                sa.select(VirtualEntityRow.entity_id)
+                sa
+                .select(VirtualEntityRow.entity_id)
                 .join(
                     EntityMembershipRow,
                     EntityMembershipRow.virtual_entity_id == VirtualEntityRow.id,

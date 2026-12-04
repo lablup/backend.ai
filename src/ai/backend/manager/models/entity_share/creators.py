@@ -101,7 +101,8 @@ class EntityShareCreator(GuardedEntityCreator[EntityShareRow, EntityShareData]):
 
     def _node_of(self, entity: EntityIdentifier) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,

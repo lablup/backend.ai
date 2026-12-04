@@ -81,7 +81,8 @@ def upgrade() -> None:
     prev_id = None
     while True:
         query = (
-            sa.select(sessions.c.id, sa.cast(sessions.c.vfolder_mounts, postgresql.JSONB))
+            sa
+            .select(sessions.c.id, sa.cast(sessions.c.vfolder_mounts, postgresql.JSONB))
             .order_by(sessions.c.id)
             .where(
                 (sessions.c.vfolder_mounts != sa.cast(None, postgresql.JSONB))
@@ -120,7 +121,8 @@ def upgrade() -> None:
             ]
             updates.append({"row_id": sess_id, "vfolder_mounts": new_mounts})
         session_update = (
-            sa.update(sessions)
+            sa
+            .update(sessions)
             .values({"vfolder_mounts": bindparam("vfolder_mounts")})
             .where(sessions.c.id == bindparam("row_id"))
         )
@@ -129,7 +131,8 @@ def upgrade() -> None:
             updates,
         )
         kernel_update = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values(vfolder_mounts=bindparam("vfolder_mounts"))
             .where(kernels.c.session_id == bindparam("row_id"))
         )
@@ -155,7 +158,8 @@ def downgrade() -> None:
     prev_id = None
     while True:
         query = (
-            sa.select(sessions.c.id, sa.cast(sessions.c.vfolder_mounts, postgresql.JSONB))
+            sa
+            .select(sessions.c.id, sa.cast(sessions.c.vfolder_mounts, postgresql.JSONB))
             .order_by(sessions.c.id)
             .where(
                 (sessions.c.vfolder_mounts != sa.cast(None, postgresql.JSONB))
@@ -177,7 +181,8 @@ def downgrade() -> None:
             updates.append({"row_id": sess_id, "vfolder_mounts": new_mounts})
 
         session_update = (
-            sa.update(sessions)
+            sa
+            .update(sessions)
             .values({"vfolder_mounts": bindparam("vfolder_mounts")})
             .where(sessions.c.id == bindparam("row_id"))
         )
@@ -186,7 +191,8 @@ def downgrade() -> None:
             updates,
         )
         kernel_update = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values(vfolder_mounts=bindparam("vfolder_mounts"))
             .where(kernels.c.session_id == bindparam("row_id"))
         )

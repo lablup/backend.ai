@@ -86,7 +86,8 @@ class ProjectDBSource:
         """Mark a group as inactive (soft delete)."""
         async with self._db.begin_session() as session:
             result = await session.execute(
-                sa.update(groups)
+                sa
+                .update(groups)
                 .values(
                     is_active=False,
                     integration_id=None,
@@ -111,7 +112,8 @@ class ProjectDBSource:
                 users, users.c.uuid == kernels.c.user_uuid
             )
             query = (
-                sa.select(
+                sa
+                .select(
                     kernels.c.id,
                     kernels.c.container_id,
                     kernels.c.session_id,
@@ -449,7 +451,8 @@ class ProjectDBSource:
         ``threshold``, oldest first."""
         async with self._db.begin_readonly_session_read_committed() as sess:
             ids = await sess.scalars(
-                sa.select(ProjectRow.id)
+                sa
+                .select(ProjectRow.id)
                 .where(
                     ProjectRow.type == ProjectType.PERSONAL,
                     ProjectRow.creator_id.is_(None),

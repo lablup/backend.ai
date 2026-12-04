@@ -167,7 +167,8 @@ class Circuit(Base, BaseMixin):
         allowed_client_ips: str | None,
     ) -> "Circuit":
         query = (
-            sa.select(Circuit)
+            sa
+            .select(Circuit)
             .where(
                 (Circuit.session_ids.contains([session_id]))
                 & (Circuit.app == app)

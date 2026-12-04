@@ -34,7 +34,8 @@ async def initialize_otp_activation(request: web.Request) -> web.Response:
     email = request["user"]["email"]
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -47,7 +48,8 @@ async def initialize_otp_activation(request: web.Request) -> web.Response:
     new_totp_key = pyotp.random_base32()
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": False,
                 "totp_key": new_totp_key,
@@ -78,7 +80,8 @@ async def finalize_otp_activation(request: web.Request, params: Any) -> web.Resp
 
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -95,7 +98,8 @@ async def finalize_otp_activation(request: web.Request, params: Any) -> web.Resp
 
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": True,
             })
@@ -118,7 +122,8 @@ async def deactivate_totp(request: web.Request) -> web.Response:
 
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -131,7 +136,8 @@ async def deactivate_totp(request: web.Request) -> web.Response:
 
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": False,
                 "totp_key": "",

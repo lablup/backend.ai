@@ -56,7 +56,8 @@ class TestSignupAndAuthorizeFlow:
                     sa.update(users).where(users.c.email == email).values(status=UserStatus.ACTIVE)
                 )
                 await conn.execute(
-                    sa.update(keypairs)
+                    sa
+                    .update(keypairs)
                     .where(
                         keypairs.c.user
                         == sa.select(users.c.uuid).where(users.c.email == email).scalar_subquery()

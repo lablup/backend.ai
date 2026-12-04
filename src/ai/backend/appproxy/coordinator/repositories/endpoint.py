@@ -192,7 +192,8 @@ class EndpointRepository:
             # the idempotent "already wired" path is a dict lookup.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -243,7 +244,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -338,7 +340,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -449,7 +452,8 @@ class EndpointRepository:
             # raise DetachedInstanceError.
             circuit_rows = (
                 await sess.scalars(
-                    sa.select(Circuit)
+                    sa
+                    .select(Circuit)
                     .where(Circuit.endpoint_id.in_(deployment_ids))
                     .options(
                         selectinload(Circuit.worker_row),
@@ -528,7 +532,8 @@ class EndpointRepository:
         async with self._begin_session_read_committed() as sess:
             endpoint_rows = (
                 await sess.scalars(
-                    sa.select(Endpoint)
+                    sa
+                    .select(Endpoint)
                     .where(Endpoint.id.in_(deployment_ids))
                     .options(selectinload(Endpoint.circuit_row))
                 )
@@ -548,7 +553,8 @@ class EndpointRepository:
                 circuit_rows = list(
                     (
                         await sess.scalars(
-                            sa.select(Circuit)
+                            sa
+                            .select(Circuit)
                             .where(Circuit.id.in_(circuit_ids))
                             .options(selectinload(Circuit.worker_row))
                         )
@@ -563,7 +569,8 @@ class EndpointRepository:
 
             for worker_id, count in decrement_by_worker.items():
                 await sess.execute(
-                    sa.update(Worker)
+                    sa
+                    .update(Worker)
                     .where(Worker.id == worker_id)
                     .values(occupied_slots=Worker.occupied_slots - count)
                 )

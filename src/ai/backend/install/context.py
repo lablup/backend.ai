@@ -1026,8 +1026,10 @@ class Context(metaclass=ABCMeta):
             [
                 (
                     re.compile("^rpc-auth-manager-public-key = .*", flags=re.MULTILINE),
-                    "rpc-auth-manager-public-key = "
-                    f'"{base_path / "fixtures" / "manager" / "manager.key"}"',
+                    (
+                        "rpc-auth-manager-public-key = "
+                        f'"{base_path / "fixtures" / "manager" / "manager.key"}"'
+                    ),
                 ),
                 (
                     re.compile("^rpc-auth-agent-keypair = .*", flags=re.MULTILINE),
@@ -2769,7 +2771,8 @@ class DockerContext(Context):
         CUDA accelerator is selected (leaving them keeps the block a comment).
         """
         rendered = (
-            template.replace("{{BASE_PATH}}", str(base_path))
+            template
+            .replace("{{BASE_PATH}}", str(base_path))
             .replace("{{VERSION}}", version)
             .replace("{{UID}}", str(uid))
             .replace("{{GID}}", str(gid))
@@ -2896,8 +2899,10 @@ class DockerContext(Context):
             "storage-proxy",
             "sh",
             "-c",
-            f"mkdir -p {self.VFROOT_VOLUME_PATH} && "
-            f"chown {os.getuid()}:{os.getgid()} {self.VFROOT_VOLUME_PATH}",
+            (
+                f"mkdir -p {self.VFROOT_VOLUME_PATH} && "
+                f"chown {os.getuid()}:{os.getgid()} {self.VFROOT_VOLUME_PATH}"
+            ),
         ])
         if exit_code != 0:
             raise RuntimeError(

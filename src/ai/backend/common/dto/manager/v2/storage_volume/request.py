@@ -97,11 +97,11 @@ class AdminSearchStorageVolumesInput(BaseRequestModel):
 class UpdateStorageVolumeInput(BaseRequestModel):
     """Input for updating the metadata an administrator owns on a volume."""
 
-    name: String64 | None | Unset = Field(
+    name: String64 | Unset | None = Field(
         default=UNSET,
         description="Updated volume name. Omit to leave unchanged.",
     )
-    status_stale_after_seconds: int | None | Unset = Field(
+    status_stale_after_seconds: int | Unset | None = Field(
         default=UNSET,
         ge=1,
         description=(
@@ -109,7 +109,7 @@ class UpdateStorageVolumeInput(BaseRequestModel):
             " Omit to leave unchanged."
         ),
     )
-    usage_exposure: StorageVolumeUsageExposureInput | None | Unset = Field(
+    usage_exposure: StorageVolumeUsageExposureInput | Unset | None = Field(
         default=UNSET,
         description="Updated usage exposure. Omit to leave unchanged.",
     )

@@ -66,50 +66,50 @@ class CreateModelCardInput(BaseRequestModel):
 
 class UpdateModelCardInput(BaseRequestModel):
     id: UUID = Field(description="Model card ID.")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET,
         min_length=1,
         max_length=512,
         description="Model card name. Omit to leave unchanged.",
     )
-    author: str | None | Unset = Field(
+    author: str | Unset | None = Field(
         default=UNSET, description="Model card author. Omit to leave unchanged; null clears."
     )
-    title: str | None | Unset = Field(
+    title: str | Unset | None = Field(
         default=UNSET, description="Model card title. Omit to leave unchanged; null clears."
     )
-    model_version: str | None | Unset = Field(
+    model_version: str | Unset | None = Field(
         default=UNSET, description="Model version. Omit to leave unchanged; null clears."
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET, description="Model card description. Omit to leave unchanged; null clears."
     )
-    task: str | None | Unset = Field(
+    task: str | Unset | None = Field(
         default=UNSET, description="Task type. Omit to leave unchanged; null clears."
     )
-    category: str | None | Unset = Field(
+    category: str | Unset | None = Field(
         default=UNSET, description="Model category. Omit to leave unchanged; null clears."
     )
-    architecture: str | None | Unset = Field(
+    architecture: str | Unset | None = Field(
         default=UNSET, description="Model architecture. Omit to leave unchanged; null clears."
     )
-    framework: list[str] | None | Unset = Field(
+    framework: list[str] | Unset | None = Field(
         default=UNSET, description="Frameworks. Omit to leave unchanged."
     )
-    label: list[str] | None | Unset = Field(
+    label: list[str] | Unset | None = Field(
         default=UNSET, description="Labels. Omit to leave unchanged."
     )
-    license: str | None | Unset = Field(
+    license: str | Unset | None = Field(
         default=UNSET, description="Model license. Omit to leave unchanged; null clears."
     )
-    min_resource: list[ResourceSlotEntryInput] | None | Unset = Field(
+    min_resource: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET,
         description="Minimum resource requirements. Omit to leave unchanged; null clears.",
     )
-    readme: str | None | Unset = Field(
+    readme: str | Unset | None = Field(
         default=UNSET, description="Model readme. Omit to leave unchanged; null clears."
     )
-    access_level: ModelCardAccessLevel | None | Unset = Field(
+    access_level: ModelCardAccessLevel | Unset | None = Field(
         default=UNSET, description="Access level. Omit to leave unchanged."
     )
 

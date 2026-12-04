@@ -149,7 +149,7 @@ def build_orders(
     """
     result: list[QueryOrder] = []
     if not options.has_cursor:
-        result.extend(orders if orders else [spec.forward_order])
+        result.extend(orders or [spec.forward_order])
     if options.last is not None:
         result.append(spec.backward_tiebreaker_order)
     else:

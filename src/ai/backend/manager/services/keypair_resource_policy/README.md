@@ -19,8 +19,12 @@ The keypair resource policy service manages resource policies applied to API acc
 ### Creating a Keypair Resource Policy
 
 ```python
-from ai.backend.manager.repositories.keypair_resource_policy.creators import KeyPairResourcePolicyCreatorSpec
-from ai.backend.manager.services.keypair_resource_policy.actions.create_keypair_resource_policy import CreateKeyPairResourcePolicyAction
+from ai.backend.manager.repositories.keypair_resource_policy.creators import (
+    KeyPairResourcePolicyCreatorSpec,
+)
+from ai.backend.manager.services.keypair_resource_policy.actions.create_keypair_resource_policy import (
+    CreateKeyPairResourcePolicyAction,
+)
 
 # Create a new keypair resource policy
 creator = KeyPairResourcePolicyCreatorSpec(
@@ -31,7 +35,7 @@ creator = KeyPairResourcePolicyCreatorSpec(
     idle_timeout=3600,
     max_session_lifetime=86400,
     max_concurrent_sftp_sessions=3,
-    allowed_vfolder_hosts={"local": None}
+    allowed_vfolder_hosts={"local": None},
 )
 
 action = CreateKeyPairResourcePolicyAction(creator=creator)
@@ -41,12 +45,14 @@ result = await service.create_keypair_resource_policy(action)
 ### Modifying a Keypair Resource Policy
 
 ```python
-from ai.backend.manager.services.keypair_resource_policy.actions.modify_keypair_resource_policy import ModifyKeyPairResourcePolicyAction
+from ai.backend.manager.services.keypair_resource_policy.actions.modify_keypair_resource_policy import (
+    ModifyKeyPairResourcePolicyAction,
+)
 
 # Modify an existing policy
 action = ModifyKeyPairResourcePolicyAction(
     name="example-policy",
-    modifier=modifier_instance  # Contains fields to update
+    modifier=modifier_instance,  # Contains fields to update
 )
 result = await service.modify_keypair_resource_policy(action)
 ```
@@ -54,7 +60,9 @@ result = await service.modify_keypair_resource_policy(action)
 ### Deleting a Keypair Resource Policy
 
 ```python
-from ai.backend.manager.services.keypair_resource_policy.actions.purge_keypair_resource_policy import PurgeKeyPairResourcePolicyAction
+from ai.backend.manager.services.keypair_resource_policy.actions.purge_keypair_resource_policy import (
+    PurgeKeyPairResourcePolicyAction,
+)
 
 # Delete a policy
 action = PurgeKeyPairResourcePolicyAction(name="example-policy")

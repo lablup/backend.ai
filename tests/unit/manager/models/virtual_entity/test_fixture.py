@@ -141,12 +141,14 @@ class TestProvisionFixtureEntities:
         assert len(nodes) == 1
         async with db.begin_readonly_session() as sess:
             memberships = await sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(EntityMembershipRow)
                 .where(EntityMembershipRow.member_entity_id == nodes[0].id)
             )
             bindings = await sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ScopeBindingRow)
                 .where(ScopeBindingRow.virtual_entity_id == nodes[0].id)
             )

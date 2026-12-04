@@ -66,7 +66,8 @@ def downgrade() -> None:
     # downgrade cannot reinstate the original shape without data loss,
     # so we surface the problem to the operator.
     null_count = (
-        op.get_bind()
+        op
+        .get_bind()
         .execute(sa.text("SELECT COUNT(*) FROM deployment_revisions WHERE image IS NULL"))
         .scalar()
     )

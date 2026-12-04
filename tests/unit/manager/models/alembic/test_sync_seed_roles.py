@@ -610,7 +610,8 @@ class TestSyncSeedRoles:
             ).scalar_one()
             owned = (
                 await session.execute(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(EntityMembershipRow)
                     .where(
                         EntityMembershipRow.virtual_entity_id == scope,
@@ -620,7 +621,8 @@ class TestSyncSeedRoles:
             ).scalar_one()
             governed = (
                 await session.execute(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(ScopeBindingRow)
                     .where(
                         ScopeBindingRow.virtual_entity_id == node,
@@ -639,7 +641,8 @@ class TestSyncSeedRoles:
         async with db.begin_readonly_session() as session:
             left = (
                 await session.execute(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(VirtualEntityRow)
                     .where(VirtualEntityRow.entity_id == seeded["legacy_role"])
                 )
@@ -731,7 +734,8 @@ class TestSyncSeedRoles:
         async with db.begin_readonly_session() as session:
             edges = (
                 await session.execute(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(EntityMembershipRow)
                     .join(
                         VirtualEntityRow,
@@ -843,7 +847,8 @@ class TestProjectCreator:
     ) -> dict[str, uuid.UUID]:
         async with db.begin_session() as session:
             await session.execute(
-                sa.update(ProjectRow)
+                sa
+                .update(ProjectRow)
                 .where(ProjectRow.id == seeded["project"])
                 .values(creator_id=seeded["member"])
             )
@@ -940,7 +945,8 @@ class TestMigratedMatchesTheSeed:
         async with db.begin_readonly_session() as session:
             rows = (
                 await session.execute(
-                    sa.select(
+                    sa
+                    .select(
                         RoleRow.role_preset_id,
                         RoleRow.scope_id,
                         PermissionRow.entity_type,
@@ -962,7 +968,8 @@ class TestMigratedMatchesTheSeed:
         async with db.begin_readonly_session() as session:
             rows = (
                 await session.execute(
-                    sa.select(UserRoleRow.user_id, RoleRow.role_preset_id, RoleRow.scope_id)
+                    sa
+                    .select(UserRoleRow.user_id, RoleRow.role_preset_id, RoleRow.scope_id)
                     .select_from(UserRoleRow)
                     .join(RoleRow, RoleRow.id == UserRoleRow.role_id)
                 )

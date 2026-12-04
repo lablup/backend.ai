@@ -91,7 +91,8 @@ class UserInfo(graphene.ObjectType):
 
         async with ctx.db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.uuid, users.c.email, users.c.full_name)
+                sa
+                .select(users.c.uuid, users.c.email, users.c.full_name)
                 .select_from(users)
                 .where(users.c.uuid.in_(user_uuids))
             )
@@ -329,7 +330,8 @@ class KeyPair(graphene.ObjectType):
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .outerjoin(ms, users.c.uuid == ms.c.user_id)
             .outerjoin(groups, groups.c.id == ms.c.scope_id)
         )
@@ -367,12 +369,14 @@ class KeyPair(graphene.ObjectType):
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .outerjoin(ms, users.c.uuid == ms.c.user_id)
             .outerjoin(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,
@@ -420,12 +424,14 @@ class KeyPair(graphene.ObjectType):
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .join(ms, users.c.uuid == ms.c.user_id)
             .join(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,
@@ -464,12 +470,14 @@ class KeyPair(graphene.ObjectType):
 
         ms = user_scope_membership_query(ProjectEntityType()).subquery()
         j = (
-            sa.join(keypairs, users, keypairs.c.user == users.c.uuid)
+            sa
+            .join(keypairs, users, keypairs.c.user == users.c.uuid)
             .join(ms, users.c.uuid == ms.c.user_id)
             .join(groups, groups.c.id == ms.c.scope_id)
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 keypairs,
                 users.c.email,
                 users.c.full_name,

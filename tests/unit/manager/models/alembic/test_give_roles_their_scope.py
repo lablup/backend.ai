@@ -182,13 +182,15 @@ async def _scopes(db: ExtendedAsyncSAEngine) -> dict[uuid.UUID, tuple[str, uuid.
 async def _owners(db: ExtendedAsyncSAEngine, role_id: uuid.UUID) -> set[uuid.UUID]:
     """The entity ids of the nodes owning the role's node, its own included."""
     role_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == _ROLE, VirtualEntityRow.entity_id == role_id)
         .scalar_subquery()
     )
     async with db.begin_readonly_session() as session:
         rows = await session.scalars(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.virtual_entity_id == VirtualEntityRow.id)
             .where(EntityMembershipRow.member_entity_id == role_node)
         )

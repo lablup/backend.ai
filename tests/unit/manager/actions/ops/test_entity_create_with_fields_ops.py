@@ -235,7 +235,8 @@ async def _requirement_count(db: ExtendedAsyncSAEngine) -> int:
 async def _card_nodes(db: ExtendedAsyncSAEngine) -> int:
     async with db.begin_readonly_session() as sess:
         count = await sess.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(VirtualEntityRow)
             .where(VirtualEntityRow.entity_type == ModelCardEntityType())
         )

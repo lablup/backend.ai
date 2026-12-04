@@ -227,7 +227,8 @@ class TestApply:
     ) -> None:
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ProjectRow)
+                sa
+                .update(ProjectRow)
                 .where(ProjectRow.id == research_project_id)
                 .values(description="edited")
             )
@@ -251,7 +252,8 @@ class TestApply:
         edges = await _edges(db, research.id)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ProjectRow)
+                sa
+                .update(ProjectRow)
                 .where(ProjectRow.id == research.id)
                 .values(name="edited", description="edited", is_active=False)
             )

@@ -395,7 +395,8 @@ async def listed_endpoint(
         )
         await sess.flush()
         await sess.execute(
-            sa.update(EndpointRow)
+            sa
+            .update(EndpointRow)
             .where(EndpointRow.id == endpoint_id)
             .values(primary_replica_group_id=group_id)
         )
@@ -514,7 +515,8 @@ async def deploying_revision(
         )
         await sess.flush()
         await sess.execute(
-            sa.update(EndpointRow)
+            sa
+            .update(EndpointRow)
             .where(EndpointRow.id == endpoint_id)
             .values(deploying_revision_id=revision_id)
         )
@@ -531,7 +533,8 @@ async def deploying_revision_without_current(
     endpoint_id, _endpoint_name = listed_endpoint
     async with db_with_cleanup.begin_session() as sess:
         await sess.execute(
-            sa.update(ReplicaGroupRow)
+            sa
+            .update(ReplicaGroupRow)
             .where(ReplicaGroupRow.deployment_id == endpoint_id)
             .values(current_revision_id=None)
         )

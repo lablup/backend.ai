@@ -78,7 +78,8 @@ async def _call_gql_ok(
 async def _require_password_change(db_engine: SAEngine, user: UserFixtureData) -> None:
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(users)
+            sa
+            .update(users)
             .where(users.c.uuid == str(user.user_uuid))
             .values(
                 password=PasswordInfo(
