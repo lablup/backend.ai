@@ -486,6 +486,10 @@ class RouteExecutor:
                             f"Elapsed {elapsed:.0f}s exceeds "
                             f"initial_delay {health_check.initial_delay}s"
                         ),
+                        hints={
+                            "elapsed_seconds": f"{elapsed:.0f}",
+                            "initial_delay_seconds": f"{health_check.initial_delay:g}",
+                        },
                     )
                 )
 
