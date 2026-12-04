@@ -541,6 +541,11 @@ class SessionDBSource:
     ) -> SessionOwnerContext:
         if group_name is None:
             raise GenericBadRequest("group_name cannot be None")
+        requesting_group: str | uuid.UUID
+        try:
+            requesting_group = uuid.UUID(group_name)
+        except ValueError:
+            requesting_group = group_name
         async with self._db.begin_readonly() as conn:
             return await query_userinfo(
                 conn,
@@ -550,7 +555,7 @@ class SessionDBSource:
                 domain_name,
                 keypair_resource_policy,
                 query_domain_name,
-                group_name,
+                requesting_group,
                 query_on_behalf_of=query_on_behalf_of,
             )
 

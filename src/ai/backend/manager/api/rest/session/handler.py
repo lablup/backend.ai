@@ -432,7 +432,14 @@ class SessionHandler:
         self._config_provider = config_provider
 
     async def _resolve_project_id(self, domain_name: str, group_name: str) -> ProjectID:
-        """Resolve the project a session is created in, at the API boundary."""
+        """Resolve the project a session is created in, at the API boundary.
+
+        A group that parses as a UUID is the project id; the service checks it exists.
+        """
+        try:
+            return ProjectID(UUID(group_name))
+        except ValueError:
+            pass
         result = await self._project.lookup.run(
             LookupProjectAction(domain_name=DomainName(domain_name), project_name=group_name)
         )
