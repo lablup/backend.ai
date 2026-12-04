@@ -66,7 +66,7 @@ current, see `AGENTS.md` in this directory.
 | `.github/scripts/run-pytest-shard.py` | Runs the files of one shard list (`unit.<k>.txt` or `component.<k>.txt`) with pytest in parallel processes, one per file or per batch, and writes the failed tests to a summary and `::error` annotations | auto: `ci-pytest.yml`; person |
 | `.github/scripts/compute-test-durations.py` | Sums the testcase times of the junit reports into the run time of each `unit` and `component` test file, as `test-durations.json` | auto: `test-record.yml` |
 | `.github/scripts/decide-cache-save.sh` | Prints whether a push saves the CI caches: the tip of `main` or of a maintained version branch | auto: `ci-lint.yml`, `ci-test.yml`, `ci-test-scenario.yml` |
-| `.github/scripts/prune-ref-caches.sh` | Deletes the cache entries under a ref that a newer save of the same key prefix superseded | auto: `.github/actions/pants-caches`, `mypy-cache.yml`, `test-record.yml` |
+| `.github/scripts/prune-ref-caches.sh` | Deletes the cache entries under a ref that a newer save of the same key prefix superseded | auto: `.github/actions/pants-caches`, `test-record.yml` |
 | `.github/scripts/delete-ref-caches.sh` | Deletes every cache entry under a ref, such as a closed pull request's | auto: `cleanup-pr-caches.yml` |
 | `update-default-seccomp.sh` | Refreshes `default-seccomp.json` from the upstream moby profile | auto: `update-seccomp-profile.yml` (monthly); person |
 | `check-docs-label.sh` | Skips a Read the Docs PR preview build unless the PR carries `area:docs`. **Currently unreferenced**: `.readthedocs.yaml` does the same check inline | none |
@@ -109,7 +109,6 @@ current, see `AGENTS.md` in this directory.
 | `tomltool.py` | Gets or sets a key in a TOML file or stream | person; `install-dev.sh` |
 | `add_future_annotations.py` | Adds the missing `from __future__ import annotations` imports | person |
 | `validate_ann_compliance.py` | Reports the ANN (flake8-annotations) violations of a path | person |
-| `run_mypy_subset.sh` | Runs `pants check` over a subset of paths | person |
 | `install.sh` | Downloads the installer binary for the current platform (end-user entry point behind `bnd.ai`) | person |
 | `scie-shell.sh` | Opens a Python REPL inside a built scie's pex environment | person |
 | `list-all-public-images.py` / `.sh` | Lists the public `lablup/*` images and their tags on Docker Hub | person |

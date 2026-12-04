@@ -10,15 +10,15 @@ field 마다 하나의 선언으로 대체한다. filter, order, 권한(field ca
 - 함수로는 "field" 가 이름 규칙에만 존재했으므로 빠진 operation 이나 order 가 드러나지 않았다.
 - 선언은 filter slot 과 order slot 을 함께 가지므로 field 를 filter 하거나 order 할 수 있는지가 선언에
   드러난다.
-- mypy 가 `match` + `assert_never` 로 order 를 검사하고, sweep test 가 filter DTO 와 선언이 짝을 이루는지
+- ty 가 `match` + `assert_never` 로 order 를 검사하고, sweep test 가 filter DTO 와 선언이 짝을 이루는지
   검사한다.
 
 ## 선언을 통해 row 에서 data 를 만들면 누락이 type 오류가 된다
 
 - test 에서 선언과 data 를 비교하면 test 나 그 test 가 의존하는 등록이 빠질 때 누락을 놓친다.
 - `RowDataConverter.to_data` 가 data 생성자를 직접 호출하고 모든 값을 선언의 `read(row)` 로 읽는다.
-  선언 없이 data field 를 추가하면 mypy 가 실패한다.
-- `read` 는 column 의 값 type 을 반환하므로 선언과 data field 의 type 이 맞는지도 mypy 가 검사한다.
+  선언 없이 data field 를 추가하면 ty 가 실패한다.
+- `read` 는 column 의 값 type 을 반환하므로 선언과 data field 의 type 이 맞는지도 ty 가 검사한다.
 - 선언을 거치지 않고 `row.x` 를 직접 읽는 것은 type 으로 차단할 수 없다. review 가 차단한다.
 
 ## 빈 slot 의 이유를 세 축으로 나누는 이유

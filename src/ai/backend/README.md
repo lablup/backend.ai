@@ -304,7 +304,7 @@ pants generate-lockfiles --resolve=python-default
 dist/lint-venv/bin/ruff check
 
 # Run type checking
-pants check ::
+dist/lint-venv/bin/ty check
 
 # Run tests
 pants test ::
@@ -316,7 +316,7 @@ pants test ::
 
 **Lock files**:
 - `python.lock` - Main source tree dependencies (python-default)
-- `tools/*.lock` - Tool-specific dependencies (mypy, ruff, black, pytest, and others)
+- `tools/*.lock` - Tool-specific dependencies (coverage-py, towncrier, setuptools, and others)
 
 ### Database Schema Management
 

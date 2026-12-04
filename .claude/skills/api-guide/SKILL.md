@@ -296,7 +296,7 @@ When a GQL node references another entity node, use `strawberry.lazy()` to avoid
 
 **Pattern:**
 ```python
-# 1. TYPE_CHECKING: for static analysis (mypy)
+# 1. TYPE_CHECKING: for static analysis (ty)
 if TYPE_CHECKING:
     from ai.backend.manager.api.gql.domain_v2.types.node import DomainV2GQL
 

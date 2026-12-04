@@ -966,8 +966,7 @@ setup_environment() {
   pants export \
     --resolve=python-default \
     --resolve=python-kernel \
-    --resolve=towncrier \
-    --resolve=mypy
+    --resolve=towncrier
   # NOTE: Some resolves like pytest are not needed to be exported at this point
   # because pants will generate temporary resolves when actually running the test cases.
 

@@ -15,7 +15,7 @@ Declares what an entity search can filter and order by. A declaration holds SQL 
 | `nested` | Rows of other tables the entity owns (labels, mount policies, dangling fields), readable under the entity's own permission. `NestedSearchableField(<other entry>.own, correlation)` | The entity's field cap (`labels.key`) |
 | `linked` | Connections whose foreign key sits on the other entity (`MembershipConditions`, `UsageConditions`) | Scopes, the other entity's permission |
 
-- Every data field has a `SearchableField` of the same name, and `to_data` reads every value through `self.<name>.read(row)`. The data constructor requires every field, so a missing declaration fails mypy.
+- Every data field has a `SearchableField` of the same name, and `to_data` reads every value through `self.<name>.read(row)`. The data constructor requires every field, so a missing declaration fails ty.
 - Row classes carry no `to_data` or similar method. Callers use `{Entity}SearchableFields.own.to_data(row)`.
 - Fill every filter and order slot unless `Slots left empty` says otherwise.
 - The filter DTO and the order-field enum decide what the API exposes. A declaration states only what is possible.

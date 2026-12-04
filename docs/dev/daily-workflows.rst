@@ -67,30 +67,31 @@ Inspecting build configurations
    but sometimes you may need to manually declare explicit dependencies in
    ``BUILD`` files.
 
-Running lint and check
-----------------------
+Running lint and type check
+---------------------------
 
-Run lint/check for all targets:
+Run lint for all targets:
 
 .. code-block:: console
 
     $ pants lint ::
-    $ pants check ::
 
-To run lint/check for a specific target or a set of targets:
+To run lint for a specific target or a set of targets:
 
 .. code-block:: console
 
     $ pants lint src/ai/backend/common:: tests/common::
-    $ pants check src/ai/backend/manager::
 
-Currently running mypy with pants is slow because mypy cannot utilize its own cache as pants invokes mypy per file due to its own dependency management scheme.
-(e.g., Checking all sources takes more than 1 minutes!)
-This performance issue is being tracked by `pantsbuild/pants#10864
-<https://github.com/pantsbuild/pants/issues/10864>`_.  For now, try using a
-smaller target of files that you work on and `use an option to select the
-targets only changed
-<https://www.pantsbuild.org/docs/advanced-target-selection#running-over-changed-files-with---changed-since>`_ (``--changed-since``).
+Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
+Install the version the ``typecheck`` group of ``pyproject.toml`` pins and run it over the whole tree
+or over the paths you work on.
+It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
+
+.. code-block:: console
+
+    $ uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
+    $ dist/lint-venv/bin/ty check
+    $ dist/lint-venv/bin/ty check src/ai/backend/manager
 
 Running formatters
 ------------------
@@ -236,7 +237,7 @@ using the ``--resolve`` option, as all tools are unified to use the same custom 
 
 .. code-block:: console
 
-    $ pants export --resolve=python-default --resolve=mypy
+    $ pants export --resolve=python-default
 
 To make LSP (language server protocol) services like PyLance to detect our source packages correctly,
 you should also configure ``PYTHONPATH`` to include the repository root's ``src`` directory and
@@ -254,7 +255,7 @@ Currently we have the following Python tools to configure in this way:
 * ``ruff``: Provides a fast linting (combining pylint, flake8, and isort)
   fixing (auto-fix for some linting rules and isort) and formatting (black)
 
-* ``mypy``: Validates the type annotations and performs a static analysis
+* ``ty``: Validates the type annotations and performs a static analysis
 
   .. tip::
 
@@ -281,7 +282,7 @@ Install the following extensions:
 
    * Python (``ms-python.python``)
    * Pylance (``ms-python.vscode-pylance``) (optional but recommended)
-   * Mypy (``ms-python.mypy-type-checker``)
+   * ty (``astral-sh.ty``)
    * Ruff (``charliermarsh.ruff``)
    * For other standard Python extensions like Flake8, isort, and Black,
      *disable* them for the Backend.AI workspace only to prevent interference
@@ -310,10 +311,8 @@ Set the following keys in the workspace settings to configure Python tools:
 
    * - Setting ID
      - Example value
-   * - ``mypy-type-checker.interpreter``
-     - ``["/abs/path/to/dist/export/python/virtualenvs/mypy/3.13.18/bin/python"]`` (use the absolute path)
-   * - ``mypy-type-checker.importStrategy``
-     - ``"fromEnvironment"``
+   * - ``ty.path``
+     - ``["/abs/path/to/dist/lint-venv/bin/ty"]`` (use the absolute path)
    * - ``ruff.path``
      - ``["/abs/path/to/dist/export/bin/python"]`` (use the absolute path)
    * - ``ruff.nativeServer``
@@ -345,9 +344,8 @@ Then put the followings in ``.vimrc`` (or ``.nvimrc`` for NeoVim) in the build r
 .. code-block:: vim
 
    let s:cwd = getcwd()
-   let g:ale_python_mypy_executable = s:cwd . '/dist/export/python/virtualenvs/mypy/3.13.18/bin/mypy'
    let g:ale_python_ruff_executable = s:cwd . '/dist/lint-venv/bin/ruff'
-   let g:ale_linters = { "python": ['ruff', 'mypy'] }
+   let g:ale_linters = { "python": ['ruff'] }
    let g:ale_fixers = {'python': ['ruff']}
    let g:ale_fix_on_save = 1
 
@@ -364,8 +362,6 @@ as basedpyright shares most configurations with pyright).
      "coc.preferences.formatOnSaveFiletypes": ["python"],
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
      "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.18/lib/python3.13/site-packages"],
-     "python.linting.mypyEnabled": true,
-     "python.linting.mypyPath": "dist/export/python/virtualenvs/mypy/3.13.18/bin/mypy",
      "python.linting.ruffEnabled": true,
      "python.linting.ruffPath": "dist/lint-venv/bin/ruff",
      "python.formatting.provider": "ruff",
@@ -379,8 +375,6 @@ as basedpyright shares most configurations with pyright).
      "coc.preferences.formatOnSaveFiletypes": ["python"],
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
      "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.18/lib/python3.13/site-packages"],
-     "python.linting.mypyEnabled": true,
-     "python.linting.mypyPath": "dist/export/python/virtualenvs/mypy/3.13.18/bin/mypy",
      "python.linting.ruffEnabled": false,  // delegate to coc-ruff
      "python.formatting.provider": "none",  // delegate to coc-ruff
      "pyright.organizeimports.provider": "none",  // delegate to coc-ruff
