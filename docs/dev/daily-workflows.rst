@@ -83,8 +83,8 @@ To run lint for a specific target or a set of targets:
     $ pants lint src/ai/backend/common:: tests/common::
 
 Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
-Install the version the ``typecheck`` group of ``pyproject.toml`` pins and run it over the whole tree
-or over the paths you work on.
+Run it with ``./ty`` over the whole tree or over the paths you work on.
+``./ty`` installs the version the ``typecheck`` group of ``pyproject.toml`` pins into ``dist/lint-venv`` when it is missing or another version.
 It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
 CI runs ``ty check`` over the whole tree.
 ``pants check`` also runs ty, through the ``ty_check`` plugin of ``tools/pants-plugins``.
@@ -92,9 +92,8 @@ It is slower than running ty directly, because Pants builds a virtualenv of the 
 
 .. code-block:: console
 
-    $ uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
-    $ dist/lint-venv/bin/ty check
-    $ dist/lint-venv/bin/ty check src/ai/backend/manager
+    $ ./ty check
+    $ ./ty check src/ai/backend/manager
     $ pants check src/ai/backend/manager::
 
 Running formatters

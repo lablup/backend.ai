@@ -304,7 +304,7 @@ pants generate-lockfiles --resolve=python-default
 dist/lint-venv/bin/ruff check
 
 # Run type checking
-dist/lint-venv/bin/ty check
+./ty check
 
 # Run tests
 pants test ::
