@@ -10,8 +10,8 @@
   - admin_effective_allocation_resolved: 성공 없음 · 거부 없음 (scope, single_entity): SCENARIO-GAP
   - check_preset_availability: 성공 있음 1 · 거부 있음 1 (scope)
   - check_preset_availability_for_current_user: 성공 있음 1 · 거부 있음 1 (scope, single_entity)
-  - effective_allocation: 성공 있음 3 · 거부 있음 1 (scope)
-  - effective_allocation_for_current_user: 성공 있음 1 · 거부 있음 1 (scope, single_entity)
+  - effective_allocation: 성공 있음 3 · 거부 있음 1 (public, scope)
+  - effective_allocation_for_current_user: 성공 있음 1 · 거부 있음 1 (public, scope, single_entity)
   - my_concurrency: 성공 있음 1 · 거부 있음 1 (single_entity)
   - my_keypair_usage: 성공 있음 1 · 거부 있음 1 (single_entity)
   - my_user_usage: 성공 있음 1 · 거부 있음 1 (single_entity)
