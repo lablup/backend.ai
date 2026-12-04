@@ -5,7 +5,7 @@ dynamic = ["version"]
 
 [dependency-groups]
 lint = ["ruff==0.14.0", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai"]
-typecheck = ["ty==1.0.0"]
+typecheck = ["ty==1.1.0"]
 
 [tool.uv.sources]
 flake8-bai = { path = "tools/flake8-plugins", editable = true }

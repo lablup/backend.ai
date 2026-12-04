@@ -16,7 +16,7 @@
 |---|---|
 | mypy 1.18.2 (`Unset` 을 추가할 때의 CI checker) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
 | mypy 2.3.1 | 같은 실패 |
-| ty 1.0.0 (현재 CI) | 통과. `value is MISSING` 이 좁혀진다 |
+| ty 1.1.0 (현재 CI) | 통과. `value is MISSING` 이 좁혀진다 |
 | pyright 1.1.411 | `enableExperimentalFeatures` 로 통과 |
 
 그래서 `Unset` 은 정확한 `MISSING` type 대신 값이 속한 실제 class 인 `typing_extensions.Sentinel` 을 참조한다. `isinstance(MISSING, Sentinel)` 이 성립하므로 annotation 은 필요한 것보다 넓지만 거짓이 되지는 않는다. runtime 값은 `MISSING` 으로 남으므로 serialization 동작은 모두 유지된다.
