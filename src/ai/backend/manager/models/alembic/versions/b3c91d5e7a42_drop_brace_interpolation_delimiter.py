@@ -20,23 +20,21 @@ down_revision = "ae624fa26235"
 branch_labels = None
 depends_on = None
 
-_OLD = """[{"start": "${{", "end": "}}"}, {"start": "{", "end": "}"}]"""
-_NEW = """[{"start": "${{", "end": "}}"}]"""
 
-
-def _replace_delimiters(current: str, target: str) -> None:
-    op.execute(f"""
+def upgrade() -> None:
+    op.execute("""
         UPDATE scaling_groups
         SET default_session_options = jsonb_set(
-            default_session_options, '{{interpolation,delimiters}}', '{target}'::jsonb
+            default_session_options,
+            '{interpolation,delimiters}',
+            '[{"start": "${{", "end": "}}"}]'::jsonb
         )
-        WHERE default_session_options #> '{{interpolation,delimiters}}' = '{current}'::jsonb
+        WHERE default_session_options #> '{interpolation,delimiters}'
+            = '[{"start": "${{", "end": "}}"}, {"start": "{", "end": "}"}]'::jsonb
     """)
 
 
-def upgrade() -> None:
-    _replace_delimiters(_OLD, _NEW)
-
-
 def downgrade() -> None:
-    _replace_delimiters(_NEW, _OLD)
+    # A resource group that held `${{ }}` only before the upgrade cannot be told apart from one
+    # the upgrade rewrote, so nothing is widened back; `${{ }}` only is valid for the former code.
+    pass
