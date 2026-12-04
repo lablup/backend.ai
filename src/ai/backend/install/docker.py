@@ -28,14 +28,12 @@ __all__ = (
 )
 
 
-def parse_version(expr: str) -> tuple[int | str, ...]:
-    result: list[int | str] = []
-    for part in expr.split("."):
-        try:
-            result.append(int(part))
-        except ValueError:
-            result.append(part)
-    return tuple(result)
+def parse_version(expr: str) -> tuple[int, ...]:
+    """Parse the leading numeric parts of a version, such as ``(18, 6, 1)`` from ``18.06.1-ce``."""
+    m = re.match(r"\d+(?:\.\d+)*", expr)
+    if m is None:
+        raise PrerequisiteError(f"Failed to parse the version {expr!r}")
+    return tuple(int(part) for part in m.group(0).split("."))
 
 
 def get_build_root() -> Path:
@@ -206,7 +204,7 @@ async def check_docker(ctx: Context) -> None:
     docker_version = await detect_snap_docker()
     if docker_version is not None:
         ctx.log.write(f"Detected Docker installation: Snap package ({docker_version})")
-        if parse_version(docker_version) < (20, 10, 15):  # ty: ignore[unsupported-operator]
+        if parse_version(docker_version) < (20, 10, 15):
             fail_with_snap_docker_refresh_request()
     else:
         docker_version = await detect_system_docker(ctx)
@@ -229,7 +227,7 @@ async def check_docker(ctx: Context) -> None:
         raise PrerequisiteError("Failed to retrieve the docker-compose version!")
     compose_version = m.group(0)
     ctx.log.write(f"Detected docker-compose installation ({compose_version})")
-    if parse_version(compose_version) < (2, 0, 0):  # ty: ignore[unsupported-operator]
+    if parse_version(compose_version) < (2, 0, 0):
         fail_with_compose_install_request()
 
 
