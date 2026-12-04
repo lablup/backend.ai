@@ -452,7 +452,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is not deleted.
+          description: The desired_state of the domain is ready.
       summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags: *id001
   /v2/domains/search:
@@ -621,6 +621,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is ready. A domain whose desired_state is purged returns the same domain.
+          description: The domain is not soft deleted, or its desired_state is purged.
       summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
       tags: *id001

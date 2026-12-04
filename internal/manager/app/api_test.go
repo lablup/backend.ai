@@ -105,19 +105,19 @@ func TestRESTSearchPages(t *testing.T) {
 
 	t.Run("no arguments is limit 10 offset 0", func(t *testing.T) {
 		got := search(`{}`)
-		if n := len(nodes(got)); n != 5 || got["totalCount"] != float64(5) {
+		if n := len(nodes(got)); n != 5 || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset form", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":1}`)
-		if names := nodes(got); strings.Join(names, ",") != "frame-2,frame-3" || got["totalCount"] != float64(5) {
+		if names := nodes(got); strings.Join(names, ",") != "frame-2,frame-3" || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset past the page continues", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":3}`)
-		if names := nodes(got); strings.Join(names, ",") != "frame-4,frame-5" || got["totalCount"] != float64(5) {
+		if names := nodes(got); strings.Join(names, ",") != "frame-4,frame-5" || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})

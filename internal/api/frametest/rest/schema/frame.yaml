@@ -143,9 +143,9 @@ components:
           items:
             $ref: '#/components/schemas/Frame'
           type: array
-        totalCount:
+        total_count:
           type: integer
       required:
         - items
-        - totalCount
+        - total_count
       type: object
