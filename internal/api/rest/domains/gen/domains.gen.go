@@ -76,7 +76,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. A domain whose desired_state is deleted is left out unless desired_state lists it.
+// AdminDomainFilter Filter for the top-level domain search. The conditions that are set apply together. Without desired_state only ready domains match.
 type AdminDomainFilter struct {
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	NOT *[]AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
@@ -113,7 +113,7 @@ type AdminDomainFilter struct {
 
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the top-level domain search. The conditions that are set apply together. A domain whose desired_state is deleted is left out unless desired_state lists it.
+	// Filter Filter for the top-level domain search. The conditions that are set apply together. Without desired_state only ready domains match.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.

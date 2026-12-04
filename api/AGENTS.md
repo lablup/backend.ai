@@ -4,8 +4,8 @@
 
 | Path | Content |
 |---|---|
-| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`. The legacy pagination type stays in the legacy file |
-| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
+| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`. The legacy pagination type stays in the legacy file |
+| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `ProblemData`, `FieldError`, `PageInput`, `OrderDirection` (identical to the legacy one: `asc`, `desc`), `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure` |
 | `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. `domain.graphqls` and `domains.yaml` are the first entity |
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |

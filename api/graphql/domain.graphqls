@@ -84,7 +84,7 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search. The conditions that are set apply together. A domain whose `desiredState` is `DELETED` is left out unless `desiredState` lists it.
+Added in 27.01.0. Filter for the top-level domain search. The conditions that are set apply together. Without `desiredState` only `READY` domains match.
 """
 input AdminDomainFilter {
   name: StringFilter = null

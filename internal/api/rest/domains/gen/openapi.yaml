@@ -1,7 +1,7 @@
 components:
   schemas:
     AdminDomainFilter:
-      description: Filter for the top-level domain search. The conditions that are set apply together. A domain whose desired_state is deleted is left out unless desired_state lists it.
+      description: Filter for the top-level domain search. The conditions that are set apply together. Without desired_state only ready domains match.
       properties:
         AND:
           items:
