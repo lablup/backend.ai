@@ -111,7 +111,7 @@ class ResourcePresetService:
     ) -> CheckResourcePresetsActionResult:
         result = await self._resource_preset_repository.check_presets(
             user_id=action.user_id,
-            group_name=action.group,
+            group=action.group,
             domain_name=action.domain_name,
             resource_group=action.resource_group,
             is_superadmin=action.is_superadmin,
