@@ -49,9 +49,10 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 - Runs on every `git commit`
 - Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/lint-venv`
 - Runs `flake8` (the repository rules, see Flake8 below) on the same staged files
+- Runs `./ty check` on the staged `.py` and `.pyi` files; skipped with a warning when the exported `python-default` venv that `[tool.ty.environment] python` names does not exist
 - A file that `ruff format` rewrites blocks the commit; stage it and commit again
 - Visibility rules run only in CI (`pants lint`)
-- CI handles type checking and tests (`ci.yml` lint-and-typecheck and test jobs)
+- CI runs the type check over the whole tree and the tests (`ci.yml` lint-and-typecheck and test jobs)
 - Bypass with `git commit --no-verify` for work-in-progress commits, but not on main or release branches
 
 ### Git Pre-push Hook (`scripts/pre-push.sh`)
@@ -97,10 +98,10 @@ uv venv --allow-existing dist/lint-venv
 uv pip install --python dist/lint-venv --group pyproject.toml:lint
 
 # Format code (Python and BUILD files)
-dist/lint-venv/bin/ruff format
+./ruff format
 
 # Lint code and fix auto-fixable issues
-dist/lint-venv/bin/ruff check --fix
+./ruff check --fix
 
 # Check the repository rules
 dist/lint-venv/bin/flake8
@@ -148,8 +149,9 @@ pants export --resolve=python-default
 # Execute Python module in project virtualenv
 ./py -m {module}
 
-# Run the pinned ty
+# Run the pinned ty and ruff
 ./ty check
+./ruff check
 ```
 
 See `.claude/skills/cli-executor/SKILL.md` for detailed operations.

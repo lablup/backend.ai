@@ -99,17 +99,13 @@ It is slower than running ty directly, because Pants builds a virtualenv of the 
 Running formatters
 ------------------
 
-If you encounter failure from ``ruff``, you may run the following to automatically fix the import ordering issues.
+If you encounter failure from ``ruff``, you may run the following to automatically fix the lint issues
+and the code style issues.
 
 .. code-block:: console
 
-   $ pants fix ::
-
-If you encounter failure from ``black``, you may run the following to automatically fix the code style issues.
-
-.. code-block:: console
-
-   $ pants fmt ::
+   $ ./ruff check --fix
+   $ ./ruff format
 
 Running unit tests
 ------------------
@@ -249,8 +245,8 @@ you should also configure ``PYTHONPATH`` to include the repository root's ``src`
 For linters and formatters, configure the tool executable paths to indicate
 ``dist/export/python/virtualenvs/RESOLVE_NAME/PYTHON_VERSION/bin/EXECUTABLE``.
 
-Ruff runs outside Pants. Install the version the ``lint`` group of ``pyproject.toml`` pins with
-``uv venv --allow-existing dist/lint-venv`` and ``uv pip install --python dist/lint-venv --group pyproject.toml:lint``,
+Ruff runs outside Pants. Run it with ``./ruff``, which installs the ``lint`` group of ``pyproject.toml``
+into ``dist/lint-venv`` when ruff is missing or another version,
 and point the editor at ``dist/lint-venv/bin/ruff``.
 
 Currently we have the following Python tools to configure in this way:
