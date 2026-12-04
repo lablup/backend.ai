@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/parser"
+	"github.com/vektah/gqlparser/v2/validator"
 )
 
 const (
@@ -45,6 +47,9 @@ func mergedGQLText(root string) (string, error) {
 	}
 	dropEmptyRoots(doc)
 	dropServerDirectives(doc)
+	if err := declareStandardDirectives(doc); err != nil {
+		return "", err
+	}
 	byName := func(l ast.DefinitionList) {
 		sort.SliceStable(l, func(i, j int) bool { return l[i].Name < l[j].Name })
 	}
@@ -116,6 +121,69 @@ func withoutServerDirectives(list ast.DirectiveList) ast.DirectiveList {
 		}
 	}
 	return out
+}
+
+// usedDirectives returns the names of the directives the definitions use.
+func usedDirectives(doc *ast.SchemaDocument) map[string]bool {
+	used := map[string]bool{}
+	add := func(list ast.DirectiveList) {
+		for _, d := range list {
+			used[d.Name] = true
+		}
+	}
+	for _, list := range []ast.DefinitionList{doc.Definitions, doc.Extensions} {
+		for _, d := range list {
+			add(d.Directives)
+			for _, f := range d.Fields {
+				add(f.Directives)
+				for _, a := range f.Arguments {
+					add(a.Directives)
+				}
+			}
+			for _, v := range d.EnumValues {
+				add(v.Directives)
+			}
+		}
+	}
+	return used
+}
+
+// declareStandardDirectives adds the definition of a directive the merged schema
+// uses and no source defines, when the gqlparser prelude defines it (`@oneOf`). The
+// sources lean on the prelude, but a client that builds a schema from the file has
+// no prelude. `@skip`, `@include`, `@deprecated` and `@specifiedBy` are in the
+// GraphQL specification and every client has them. Any other directive without a
+// definition is an error.
+func declareStandardDirectives(doc *ast.SchemaDocument) error {
+	prelude, err := parser.ParseSchema(validator.Prelude)
+	if err != nil {
+		return err
+	}
+	declared := map[string]bool{"skip": true, "include": true, "deprecated": true, "specifiedBy": true}
+	for _, d := range doc.Directives {
+		declared[d.Name] = true
+	}
+	used := usedDirectives(doc)
+	for _, d := range prelude.Directives {
+		if used[d.Name] && !declared[d.Name] {
+			// The formatter leaves out a definition from the built-in source.
+			cp := *d
+			cp.Position = nil
+			doc.Directives = append(doc.Directives, &cp)
+			declared[d.Name] = true
+		}
+	}
+	var missing []string
+	for name := range used {
+		if !declared[name] {
+			missing = append(missing, "@"+name)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("the merged GraphQL uses directives with no definition: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 // isGeneratorKey reports an OpenAPI extension key only oapi-codegen reads: the

@@ -149,6 +149,38 @@ extend type Query { tag(input: TagInput!): String }
 	if !strings.Contains(gql, "input TagInput @oneOf {") {
 		t.Errorf("the merged GraphQL lost @oneOf:\n%s", gql)
 	}
+	if !strings.Contains(gql, "directive @oneOf on INPUT_OBJECT") {
+		t.Errorf("the merged GraphQL uses @oneOf without defining it:\n%s", gql)
+	}
+}
+
+func TestMergeDeclaresEveryUsedDirective(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, gqlNewDir, "tag.graphqls"), "input TagInput @oneOf { a: String b: String @deprecated }\nextend type Query { tag(input: TagInput!): String }\n")
+	if err := merge(root); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := parseGQL(mergedGQL, readMerged(t, root, mergedGQL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defined := map[string]bool{"skip": true, "include": true, "deprecated": true, "specifiedBy": true}
+	for _, d := range doc.Directives {
+		defined[d.Name] = true
+	}
+	for name := range usedDirectives(doc) {
+		if !defined[name] {
+			t.Errorf("the merged GraphQL uses @%s without a definition", name)
+		}
+	}
+}
+
+func TestMergeRejectsUndefinedDirective(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, gqlNewDir, "tag.graphqls"), "type Tag @unknown { id: ID! }\nextend type Query { tag: Tag }\n")
+	if err := merge(root); err == nil {
+		t.Fatal("a directive with no definition was merged")
+	}
 }
 
 func TestMergeDropsGeneratorExtensionKeys(t *testing.T) {
