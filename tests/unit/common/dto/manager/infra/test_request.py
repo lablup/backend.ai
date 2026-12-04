@@ -153,9 +153,19 @@ class TestCheckPresetsRequest:
         req = CheckPresetsRequest(group="g1", scaling_group="sg1")
         assert req.scaling_group == "sg1"
 
+    def test_with_group_id(self) -> None:
+        gid = uuid.uuid4()
+        req = CheckPresetsRequest(group_id=gid)
+        assert req.group is None
+        assert req.group_id == gid
+
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CheckPresetsRequest()  # type: ignore[call-arg]
+            CheckPresetsRequest()
+
+    def test_group_and_group_id_together_raise(self) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            CheckPresetsRequest(group="my-group", group_id=uuid.uuid4())
 
 
 class TestUsagePerMonthRequest:
