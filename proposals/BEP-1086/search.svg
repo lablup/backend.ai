@@ -26,5 +26,5 @@
 <rect class="box" x="30" y="234" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="255.0" text-anchor="middle">Result</text>
 <text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount (cursor: edges, pageInfo)</text>
-<text class="s" x="340.0" y="291.0" text-anchor="middle">Deletion condition: LIVE (default), DELETED, ANY argument</text>
+<text class="s" x="340.0" y="291.0" text-anchor="middle">Deletion condition: desiredState of the filter, ready by default</text>
 </svg>

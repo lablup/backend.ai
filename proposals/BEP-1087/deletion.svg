@@ -1,35 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 214" width="680" height="214" role="img" aria-label="State transitions of the deletion lifecycle"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 262" width="680" height="262" role="img" aria-label="Request and state of the deletion lifecycle"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="214" rx="12"/>
-<rect class="acc" x="20" y="50" width="130" height="38" rx="10"/>
-<text class="t" x="85.0" y="74" text-anchor="middle">ready</text>
-<rect class="box" x="200" y="50" width="130" height="38" rx="10"/>
-<text class="t" x="265.0" y="74" text-anchor="middle">deleted</text>
-<rect class="box" x="380" y="50" width="130" height="38" rx="10"/>
-<text class="t" x="445.0" y="74" text-anchor="middle">purged</text>
-<rect class="ext" x="560" y="50" width="100" height="38" rx="10"/>
-<text class="t" x="610.0" y="74" text-anchor="middle">Row deleted</text>
-<path class="ac" d="M150 60 L200 60"/>
-<polygon class="ah" points="194,54 194,66 200,60"/>
-<path class="ac" d="M200 78 L150 78"/>
-<polygon class="ah" points="156,72 156,84 150,78"/>
-<path class="ac" d="M330 69 L380 69"/>
-<polygon class="ah" points="374,63 374,75 380,69"/>
-<path class="ac" d="M510 69 L560 69"/>
-<polygon class="ah" points="554,63 554,75 560,69"/>
-<text class="s" x="175" y="44" text-anchor="middle">delete</text>
-<text class="s" x="175" y="104" text-anchor="middle">restore</text>
-<text class="s" x="355" y="44" text-anchor="middle">purge</text>
-<text class="s" x="535" y="44" text-anchor="middle">cleanup</text>
-<rect class="box" x="20" y="122" width="310" height="56" rx="10"/>
-<text class="t" x="175.0" y="146" text-anchor="middle">The api changes desired_state</text>
-<text class="s" x="175.0" y="164" text-anchor="middle">delete, restore, purge</text>
-<rect class="box" x="350" y="122" width="310" height="56" rx="10"/>
-<text class="t" x="505.0" y="146" text-anchor="middle">The worker changes it</text>
-<text class="s" x="505.0" y="164" text-anchor="middle">Children on owner purge, row deletion</text>
-<text class="s" x="340" y="200" text-anchor="middle">A failed cleanup keeps purged and retries with a growing interval</text>
+
+<rect class="bg" width="680" height="262" rx="12"/>
+<text class="h" x="20" y="62">desired_state</text>
+<text class="s" x="20" y="78">changed by api</text>
+<rect class="acc" x="140" y="46" width="100" height="38" rx="10"/>
+<text class="t" x="190.0" y="70" text-anchor="middle">ready</text>
+<rect class="box" x="280" y="46" width="100" height="38" rx="10"/>
+<text class="t" x="330.0" y="70" text-anchor="middle">deleted</text>
+<rect class="box" x="420" y="46" width="100" height="38" rx="10"/>
+<text class="t" x="470.0" y="70" text-anchor="middle">purged</text>
+<path class="ac" d="M240 56 L280 56"/>
+<polygon class="ah" points="274,50 274,62 280,56"/>
+<path class="ac" d="M280 74 L240 74"/>
+<polygon class="ah" points="246,68 246,80 240,74"/>
+<path class="ac" d="M380 65 L420 65"/>
+<polygon class="ah" points="414,59 414,71 420,65"/>
+<text class="h" x="20" y="166">state</text>
+<text class="s" x="20" y="182">changed by worker</text>
+<rect class="acc" x="140" y="150" width="100" height="38" rx="10"/>
+<text class="t" x="190.0" y="174" text-anchor="middle">ready</text>
+<rect class="box" x="280" y="150" width="100" height="38" rx="10"/>
+<text class="t" x="330.0" y="174" text-anchor="middle">deleted</text>
+<rect class="box" x="420" y="150" width="100" height="38" rx="10"/>
+<text class="t" x="470.0" y="174" text-anchor="middle">purging</text>
+<rect class="ext" x="560" y="150" width="100" height="38" rx="10"/>
+<text class="t" x="610.0" y="174" text-anchor="middle">row deleted</text>
+<path class="ac" d="M240 160 L280 160"/>
+<polygon class="ah" points="274,154 274,166 280,160"/>
+<path class="ac" d="M280 178 L240 178"/>
+<polygon class="ah" points="246,172 246,184 240,178"/>
+<path class="ac" d="M380 169 L420 169"/>
+<polygon class="ah" points="414,163 414,175 420,169"/>
+<path class="ac" d="M520 169 L560 169"/>
+<polygon class="ah" points="554,163 554,175 560,169"/>
+<text class="s" x="260" y="40" text-anchor="middle">delete</text>
+<text class="s" x="260" y="102" text-anchor="middle">restore</text>
+<text class="s" x="400" y="40" text-anchor="middle">purge</text>
+<text class="s" x="540" y="144" text-anchor="middle">cleanup</text>
+<path class="ac" d="M190 188 L190 200 L470 200 L470 194"/>
+<polygon class="ah" points="464,194 476,194 470,188"/>
+<path class="ln" stroke-dasharray="4 3" d="M190.0 84 L190.0 144"/>
+<polygon class="al" points="185.0,138 195.0,138 190.0,144"/>
+<path class="ln" stroke-dasharray="4 3" d="M330.0 84 L330.0 144"/>
+<polygon class="al" points="325.0,138 335.0,138 330.0,144"/>
+<path class="ln" stroke-dasharray="4 3" d="M470.0 84 L470.0 144"/>
+<polygon class="al" points="465.0,138 475.0,138 470.0,144"/>
+<text class="s" x="340" y="120" text-anchor="middle"></text>
+<text class="s" x="20" y="118">worker follows</text>
+<text class="s" x="340" y="222" text-anchor="middle">The worker moves state by desired_state, and also desired_state of children on an owner purge</text>
+<text class="s" x="340" y="242" text-anchor="middle">A failed cleanup keeps purging and retries with a growing interval</text>
 </svg>

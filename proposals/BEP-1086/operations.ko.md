@@ -37,7 +37,7 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
 | 응답과 총 개수 | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `items` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
-| soft delete | 목록은 filter 밖의 인자로 `LIVE`(기본), `DELETED`(`deleted` 와 `purged`), `ANY` 를 받음. get 은 soft delete 한 행도 반환 |
+| soft delete | 목록은 filter 의 `desiredState` 로 고르고, 없으면 `ready` 만 반환. get 은 soft delete 한 row 도 반환 |
 | 필터 타입 | 최상위는 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search). `AND`, `OR`, `NOT`(대문자)은 최상위에만 둠. `<X>Filter` 는 자기 필드만 펼쳐 담고(`own` 으로 감싸지 않음) nested 와 관계 필드에서 재사용 |
 
 cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
@@ -56,17 +56,17 @@ cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 �
 
 ![삭제 수명 요청과 응답](lifecycle-api.ko.svg)
 
-api 는 soft delete 와 restore 를 요청 안에서 끝내고, purge 는 `desired_state` 를 `purged` 로 변경해 202 로 답하며 정리와 row 삭제는 worker 가 합니다(BEP-1087). 이 규칙은 domain, project, 사용자, vfolder, image 가 같습니다.
+api 는 `desired_state` 만 변경하고, worker 가 `state` 를 따라 전이하며 purge 의 정리와 row 삭제를 합니다(BEP-1087). soft delete, restore 는 엔티티로, purge 는 202 로 답합니다. 이 규칙은 domain, project, 사용자, vfolder, image 가 같습니다.
 
 | 동작 | 응답 |
 |---|---|
 | soft delete, restore, update | 엔티티(GQL 은 대상 Node) |
-| purge | soft delete 한 엔티티만 받아 202 와 엔티티. 그 밖은 409 |
-| 진행 중 purge 에 update, delete, restore | 409. purge 를 다시 보내면 같은 엔티티 |
-| 완료와 실패 | `node` 가 없음을 반환하면 완료. 실패하면 `purged` 를 유지한 채 재시도하고 사유는 history 로 조회 |
+| purge | `desired_state` 가 `deleted` 인 엔티티만 받아 202 와 엔티티. 그 밖은 409 |
+| `desired_state` 가 `purged` 인 엔티티에 update, delete, restore | 409. purge 를 다시 보내면 같은 엔티티 |
+| 진행, 완료와 실패 | `state` 가 `purging` 이면 정리 중, `node` 가 없음을 반환하면 완료. 실패하면 `purging` 을 유지한 채 재시도하고 사유는 history 로 조회 |
 | force purge | vfolder, image, session, deployment 만 제공. 권한은 purge 와 같음 |
 | session, deployment | 삭제 수명 대신 종료 요청. api 는 `desired_state` 만 변경하고 202 로 답함(BEP-1087) |
-| 소유자가 `LIVE` 가 아님 | 하위의 생성, 복원, 소유권 이동을 409 로 거부 |
+| 소유자의 `desired_state` 가 `ready` 가 아님 | 하위의 생성, 복원, 소유권 이동을 409 로 거부 |
 
 | 동작을 나누는 기준 | 규칙 |
 |---|---|

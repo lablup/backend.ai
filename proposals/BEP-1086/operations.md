@@ -38,7 +38,7 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | Order | `<X>OrderBy` is one per entity and is `@oneOf`. The requested order applies and a nullable order column puts NULL last |
 | Response and total count | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. The total count is read in the same SQL statement as the page. GQL does not count when `totalCount` is not selected and does not read rows when `items` is not selected. REST always counts |
 | Filter types | The top level is `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search). `AND`, `OR` and `NOT` (upper case) sit only at the top level. `<X>Filter` holds only the entity's own fields, spread out and not wrapped in `own`, and is reused by nested and relation fields |
-| soft delete | A list takes, as an argument outside the filter, `LIVE` (default), `DELETED` (`deleted` and `purged`) or `ANY`. get returns a soft deleted row as well |
+| soft delete | A list selects by `desiredState` of the filter and returns only `ready` without it. get returns a soft deleted row as well |
 
 cursor search is provided as an operation separate from offset search only for the entities that need it, an entity that provides cursor also provides offset, and one field never mixes the arguments of the two modes. cursor search is not implemented.
 
@@ -56,17 +56,17 @@ cursor search is provided as an operation separate from offset search only for t
 
 ![Deletion lifecycle request and response](lifecycle-api.svg)
 
-The api finishes soft delete and restore inside the request. purge changes `desired_state` to `purged` and answers 202, and the worker does the cleanup and the row deletion (BEP-1087). The rule is the same for domain, project, user, vfolder and image.
+The api changes only `desired_state`, and the worker transitions `state` after it and does the purge cleanup and the row deletion (BEP-1087). soft delete and restore answer the entity, and purge answers 202. The rule is the same for domain, project, user, vfolder and image.
 
 | Operation | Response |
 |---|---|
 | soft delete, restore, update | Entity (the target Node in GQL) |
-| purge | Accepts only a soft-deleted entity, 202 and the entity. Otherwise 409 |
-| update, delete, restore on a purge in progress | 409. Sending purge again returns the same entity |
-| Completion and failure | Done when `node` returns nothing. A failure keeps `purged` and retries, and the reason comes from the history query |
+| purge | Accepts only an entity whose `desired_state` is `deleted`, 202 and the entity. Otherwise 409 |
+| update, delete, restore on an entity whose `desired_state` is `purged` | 409. Sending purge again returns the same entity |
+| Progress, completion and failure | `state` `purging` means cleanup in progress, and it is done when `node` returns nothing. A failure keeps `purging` and retries, and the reason comes from the history query |
 | force purge | Only for vfolder, image, session and deployment. The permission is the same as purge |
 | session, deployment | A terminate request instead of the deletion lifecycle. The api changes only `desired_state` and answers 202 (BEP-1087) |
-| Owner is not `LIVE` | Creation, restore and ownership transfer of a child are rejected with 409 |
+| `desired_state` of the owner is not `ready` | Creation, restore and ownership transfer of a child are rejected with 409 |
 
 | Rule for splitting operations | Rule |
 |---|---|

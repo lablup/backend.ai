@@ -11,26 +11,27 @@ depends-on: [execution.ko.md]
 
 ### 삭제 수명의 전이
 
-![삭제 수명의 상태 전이](deletion.ko.svg)
+![삭제 수명의 요청과 상태](deletion.ko.svg)
 
-domain, project, 사용자, vfolder, image 의 삭제 수명은 `desired_state`(`ready`, `deleted`, `purged`)입니다. 시스템이 스스로 시작하는 삭제가 없어 정리 중임을 나타내는 `state` 를 두지 않고, purge 가 실패하면 `purged` 를 유지한 채 간격을 늘려 재시도합니다. row 는 worker 만 삭제합니다.
+domain, project, 사용자, vfolder, image 의 삭제 수명은 요청 `desired_state`(`ready`, `deleted`, `purged`)와 진행 `state`(`ready`, `deleted`, `purging`)입니다. worker 가 `desired_state` 를 보고 `state` 를 전이하고, purge 가 실패하면 `purging` 을 유지한 채 간격을 늘려 재시도합니다. row 는 worker 만 삭제합니다.
 
-| `desired_state` 의 변경 | 기록 |
+| 변경 | 기록 |
 |---|---|
-| `ready` ↔ `deleted` | api. delete, restore 요청 안에서 끝남 |
-| `deleted` → `purged` | api. purge 요청. 되돌릴 수 없고 다시 요청하면 같은 엔티티 |
-| `ready`, `deleted` → `purged` | worker. 소유자 purge 의 하위 |
-| `purged` 인 row 의 삭제 | worker |
+| `desired_state` 의 `ready` ↔ `deleted` | api. delete, restore 요청 |
+| `desired_state` 의 `deleted` → `purged` | api. purge 요청. 되돌릴 수 없고 다시 요청하면 같은 엔티티 |
+| `desired_state` 의 `ready`, `deleted` → `purged` | worker. 소유자 purge 의 하위 |
+| `state` 의 `ready` ↔ `deleted` | worker. `desired_state` 를 따름. vfolder 는 `failed` 에서도 `deleted` 로 전이하고 restore 하면 삭제 전 값으로 돌아감 |
+| `state` 의 `ready`, `deleted` → `purging`, row 삭제 | worker. 정리를 시작하면 `purging`, 정리가 끝나면 row 삭제. 소유자 purge 의 하위나 `deleted` 를 따라가기 전의 purge 는 `ready`(vfolder 는 `failed` 도)에서 바로 전이 |
 
 | 항목 | 규칙 |
 |---|---|
 | `deleted_at` | `desired_state` 와 같은 update 에서 기록. CHECK 로 `ready` 이면 NULL, 그 밖은 NOT NULL. 기본 목록은 `deleted_at IS NULL` 인 row |
 | 강제 purge | `force_requested_at` 을 함께 씀 |
-| 오래 걸리는 purge | `purged` 부분 index 로 조회하고, 시도 횟수와 경과 시간을 지표로 내보냄 |
-| role, role preset, artifact | 외부 정리가 없어 purge 가 요청 안에서 row 를 삭제. `desired_state` 는 `ready`, `deleted` |
+| 오래 걸리는 purge | `purging` 부분 index 로 조회하고, 시도 횟수와 경과 시간을 지표로 내보냄 |
+| role, role preset, artifact | 외부 정리가 없어 purge 가 요청 안에서 row 를 삭제. `desired_state` 는 `ready`, `deleted` 이고 `state` 없음 |
 | keypair, 자원 그룹, container registry | `desired_state` 없음. soft delete 없이 purge |
 
-기각한 대안: `purge_status` 와 `purge_failed` 상태. 한 축의 값이 column 둘로 나뉘고, Kubernetes 의 Namespace 도 실패를 phase 가 아닌 condition 으로 둡니다.
+기각한 대안: `desired_state` 만 두는 방식. worker 가 정리를 시작하지 않은 경우와 정리 중인 경우를 구분하지 못합니다. Kubernetes 의 Namespace 도 삭제 요청 후 phase 를 `Terminating` 으로 두고, 실패는 phase 가 아닌 condition 으로 둡니다.
 
 ### 업무 상태와 속성
 
@@ -41,7 +42,7 @@ domain, project, 사용자, vfolder, image 의 삭제 수명은 `desired_state`(
 | 엔티티 | 규칙 |
 |---|---|
 | 사용자 | 비활성 여부와 이메일 확인은 속성. `desired_state` 가 `ready` 이고 활성이며 이메일을 확인한 경우만 로그인 |
-| vfolder 의 생성 | `state`: api 는 `creating` 을 기록하고 worker 가 storage 에 만들거나 복제해 `ready`, `failed` 로 전이 |
+| vfolder 의 생성 | `state`: api 는 `creating` 을 기록하고 worker 가 storage 에 만들거나 복제해 `ready`, `failed` 로 전이. 삭제 수명의 `deleted`, `purging` 은 다른 엔티티와 같음 |
 | vfolder 의 delete | `state` 가 `ready`, `failed` 인 경우만 받음. mount 나 clone 중에는 409 |
 | image | registry 존재 여부를 상태로 두지 않음 |
 
@@ -49,7 +50,7 @@ domain, project, 사용자, vfolder, image 의 삭제 수명은 `desired_state`(
 
 ![purge 의 정리 순서](purging.ko.svg)
 
-worker 는 하위를 직접 삭제하지 않고 하위의 `desired_state` 를 `purged` 나 `terminated` 로 변경합니다. 남은 하위가 없으면 연결 row, 권한 node 와 역할, 재시도 기록, 자기 row 를 한 트랜잭션에서 삭제합니다.
+worker 는 `state` 를 `purging` 으로 전이한 후 하위를 직접 삭제하지 않고 하위의 `desired_state` 를 `purged` 나 `terminated` 로 변경합니다. 남은 하위가 없으면 연결 row, 권한 node 와 역할, 재시도 기록, 자기 row 를 한 트랜잭션에서 삭제합니다.
 
 | 엔티티 | 정리 순서 |
 |---|---|
