@@ -27,6 +27,12 @@ func TestCheckGQLOneOfTags(t *testing.T) {
 			"",
 		},
 		{
+			"a tag that spells the schema name instead of the Go name",
+			"  createdAt: String @goTag(key: \"validate\", value: \"required_without_all=name,excluded_with=name\")\n" +
+				"  name: String @goTag(key: \"validate\", value: \"required_without_all=createdAt,excluded_with=createdAt\")\n",
+			"Thing.createdAt: `required_without_all` lists [name] but the Go names of the other fields are [Name]",
+		},
+		{
 			"a field without a tag",
 			"  a: String @goTag(key: \"validate\", value: \"required_without_all=B,excluded_with=B\")\n  b: String\n",
 			"Thing.b: a field of an exactly-one input needs `required_without_all=<the other fields>`",
@@ -36,7 +42,7 @@ func TestCheckGQLOneOfTags(t *testing.T) {
 			"  a: String @goTag(key: \"validate\", value: \"required_without_all=B,excluded_with=B\")\n" +
 				"  b: String @goTag(key: \"validate\", value: \"required_without_all=A,excluded_with=A\")\n" +
 				"  c: String @goTag(key: \"validate\", value: \"required_without_all=A B,excluded_with=A B\")\n",
-			"Thing.a: `required_without_all` lists [B] but the other fields are [b c]",
+			"Thing.a: `required_without_all` lists [B] but the Go names of the other fields are [B C]",
 		},
 		{
 			"excluded_with missing",
@@ -104,8 +110,9 @@ func TestCheckRESTOneOfTags(t *testing.T) {
 		want   string
 	}{
 		{"every property names the others", both, prop("created_at", "Name") + prop("name", "CreatedAt"), ""},
+		{"a tag that spells the schema name instead of the Go name", both, prop("created_at", "name") + prop("name", "created_at"), "Order.created_at: `required_without_all` lists [name] but the Go names of the other fields are [Name]"},
 		{"a property without a tag", both, prop("created_at", "Name") + "        name:\n          type: string\n", "Order.name: a field of an exactly-one input needs `required_without_all=<the other fields>`"},
-		{"a property added after the tags were written", both, prop("created_at", "Name") + prop("name", "CreatedAt") + prop("size", "CreatedAt Name"), "Order.created_at: `required_without_all` lists [Name] but the other fields are [name size]"},
+		{"a property added after the tags were written", both, prop("created_at", "Name") + prop("name", "CreatedAt") + prop("size", "CreatedAt Name"), "Order.created_at: `required_without_all` lists [Name] but the Go names of the other fields are [Name Size]"},
 		{"maxProperties without minProperties", "      maxProperties: 1\n", prop("created_at", "Name") + prop("name", "CreatedAt"), "needs minProperties: 1"},
 		{"an object that is not exactly-one is not checked", "", "        name:\n          type: string\n", ""},
 	}

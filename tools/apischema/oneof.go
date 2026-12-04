@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/99designs/gqlgen/codegen/templates"
+	"github.com/oapi-codegen/oapi-codegen/v2/pkg/codegen"
 )
 
 // An exactly-one input is a GraphQL input with `@oneOf`, or a request schema with
@@ -21,10 +24,14 @@ type oneOfField struct {
 	tag  string
 }
 
-// goKey makes a schema name (`createdAt`, `created_at`) comparable with the Go field name
-// the generator makes of it (`CreatedAt`).
-func goKey(name string) string {
-	return strings.ToLower(strings.ReplaceAll(name, "_", ""))
+// goName returns the name of the Go field the generator makes of a schema name: gqlgen
+// (`templates.ToGo`) for GraphQL and oapi-codegen (`codegen.SchemaNameToTypeName`) for
+// OpenAPI. The validator finds a field by this exact name, so a tag lists it as it is.
+func goName(lang, name string) string {
+	if lang == "graphql" {
+		return templates.ToGo(name)
+	}
+	return codegen.SchemaNameToTypeName(name)
 }
 
 // tagRuleParams returns the space separated parameters of a rule of a validate tag.
@@ -52,7 +59,7 @@ func oneOfProblems(lang, where string, fields []oneOfField) []string {
 		}
 		slices.Sort(names)
 		for _, n := range names {
-			others = append(others, goKey(n))
+			others = append(others, goName(lang, n))
 		}
 		slices.Sort(others)
 		label := fmt.Sprintf("%s: %s.%s", lang, where, f.name)
@@ -68,13 +75,9 @@ func oneOfProblems(lang, where string, fields []oneOfField) []string {
 				out = append(out, fmt.Sprintf("%s: a field of an exactly-one input needs `%s=<the other fields>` in the %s tag", label, rule, tagKey))
 				continue
 			}
-			got := make([]string, len(params))
-			for i, p := range params {
-				got[i] = goKey(p)
-			}
-			slices.Sort(got)
+			got := slices.Sorted(slices.Values(params))
 			if !slices.Equal(got, others) {
-				out = append(out, fmt.Sprintf("%s: `%s` lists [%s] but the other fields are [%s]", label, rule, strings.Join(params, " "), strings.Join(names, " ")))
+				out = append(out, fmt.Sprintf("%s: `%s` lists [%s] but the Go names of the other fields are [%s]", label, rule, strings.Join(params, " "), strings.Join(others, " ")))
 			}
 		}
 	}

@@ -127,8 +127,8 @@ type AdminSearchDomainsInput struct {
 	// Offset The number of rows to skip.
 	Offset *int `json:"offset,omitempty"`
 
-	// OrderBy Order of the result, the first key first. An empty list is the default order.
-	OrderBy *[]DomainOrderBy `json:"order_by,omitempty" validate:"omitnil,dive"`
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]DomainOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // CreateDomainInput defines model for CreateDomainInput.
