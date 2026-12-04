@@ -203,6 +203,27 @@ class TestListHostsAction:
         assert "proxy2:volume2" not in result.allowed
         mock_vfolder_repository.get_allowed_hosts_for_listing.assert_awaited_once()
 
+    async def test_superadmin_flag_reaches_the_repository(
+        self,
+        vfolder_service: VFolderService,
+        mock_vfolder_repository: MagicMock,
+        user_uuid: uuid.UUID,
+    ) -> None:
+        mock_vfolder_repository.get_allowed_hosts_for_listing = AsyncMock(
+            return_value=VFolderHostPermissionMap()
+        )
+        action = SearchHostsAction(
+            user_uuid=user_uuid,
+            domain_name="default",
+            group_id=uuid.uuid4(),
+            resource_policy={},
+            is_superadmin=True,
+        )
+        await vfolder_service.list_hosts(action)
+
+        kwargs = mock_vfolder_repository.get_allowed_hosts_for_listing.call_args.kwargs
+        assert kwargs["is_superadmin"] is True
+
     async def test_volume_info_includes_backend_capabilities_usage(
         self,
         vfolder_service: VFolderService,

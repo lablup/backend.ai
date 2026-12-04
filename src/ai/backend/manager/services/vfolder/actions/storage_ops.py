@@ -150,6 +150,7 @@ class SearchHostsAction(VFolderScopeAction):
     domain_name: str
     group_id: uuid.UUID | None
     resource_policy: Mapping[str, Any]
+    is_superadmin: bool = False
 
     @override
     def scope_targets(self) -> Sequence[EntityIdentifier]:

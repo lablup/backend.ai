@@ -70,6 +70,7 @@ from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.models.vfolder.creators import (
     PersonalVFolderCreator,
+    ProjectVFolderCreator,
     UnmanagedVFolderMixin,
     VFolderBaseCreator,
 )
@@ -295,6 +296,12 @@ class VFolderService:
             creator_host_settled := action.creator,
             host=await self._resolve_host(creator_host_settled.host),
         )
+        if isinstance(creator, ProjectVFolderCreator):
+            # The folder is recorded in the project's domain, not the caller's.
+            creator = replace(
+                creator,
+                domain_name=await self._vfolder_repository.get_project_domain_name(creator.project),
+            )
         await self._check_ownership_allowed(
             "user" if isinstance(creator, PersonalVFolderCreator) else "group"
         )
@@ -723,6 +730,7 @@ class VFolderService:
             group_id=action.group_id,
             resource_policy=action.resource_policy,
             allowed_vfolder_types=list(allowed_vfolder_types),
+            is_superadmin=action.is_superadmin,
         )
         all_volumes = await self._storage_manager.get_all_volumes()
         all_hosts = {
