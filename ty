@@ -1,0 +1,18 @@
+#! /bin/bash
+# Run the ty that the `typecheck` group of pyproject.toml pins, from dist/lint-venv.
+# Installs it there first when it is missing or another version.
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+TY="$ROOT/dist/lint-venv/bin/ty"
+WANT=$(python3 -I -c 'import re,sys;m=re.search(r"\"ty==([^\"]+)\"", open(sys.argv[1]).read());print(m.group(1) if m else sys.exit(1))' "$ROOT/pyproject.toml")
+if [ $? -ne 0 ]; then
+  >&2 echo "Could not read the ty version from the typecheck group of pyproject.toml"
+  exit 1
+fi
+HAVE=$("$TY" --version 2>/dev/null | cut -d' ' -f2)
+if [ "$HAVE" != "$WANT" ]; then
+  >&2 echo "Installing ty $WANT into dist/lint-venv"
+  uv venv -q --allow-existing "$ROOT/dist/lint-venv" \
+    && uv pip install -q --reinstall-package ty --python "$ROOT/dist/lint-venv" --group "$ROOT/pyproject.toml:typecheck" \
+    || exit 1
+fi
+exec "$TY" "$@"

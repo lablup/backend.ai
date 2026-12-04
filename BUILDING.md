@@ -108,9 +108,8 @@ dist/lint-venv/bin/flake8
 # Check the visibility rules
 pants lint --changed-since=HEAD~1
 
-# Type check (ty from the `typecheck` group of pyproject.toml)
-uv pip install --python dist/lint-venv --group pyproject.toml:typecheck
-dist/lint-venv/bin/ty check
+# Type check (./ty installs the ty of the `typecheck` group of pyproject.toml into dist/lint-venv)
+./ty check
 # The same check through Pants (the `ty_check` plugin of tools/pants-plugins), slower
 pants check ::
 
@@ -148,6 +147,9 @@ pants export --resolve=python-default
 
 # Execute Python module in project virtualenv
 ./py -m {module}
+
+# Run the pinned ty
+./ty check
 ```
 
 See `.claude/skills/cli-executor/SKILL.md` for detailed operations.
