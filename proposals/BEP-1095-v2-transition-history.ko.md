@@ -28,8 +28,8 @@ v2 의 모든 엔티티와 field 가 요청과 상태의 변경을 공통 table 
 
 | 엔티티, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, 사용자, image | `ready`, `deleted`, `purged` | 없음 |
-| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed` |
+| domain, project, 사용자, image | `ready`, `deleted`, `purged` | `ready`, `deleted`, `purging` |
+| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed`, `deleted`, `purging` |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | 없음. session 을 따름 | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |
 | deployment | `ready`, `terminated` | `pending`, `deploying`, `rolling_back`, `ready`, `terminating`, `terminated` |
@@ -38,7 +38,7 @@ v2 의 모든 엔티티와 field 가 요청과 상태의 변경을 공통 table 
 
 | `state` 의 값을 두는 기준 | 예 |
 |---|---|
-| 되돌릴 수 없는 작업을 시작함 | `terminating`, `stopping` |
+| 되돌릴 수 없는 작업을 시작함 | `terminating`, `stopping`, `purging` |
 | 오래 머물고 사용자가 알아야 함 | `preparing`, `creating`, `deploying` |
 | 요청이 아니라 시스템이 시작함 | 선점의 `stopping`, 커널 종료의 `terminating` |
 | 결정이나 자원 점유가 달라짐 | `reserved`, `rolling_back` |

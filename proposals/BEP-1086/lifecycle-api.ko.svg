@@ -25,7 +25,7 @@
 <rect class="box" x="30" y="200" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">완료 확인</text>
 <text class="s" x="340.0" y="239.0" text-anchor="middle">node 조회가 없음을 반환하면 끝, 실패는 history 로 조회</text>
-<text class="s" x="340.0" y="257.0" text-anchor="middle">실패하면 purged 를 유지하고 재시도</text>
+<text class="s" x="340.0" y="257.0" text-anchor="middle">실패하면 purging 을 유지하고 재시도</text>
 <rect class="ext" x="30" y="290" width="620" height="50" rx="10"/>
 <text class="t" x="340.0" y="310.0" text-anchor="middle">purge 를 받는 조건</text>
 <text class="s" x="340.0" y="328.0" text-anchor="middle">soft delete 한 엔티티만 받고 그 밖은 409</text>

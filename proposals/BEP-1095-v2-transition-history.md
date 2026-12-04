@@ -37,8 +37,8 @@ The request is the `desired_state` column and the actual progress is the `state`
 
 | Entity, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, user, image | `ready`, `deleted`, `purged` | None |
-| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed` |
+| domain, project, user, image | `ready`, `deleted`, `purged` | `ready`, `deleted`, `purging` |
+| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed`, `deleted`, `purging` |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | None. Follows the session | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |
 | deployment | `ready`, `terminated` | `pending`, `deploying`, `rolling_back`, `ready`, `terminating`, `terminated` |
@@ -47,7 +47,7 @@ The request is the `desired_state` column and the actual progress is the `state`
 
 | Criterion for a value of `state` | Example |
 |---|---|
-| An irreversible task has started | `terminating`, `stopping` |
+| An irreversible task has started | `terminating`, `stopping`, `purging` |
 | Stays long and the user needs to know | `preparing`, `creating`, `deploying` |
 | Started by the system, not by a request | `stopping` of preemption, `terminating` of a kernel termination |
 | A decision or resource occupation differs | `reserved`, `rolling_back` |

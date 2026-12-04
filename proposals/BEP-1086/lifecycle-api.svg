@@ -25,7 +25,7 @@
 <rect class="box" x="30" y="200" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">Completion check</text>
 <text class="s" x="340.0" y="239.0" text-anchor="middle">Done when node returns nothing, failures from history</text>
-<text class="s" x="340.0" y="257.0" text-anchor="middle">On failure, keeps purged and retries</text>
+<text class="s" x="340.0" y="257.0" text-anchor="middle">On failure, keeps purging and retries</text>
 <rect class="ext" x="30" y="290" width="620" height="50" rx="10"/>
 <text class="t" x="340.0" y="310.0" text-anchor="middle">Condition to accept purge</text>
 <text class="s" x="340.0" y="328.0" text-anchor="middle">Only a soft-deleted entity, otherwise 409</text>

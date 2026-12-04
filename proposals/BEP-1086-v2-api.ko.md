@@ -78,7 +78,7 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 |---|---|
 | 필드 | `modifiedAt` 은 `updatedAt`, 동작의 시각은 `<동작>At`. 사용하지 않는 필드는 새 타입에서 빼고 남길 필드는 스키마 PR 에서 하나씩 확인. 새 GQL 항목의 설명은 `Added in 27.01.0` |
 | 상태 이름 | 새 API 의 필드는 `desiredState`(조회 전용)와 `state`, enum 은 `<X>DesiredState`, `<X>State`. 기존 API 의 `status` 는 유지하고 값은 변환해 제공 |
-| 기존 비활성 row | `is_active = false` 인 domain 은 `desired_state = deleted`, `deleted_at` 은 migration 시각. 자동 purge 없음 |
+| 기존 비활성 row | `is_active = false` 인 domain 은 `desired_state`, `state` 가 `deleted`, `deleted_at` 은 migration 시각. 자동 purge 없음 |
 | 커널 id | 다시 실행할 때 새 커널 id 를 만듦(Python 은 같은 row 를 `pending` 으로 되돌림). session 의 커널 목록은 기본으로 현재 커널만 반환 |
 | 이름을 참조하는 column | 엔티티 id 로 변경. 변경 전에는 soft delete 한 엔티티의 이름도 다시 사용하지 못함 |
 | 기존 history table 5개 | 시작 후 최근 180일을 나눠 복사(BEP-1095) |

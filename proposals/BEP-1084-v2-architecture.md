@@ -103,7 +103,7 @@ The Manager DB is the only source of truth, and entities are split into reversib
 | Observation | Values sent by Kubernetes, the agent and Storage Proxy. One `runtime_objects` row per external object (the mapping of the external object to its target and the latest observed values), and `runtime_observations` accumulates when the observed state changes. Written by the report receipt path of the api (BEP-1087) |
 | Retry | The attempt count and the next attempt time are stored and not exposed by the API. The storage location is left to the implementation |
 | Transition history | The common table `transition_history` accumulates a row whenever the request or the state changes: target, previous and next state, requester, result and reason. The entity row is the reference for the current state |
-| Deletion lifecycle | `desired_state` of a resource: `ready`, `deleted`, `purged`. On `purged` the worker cleans up children and external resources and deletes the row. A failure is retried with a growing interval |
+| Deletion lifecycle | `desired_state` (`ready`, `deleted`, `purged`) and `state` (`ready`, `deleted`, `purging`) of a resource. On `purged` the worker transitions to `purging`, cleans up children and external resources and deletes the row. A failure is retried with a growing interval |
 
 | Item | Rule |
 |---|---|
