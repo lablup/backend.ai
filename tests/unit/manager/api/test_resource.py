@@ -29,6 +29,7 @@ from ai.backend.common.dto.manager.resource.request import (
     UsagePerPeriodQuery,
     WatcherAgentRequest,
 )
+from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.common.types import LegacyResourceSlotState as ResourceSlotState
 from ai.backend.common.types import SlotQuantity
 from ai.backend.manager.actions.v2.ops.result import LookupOpsResult
@@ -305,6 +306,7 @@ class TestCheckPresets:
         assert action.domain_name == "default"
         assert action.user_id == user_uuid
         assert action.group == "test-group"
+        assert action.group_id is None
         assert action.resource_group == "sg-test"
         assert action.is_superadmin is False
         assert response.status_code == HTTPStatus.OK
@@ -320,6 +322,44 @@ class TestCheckPresets:
         assert response_body["group_using"] == expected_dict
         assert response_body["group_remaining"] == expected_dict
         assert response_body["scaling_group_remaining"] == expected_dict
+
+    async def test_passes_group_id_to_action_for_a_superadmin(
+        self,
+        handler: ResourceHandler,
+        mock_processors: MagicMock,
+    ) -> None:
+        group_id = uuid.uuid4()
+        body: BodyParam[CheckPresetsRequest] = BodyParam(CheckPresetsRequest)
+        body.from_body({"scaling_group": "sg-test", "group_id": str(group_id)})
+        user_context = UserContext(
+            user_uuid=uuid.uuid4(),
+            user_email="admin@example.com",
+            user_domain="default",
+            user_role=UserRole.SUPERADMIN,
+            access_key="AKTEST",
+            is_admin=True,
+            is_superadmin=True,
+        )
+        mock_result, _ = self._create_mock_result()
+        mock_processors.resource_preset.check_presets.run = AsyncMock(return_value=mock_result)
+
+        await handler.check_presets(body, user_context)
+
+        action = mock_processors.resource_preset.check_presets.run.call_args[0][0]
+        assert action.group is None
+        assert action.group_id == group_id
+        assert action.is_superadmin is True
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"scaling_group": "sg-test"},
+            {"group": "test-group", "group_id": "00000000-0000-0000-0000-000000000001"},
+        ],
+    )
+    def test_rejects_neither_or_both_of_group_and_group_id(self, payload: dict[str, str]) -> None:
+        with pytest.raises(BackendAISchemaValidationFailed):
+            CheckPresetsRequest.model_validate(payload)
 
     async def test_converts_resource_slots_to_dict(
         self,

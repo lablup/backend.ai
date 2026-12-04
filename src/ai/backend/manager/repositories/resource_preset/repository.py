@@ -148,10 +148,11 @@ class ResourcePresetRepository:
     async def check_presets(
         self,
         user_id: UUID,
-        group: str,
+        group_name: str | None,
         domain_name: str,
         resource_group: str | None = None,
         *,
+        group_id: UUID | None = None,
         is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
@@ -166,7 +167,8 @@ class ResourcePresetRepository:
         # Get all data from DB source
         db_data = await self._db_source.check_presets_data(
             user_id,
-            group,
+            group_name,
+            group_id,
             domain_name,
             known_slot_types,
             resource_group,

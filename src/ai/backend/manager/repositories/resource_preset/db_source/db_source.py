@@ -18,6 +18,7 @@ from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.exception import InvalidAPIParameters
 from ai.backend.common.types import (
     DefaultForUnspecified,
     ResourceSlot,
@@ -264,7 +265,8 @@ class ResourcePresetDBSource:
     async def check_presets_data(
         self,
         user_id: UUID,
-        group: str,
+        group_name: str | None,
+        group_id: UUID | None,
         domain_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
@@ -275,37 +277,33 @@ class ResourcePresetDBSource:
         Fetch all data needed for checking presets from database.
         This includes resource limits, occupancy, and preset allocatability.
 
-        `group` is a project id when it parses as a UUID, otherwise a project name within
-        `domain_name`. The limits and occupancy are the found project's domain's.
+        A `group_name` is looked up in `domain_name`. A `group_id` may be in any domain,
+        and the project's domain replaces `domain_name` for the limits and occupancy.
         """
         async with self._v2_ops.read_ops() as r:
-            project_uuid: UUID | None
-            try:
-                project_uuid = UUID(group)
-            except ValueError:
-                project_uuid = None
-            if project_uuid is not None:
+            if group_id is not None:
+                project_id = ProjectID(group_id)
                 async with self._db.begin_readonly_session() as conn:
-                    found_domain = await conn.scalar(
-                        sa.select(groups.c.domain_name).where(groups.c.id == project_uuid)
+                    project_domain = await conn.scalar(
+                        sa.select(groups.c.domain_name).where(groups.c.id == group_id)
                     )
-                if found_domain is None:
-                    raise ProjectNotFound(f"Project not found (id: {group})")
-                domain_name = found_domain
-            domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
-            if domain_id is None:
-                raise DomainNotFound(f"Domain not found (name: {domain_name})")
-            if project_uuid is not None:
-                project_id = ProjectID(project_uuid)
-            else:
+                if project_domain is None:
+                    raise ProjectNotFound(f"Project not found (id: {group_id})")
+                domain_name = project_domain
+            elif group_name is not None:
                 looked_up = await r.lookup_entity_id(
                     ProjectNameInDomainLookup(
-                        domain_name=DomainName(domain_name), project_name=group
+                        domain_name=DomainName(domain_name), project_name=group_name
                     )
                 )
                 if looked_up is None:
-                    raise ProjectNotFound(f"Project not found (name: {group})")
+                    raise ProjectNotFound(f"Project not found (name: {group_name})")
                 project_id = looked_up
+            else:
+                raise InvalidAPIParameters("Give exactly one of group and group_id.")
+            domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
+            if domain_id is None:
+                raise DomainNotFound(f"Domain not found (name: {domain_name})")
             search = AllowedResourceGroupsSearch(
                 domain_id=domain_id, project_ids=[project_id], user_id=UserID(user_id)
             )
@@ -317,7 +315,6 @@ class ResourcePresetDBSource:
                 [rg.name for rg in allowed.items],
                 user_id,
                 project_id,
-                group,
                 domain_name,
                 known_slot_types,
                 resource_group,
@@ -329,7 +326,6 @@ class ResourcePresetDBSource:
         db_sess: SASession,
         user_id: UUID,
         project_id: UUID,
-        group: str,
         *,
         is_superadmin: bool,
     ) -> tuple[UUID, Mapping[str, str]]:
@@ -349,7 +345,7 @@ class ResourcePresetDBSource:
         result = await db_sess.execute(query)
         row = result.first()
         if row is None:
-            raise ProjectNotFound(f"Project not found ({group})")
+            raise ProjectNotFound(f"Project not found (id: {project_id})")
 
         return row.id, row.total_resource_slots
 
@@ -679,7 +675,6 @@ class ResourcePresetDBSource:
         allowed_resource_group_names: list[str],
         user_id: UUID,
         project_id: UUID,
-        group: str,
         domain_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
@@ -693,7 +688,7 @@ class ResourcePresetDBSource:
 
         # Get group info and resource usage
         group_id, group_resource_slots = await self._get_group_info(
-            conn, user_id, project_id, group, is_superadmin=is_superadmin
+            conn, user_id, project_id, is_superadmin=is_superadmin
         )
         group_usage = await self._get_group_resource_usage(
             conn, group_id, group_resource_slots, known_slot_types

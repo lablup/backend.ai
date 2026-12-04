@@ -676,7 +676,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=group_name,
+            group_name=group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -788,7 +788,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=group_name,
+            group_name=group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -892,7 +892,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=group_name,
+            group_name=group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1036,7 +1036,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=group_name,
+            group_name=group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1065,7 +1065,7 @@ class TestCheckPresetsOccupiedSlots:
         """
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=test_group_name,
+            group_name=test_group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1260,7 +1260,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group=test_group_name,
+            group_name=test_group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1287,7 +1287,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group=test_group_name,
+            group_name=test_group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1306,7 +1306,7 @@ class TestCheckPresetsOccupiedSlots:
         """The scheduler applies no user quota when the user has no default keypair."""
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group=test_group_name,
+            group_name=test_group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1341,7 +1341,7 @@ class TestCheckPresetsOccupiedSlots:
         """A user of the other domain who is not a member of the project."""
         return await self._create_user(db_with_cleanup, foreign_domain, test_resource_policy_name)
 
-    async def test_superadmin_checks_a_project_id_in_another_domain_without_membership(
+    async def test_superadmin_checks_a_group_id_in_another_domain_without_membership(
         self,
         repository: ResourcePresetRepository,
         foreign_domain: DomainFixtureData,
@@ -1352,7 +1352,8 @@ class TestCheckPresetsOccupiedSlots:
         """Limits and allowed resource groups come from the project and its domain."""
         result = await repository.check_presets(
             user_id=foreign_user,
-            group=str(test_group_id),
+            group_name=None,
+            group_id=test_group_id,
             domain_name=foreign_domain.domain_name,
             resource_group=test_scaling_group_name,
             is_superadmin=True,
@@ -1373,7 +1374,7 @@ class TestCheckPresetsOccupiedSlots:
         with pytest.raises(ProjectNotFound):
             await repository.check_presets(
                 user_id=foreign_user,
-                group=test_group_name,
+                group_name=test_group_name,
                 domain_name=foreign_domain.domain_name,
                 resource_group=test_scaling_group_name,
                 is_superadmin=True,
@@ -1389,7 +1390,7 @@ class TestCheckPresetsOccupiedSlots:
     ) -> None:
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group=test_group_name,
+            group_name=test_group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
@@ -1397,7 +1398,7 @@ class TestCheckPresetsOccupiedSlots:
         assert _qty(result.group_limits, "cpu") == Decimal("500")
         assert list(result.resource_groups) == [test_scaling_group_name]
 
-    async def test_user_cannot_check_a_project_id_without_membership(
+    async def test_user_cannot_check_a_group_id_without_membership(
         self,
         repository: ResourcePresetRepository,
         foreign_domain: DomainFixtureData,
@@ -1408,7 +1409,8 @@ class TestCheckPresetsOccupiedSlots:
         with pytest.raises(ProjectNotFound):
             await repository.check_presets(
                 user_id=foreign_user,
-                group=str(test_group_id),
+                group_name=None,
+                group_id=test_group_id,
                 domain_name=foreign_domain.domain_name,
                 resource_group=test_scaling_group_name,
             )
@@ -1818,7 +1820,7 @@ class TestCheckPresetsZeroValues:
 
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group=group_name,
+            group_name=group_name,
             domain_name=test_domain.domain_name,
             resource_group=test_scaling_group_name,
         )
