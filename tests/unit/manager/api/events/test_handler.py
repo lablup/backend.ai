@@ -174,6 +174,7 @@ class TestPushSessionEventsGroupName:
         group_name: str,
     ) -> MagicMock:
         events_service = MagicMock()
+        events_service.create_session_propagator.return_value.close = AsyncMock()
         handler = EventsHandler(
             private_ctx=PrivateContext(),
             events_service=events_service,
