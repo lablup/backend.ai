@@ -10,8 +10,8 @@ Scenario: incomplete 2 / 12
   - admin_effective_allocation_resolved: success absent · rejection absent (scope, single_entity): SCENARIO-GAP
   - check_preset_availability: success present 1 · rejection present 1 (scope)
   - check_preset_availability_for_current_user: success present 1 · rejection present 1 (scope, single_entity)
-  - effective_allocation: success present 3 · rejection present 1 (public, scope)
-  - effective_allocation_for_current_user: success present 1 · rejection present 1 (public, scope, single_entity)
+  - effective_allocation: success present 3 · rejection present 1 (scope)
+  - effective_allocation_for_current_user: success present 1 · rejection present 1 (scope, single_entity)
   - my_concurrency: success present 1 · rejection present 1 (single_entity)
   - my_keypair_usage: success present 1 · rejection present 1 (single_entity)
   - my_user_usage: success present 1 · rejection present 1 (single_entity)

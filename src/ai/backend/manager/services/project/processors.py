@@ -2,10 +2,7 @@ from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.manager.actions.registry.group import ProcessorGroup
 from ai.backend.manager.actions.registry.relation import RelationGroup
 from ai.backend.manager.actions.v2.bulk.partial_processor import PartialBulkActionProcessor
-from ai.backend.manager.actions.v2.global_scope.processor import (
-    GlobalActionProcessor,
-    PublicActionProcessor,
-)
+from ai.backend.manager.actions.v2.global_scope.processor import GlobalActionProcessor
 from ai.backend.manager.actions.v2.lookup.processor import LookupActionProcessor
 from ai.backend.manager.actions.v2.ops.result import (
     BatchOpsResult,
@@ -29,10 +26,6 @@ from ai.backend.manager.services.project.actions.clear_default_registry import (
 )
 from ai.backend.manager.services.project.actions.create_project import CreateProjectAction
 from ai.backend.manager.services.project.actions.delete_project import DeleteProjectAction
-from ai.backend.manager.services.project.actions.get_project_domain import (
-    PublicGetProjectDomainAction,
-    PublicGetProjectDomainActionResult,
-)
 from ai.backend.manager.services.project.actions.lookup import LookupProjectAction
 from ai.backend.manager.services.project.actions.partial_bulk_delete_projects import (
     PartialBulkDeleteProjectsAction,
@@ -99,9 +92,6 @@ class ProjectProcessors:
     partial_bulk_update: PartialBulkActionProcessor[PartialBulkUpdateProjectsAction, ProjectData]
     partial_bulk_delete: PartialBulkActionProcessor[PartialBulkDeleteProjectsAction, ProjectData]
     partial_bulk_restore: PartialBulkActionProcessor[PartialBulkRestoreProjectsAction, ProjectData]
-    public_get_project_domain: PublicActionProcessor[
-        PublicGetProjectDomainAction, PublicGetProjectDomainActionResult
-    ]
     usage_per_month: GlobalActionProcessor[UsagePerMonthAction, UsagePerMonthActionResult]
     usage_per_period: GlobalActionProcessor[UsagePerPeriodAction, UsagePerPeriodActionResult]
 
@@ -135,9 +125,6 @@ class ProjectProcessors:
         )
         self.partial_bulk_delete = group.partial_bulk_delete_ops(PartialBulkDeleteProjectsAction)
         self.partial_bulk_restore = group.partial_bulk_restore_ops(PartialBulkRestoreProjectsAction)
-        self.public_get_project_domain = group.public(
-            PublicGetProjectDomainAction, group_service.get_project_domain
-        )
         self.usage_per_month = group.global_scope(
             UsagePerMonthAction, group_service.usage_per_month
         )

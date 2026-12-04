@@ -8,38 +8,23 @@ from uuid import uuid4
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user_context
-from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.common.data.user.types import UserData, UserRole
-from ai.backend.common.dto.manager.v2.resource_allocation.request import (
-    EffectiveResourceAllocationInput,
+from ai.backend.common.data.user.types import UserRole
+from ai.backend.common.dto.manager.scaling_group.request import (
+    ListScalingGroupsRequest,
+    WsproxyVersionQueryParam,
 )
-from ai.backend.manager.actions.v2.ops.result import LookupOpsResult
-from ai.backend.manager.api.adapters.resource_allocation import adapter as adapter_module
-from ai.backend.manager.api.adapters.resource_allocation.adapter import (
-    ResourceAllocationAdapter,
-)
+from ai.backend.common.exception import BackendAISchemaValidationFailed
+from ai.backend.manager.actions.v2.ops.result import EntityOpsResult, LookupOpsResult
 from ai.backend.manager.api.rest.resource_group.handler import ResourceGroupHandler
 from ai.backend.manager.dto.context import UserContext
 from ai.backend.manager.models.resource_group.scopes import DomainResourceGroupTarget
-from ai.backend.manager.services.project.actions.get_project_domain import (
-    PublicGetProjectDomainActionResult,
-)
 
 PROJECT_ID = ProjectID(uuid4())
 DEFAULT_DOMAIN = DomainID(uuid4())
 FRONTEND_DOMAIN = DomainID(uuid4())
 DOMAIN_IDS = {"default": DEFAULT_DOMAIN, "frontend": FRONTEND_DOMAIN}
-
-
-def _project_processors(project_domain: str) -> MagicMock:
-    project = MagicMock()
-    project.public_get_project_domain.run = AsyncMock(
-        return_value=PublicGetProjectDomainActionResult(domain_name=DomainName(project_domain))
-    )
-    project.lookup.run = AsyncMock(return_value=LookupOpsResult(resolved_entity_id=PROJECT_ID))
-    return project
 
 
 def _handler(project_domain: str) -> tuple[ResourceGroupHandler, MagicMock, MagicMock, MagicMock]:
@@ -52,7 +37,11 @@ def _handler(project_domain: str) -> tuple[ResourceGroupHandler, MagicMock, Magi
 
     domain = MagicMock()
     domain.lookup_name.run = AsyncMock(side_effect=lookup_domain)
-    project = _project_processors(project_domain)
+    project = MagicMock()
+    project.get_project.run = AsyncMock(
+        return_value=EntityOpsResult(data=MagicMock(domain_name=project_domain))
+    )
+    project.lookup.run = AsyncMock(return_value=LookupOpsResult(resolved_entity_id=PROJECT_ID))
     handler = ResourceGroupHandler(resource_group=resource_group, domain=domain, project=project)
     return handler, resource_group, domain, project
 
@@ -74,34 +63,34 @@ def _domain_ids(targets: Any) -> list[DomainID]:
 
 
 class TestListAvailableResourceGroups:
-    @pytest.mark.parametrize("group", [str(PROJECT_ID), "proj"])
-    async def test_superadmin_reads_in_the_project_domain(self, group: str) -> None:
-        handler, resource_group, domain, _ = _handler(project_domain="frontend")
+    async def test_group_id_reads_in_the_project_domain(self) -> None:
+        handler, resource_group, domain, project = _handler(project_domain="frontend")
         await handler.list_available_sgroups(
-            MagicMock(parsed=MagicMock(group=group)),
+            MagicMock(parsed=MagicMock(group=None, group_id=PROJECT_ID)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.scoped_search_resource_groups.run.call_args.args[0]
         assert _domain_ids(action.searcher.scopes) == [FRONTEND_DOMAIN]
-        looked_up = [call.args[0].name for call in domain.lookup_name.run.call_args_list]
-        assert looked_up == ["frontend"]
+        assert [c.args[0].name for c in domain.lookup_name.run.call_args_list] == ["frontend"]
+        project.lookup.run.assert_not_called()
 
-    async def test_user_in_the_project_domain_reads_in_their_domain(self) -> None:
-        handler, resource_group, _, _ = _handler(project_domain="default")
+    async def test_group_name_reads_in_the_caller_domain(self) -> None:
+        handler, resource_group, _, project = _handler(project_domain="frontend")
         await handler.list_available_sgroups(
-            MagicMock(parsed=MagicMock(group=str(PROJECT_ID))),
+            MagicMock(parsed=MagicMock(group="proj", group_id=None)),
             _context(domain="default", is_admin=False),
         )
         action = resource_group.scoped_search_resource_groups.run.call_args.args[0]
         assert _domain_ids(action.searcher.scopes) == [DEFAULT_DOMAIN]
+        project.get_project.run.assert_not_called()
 
 
 class TestWsproxyVersion:
-    async def test_project_domain_decides_the_domain_target(self) -> None:
+    async def test_group_id_decides_the_domain_target(self) -> None:
         handler, resource_group, _, _ = _handler(project_domain="frontend")
         await handler.get_wsproxy_version(
             MagicMock(parsed=MagicMock(scaling_group="rg")),
-            MagicMock(parsed=MagicMock(group=str(PROJECT_ID))),
+            MagicMock(parsed=MagicMock(group=None, group_id=PROJECT_ID)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
@@ -111,44 +100,31 @@ class TestWsproxyVersion:
         handler, resource_group, _, project = _handler(project_domain="frontend")
         await handler.get_wsproxy_version(
             MagicMock(parsed=MagicMock(scaling_group="rg")),
-            MagicMock(parsed=MagicMock(group=None)),
+            MagicMock(parsed=MagicMock(group=None, group_id=None)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
         assert _domain_ids(action.targets) == [DEFAULT_DOMAIN]
-        project.public_get_project_domain.run.assert_not_called()
+        project.get_project.run.assert_not_called()
 
 
-def _caller(domain: str) -> UserData:
-    return UserData(
-        user_id=uuid4(),
-        is_authorized=True,
-        is_admin=True,
-        is_superadmin=True,
-        role=UserRole.SUPERADMIN,
-        domain_name=domain,
-        domain_id=DOMAIN_IDS[domain],
+class TestProjectReferenceInput:
+    @pytest.mark.parametrize(
+        "payload",
+        [{}, {"group": "proj", "group_id": str(PROJECT_ID)}],
     )
+    def test_list_requires_exactly_one_of_group_and_group_id(self, payload: dict[str, str]) -> None:
+        with pytest.raises(BackendAISchemaValidationFailed):
+            ListScalingGroupsRequest.model_validate(payload)
 
+    def test_wsproxy_rejects_both_of_group_and_group_id(self) -> None:
+        with pytest.raises(BackendAISchemaValidationFailed):
+            WsproxyVersionQueryParam.model_validate({
+                "group": "proj",
+                "group_id": str(PROJECT_ID),
+            })
 
-class TestEffectiveAllocationDomain:
-    @pytest.mark.parametrize("project_domain", ["frontend", "default"])
-    async def test_allocation_reads_the_project_domain(
-        self, project_domain: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(adapter_module, "_allocation_to_payload", MagicMock())
-        session = MagicMock()
-        session.resource_allocation.get_effective_allocation.run = AsyncMock(
-            return_value=MagicMock(allocation=MagicMock())
-        )
-        adapter = ResourceAllocationAdapter(
-            session, MagicMock(), _project_processors(project_domain), None
-        )
-        with with_user_context(_caller("default")):
-            await adapter.effective_allocation(
-                EffectiveResourceAllocationInput(project_id=PROJECT_ID, resource_group_name="rg"),
-                access_key="AKIA",
-                resource_policy={},
-            )
-        action = session.resource_allocation.get_effective_allocation.run.call_args.args[0]
-        assert action.domain_name == project_domain
+    def test_wsproxy_allows_neither(self) -> None:
+        params = WsproxyVersionQueryParam.model_validate({})
+        assert params.group is None
+        assert params.group_id is None

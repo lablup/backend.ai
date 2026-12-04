@@ -8,7 +8,6 @@ from uuid import UUID
 from dateutil.relativedelta import relativedelta
 
 from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
-from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.exception import (
     InvalidAPIParameters,
 )
@@ -34,10 +33,6 @@ from ai.backend.manager.services.project.actions.clear_default_registry import (
     ClearProjectDefaultRegistryActionResult,
 )
 from ai.backend.manager.services.project.actions.create_project import CreateProjectAction
-from ai.backend.manager.services.project.actions.get_project_domain import (
-    PublicGetProjectDomainAction,
-    PublicGetProjectDomainActionResult,
-)
 from ai.backend.manager.services.project.actions.partial_bulk_update_projects import (
     PartialBulkUpdateProjectsAction,
 )
@@ -159,12 +154,6 @@ class ProjectService:
         return total_groups
 
     # group (or all the groups)
-    async def get_project_domain(
-        self, action: PublicGetProjectDomainAction
-    ) -> PublicGetProjectDomainActionResult:
-        domain_name = await self._group_repository.get_project_domain_name(action.project_id)
-        return PublicGetProjectDomainActionResult(domain_name=DomainName(domain_name))
-
     async def usage_per_month(self, action: UsagePerMonthAction) -> UsagePerMonthActionResult:
         month = action.month
         local_tz = self._config_provider.config.system.timezone
