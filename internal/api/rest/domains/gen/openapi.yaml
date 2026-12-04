@@ -135,6 +135,8 @@ components:
         name:
           description: Domain name, unique across the system.
           type: string
+        state:
+          $ref: '#/components/schemas/DomainState'
         updated_at:
           description: Time the domain was last updated.
           format: date-time
@@ -144,6 +146,7 @@ components:
         - name
         - is_default
         - desired_state
+        - state
         - created_at
         - updated_at
       type: object
@@ -186,6 +189,13 @@ components:
         - items
         - total_count
       type: object
+    DomainState:
+      description: 'The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).'
+      enum:
+        - ready
+        - deleted
+        - purging
+      type: string
     FieldError:
       description: An input field that broke a rule.
       properties:
@@ -245,7 +255,7 @@ components:
             $ref: '#/components/schemas/PartialBulkFailure'
           type: array
         successes:
-          description: The domains processed, as they stand after the request. After a purge request desired_state is purged.
+          description: The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
           items:
             $ref: '#/components/schemas/Domain'
           type: array
@@ -700,7 +710,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is taken, or the purge of the domain is in progress.
+          description: The name is taken, or the desired_state of the domain is purged.
       summary: Update a domain. A field left out stays as it is.
       tags:
         - domains
@@ -738,8 +748,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The purge of the domain is in progress.
-      summary: Soft delete a domain.
+          description: The desired_state of the domain is purged.
+      summary: Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
       tags:
         - domains
   /v2/domains/{domain_id}/restore:
@@ -776,8 +786,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The domain is not soft deleted, or its purge is in progress.
-      summary: Restore a soft deleted domain.
+          description: The domain is not soft deleted, or its desired_state is purged.
+      summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
       tags:
         - domains
   /v2/domains/partial-bulk-delete:
@@ -820,7 +830,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain that is not soft deleted is in failed. The status is 202 even when some or all failed, so check failed.
+          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is not deleted is in failed. The status is 202 even when some or all failed, so check failed.
         "400":
           content:
             application/problem+json:
@@ -833,7 +843,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is not a superadmin.
-      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain that is not soft deleted is in failed with a conflict.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
       tags:
         - domains
   /v2/domains/partial-bulk-restore:
@@ -901,7 +911,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state purged. Sending the request again returns the same domain.
+          description: The domain with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same domain.
         "403":
           content:
             application/problem+json:
@@ -919,7 +929,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The domain is not soft deleted and its purge is not in progress.
+          description: The desired_state of the domain is not deleted.
       summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags:
         - domains

@@ -18,19 +18,40 @@ import (
 
 // Defines values for DomainDesiredState.
 const (
-	Deleted DomainDesiredState = "deleted"
-	Purged  DomainDesiredState = "purged"
-	Ready   DomainDesiredState = "ready"
+	DomainDesiredStateDeleted DomainDesiredState = "deleted"
+	DomainDesiredStatePurged  DomainDesiredState = "purged"
+	DomainDesiredStateReady   DomainDesiredState = "ready"
 )
 
 // Valid indicates whether the value is a known member of the DomainDesiredState enum.
 func (e DomainDesiredState) Valid() bool {
 	switch e {
-	case Deleted:
+	case DomainDesiredStateDeleted:
 		return true
-	case Purged:
+	case DomainDesiredStatePurged:
 		return true
-	case Ready:
+	case DomainDesiredStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DomainState.
+const (
+	DomainStateDeleted DomainState = "deleted"
+	DomainStatePurging DomainState = "purging"
+	DomainStateReady   DomainState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the DomainState enum.
+func (e DomainState) Valid() bool {
+	switch e {
+	case DomainStateDeleted:
+		return true
+	case DomainStatePurging:
+		return true
+	case DomainStateReady:
 		return true
 	default:
 		return false
@@ -146,6 +167,9 @@ type Domain struct {
 	// Name Domain name, unique across the system.
 	Name string `json:"name"`
 
+	// State The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).
+	State DomainState `json:"state"`
+
 	// UpdatedAt Time the domain was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -172,6 +196,9 @@ type DomainPage struct {
 	// TotalCount Number of domains that match the filter, not only those of the page.
 	TotalCount int `json:"total_count"`
 }
+
+// DomainState The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).
+type DomainState string
 
 // FieldError An input field that broke a rule.
 type FieldError struct {
@@ -208,7 +235,7 @@ type PartialBulkDomainPayload struct {
 	// Failed The domains not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The domains processed, as they stand after the request. After a purge request desired_state is purged.
+	// Successes The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
 	Successes []Domain `json:"successes"`
 }
 
@@ -400,7 +427,7 @@ type ServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain that is not soft deleted is in failed with a conflict.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -421,10 +448,10 @@ type ServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
-	// DeleteDomain Soft delete a domain.
+	// DeleteDomain Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
-	// RestoreDomain Restore a soft deleted domain.
+	// RestoreDomain Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
 	// (POST /v2/domains/{domain_id}/restore)
 	RestoreDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 }
@@ -1376,7 +1403,7 @@ type StrictServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
-	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain that is not soft deleted is in failed with a conflict.
+	// AdminPartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is not deleted is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	AdminPartialBulkPurgeDomain(ctx context.Context, request AdminPartialBulkPurgeDomainRequestObject) (AdminPartialBulkPurgeDomainResponseObject, error)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -1397,10 +1424,10 @@ type StrictServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(ctx context.Context, request UpdateDomainRequestObject) (UpdateDomainResponseObject, error)
-	// DeleteDomain Soft delete a domain.
+	// DeleteDomain Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(ctx context.Context, request DeleteDomainRequestObject) (DeleteDomainResponseObject, error)
-	// RestoreDomain Restore a soft deleted domain.
+	// RestoreDomain Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
 	// (POST /v2/domains/{domain_id}/restore)
 	RestoreDomain(ctx context.Context, request RestoreDomainRequestObject) (RestoreDomainResponseObject, error)
 }
