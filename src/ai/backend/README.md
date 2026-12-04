@@ -301,7 +301,7 @@ pants export --resolve=python-default
 pants generate-lockfiles --resolve=python-default
 
 # Run linting
-dist/lint-venv/bin/ruff check
+./ruff check
 
 # Run type checking
 ./ty check
