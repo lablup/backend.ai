@@ -67,8 +67,12 @@ class Ty(TemplatedExternalTool):
     help = "The ty Python type checker (https://github.com/astral-sh/ty)."
 
     # Keep in step with the `typecheck` dependency group of pyproject.toml.
-    default_version = "1.1.0"
+    default_version = "1.2.0"
     default_known_versions = [
+        "1.2.0|linux_arm64 |54ff3bf523f798b4204606bd43ca31dccec21eddfa4b36a7da0c7caa8eb36c5f|14577689",
+        "1.2.0|linux_x86_64|3be5556dde298328e670db4f4088618e8e1a5666acb67ba1c4f48c7c8ffcb6bf|15874564",
+        "1.2.0|macos_arm64 |69872f78b5d4ec7c3dfe081108f03c1aeb3e53ca4f2a8c5225c2bc75d1eabf87|14787518",
+        "1.2.0|macos_x86_64|25734908d4b673fc5ea3f838221cea272a604a1dc0aae8d5517a73b55bc67d26|15309579",
         "1.1.0|linux_arm64 |8e9a2c5d24f5b307cf147d27e395949b1763078963ccfda6184b6c53deb44dba|14464538",
         "1.1.0|linux_x86_64|8e509dbf97207fa1cf58641b7ab521e82d94c4577e64c2c2fab78001c5f85a70|15684431",
         "1.1.0|macos_arm64 |851da936d2215a7337607d92bff755d54f31064c1aabd14493b09f520b00306b|14816091",
