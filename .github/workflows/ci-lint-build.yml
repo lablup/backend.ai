@@ -1,4 +1,4 @@
-name: ci-build-files
+name: ci-lint-build
 
 # The BUILD files with Pants: that they are up to date (`tailor`, `update-build-files`) and that
 # the dependencies keep their visibility rules (`pants lint`). Called by `ci.yml`.
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
 
-  build-files:
+  lint-build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -109,6 +109,6 @@ jobs:
     - name: Upload pants log
       uses: actions/upload-artifact@v5
       with:
-        name: pants.build-files.log
+        name: pants.lint-build.log
         path: .pants.d/workdir/pants.log
       if: always()  # We want the log even on failures.

@@ -115,7 +115,7 @@ jobs:
   # changed since `base-ref`. Only a push to a branch passes `cache-branch`, and the caches
   # are saved only when `decide-cache-save.sh` finds it at the tip of main or of a
   # maintained version.
-  build-files:
+  lint-build:
     # `contents: read`: only checks the BUILD files
     # `actions: write`: `pants-caches` deletes superseded caches
     permissions:
@@ -130,7 +130,7 @@ jobs:
         || startsWith(github.ref, 'refs/tags/')
         || needs.detect-changes.outputs.release == 'true'
       )
-    uses: ./.github/workflows/ci-build-files.yml
+    uses: ./.github/workflows/ci-lint-build.yml
     with:
       detect-changes-result: ${{ needs.detect-changes.result }}
       base-ref: ${{ needs.detect-changes.outputs.base-ref }}
@@ -216,8 +216,8 @@ jobs:
     with:
       annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
 
-  # Checks the whole tree without Pants, side by side with `build-files`.
-  lint:
+  # Checks the whole tree without Pants, side by side with `lint-build`.
+  lint-src:
     permissions:
       contents: read
     needs: detect-changes
@@ -228,23 +228,23 @@ jobs:
         || startsWith(github.ref, 'refs/tags/')
         || needs.detect-changes.outputs.release == 'true'
       )
-    uses: ./.github/workflows/ci-lint.yml
+    uses: ./.github/workflows/ci-lint-src.yml
     with:
       annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
 
   lint-and-typecheck:
-    needs: [build-files, lint, typecheck]
+    needs: [lint-build, lint-src, typecheck]
     if: always()
     runs-on: ubuntu-latest
     steps:
     - run: |
-        build_files_result="${{ needs.build-files.result }}"
-        lint_result="${{ needs.lint.result }}"
+        lint_build_result="${{ needs.lint-build.result }}"
+        lint_src_result="${{ needs.lint-src.result }}"
         typecheck_result="${{ needs.typecheck.result }}"
-        echo "build-files: $build_files_result"
-        echo "lint: $lint_result"
+        echo "lint-build: $lint_build_result"
+        echo "lint-src: $lint_src_result"
         echo "typecheck: $typecheck_result"
-        for r in "$build_files_result" "$lint_result" "$typecheck_result"; do
+        for r in "$lint_build_result" "$lint_src_result" "$typecheck_result"; do
           if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
             echo "FAIL: unexpected result $r"
             exit 1
