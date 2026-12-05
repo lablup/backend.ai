@@ -112,11 +112,11 @@ jobs:
             - 'seeds/**'
 
   # A run `detect-changes` marks `full-run` checks every target; anything else only what
-  # changed since `base-ref`. A fork PR gets no problem-matcher annotations. Only a push to
-  # a branch passes `cache-branch`, and the caches are saved only when
-  # `decide-cache-save.sh` finds it at the tip of main or of a maintained version.
-  check-build-and-lint:
-    # `contents: read`: only lints and builds
+  # changed since `base-ref`. Only a push to a branch passes `cache-branch`, and the caches
+  # are saved only when `decide-cache-save.sh` finds it at the tip of main or of a
+  # maintained version.
+  build-files:
+    # `contents: read`: only checks the BUILD files
     # `actions: write`: `pants-caches` deletes superseded caches
     permissions:
       contents: read
@@ -130,11 +130,10 @@ jobs:
         || startsWith(github.ref, 'refs/tags/')
         || needs.detect-changes.outputs.release == 'true'
       )
-    uses: ./.github/workflows/ci-lint.yml
+    uses: ./.github/workflows/ci-build-files.yml
     with:
       detect-changes-result: ${{ needs.detect-changes.result }}
       base-ref: ${{ needs.detect-changes.outputs.base-ref }}
-      annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
       full-run: ${{ needs.detect-changes.outputs.full-run == 'true' }}
       cache-branch: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref_name || '' }}
 
@@ -217,17 +216,35 @@ jobs:
     with:
       annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
 
+  # Checks the whole tree without Pants, side by side with `build-files`.
+  lint:
+    permissions:
+      contents: read
+    needs: detect-changes
+    if: |
+      needs.detect-changes.result == 'success'
+      && (
+        needs.detect-changes.outputs.code == 'true'
+        || startsWith(github.ref, 'refs/tags/')
+        || needs.detect-changes.outputs.release == 'true'
+      )
+    uses: ./.github/workflows/ci-lint.yml
+    with:
+      annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
+
   lint-and-typecheck:
-    needs: [check-build-and-lint, typecheck]
+    needs: [build-files, lint, typecheck]
     if: always()
     runs-on: ubuntu-latest
     steps:
     - run: |
-        lint_result="${{ needs.check-build-and-lint.result }}"
+        build_files_result="${{ needs.build-files.result }}"
+        lint_result="${{ needs.lint.result }}"
         typecheck_result="${{ needs.typecheck.result }}"
-        echo "check-build-and-lint: $lint_result"
+        echo "build-files: $build_files_result"
+        echo "lint: $lint_result"
         echo "typecheck: $typecheck_result"
-        for r in "$lint_result" "$typecheck_result"; do
+        for r in "$build_files_result" "$lint_result" "$typecheck_result"; do
           if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
             echo "FAIL: unexpected result $r"
             exit 1
