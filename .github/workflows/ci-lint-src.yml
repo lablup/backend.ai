@@ -1,4 +1,4 @@
-name: ci-lint
+name: ci-lint-src
 
 # The `lint` group of `pyproject.toml` (ruff, flake8, import-linter) over the whole tree and the
 # checks of `scripts/`, without Pants. Called by `ci.yml`.
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
 
-  lint:
+  lint-src:
     runs-on: ubuntu-latest
     steps:
     - name: Check out the revision
