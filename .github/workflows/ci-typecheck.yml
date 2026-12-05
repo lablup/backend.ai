@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       annotate:
-        description: Register the problem matchers that annotate the pull request (off for a fork)
+        description: Print the diagnostics as GitHub annotations on the pull request (off for a fork)
         type: boolean
         required: true
 
