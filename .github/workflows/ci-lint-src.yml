@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       annotate:
-        description: Register the problem matchers that annotate the pull request (off for a fork)
+        description: Print the diagnostics as GitHub annotations on the pull request (off for a fork)
         type: boolean
         required: true
 
@@ -49,7 +49,15 @@ jobs:
       run: PYTHONPATH=src lint-imports --config pyproject.toml
     # Every file, every run: the versions, paths and rules are in pyproject.toml.
     - name: Check the formatting with ruff
-      run: ruff format --check
+      env:
+        ANNOTATE: ${{ inputs.annotate }}
+      run: |
+        if [ "$ANNOTATE" == "true" ]; then
+          FORMAT=github
+        else
+          FORMAT=full
+        fi
+        ruff format --check --output-format="$FORMAT"
     - name: Lint with ruff
       env:
         ANNOTATE: ${{ inputs.annotate }}
