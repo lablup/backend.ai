@@ -5,7 +5,7 @@ dynamic = ["version"]
 
 [dependency-groups]
 lint = ["ruff==0.17.5", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai", "import-linter==2.16"]
-typecheck = ["ty==1.1.0"]
+typecheck = ["ty==1.2.0"]
 
 [tool.uv]
 # CI pins the exact version in the `version` input of astral-sh/setup-uv.

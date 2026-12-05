@@ -37,7 +37,7 @@ type checker.
 |---|---|
 | mypy 1.18.2 (the CI checker when `Unset` was added) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
 | mypy 2.3.1 | same failure |
-| ty 1.1.0 (current CI) | passes; `value is MISSING` narrows |
+| ty 1.2.0 (current CI) | passes; `value is MISSING` narrows |
 | pyright 1.1.411 | passes with `enableExperimentalFeatures` |
 
 So `Unset` names the real class the value belongs to, `typing_extensions.Sentinel`, rather than
