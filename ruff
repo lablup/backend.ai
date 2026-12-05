@@ -1,6 +1,6 @@
 #! /bin/bash
 # Run the ruff that the `lint` group of pyproject.toml pins, from dist/lint-venv.
-# Installs the `lint` group (ruff, flake8) there first when ruff is missing or another version.
+# Installs the `lint` group (ruff, flake8, import-linter) there first when ruff is missing or another version.
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 RUFF="$ROOT/dist/lint-venv/bin/ruff"
 WANT=$(python3 -I -c 'import re,sys;m=re.search(r"\"ruff==([^\"]+)\"", open(sys.argv[1]).read());print(m.group(1) if m else sys.exit(1))' "$ROOT/pyproject.toml")
