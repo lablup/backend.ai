@@ -9,7 +9,7 @@ import textwrap
 import traceback
 from collections.abc import Iterator, Sequence
 from types import TracebackType
-from typing import Any, Self, TextIO
+from typing import Any, Self, TextIO, override
 
 from click import echo, style
 from tqdm import tqdm
@@ -177,7 +177,7 @@ def format_error(exc: Exception) -> Iterator[str]:
         if content:
             yield "\n" + content
     else:
-        args = exc.args if exc.args else [""]
+        args = exc.args or [""]
         yield f"{exc.__class__.__name__}: {args[0]}\n"
         yield "\n".join(map(str, args[1:]))
         yield ("*** Traceback ***\n" + "".join(traceback.format_tb(exc.__traceback__)).strip())
@@ -214,7 +214,7 @@ def show_warning(
     )
 
 
-class ProgressBarWithSpinner(tqdm):  # type: ignore[type-arg]
+class ProgressBarWithSpinner(tqdm):  # ty: ignore[missing-type-argument]
     """
     A simple extension to tqdm adding a spinner.
 
@@ -288,10 +288,12 @@ class ProgressBarWithSpinner(tqdm):  # type: ignore[type-arg]
             pass
 
     @property
+    @override
     def total(self) -> int | float | None:
         return self._total
 
     @total.setter
+    @override
     def total(self, value: int | float) -> None:
         self._total = value
         # Reactivate the progress bar display when total is first set

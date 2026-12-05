@@ -225,7 +225,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.vfolder.processors.sharing import VFolderSharingProcessors
     from ai.backend.manager.services.vfolder.processors.vfolder import VFolderProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFolderHandler:

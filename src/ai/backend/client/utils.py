@@ -86,7 +86,7 @@ class ProgressReportingReader(io.BufferedReader):
         return self
 
     @override
-    def __exit__(
+    def __exit__(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         exc_type: type[BaseException] | None,
         exc_value: BaseException | None,

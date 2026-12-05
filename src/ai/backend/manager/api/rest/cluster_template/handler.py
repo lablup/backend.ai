@@ -68,7 +68,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.project.processors import ProjectProcessors
     from ai.backend.manager.services.template.processors import TemplateProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ClusterTemplateHandler:

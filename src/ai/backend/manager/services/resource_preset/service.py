@@ -3,7 +3,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from ai.backend.common.exception import InvalidAPIParameters
-from ai.backend.common.types import LegacyResourceSlotState as ResourceSlotState
+from ai.backend.common.types import (
+    LegacyResourceSlotState as ResourceSlotState,  # ty: ignore[deprecated]
+)
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.models.resource_preset.updaters import (
     ResourcePresetResourceGroupUpdater,
@@ -34,7 +36,7 @@ from ai.backend.manager.services.resource_preset.actions.update_preset import (
     UpdateResourcePresetActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourcePresetService:
@@ -141,8 +143,8 @@ class ResourcePresetService:
         per_sgroup_dict = {}
         for sgname, sg_data in result.resource_groups.items():
             per_sgroup_dict[sgname] = {
-                ResourceSlotState.OCCUPIED: sg_data.using,
-                ResourceSlotState.AVAILABLE: sg_data.remaining,
+                ResourceSlotState.OCCUPIED: sg_data.using,  # ty: ignore[deprecated]
+                ResourceSlotState.AVAILABLE: sg_data.remaining,  # ty: ignore[deprecated]
             }
 
         return CheckResourcePresetsActionResult(

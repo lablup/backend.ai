@@ -34,7 +34,7 @@ class UsageConditions[TID: EntityIdentifier]:
 
     def __init__(self, correlation: ToManyCorrelation, other_id: FilterColumn) -> None:
         self._correlation = correlation
-        self._other_id = other_id
+        self._other_id = other_id  # ty: ignore[invalid-assignment]
 
     def _narrow(self, entity_id: TID) -> UsedBy:
         return UsedBy(

@@ -4,7 +4,7 @@ import enum
 import logging
 import os
 import re
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass
 from io import StringIO
@@ -45,7 +45,7 @@ from .volumes.abc import AbstractVolume
 from .volumes.backends import DEFAULT_BACKENDS
 from .volumes.pool import VolumePool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -100,7 +100,7 @@ def path_to_uuid(p: Path) -> UUID:
 
 
 @actxmgr
-async def connect_database(dsn: str) -> AsyncIterator[asyncpg.Connection]:
+async def connect_database(dsn: str) -> AsyncGenerator[asyncpg.Connection]:
     db_dsn = yarl.URL(dsn).with_scheme("postgres")
     conn = await asyncpg.connect(dsn=str(db_dsn))
     yield conn
@@ -289,18 +289,18 @@ async def check_and_upgrade(
         event_dispatcher=event_dispatcher,
         watcher=None,
         volume_pool=volume_pool,
-        storage_pool=None,  # type: ignore[arg-type]
-        background_task_manager=None,  # type: ignore[arg-type]
+        storage_pool=None,  # ty: ignore[invalid-argument-type]
+        background_task_manager=None,  # ty: ignore[invalid-argument-type]
         artifact_verifier_ctx=ArtifactVerifierContext(),
         metric_registry=CommonMetricRegistry(),
         cors_options={},
         manager_client_pool=manager_client_pool,
-        valkey_artifact_client=None,  # type: ignore[arg-type]
-        valkey_tus_client=None,  # type: ignore[arg-type]
+        valkey_artifact_client=None,  # ty: ignore[invalid-argument-type]
+        valkey_tus_client=None,  # ty: ignore[invalid-argument-type]
         backends={**DEFAULT_BACKENDS},
         health_probe=health_probe,
-        volume_stats_observer=None,  # type: ignore[arg-type]
-        volume_stats_state=None,  # type: ignore[arg-type]
+        volume_stats_observer=None,  # ty: ignore[invalid-argument-type]
+        volume_stats_state=None,  # ty: ignore[invalid-argument-type]
         volume_status_check_registry=VolumeStatusCheckRegistry([]),
     )
 

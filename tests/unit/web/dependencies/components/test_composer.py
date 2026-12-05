@@ -74,7 +74,7 @@ class TestComponentComposer:
         stack = DependencyBuilderStack()
 
         async with stack:
-            async with composer.compose(stack, config) as resources:  # type: ignore[arg-type]
+            async with composer.compose(stack, config) as resources:  # ty: ignore[invalid-argument-type]
                 assert isinstance(resources, ComponentResources)
                 assert isinstance(resources.manager_client, ManagerClientInfo)
                 assert resources.manager_client.client_pool is mock_manager_pool
@@ -113,7 +113,7 @@ class TestComponentComposer:
         stack = DependencyBuilderStack()
 
         async with stack:
-            async with composer.compose(stack, config) as resources:  # type: ignore[arg-type]
+            async with composer.compose(stack, config) as resources:  # ty: ignore[invalid-argument-type]
                 assert isinstance(resources, ComponentResources)
                 assert isinstance(resources.manager_client, ManagerClientInfo)
                 assert resources.manager_client.client_pool is mock_manager_pool

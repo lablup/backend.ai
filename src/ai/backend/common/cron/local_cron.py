@@ -9,7 +9,7 @@ from typing import Final, override
 from ai.backend.common.cron.base import Cron, PeriodicTask
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class LocalCron(Cron):

@@ -29,7 +29,7 @@ from .image_impl import set_image_resource_limit as set_image_resource_limit_imp
 if TYPE_CHECKING:
     from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @click.group()
@@ -115,7 +115,7 @@ def move_subtree(
         async with etcd_ctx(cli_ctx) as etcd:
             try:
                 subtree = await etcd.get_prefix(src_prefix, scope=scope)
-                await etcd.put_prefix(dst_prefix, subtree, scope=scope)  # type: ignore[arg-type]
+                await etcd.put_prefix(dst_prefix, subtree, scope=scope)  # ty: ignore[invalid-argument-type]
                 await etcd.delete_prefix(src_prefix, scope=scope)
             except Exception:
                 log.exception("etcd command failed")

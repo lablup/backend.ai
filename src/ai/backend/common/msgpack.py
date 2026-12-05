@@ -2,7 +2,7 @@
 Wrapper of msgpack-python with good defaults.
 """
 
-import datetime
+import datetime as dt
 import enum
 import os
 import pickle
@@ -36,7 +36,7 @@ class ExtTypes(enum.IntEnum):
     AUTO_DIRECTORY_PATH = 17
 
 
-def _default(obj: object) -> _msgpack.ExtType:
+def _default(obj: object) -> _msgpack.ExtType | list[Any]:
     from .docker import ImageRef
 
     match obj:
@@ -44,7 +44,7 @@ def _default(obj: object) -> _msgpack.ExtType:
             return list(obj)
         case uuid.UUID():
             return _msgpack.ExtType(ExtTypes.UUID, obj.bytes)
-        case datetime.datetime():
+        case dt.datetime():
             return _msgpack.ExtType(ExtTypes.DATETIME, temporenc.packb(obj))
         case BinarySize():
             return _msgpack.ExtType(ExtTypes.BACKENDAI_BINARY_SIZE, pickle.dumps(obj, protocol=5))

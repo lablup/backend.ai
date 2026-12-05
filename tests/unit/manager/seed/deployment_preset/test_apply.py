@@ -86,7 +86,8 @@ async def _slots(db: ExtendedAsyncSAEngine, preset_id: str) -> dict[str, Decimal
 async def _members_of(db: ExtendedAsyncSAEngine, name: GlobalEntityName) -> set[str]:
     """The deployment presets the global entity holds as members."""
     scope_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(name),
@@ -95,7 +96,8 @@ async def _members_of(db: ExtendedAsyncSAEngine, name: GlobalEntityName) -> set[
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == scope_node,
@@ -154,7 +156,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(DeploymentRevisionPresetRow)
+                sa
+                .update(DeploymentRevisionPresetRow)
                 .where(DeploymentRevisionPresetRow.id == vllm_small_preset_id)
                 .values(description="edited")
             )
@@ -180,12 +183,14 @@ class TestApply:
         slots = await _slots(db, vllm_small_preset_id)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(DeploymentRevisionPresetRow)
+                sa
+                .update(DeploymentRevisionPresetRow)
                 .where(DeploymentRevisionPresetRow.id == vllm_small_preset_id)
                 .values(name="renamed", description=None, replica_count=9, rank=7)
             )
             await sess.execute(
-                sa.update(PresetResourceSlotRow)
+                sa
+                .update(PresetResourceSlotRow)
                 .where(PresetResourceSlotRow.preset_id == vllm_small_preset_id)
                 .where(PresetResourceSlotRow.slot_name == "cpu")
                 .values(quantity=Decimal(8))

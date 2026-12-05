@@ -966,10 +966,13 @@ setup_environment() {
   pants export \
     --resolve=python-default \
     --resolve=python-kernel \
-    --resolve=towncrier \
-    --resolve=mypy
+    --resolve=towncrier
   # NOTE: Some resolves like pytest are not needed to be exported at this point
   # because pants will generate temporary resolves when actually running the test cases.
+
+  show_info "Installing ruff, flake8 and ty into dist/lint-venv for the editors and the git hooks..."
+  ./ruff --version
+  ./ty --version
 
   # Install postgresql, etcd packages via docker
   show_info "Creating docker compose configuration file for \"halfstack\"..."

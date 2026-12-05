@@ -16,7 +16,7 @@ from ai.backend.manager.repositories.ops.v2.storage_status.types import (
 )
 from ai.backend.manager.repositories.storage_status.repository import StorageStatusRepository
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class StorageStatusEventHandler:

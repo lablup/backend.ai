@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -20,14 +20,14 @@ __all__ = (
     "with_log_context",
 )
 
-type LogValue = str | int | float | bool | None | UUID | Enum | Path | Decimal | datetime
+type LogValue = str | int | float | bool | UUID | Enum | Path | Decimal | datetime | None
 type _NormalizedLogValue = str | int | float | bool | None
 type _ExcInfo = (
-    None
-    | bool
+    bool
     | BaseException
     | tuple[type[BaseException], BaseException, TracebackType | None]
     | tuple[None, None, None]
+    | None
 )
 
 _TRACE_LEVEL = 5
@@ -141,7 +141,7 @@ class StructuredLogger:
 
 
 @contextmanager
-def with_log_context(**fields: LogValue) -> Iterator[None]:
+def with_log_context(**fields: LogValue) -> Generator[None]:
     token = _log_context.set({**_log_context.get(), **LogFieldNormalizer().normalize(fields)})
     try:
         yield

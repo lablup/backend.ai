@@ -105,7 +105,7 @@ def test_binary_size_str_conversion() -> None:
     assert BinarySize.from_str("1 byte") == 1
     # MyPy doesn't support numbers.Integral for static type checking
     # The function accepts int which is a numbers.Integral, so we can safely ignore this
-    assert BinarySize.from_str(19291991) == 19291991  # type: ignore[arg-type]
+    assert BinarySize.from_str(19291991) == 19291991  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError):
         BinarySize.from_str("1.1")
     assert BinarySize.from_str("1.1k") == 1126

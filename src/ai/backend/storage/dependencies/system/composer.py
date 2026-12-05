@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -56,7 +56,7 @@ class SystemComposer(DependencyComposer[SystemComposerInput, SystemResources]):
         self,
         stack: DependencyStack,
         setup_input: SystemComposerInput,
-    ) -> AsyncIterator[SystemResources]:
+    ) -> AsyncGenerator[SystemResources]:
         """Compose all system dependencies."""
         health_probe = await stack.enter_dependency(
             HealthProbeProvider(),

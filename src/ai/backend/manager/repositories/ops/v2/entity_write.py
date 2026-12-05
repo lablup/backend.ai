@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, ClassVar
 import jinja2
 import jinja2.sandbox
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
@@ -63,7 +64,7 @@ from ai.backend.manager.repositories.ops.v2.graph_write import V2GraphWriteOpsBa
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)

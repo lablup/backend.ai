@@ -77,7 +77,8 @@ def user_scope_shares(
 def personal_project_id_query(user_id: UserID) -> sa.ScalarSelect[ProjectID]:
     """The user's personal project."""
     return (
-        sa.select(ProjectRow.id)
+        sa
+        .select(ProjectRow.id)
         .where(
             ProjectRow.creator_id == user_id,
             ProjectRow.type == ProjectType.PERSONAL,

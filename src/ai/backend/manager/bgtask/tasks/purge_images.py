@@ -19,7 +19,7 @@ from ai.backend.manager.services.image.types import ImageRefData
 if TYPE_CHECKING:
     from ai.backend.manager.services.image.service import ImageService
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PurgedImageData(BackendAISchema):

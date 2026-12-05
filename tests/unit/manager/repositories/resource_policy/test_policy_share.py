@@ -184,7 +184,8 @@ async def _shared_policies(
     async with db.begin_readonly_session() as session:
         rows = (
             await session.execute(
-                sa.select(
+                sa
+                .select(
                     policy_row.name,
                     EntityMembershipRow.capped,
                     EntityMembershipRow.id,

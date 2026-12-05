@@ -63,7 +63,7 @@ from ai.backend.storage.storages.storage_pool import StoragePool
 from ai.backend.storage.storages.vfs_storage import VFSStorage
 from ai.backend.storage.types import BucketCopyOptions
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _DOWNLOAD_PROGRESS_UPDATE_INTERVAL: Final[int] = 30
 _relative_path_adapter: Final[TypeAdapter[str]] = TypeAdapter(VFolderRelativePath)

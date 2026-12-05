@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -38,7 +38,7 @@ class ComponentComposer(DependencyComposer[WebServerUnifiedConfig, ComponentReso
         self,
         stack: DependencyStack,
         setup_input: WebServerUnifiedConfig,
-    ) -> AsyncIterator[ComponentResources]:
+    ) -> AsyncGenerator[ComponentResources]:
         """
         Compose component dependencies.
         """

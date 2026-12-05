@@ -43,7 +43,8 @@ class _Correlation:
 
     def _exists(self, conditions: list[QueryCondition]) -> sa.sql.expression.ColumnElement[bool]:
         subquery = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .select_from(self._child_row)
             .where(self._join_predicate)
             .correlate(self._correlate_row)
@@ -127,7 +128,8 @@ class ToOneCorrelation(_Correlation):
     def order(self, child_column: FilterColumn) -> ColumnOrder:
         """Order the outer rows by a column of the related row."""
         value = (
-            sa.select(child_column)
+            sa
+            .select(child_column)
             .where(self._join_predicate)
             .correlate(self._correlate_row)
             .scalar_subquery()

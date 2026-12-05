@@ -70,7 +70,8 @@ class KeypairUpserter(FieldUpserter[UserID, KeyPairRow, KeyPairData]):
             "is_active": self.is_active,
             "is_admin": self.is_admin,
             "is_default": self.is_default,
-            "resource_policy": sa.select(KeyPairResourcePolicyRow.name)
+            "resource_policy": sa
+            .select(KeyPairResourcePolicyRow.name)
             .where(KeyPairResourcePolicyRow.uuid == self.resource_policy_id)
             .scalar_subquery(),
         }

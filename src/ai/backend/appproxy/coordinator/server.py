@@ -156,7 +156,7 @@ from .types import (
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 global_subapp_pkgs: Final[list[str]] = [
     ".circuit_v1",
@@ -331,7 +331,7 @@ async def _make_message_queue(
 
 
 @asynccontextmanager
-async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     mq = await _make_message_queue(
         root_ctx.local_config.proxy_coordinator.id,
         root_ctx.local_config.redis,
@@ -375,7 +375,7 @@ async def event_dispatcher_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def leader_election_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def leader_election_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     """
     Initialize leader election for distributed periodic task coordination.
 
@@ -582,7 +582,7 @@ async def on_reconcile_traefik_routes(
 
 
 @asynccontextmanager
-async def event_handler_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def event_handler_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     worker_lost_handler = root_ctx.event_dispatcher.consume(
         WorkerLostEvent, root_ctx, on_worker_lost_event, name="proxy-coordinator"
     )
@@ -600,13 +600,13 @@ async def event_handler_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def distributed_lock_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def distributed_lock_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     root_ctx.distributed_lock_factory = init_lock_factory(root_ctx)
     yield
 
 
 @asynccontextmanager
-async def unused_port_collection_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def unused_port_collection_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     async def _collect(_context: None, _src: AgentId, _event: DoCheckUnusedPortEvent) -> None:
         async def _update(sess: SASession) -> list[Circuit]:
             non_inference_http_circuits = [
@@ -672,7 +672,7 @@ async def unused_port_collection_ctx(root_ctx: RootContext) -> AsyncIterator[Non
 
 
 @asynccontextmanager
-async def service_discovery_event_publisher_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def service_discovery_event_publisher_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     sd_config = root_ctx.local_config.service_discovery
     if not sd_config.service_group:
         yield
@@ -691,7 +691,7 @@ async def service_discovery_event_publisher_ctx(root_ctx: RootContext) -> AsyncI
 
 
 @asynccontextmanager
-async def circuit_manager_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def circuit_manager_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     root_ctx.circuit_manager = CircuitManager(
         root_ctx.event_dispatcher,
         root_ctx.event_producer,
@@ -708,7 +708,7 @@ async def circuit_manager_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def endpoint_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def endpoint_service_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     """Wire the endpoint repository + service once, for API handlers to share."""
     root_ctx.endpoint_service = EndpointService(
         repository=EndpointRepository(root_ctx.db),
@@ -718,7 +718,7 @@ async def endpoint_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def ingress_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def ingress_service_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     root_ctx.ingress_service = IngressService(
         root_ctx.worker_service_discovery,
         root_ctx.worker_client_pool,
@@ -729,7 +729,7 @@ async def ingress_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def health_probe_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def health_probe_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     """Initialize and start health probe with all health checkers."""
     probe = HealthProbe(options=HealthProbeOptions(check_interval=60))
     root_ctx.health_probe = probe
@@ -821,11 +821,8 @@ def handle_loop_error(
     exception = context.get("exception")
     msg = context.get("message", "(empty message)")
     if exception is not None:
-        if sys.exc_info()[0] is not None:
-            log.exception("error inside the event loop", loop_error_message=str(msg))
-        else:
-            exc_info = (type(exception), exception, exception.__traceback__)
-            log.error("error inside the event loop", loop_error_message=str(msg), exc_info=exc_info)
+        exc_info = (type(exception), exception, exception.__traceback__)
+        log.error("error inside the event loop", loop_error_message=str(msg), exc_info=exc_info)
 
 
 def _init_subapp(
@@ -925,7 +922,7 @@ def build_root_app(
     root_ctx.worker_client_pool = dependency_resources.components.worker_client_pool
     root_ctx.traefik_worker_client = dependency_resources.components.traefik_worker_client
     root_ctx.cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -991,7 +988,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     _args: Sequence[Any],
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     local_config: ServerConfig = _args[0]
     config_path: Path | None = _args[2]
     loop.set_debug(local_config.debug.asyncio)

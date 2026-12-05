@@ -48,7 +48,7 @@ from ai.backend.manager.services.permission_contoller.actions.search_users_assig
     GlobalSearchRoleAssignmentsActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PermissionControllerService:

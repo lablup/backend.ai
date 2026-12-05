@@ -150,15 +150,18 @@ from ai.backend.common.json import (
 from ai.backend.common.kernel_creation_config import KernelCreationConfig
 from ai.backend.common.plugin.monitor import ErrorPluginContext, StatsPluginContext
 from ai.backend.common.types import (
+    PID,
     AgentId,
     AutoPullBehavior,
     BinarySize,
     ClusterInfo,
     ClusterSSHPortMapping,
     ContainerId,
+    ContainerPID,
     ContainerStatus,
     DeviceId,
     DeviceName,
+    HostPID,
     ImageCanonical,
     ImageConfig,
     ImageRegistry,
@@ -182,7 +185,7 @@ from .utils import PersistentServiceContainer
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 eof_sentinel = Sentinel.TOKEN
 
 LDD_GLIBC_REGEX = re.compile(r"^ldd \([^\)]+\) (\d+(?:\.\d+)?)[\d\.]*$")
@@ -347,7 +350,7 @@ deeplearning_sample_volume = VolumeInfo(
 
 
 async def get_extra_volumes(docker: Docker, lang: str) -> list[VolumeInfo]:
-    avail_volumes = (await docker.volumes.list())["Volumes"]  # type: ignore[no-untyped-call]
+    avail_volumes = (await docker.volumes.list())["Volumes"]
     if not avail_volumes:
         return []
     avail_volume_names = {v["Name"] for v in avail_volumes}
@@ -1236,8 +1239,10 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     # executed on behalf of root user
                     "sh",
                     "-c",
-                    'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" >'
-                    " /etc/sudoers.d/01-bai-work",
+                    (
+                        'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" >'
+                        " /etc/sudoers.d/01-bai-work"
+                    ),
                 ],
                 user="root",
             )
@@ -1638,7 +1643,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
     monitor_docker_task: asyncio.Task[Any]
     agent_sockpath: Path
     agent_sock_task: asyncio.Task[Any]
-    docker_ptask_group: aiotools.PersistentTaskGroup
+    docker_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     gwbridge_subnet: str | None
     checked_invalid_images: set[str]
     _seccomp_profile_as_path: bool
@@ -1810,7 +1815,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
             await socket_relay_container.ensure_running_latest()
         self.agent_sock_task = asyncio.create_task(self.handle_agent_socket())
         self.monitor_docker_task = asyncio.create_task(self.monitor_docker_events())
-        self.docker_ptask_group = aiotools.PersistentTaskGroup()
+        self.docker_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
 
         # For legacy accelerator plugins
         self.docker = Docker()
@@ -2151,7 +2156,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     try:
                         if msg[0] == b"host-pid-to-container-pid":
                             container_id = msg[1].decode()
-                            host_pid = struct.unpack("i", msg[2])[0]
+                            host_pid = HostPID(PID(struct.unpack("i", msg[2])[0]))
                             container_pid = await host_pid_to_container_pid(
                                 container_id,
                                 host_pid,
@@ -2162,7 +2167,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                             ]
                         elif msg[0] == b"container-pid-to-host-pid":
                             container_id = msg[1].decode()
-                            container_pid = struct.unpack("i", msg[2])[0]
+                            container_pid = ContainerPID(PID(struct.unpack("i", msg[2])[0]))
                             host_pid = await container_pid_to_host_pid(container_id, container_pid)
                             reply = [
                                 struct.pack("i", 0),
@@ -2209,7 +2214,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         if image_ref.is_local:
             return
@@ -2410,7 +2415,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                         stderr=True,
                         follow=True,
                     )
-                    async with aiotools.aclosing(it):  # type: ignore[type-var]
+                    async with aiotools.aclosing(it):  # ty: ignore[invalid-argument-type]
                         async for line in it:
                             yield line.encode("utf-8")
 
@@ -2553,7 +2558,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
 
         while True:
             async with closing_async(Docker()) as docker:
-                subscriber = docker.events.subscribe(create_task=True)  # type: ignore[no-untyped-call]
+                subscriber = docker.events.subscribe(create_task=True)
                 try:
                     while True:
                         try:
@@ -2612,6 +2617,6 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                 finally:
                     await asyncio.shield(
                         self.docker_ptask_group.create_task(
-                            docker.events.stop(),  # type: ignore[no-untyped-call]
+                            docker.events.stop(),
                         )
                     )

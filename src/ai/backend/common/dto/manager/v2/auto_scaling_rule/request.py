@@ -69,35 +69,35 @@ class UpdateAutoScalingRuleInput(BaseRequestModel):
     """
 
     id: UUID = Field(description="ID of the auto-scaling rule to update")
-    metric_source: AutoScalingMetricSource | None | Unset = Field(
+    metric_source: AutoScalingMetricSource | Unset | None = Field(
         default=UNSET, description="Updated metric source. Omit to leave unchanged."
     )
-    metric_name: str | None | Unset = Field(
+    metric_name: str | Unset | None = Field(
         default=UNSET, description="Updated metric name. Omit to leave unchanged."
     )
-    min_threshold: Decimal | None | Unset = Field(
+    min_threshold: Decimal | Unset | None = Field(
         default=UNSET,
         description="Updated minimum threshold. Omit to leave unchanged; null clears.",
     )
-    max_threshold: Decimal | None | Unset = Field(
+    max_threshold: Decimal | Unset | None = Field(
         default=UNSET,
         description="Updated maximum threshold. Omit to leave unchanged; null clears.",
     )
-    step_size: int | None | Unset = Field(
+    step_size: int | Unset | None = Field(
         default=UNSET, description="Updated step size. Omit to leave unchanged."
     )
-    time_window: int | None | Unset = Field(
+    time_window: int | Unset | None = Field(
         default=UNSET, description="Updated time window in seconds. Omit to leave unchanged."
     )
-    min_replicas: int | None | Unset = Field(
+    min_replicas: int | Unset | None = Field(
         default=UNSET,
         description="Updated minimum replicas. Omit to leave unchanged; null clears.",
     )
-    max_replicas: int | None | Unset = Field(
+    max_replicas: int | Unset | None = Field(
         default=UNSET,
         description="Updated maximum replicas. Omit to leave unchanged; null clears.",
     )
-    prometheus_query_preset_id: UUID | None | Unset = Field(
+    prometheus_query_preset_id: UUID | Unset | None = Field(
         default=UNSET,
         description="Updated Prometheus query preset ID. Omit to leave unchanged; null clears.",
     )

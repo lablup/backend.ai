@@ -129,13 +129,13 @@ class CreateRoleInput(BaseRequestModel):
 class UpdateRoleInput(BaseRequestModel):
     """Input for updating a role."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated role name. Omit to leave unchanged."
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET, description="Updated role description. Omit to leave unchanged; null clears."
     )
-    status: RoleStatus | None | Unset = Field(
+    status: RoleStatus | Unset | None = Field(
         default=UNSET,
         description=(
             f"Deprecated since {NEXT_RELEASE_VERSION}. Use the role delete and restore "
@@ -144,7 +144,7 @@ class UpdateRoleInput(BaseRequestModel):
         ),
         deprecated=True,
     )
-    auto_assign: bool | None | Unset = Field(
+    auto_assign: bool | Unset | None = Field(
         default=UNSET,
         description=(
             "Updated value for the `auto_assign` flag. When true, the role is automatically "
@@ -155,7 +155,7 @@ class UpdateRoleInput(BaseRequestModel):
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()
@@ -225,14 +225,14 @@ class UpdatePermissionInput(BaseRequestModel):
     """Input for updating a scoped permission."""
 
     id: UUID = Field(description="Permission ID to update")
-    entity_type: DeclaredEntityType | None | Unset = Field(
+    entity_type: DeclaredEntityType | Unset | None = Field(
         default=UNSET, description="Updated entity type. Omit to leave unchanged."
     )
-    permission: PermissionBitDTO | None | Unset = Field(
+    permission: PermissionBitDTO | Unset | None = Field(
         default=UNSET, description="Updated operation bit. Omit to leave unchanged."
     )
 
-    def permission_bit(self) -> Permission | None | Unset:
+    def permission_bit(self) -> Permission | Unset | None:
         """The bit this input names; ``None`` and ``UNSET`` pass through untouched."""
         if isinstance(self.permission, PermissionBitDTO):
             return self.permission.to_permission()

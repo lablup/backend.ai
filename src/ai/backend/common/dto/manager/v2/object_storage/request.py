@@ -54,22 +54,22 @@ class UpdateObjectStorageInput(BaseRequestModel):
     """Input for updating an object storage."""
 
     id: UUID = Field(description="Object storage ID to update")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated name of the object storage. Omit to leave unchanged."
     )
-    host: str | None | Unset = Field(
+    host: str | Unset | None = Field(
         default=UNSET, description="Updated host address. Omit to leave unchanged."
     )
-    access_key: str | None | Unset = Field(
+    access_key: str | Unset | None = Field(
         default=UNSET, description="Updated access key. Omit to leave unchanged."
     )
-    secret_key: str | None | Unset = Field(
+    secret_key: str | Unset | None = Field(
         default=UNSET, description="Updated secret key. Omit to leave unchanged."
     )
-    endpoint: str | None | Unset = Field(
+    endpoint: str | Unset | None = Field(
         default=UNSET, description="Updated endpoint URL. Omit to leave unchanged."
     )
-    region: str | None | Unset = Field(
+    region: str | Unset | None = Field(
         default=UNSET,
         description="Updated region. Omit to leave unchanged; null clears.",
     )

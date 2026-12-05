@@ -131,7 +131,8 @@ class RoleCreator:
         """
         users_table = Tables.get_users_table()
         user_query = (
-            sa.select(
+            sa
+            .select(
                 users_table.c.uuid,
                 users_table.c.username,
                 users_table.c.domain_name,
@@ -188,7 +189,8 @@ class RoleMapper:
         """
         users_table = Tables.get_users_table()
         user_query = (
-            sa.select(
+            sa
+            .select(
                 users_table.c.uuid,
                 users_table.c.username,
                 users_table.c.domain_name,

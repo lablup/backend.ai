@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -204,7 +205,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
         # Insert and read data using READ COMMITTED session
         async with database_connection.begin_session_read_committed() as session:
             result = await session.execute(
-                sa.insert(test_table_in_db)
+                sa
+                .insert(test_table_in_db)
                 .values(value=test_value, version=expected_version)
                 .returning(test_table_in_db.c.id)
             )
@@ -247,7 +249,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
         # Insert in session
         async with database_connection.begin_session_read_committed() as session:
             result = await session.execute(
-                sa.insert(test_table_in_db)
+                sa
+                .insert(test_table_in_db)
                 .values(value=test_value, version=1)
                 .returning(test_table_in_db.c.id)
             )
@@ -349,7 +352,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
             # Update value in a separate READ COMMITTED transaction
             async with database_connection.begin_read_committed() as write_conn:
                 await write_conn.execute(
-                    sa.update(test_table_in_db)
+                    sa
+                    .update(test_table_in_db)
                     .where(test_table_in_db.c.id == row_id)
                     .values(value=updated_value, version=updated_version)
                 )
@@ -411,7 +415,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
         async with database_connection.begin() as write_conn:
             # Update value but don't commit
             await write_conn.execute(
-                sa.update(test_table_in_db)
+                sa
+                .update(test_table_in_db)
                 .where(test_table_in_db.c.id == row_id)
                 .values(value=uncommitted_value, version=uncommitted_version)
             )
@@ -458,7 +463,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
         async with database_connection.begin_readonly_read_committed() as read_conn:
             # First query: count rows with specific category
             initial_result = await read_conn.execute(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(test_table_in_db)
                 .where(test_table_in_db.c.value.like(f"%{category}%"))
             )
@@ -480,7 +486,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
             # Second query in same READ COMMITTED transaction
             # Should see the newly inserted row (phantom read)
             final_result = await read_conn.execute(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(test_table_in_db)
                 .where(test_table_in_db.c.value.like(f"%{category}%"))
             )
@@ -523,7 +530,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
         async with database_connection.begin_readonly_read_committed() as read_conn:
             # First range query: get rows with version >= 1 and <= 3
             initial_result = await read_conn.execute(
-                sa.select(test_table_in_db.c.id, test_table_in_db.c.version)
+                sa
+                .select(test_table_in_db.c.id, test_table_in_db.c.version)
                 .where(test_table_in_db.c.version.between(1, 5))
                 .order_by(test_table_in_db.c.version)
             )
@@ -543,7 +551,8 @@ class TestExtendedAsyncSAEngineReadCommitted:
 
             # Same range query again - should see phantom rows
             final_result = await read_conn.execute(
-                sa.select(test_table_in_db.c.id, test_table_in_db.c.version)
+                sa
+                .select(test_table_in_db.c.id, test_table_in_db.c.version)
                 .where(test_table_in_db.c.version.between(1, 5))
                 .order_by(test_table_in_db.c.version)
             )

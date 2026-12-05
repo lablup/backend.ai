@@ -61,7 +61,7 @@ from ai.backend.manager.repositories.resource_slot.types import (
     subtract_quantities,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceAllocationDBSource:
@@ -80,7 +80,8 @@ class ResourceAllocationDBSource:
         """
         async with self._db.begin_readonly_session() as session:
             query = (
-                sa.select(
+                sa
+                .select(
                     KeyPairRow.access_key,
                     KeyPairResourcePolicyRow.total_resource_slots,
                     KeyPairResourcePolicyRow.default_for_unspecified,
@@ -200,7 +201,8 @@ class ResourceAllocationDBSource:
                 rst, AgentResourceRow.slot_name == rst.c.slot_name
             )
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentRow.id.label("agent_id"),
                     AgentResourceRow.slot_name,
                     AgentResourceRow.capacity,
@@ -335,7 +337,8 @@ class ResourceAllocationDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
             )

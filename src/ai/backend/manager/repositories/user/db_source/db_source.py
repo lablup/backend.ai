@@ -142,7 +142,7 @@ from ai.backend.manager.repositories.user.creators import UserCreateSpec
 from ai.backend.manager.repositories.vfolder.deletion import initiate_vfolder_deletion
 from ai.backend.manager.secret.pool import KeyProviderPool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class UserDBSource:
@@ -397,7 +397,8 @@ class UserDBSource:
         if status is not None and status != current_user.status:
             to_update["status_info"] = "admin-requested"
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .where(users.c.uuid == user_id, *[g.condition() for g in updater.guard_checks()])
             .values(to_update)
             .returning(users)
@@ -449,7 +450,8 @@ class UserDBSource:
         """
         async with self._db.begin_session() as session:
             result = await session.execute(
-                sa.update(UserRow)
+                sa
+                .update(UserRow)
                 .values(status=UserStatus.DELETED, status_info="admin-requested")
                 .where(
                     (UserRow.uuid == user_uuid)
@@ -466,7 +468,8 @@ class UserDBSource:
         """Soft delete users in one transaction. A missing or purging user rolls all back."""
         async with self._db.begin_session() as session:
             result = await session.execute(
-                sa.update(UserRow)
+                sa
+                .update(UserRow)
                 .values(status=UserStatus.DELETED, status_info="admin-requested")
                 .where(
                     UserRow.uuid.in_(user_uuids)
@@ -487,7 +490,8 @@ class UserDBSource:
         """
         async with self._db.begin() as conn:
             result = await conn.execute(
-                sa.update(users)
+                sa
+                .update(users)
                 .values(status=UserStatus.ACTIVE, status_info="admin-requested")
                 .where((users.c.uuid == user_uuid) & (users.c.status == UserStatus.DELETED))
             )
@@ -605,7 +609,8 @@ class UserDBSource:
         # The placement groups of the delegated replica groups follow their
         # members: a group's members all belong to its owner (BEP-1064).
         await session.execute(
-            sa.update(SessionGroupRow)
+            sa
+            .update(SessionGroupRow)
             .where(
                 SessionGroupRow.id.in_(
                     sa.select(ReplicaGroupRow.session_group_id).where(
@@ -616,12 +621,14 @@ class UserDBSource:
             .values(owner_user_id=target_user_uuid)
         )
         await session.execute(
-            sa.update(EndpointTokenRow)
+            sa
+            .update(EndpointTokenRow)
             .where(EndpointTokenRow.endpoint.in_(endpoint_ids))
             .values(session_owner=target_user_uuid)
         )
         await session.execute(
-            sa.update(RoutingRow)
+            sa
+            .update(RoutingRow)
             .where(RoutingRow.endpoint.in_(endpoint_ids))
             .values(session_owner=target_user_uuid)
         )
@@ -632,18 +639,21 @@ class UserDBSource:
             & SessionRow.status.not_in(SessionStatus.terminal_statuses())
         )
         await session.execute(
-            sa.update(KernelRow)
+            sa
+            .update(KernelRow)
             .where(KernelRow.session_id.in_(live_session_ids))
             .values(user_uuid=target_user_uuid, access_key=target_access_key)
         )
         await session.execute(
-            sa.update(SessionRow)
+            sa
+            .update(SessionRow)
             .where(SessionRow.id.in_(live_session_ids))
             .values(user_uuid=target_user_uuid, access_key=target_access_key)
         )
         # Last, since the statements above select the endpoints by their owner.
         await session.execute(
-            sa.update(EndpointRow)
+            sa
+            .update(EndpointRow)
             .where(EndpointRow.id.in_(endpoint_ids))
             .values(session_owner=target_user_uuid)
         )
@@ -677,7 +687,8 @@ class UserDBSource:
 
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(
+                sa
+                .select(
                     kernels.c.id,
                     kernels.c.created_at,
                     kernels.c.terminated_at,
@@ -719,7 +730,7 @@ class UserDBSource:
                     VFolderStorageTarget(VFolderID.from_row(vf), vf.host, vf.unmanaged_path)
                 )
 
-        storage_ptask_group = aiotools.PersistentTaskGroup()
+        storage_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
         await initiate_vfolder_deletion(
             self._db,
             target_vfs,
@@ -807,12 +818,14 @@ class UserDBSource:
         allows a user only one marked keypair.
         """
         await session.execute(
-            sa.update(KeyPairRow)
+            sa
+            .update(KeyPairRow)
             .where((KeyPairRow.user == user_id) & KeyPairRow.is_default)
             .values(is_default=False)
         )
         switched = await session.scalar(
-            sa.update(KeyPairRow)
+            sa
+            .update(KeyPairRow)
             .where(
                 (KeyPairRow.user == user_id)
                 & (KeyPairRow.access_key == access_key)
@@ -831,7 +844,8 @@ class UserDBSource:
     ) -> None:
         """Private method to sync keypair roles with user role."""
         result = await session.execute(
-            sa.select(
+            sa
+            .select(
                 keypairs.c.user,
                 keypairs.c.is_active,
                 keypairs.c.is_admin,
@@ -877,7 +891,8 @@ class UserDBSource:
 
             if kp_updates:
                 await session.execute(
-                    sa.update(keypairs)
+                    sa
+                    .update(keypairs)
                     .values({
                         "is_admin": bindparam("is_admin"),
                         "is_active": bindparam("is_active"),
@@ -937,7 +952,8 @@ class UserDBSource:
         rows = result.fetchall()
         user_vfolder_ids = [row.id for row in rows]
         query = (
-            sa.select(kernels.c.mounts)
+            sa
+            .select(kernels.c.mounts)
             .select_from(kernels)
             .where(kernels.c.status.in_(KernelStatus.current_resource_usage_statuses()))
         )
@@ -1010,7 +1026,8 @@ class UserDBSource:
         """
         # Gather target user's virtual folders' names.
         query = (
-            sa.select(vfolders.c.name)
+            sa
+            .select(vfolders.c.name)
             .select_from(vfolders)
             .where(vfolders.c.user == target_user_uuid)
         )
@@ -1025,7 +1042,8 @@ class UserDBSource:
             EntityShareRow.status == EntityShareStatus.ACCEPTED,
         )
         query = (
-            sa.select(vfolders.c.id, vfolders.c.name)
+            sa
+            .select(vfolders.c.id, vfolders.c.name)
             .select_from(vfolders)
             .where(vfolders.c.user == deleted_user_uuid, lent.exists())
         )
@@ -1054,7 +1072,8 @@ class UserDBSource:
             rowcount = 0
             for item in migrate_updates:
                 update_query = (
-                    sa.update(vfolders)
+                    sa
+                    .update(vfolders)
                     .values(
                         user=target_user_uuid,
                         name=item["vname"],
@@ -1088,7 +1107,8 @@ class UserDBSource:
         async with self._db.begin_readonly_session() as session:
             default_kp_row = (
                 await session.scalars(
-                    sa.select(KeyPairRow)
+                    sa
+                    .select(KeyPairRow)
                     .where((KeyPairRow.user == user_uuid) & KeyPairRow.is_default)
                     .options(noload("*"))
                 )
@@ -1111,7 +1131,8 @@ class UserDBSource:
         async with self._db.begin_session() as session:
             kp_row = (
                 await session.scalars(
-                    sa.select(KeyPairRow)
+                    sa
+                    .select(KeyPairRow)
                     .where(KeyPairRow.access_key == access_key)
                     .options(
                         load_only(
@@ -1154,7 +1175,8 @@ class UserDBSource:
         async with self._db.begin_readonly_session() as db_session:
             kp_row = (
                 await db_session.scalars(
-                    sa.select(KeyPairRow)
+                    sa
+                    .select(KeyPairRow)
                     .where(KeyPairRow.access_key == access_key)
                     .options(noload("*"))
                 )

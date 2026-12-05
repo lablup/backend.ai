@@ -111,7 +111,8 @@ class TestDomainPurgeValidation:
                     domain_name=domain_name,
                     resource_policy="default",
                     role=UserRole.USER,
-                    domain_id=sa.select(DomainRow.id)
+                    domain_id=sa
+                    .select(DomainRow.id)
                     .where(DomainRow.name == domain_name)
                     .scalar_subquery(),
                 )
@@ -150,7 +151,8 @@ class TestDomainPurgeValidation:
         async with db_engine.begin() as conn:
             sgroup_id = (
                 await conn.execute(
-                    sa.insert(resource_groups)
+                    sa
+                    .insert(resource_groups)
                     .values(
                         name=sgroup_name,
                         description="Test scaling group",
@@ -182,7 +184,8 @@ class TestDomainPurgeValidation:
                     domain_name=domain_name,
                     resource_policy="default",
                     role=UserRole.USER,
-                    domain_id=sa.select(DomainRow.id)
+                    domain_id=sa
+                    .select(DomainRow.id)
                     .where(DomainRow.name == domain_name)
                     .scalar_subquery(),
                 )
@@ -276,7 +279,8 @@ class TestDomainPurgeValidation:
         async with db_engine.begin() as conn:
             sgroup_id = (
                 await conn.execute(
-                    sa.insert(resource_groups)
+                    sa
+                    .insert(resource_groups)
                     .values(
                         name=sgroup_name,
                         description="Test scaling group",
@@ -308,7 +312,8 @@ class TestDomainPurgeValidation:
                     domain_name=domain_name,
                     resource_policy="default",
                     role=UserRole.USER,
-                    domain_id=sa.select(DomainRow.id)
+                    domain_id=sa
+                    .select(DomainRow.id)
                     .where(DomainRow.name == domain_name)
                     .scalar_subquery(),
                 )

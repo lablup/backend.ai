@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -24,7 +24,7 @@ class WorkerClientPoolProvider(NonMonitorableDependencyProvider[aiohttp.ClientTi
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: aiohttp.ClientTimeout) -> AsyncIterator[ClientPool]:
+    async def provide(self, setup_input: aiohttp.ClientTimeout) -> AsyncGenerator[ClientPool]:
         worker_client_pool = ClientPool(
             functools.partial(tcp_client_session_factory, timeout=setup_input),
         )

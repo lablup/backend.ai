@@ -37,7 +37,7 @@ from ai.backend.manager.models.resource_usage_history.creators import (
 from ai.backend.manager.models.resource_usage_history.row import KernelUsageRecordRow
 from ai.backend.manager.models.specs.creator import NestedFieldToCreate
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Observation slice duration (5 minutes)
 SLICE_DURATION_SECONDS = 300

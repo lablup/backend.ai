@@ -32,7 +32,7 @@ from .routing import RouteRegistry
 if TYPE_CHECKING:
     from .types import CORSOptions, WebRequestHandler
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 VALID_VERSIONS: Final = frozenset([
     "v4.20181215",
@@ -179,7 +179,7 @@ def build_root_app(
 
     metrics = CommonMetricRegistry.instance()
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }

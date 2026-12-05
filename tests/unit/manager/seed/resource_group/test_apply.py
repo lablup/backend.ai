@@ -142,7 +142,8 @@ class TestApply:
         await SeedApplier(repository).apply(plan, overwrite=False)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ResourceGroupRow)
+                sa
+                .update(ResourceGroupRow)
                 .where(ResourceGroupRow.id == default_resource_group_id)
                 .values(description="edited")
             )
@@ -191,7 +192,8 @@ class TestApply:
         edges = await _edges(db, uuid.UUID(default_resource_group_id))
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(ResourceGroupRow)
+                sa
+                .update(ResourceGroupRow)
                 .where(ResourceGroupRow.id == default_resource_group_id)
                 .values(description="edited", is_active=False, is_default=False)
             )

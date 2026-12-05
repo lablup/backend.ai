@@ -168,7 +168,8 @@ async def _stored_auto_mounts_and_nodes(db: ExtendedAsyncSAEngine) -> _StoredAut
         ).all()
         own_edges = (
             await session.execute(
-                sa.select(
+                sa
+                .select(
                     auto_mount_node.entity_id.label("auto_mount_id"),
                     owner_node.entity_type.label("owner_type"),
                     owner_node.entity_id.label("owner_id"),
@@ -181,7 +182,8 @@ async def _stored_auto_mounts_and_nodes(db: ExtendedAsyncSAEngine) -> _StoredAut
         ).all()
         govern_edges = (
             await session.execute(
-                sa.select(
+                sa
+                .select(
                     auto_mount_node.entity_id.label("auto_mount_id"),
                     owner_node.entity_type.label("scope_type"),
                     owner_node.entity_id.label("scope_id"),

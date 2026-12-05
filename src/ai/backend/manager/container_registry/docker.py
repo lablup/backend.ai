@@ -14,7 +14,7 @@ from ai.backend.manager.exceptions import ContainerRegistryProjectEmpty
 
 from .base import BaseContainerRegistry
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class DockerHubRegistry(BaseContainerRegistry):
@@ -30,7 +30,7 @@ class DockerHubRegistry(BaseContainerRegistry):
         raise DeprecationWarning(
             "Rescanning a whole Docker Hub account is disabled due to the API rate limit."
         )
-        yield ""  # type: ignore[unreachable]  # dead code to ensure the type of method
+        yield ""  # dead code to ensure the type of method
 
     async def fetch_repositories_legacy(
         self,
@@ -73,7 +73,7 @@ class DockerRegistry_v2(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         # The credential should have the catalog search privilege.
         rqst_args = await registry_login(

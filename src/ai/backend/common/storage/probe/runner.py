@@ -10,7 +10,7 @@ from aiotools import cancel_and_wait
 from ai.backend.common.storage.probe.check import AbstractProbeCheck
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

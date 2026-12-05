@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -31,7 +31,7 @@ def test_time_duration() -> None:
     GenerousModel.model_validate({"duration": -12})
     GenerousModel.model_validate({"duration": 2})
 
-    NormalModel(duration=datetime.timedelta(days=5)).model_dump_json()
+    NormalModel(duration=dt.timedelta(days=5)).model_dump_json()
 
 
 @pytest.mark.parametrize(

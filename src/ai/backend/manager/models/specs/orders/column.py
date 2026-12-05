@@ -19,7 +19,7 @@ class ColumnOrder(SearchOrder):
     def __init__(
         self, expression: InstrumentedAttribute[Any] | sa.sql.expression.ColumnElement[Any]
     ) -> None:
-        self._expression = expression
+        self._expression = expression  # ty: ignore[invalid-assignment]
 
     @override
     def apply(self, ascending: bool) -> QueryOrder:

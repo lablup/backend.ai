@@ -40,7 +40,7 @@ from ai.backend.manager.models.session_designated_agent.row import SessionDesign
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -141,7 +141,8 @@ class AgentDBSource:
 
             if row is not None:
                 await session.execute(
-                    sa.update(agents)
+                    sa
+                    .update(agents)
                     .where(agents.c.id == upsert_data.metadata.id)
                     .values(upsert_data.update_fields)
                 )
@@ -177,7 +178,8 @@ class AgentDBSource:
             group_order = sa.asc(ResourceGroupRow.name)
         resolved = (
             await session.execute(
-                sa.select(ResourceGroupRow.id, ResourceGroupRow.name)
+                sa
+                .select(ResourceGroupRow.id, ResourceGroupRow.name)
                 .where(group_filter)
                 .order_by(group_order)
                 .limit(1)
@@ -260,12 +262,14 @@ class AgentDBSource:
             if not force:
                 allocated_session_count = len({kernel.session.session_id for kernel in kernels})
                 designating_session_count = await session.scalar(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(SessionDesignatedAgentRow)
                     .where(*session_designations)
                 )
                 designating_deployment_count = await session.scalar(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(DeploymentDesignatedAgentRow)
                     .where(*deployment_designations)
                 )
@@ -282,7 +286,8 @@ class AgentDBSource:
                     )
 
             await session.execute(
-                sa.update(agents)
+                sa
+                .update(agents)
                 .where(agents.c.id == agent_id)
                 .values(
                     resource_group_id=resource_group_id,

@@ -92,7 +92,7 @@ class NoPagination(QueryPagination):
         return query.order_by(*self.priority_orders)
 
     @override
-    def compute_page_info(
+    def compute_page_info(  # ty: ignore[lost-keyword-for-regular-parameter]
         self, rows: list[Row[Any]], _total_count: int
     ) -> PageInfoResult[Row[Any]]:
         """No pagination - no next/previous pages."""
@@ -224,7 +224,7 @@ class CursorForwardPagination(CursorPagination):
         return query.limit(self.first + 1)
 
     @override
-    def compute_page_info(
+    def compute_page_info(  # ty: ignore[lost-keyword-for-regular-parameter]
         self, rows: list[Row[Any]], _total_count: int
     ) -> PageInfoResult[Row[Any]]:
         """Compute pagination info for cursor-based forward pagination."""
@@ -276,7 +276,7 @@ class CursorBackwardPagination(CursorPagination):
         return query.limit(self.last + 1)
 
     @override
-    def compute_page_info(
+    def compute_page_info(  # ty: ignore[lost-keyword-for-regular-parameter]
         self, rows: list[Row[Any]], _total_count: int
     ) -> PageInfoResult[Row[Any]]:
         """Compute pagination info for cursor-based backward pagination."""

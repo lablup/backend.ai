@@ -35,7 +35,7 @@ from ai.backend.logging.structured import StructuredLogger
 if TYPE_CHECKING:
     from ai.backend.appproxy.coordinator.types import CircuitManager
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class EndpointService:

@@ -227,7 +227,8 @@ async def _run(db: ExtendedAsyncSAEngine) -> None:
 async def _on_roster(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID) -> bool:
     async with db.begin_readonly_session() as session:
         found = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(EntityMembershipRow)
             .join(VirtualEntityRow, VirtualEntityRow.id == EntityMembershipRow.member_entity_id)
             .where(
@@ -241,7 +242,8 @@ async def _on_roster(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID
 async def _holds_member_role(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID) -> bool:
     async with db.begin_readonly_session() as session:
         found = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(UserRoleRow)
             .where(UserRoleRow.user_id == user_id, UserRoleRow.role_id == fx.project.member_role)
         )

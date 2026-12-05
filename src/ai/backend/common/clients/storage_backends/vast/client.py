@@ -4,7 +4,7 @@ import enum
 import logging
 import ssl
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -42,7 +42,7 @@ from ai.backend.common.dto.clients.storage_backends.vast.types import (
 )
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 TOKEN_EXPIRATION_BUFFER: Final = timedelta(minutes=1)
 
@@ -179,7 +179,7 @@ class VASTAPIClient:
         path: str,
         body: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         real_rel_path = URL("/api/") / str(self._api_version) / path
         async with self._session.request(
             method.value,

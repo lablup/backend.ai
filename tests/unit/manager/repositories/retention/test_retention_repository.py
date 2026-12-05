@@ -1858,9 +1858,9 @@ class TestSweepCategoryIsolation:
             specs: object,
             batch_size: int,
         ) -> int:
-            if any(spec.row_class is KernelUsageRecordRow for spec in specs):  # type: ignore[attr-defined]
+            if any(spec.row_class is KernelUsageRecordRow for spec in specs):  # ty: ignore[not-iterable]
                 raise RuntimeError("injected category failure")
-            return await original_drain(self, w, specs, batch_size)  # type: ignore[arg-type]
+            return await original_drain(self, w, specs, batch_size)  # ty: ignore[invalid-argument-type]
 
         monkeypatch.setattr(RetentionDBSource, "_drain_specs", _flaky_drain)
 

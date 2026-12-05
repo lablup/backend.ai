@@ -31,7 +31,7 @@ from ai.backend.manager.api.rest.v2.path_params import StorageIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.vfs_storage.adapter import VFSStorageAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ListVFSStoragesPayload(BaseRootResponseModel[list[VFSStorageNode]]):

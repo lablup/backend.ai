@@ -13,7 +13,7 @@ __all__ = [
 ]
 
 
-class Token(Base, BaseMixin):  # type: ignore[misc]
+class Token(Base, BaseMixin):
     __tablename__ = "tokens"
 
     id: Mapped[UUID] = mapped_column(

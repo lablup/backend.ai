@@ -64,7 +64,7 @@ from ai.backend.manager.views.sokovan.lifecycle import (
     SessionDataForStart,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The agent rejects a kernel it is already creating with this error; the agent is not at fault.
 _KERNEL_CREATION_IN_PROGRESS_ERROR = "KernelCreationInProgress"

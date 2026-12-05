@@ -54,6 +54,12 @@ def create_test_config(
     rpc_auth_key_config: Mapping[str, Path],
 ) -> AgentUnifiedConfig:
     """Helper to create AgentUnifiedConfig for testing."""
+    resource_config: dict[str, Any] = {
+        "reserved_cpu": reserved_cpu,
+        "reserved_mem": BinarySize.finite_from_str(reserved_mem),
+        "reserved_disk": BinarySize.finite_from_str(reserved_disk),
+        "allocation_mode": allocation_mode,
+    }
     base_config: dict[str, Any] = {
         "agent": {
             "id": "agent1",
@@ -67,12 +73,7 @@ def create_test_config(
             "scratch_type": "hostdir",
             "stats_type": "docker",
         },
-        "resource": {
-            "reserved_cpu": reserved_cpu,
-            "reserved_mem": BinarySize.finite_from_str(reserved_mem),
-            "reserved_disk": BinarySize.finite_from_str(reserved_disk),
-            "allocation_mode": allocation_mode,
-        },
+        "resource": resource_config,
         "etcd": {
             "addr": "127.0.0.1:2379",
             "namespace": "test",
@@ -83,15 +84,14 @@ def create_test_config(
 
     # Add manual allocation fields if provided
     if allocated_cpu is not None or allocated_mem is not None or allocated_devices is not None:
-        base_config["resource"]["allocations"] = {}
+        allocations: dict[str, Any] = {}
+        resource_config["allocations"] = allocations
         if allocated_cpu is not None:
-            base_config["resource"]["allocations"]["cpu"] = allocated_cpu
+            allocations["cpu"] = allocated_cpu
         if allocated_mem is not None:
-            base_config["resource"]["allocations"]["mem"] = BinarySize.finite_from_str(
-                allocated_mem
-            )
+            allocations["mem"] = BinarySize.finite_from_str(allocated_mem)
         if allocated_devices is not None:
-            base_config["resource"]["allocations"]["devices"] = allocated_devices
+            allocations["devices"] = allocated_devices
 
     # Add multiple agents if requested
     if num_agents > 1:
@@ -102,12 +102,13 @@ def create_test_config(
             }
             # In MANUAL mode, each agent needs allocation config
             if allocation_mode == ResourceAllocationMode.MANUAL:
-                agent_override["resource"] = {
+                agent_resource: dict[str, Any] = {
                     "cpu": allocated_cpu,
                     "mem": BinarySize.finite_from_str(allocated_mem) if allocated_mem else None,
                 }
                 if allocated_devices:
-                    agent_override["resource"]["devices"] = allocated_devices
+                    agent_resource["devices"] = allocated_devices
+                agent_override["resource"] = agent_resource
             agents_list.append(agent_override)
         base_config["agents"] = agents_list
 
@@ -155,7 +156,7 @@ def create_mock_computers(
     result: dict[DeviceName, AbstractComputePlugin] = {}
     for device_name, alloc_map in computers_spec.items():
         mock_plugin: AbstractComputePlugin = Mock(spec=AbstractComputePlugin)
-        mock_plugin.get_metadata.return_value = {"slot_name": str(device_name)}  # type: ignore[attr-defined]
+        mock_plugin.get_metadata.return_value = {"slot_name": str(device_name)}
 
         # Create mock devices for each device_id in the alloc_map
         mock_devices: list[AbstractComputeDevice] = []
@@ -178,9 +179,9 @@ def create_mock_computers(
                 })
             raise NotImplementedError(f"Unsupported alloc_map type: {type(original_map)}")
 
-        mock_plugin.create_alloc_map = _create_alloc_map  # type: ignore[method-assign]
-        mock_plugin.list_devices = AsyncMock(return_value=mock_devices)  # type: ignore[method-assign]
-        mock_plugin.cleanup = AsyncMock(return_value=None)  # type: ignore[method-assign]
+        mock_plugin.create_alloc_map = _create_alloc_map
+        mock_plugin.list_devices = AsyncMock(return_value=mock_devices)
+        mock_plugin.cleanup = AsyncMock(return_value=None)
 
         result[device_name] = mock_plugin
     return result

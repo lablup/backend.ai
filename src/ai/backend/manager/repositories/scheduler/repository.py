@@ -110,7 +110,7 @@ from ai.backend.manager.views.sokovan.workload import SessionWorkload
 from .cache_source.cache_source import ScheduleCacheSource
 from .db_source.db_source import ScheduleDBSource
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 scheduler_repository_resilience = Resilience(
     policies=[

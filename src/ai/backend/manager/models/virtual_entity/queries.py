@@ -43,7 +43,8 @@ def user_scope_membership_query(
     are UUIDs, so no string casts are needed."""
     member = VirtualEntityRow.__table__.alias("member_virtual_entity")
     query = (
-        sa.select(
+        sa
+        .select(
             member.c.entity_id.label("user_id"),
             VirtualEntityRow.entity_id.label("scope_id"),
         )
@@ -105,7 +106,8 @@ def _scope_membership_select(
     member = VirtualEntityRow.__table__.alias("member_virtual_entity")
     governor = VirtualEntityRow.__table__.alias("governor_virtual_entity")
     return (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(EntityMembershipRow)
         .join(member, EntityMembershipRow.member_entity_id == member.c.id)
         .join(

@@ -161,7 +161,7 @@ class KernelGroupEnvironGQL(PydanticNodeMixin[KernelGroupEnvironNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext, Any],
@@ -195,7 +195,7 @@ class KernelGroupEnvironEdgeGQL(Edge[KernelGroupEnvironGQL]):
 class KernelGroupEnvironConnectionGQL(Connection[KernelGroupEnvironGQL]):
     # Restated so the schema's edge type is the described one above rather than the
     # one Strawberry would generate from the generic, which carries no version.
-    edges: list[KernelGroupEnvironEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[KernelGroupEnvironEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(description="Total number of environ rows matching the query.")
@@ -253,7 +253,7 @@ class KernelGroupResourceSlotGQL(PydanticNodeMixin[KernelGroupResourceSlotNodeDT
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext, Any],
@@ -287,7 +287,7 @@ class KernelGroupResourceSlotEdgeGQL(Edge[KernelGroupResourceSlotGQL]):
 class KernelGroupResourceSlotConnectionGQL(Connection[KernelGroupResourceSlotGQL]):
     # Restated so the schema's edge type is the described one above rather than the
     # one Strawberry would generate from the generic, which carries no version.
-    edges: list[KernelGroupResourceSlotEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[KernelGroupResourceSlotEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(description="Total number of resource slot rows matching the query.")
@@ -464,7 +464,7 @@ class KernelGroupGQL(PydanticNodeMixin[KernelGroupNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext, Any],
@@ -498,7 +498,7 @@ class KernelGroupEdgeGQL(Edge[KernelGroupGQL]):
 class KernelGroupConnectionGQL(Connection[KernelGroupGQL]):
     # Restated so the schema's edge type is the described one above rather than the
     # one Strawberry would generate from the generic, which carries no version.
-    edges: list[KernelGroupEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[KernelGroupEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(description="Total number of kernel groups matching the query.")

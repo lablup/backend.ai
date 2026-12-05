@@ -103,7 +103,8 @@ async def _holding_checked_at(
 ) -> datetime | None:
     async with db.begin_readonly_session() as session:
         return await session.scalar(
-            sa.select(StorageVolumeServiceHoldingRow.status_checked_at)
+            sa
+            .select(StorageVolumeServiceHoldingRow.status_checked_at)
             .join(
                 StorageVolumeRow,
                 StorageVolumeRow.id == StorageVolumeServiceHoldingRow.storage_volume_id,
@@ -128,7 +129,8 @@ async def _backend_type_capabilities(
 async def _volume_backend_name(db: ExtendedAsyncSAEngine, volume_name: str) -> str | None:
     async with db.begin_readonly_session() as session:
         name: str | None = await session.scalar(
-            sa.select(StorageBackendRow.name)
+            sa
+            .select(StorageBackendRow.name)
             .join(StorageVolumeRow, StorageVolumeRow.storage_backend_id == StorageBackendRow.id)
             .where(StorageVolumeRow.name == volume_name)
         )

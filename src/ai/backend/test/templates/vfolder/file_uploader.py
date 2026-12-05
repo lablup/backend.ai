@@ -1,5 +1,5 @@
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from pathlib import Path
 from typing import override
@@ -23,7 +23,7 @@ class PlainTextFilesUploader(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = ClientSessionContext.current()
         vfolder_meta = CreatedVFolderMetaContext.current()
         upload_deps = UploadFilesContext.current()

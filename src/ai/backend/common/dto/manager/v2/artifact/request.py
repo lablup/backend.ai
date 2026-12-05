@@ -66,21 +66,21 @@ __all__ = (
 class UpdateArtifactInput(BaseRequestModel):
     """Input for updating artifact metadata."""
 
-    readonly: bool | None | Unset = Field(
+    readonly: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the artifact should be readonly. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
 
     @field_validator("description", mode="before")
     @classmethod
-    def description_strip_whitespace(cls, v: str | None | Unset) -> str | None | Unset:
+    def description_strip_whitespace(cls, v: str | Unset | None) -> str | Unset | None:
         if isinstance(v, str):
             stripped = v.strip()
-            return stripped if stripped else None
+            return stripped or None
         return v
 
 
@@ -448,11 +448,11 @@ class UpdateArtifactGQLInput(BaseRequestModel):
     """GQL input for updating artifact metadata."""
 
     artifact_id: UUID = Field(description="ID of the artifact to update.")
-    readonly: bool | None | Unset = Field(
+    readonly: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the artifact should be readonly. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )

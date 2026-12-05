@@ -83,7 +83,7 @@ def _from_pydantic_kwargs(
     """
     resolved_hints = get_type_hints(cls, include_extras=True)
     kwargs: dict[str, Any] = {}
-    for field in dataclasses.fields(cls):
+    for field in dataclasses.fields(cls):  # ty: ignore[invalid-argument-type]
         field_name = field.name
         if field_name in skip_fields:
             continue

@@ -18,7 +18,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.session.spec import SessionSpec
 from ai.backend.manager.views.sokovan.session_creation import SessionSpecContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class SessionSpecValidatorRule(ABC):

@@ -15,7 +15,7 @@ class UUIDConditions:
     _column: FilterColumn
 
     def __init__(self, column: FilterColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def equals(self, spec: UUIDEqualMatchSpec) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:

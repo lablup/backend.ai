@@ -70,7 +70,8 @@ async def _rules(db: ExtendedAsyncSAEngine) -> dict[str, dict[str, Any]]:
 async def _global_members(db: ExtendedAsyncSAEngine) -> set[str]:
     """The rules the global node holds as members."""
     global_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
             VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.GLOBAL),
@@ -79,7 +80,8 @@ async def _global_members(db: ExtendedAsyncSAEngine) -> set[str]:
     )
     async with db.begin_readonly() as conn:
         rows = await conn.execute(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == VirtualEntityRow.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == global_node,

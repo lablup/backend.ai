@@ -30,7 +30,7 @@ from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvid
 from .db_source.db_source import ResourcePresetDBSource
 from .types import CheckPresetsResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 resource_preset_repository_resilience = Resilience(

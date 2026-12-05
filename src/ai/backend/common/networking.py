@@ -90,9 +90,9 @@ async def curl(
             body = await resp.text()
             return body.strip()
     except (TimeoutError, aiohttp.ClientError):
-        if callable(default_value):
-            return default_value()
-        return default_value
+        if default_value is None or isinstance(default_value, str):
+            return default_value
+        return default_value()
 
 
 def find_free_port(bind_addr: str = "127.0.0.1") -> int:

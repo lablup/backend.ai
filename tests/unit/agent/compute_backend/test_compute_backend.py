@@ -11,12 +11,12 @@ from ai.backend.agent.compute_backend.types import InstanceInfo, InstanceSpec
 
 def test_backend_abc_cannot_be_instantiated() -> None:
     with pytest.raises(TypeError):
-        ComputeBackend()  # type: ignore[abstract]
+        ComputeBackend()  # ty: ignore[abstract-class-instantiation]
 
 
 def test_instance_abc_cannot_be_instantiated() -> None:
     with pytest.raises(TypeError):
-        ComputeInstance()  # type: ignore[abstract]
+        ComputeInstance()  # ty: ignore[abstract-class-instantiation]
 
 
 def test_incomplete_backend_subclass_cannot_be_instantiated() -> None:
@@ -26,7 +26,7 @@ def test_incomplete_backend_subclass_cannot_be_instantiated() -> None:
             raise NotImplementedError(spec)
 
     with pytest.raises(TypeError):
-        Incomplete()  # type: ignore[abstract]
+        Incomplete()  # ty: ignore[abstract-class-instantiation]
 
 
 def test_incomplete_instance_subclass_cannot_be_instantiated() -> None:
@@ -37,4 +37,4 @@ def test_incomplete_instance_subclass_cannot_be_instantiated() -> None:
             raise NotImplementedError
 
     with pytest.raises(TypeError):
-        Incomplete()  # type: ignore[abstract]
+        Incomplete()  # ty: ignore[abstract-class-instantiation]

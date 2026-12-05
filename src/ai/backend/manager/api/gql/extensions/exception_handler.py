@@ -21,7 +21,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.errors.repository import RepositoryIntegrityError
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _to_graphql_validation_error(e: ValidationError) -> GraphQLError:
@@ -107,9 +107,9 @@ class GQLExceptionHandlerExtension(SchemaExtension):
     def on_stream_result(self, result: StreamExecutionResult) -> Iterator[None]:
         # graphql-core does not run resolve() for a subscription's event stream: an error raised
         # while streaming arrives here already caught, so it is matched rather than excepted.
-        if result.errors:
+        if result.errors:  # ty: ignore[missing-union-attribute]
             masked: list[GraphQLError] = []
-            for error in result.errors:
+            for error in result.errors:  # ty: ignore[missing-union-attribute]
                 converted: GraphQLError
                 match error.original_error:
                     case (
@@ -157,5 +157,5 @@ class GQLExceptionHandlerExtension(SchemaExtension):
                         extensions=converted.extensions,
                     )
                 )
-            result.errors = masked
+            result.errors = masked  # ty: ignore[invalid-assignment]
         yield

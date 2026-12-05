@@ -31,7 +31,7 @@ from ai.backend.manager.services.vfs_storage.actions.unset_quota_scope import Un
 if TYPE_CHECKING:
     from ai.backend.manager.services.vfs_storage.processors import VFSStorageProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class QuotaScopeHandler:

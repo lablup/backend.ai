@@ -6,7 +6,7 @@ from aiohttp.typedefs import Handler
 
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # 499 "Client Closed Request" is an nginx convention, not an RFC status, so neither
 # http.HTTPStatus nor aiohttp defines it. The stub carrying it never reaches the wire.

@@ -17,7 +17,8 @@ class StreamDBSource:
     async def get_streaming_session(self, session_id: SessionId) -> SessionRow:
         async with self._db.begin_readonly_session() as db_sess:
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where((SessionRow.id == session_id) & (SessionRow.status == SessionStatus.RUNNING))
                 .options(
                     noload("*"),

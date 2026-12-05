@@ -44,7 +44,7 @@ def make_image_node(**kwargs: object) -> ImageNode:
         "customized": False,
     }
     defaults.update(kwargs)
-    return ImageNode(**defaults)  # type: ignore[arg-type]
+    return ImageNode(**defaults)  # ty: ignore[invalid-argument-type]
 
 
 class TestImageNodeCreation:

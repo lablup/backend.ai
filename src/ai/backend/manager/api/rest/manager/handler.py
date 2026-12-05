@@ -44,7 +44,7 @@ from ai.backend.manager.version import __version__
 if TYPE_CHECKING:
     from ai.backend.manager.services.manager_admin.processors import ManagerAdminProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Trafaret validators for scheduler ops arguments
 _iv_scheduler_ops_args = {
@@ -64,7 +64,7 @@ class SQLAlchemyConnectionMetric(PromMetric):
         self.val = val
 
     @override
-    def metric_value_string(self, metric_name: str, _primitive: PromMetricPrimitive) -> str:
+    def metric_value_string(self, metric_name: str, primitive: PromMetricPrimitive) -> str:
         return f"""{metric_name}{{mgr_id="{self.mgr_id}"}} {self.val}"""
 
 
@@ -126,7 +126,7 @@ class RedisConnectionMetric(PromMetric):
         self.val = val
 
     @override
-    def metric_value_string(self, metric_name: str, _primitive: PromMetricPrimitive) -> str:
+    def metric_value_string(self, metric_name: str, primitive: PromMetricPrimitive) -> str:
         return (
             f"""{metric_name}{{mgr_id="{self.mgr_id}",name="{self.redis_obj_name}"}} {self.val}"""
         )

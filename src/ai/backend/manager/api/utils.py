@@ -47,7 +47,7 @@ from ai.backend.manager.errors.api import (
     NotImplementedAPI,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _rx_sitepkg_path = re.compile(r"^.+/site-packages/")
 
@@ -193,6 +193,7 @@ def pydantic_params_api_handler[
     TParamModel: LegacyBaseRequestModel,
     TQueryModel: LegacyBaseRequestModel,
     TResponseModel: LegacyBaseResponseModel,
+    **P,
 ](
     checker: type[TParamModel],
     loads: Callable[[str], Any] | None = None,
@@ -225,7 +226,7 @@ def pydantic_params_api_handler[
                 checked_params = checker.model_validate(stripped_params)
                 if body_exists and query_param_checker is not None:
                     query_params = query_param_checker.model_validate(request.query)
-                    kwargs["query"] = query_params
+                    kwargs["query"] = query_params  # ty: ignore[invalid-assignment]
             except (json.decoder.JSONDecodeError, yaml.YAMLError, yaml.MarkedYAMLError) as e:
                 raise InvalidAPIParameters("Malformed body") from e
             except (BackendAISchemaValidationFailed, ValidationError) as ex:

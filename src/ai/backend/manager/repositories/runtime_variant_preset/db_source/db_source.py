@@ -16,7 +16,7 @@ from ai.backend.manager.models.runtime_variant_preset.searchable_fields import (
 )
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RuntimeVariantPresetDBSource:

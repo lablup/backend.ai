@@ -2,7 +2,7 @@ import asyncio
 import enum
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Final, Self
 
@@ -834,7 +834,7 @@ class StageObserver:
     @contextmanager
     def measure_stage(
         self, *, stage: CollectionStage, upper_layer: CollectionLayer
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         """
         Measure the wrapped block: record its wall-clock duration into the
         stage-duration histogram and count its occurrence (with a ``success``

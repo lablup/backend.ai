@@ -30,7 +30,7 @@ from ai.backend.manager.errors.common import GenericBadRequest
 
 __all__ = ("PartialBulkLookupActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PartialBulkLookupActionProcessor[TAction: BaseBulkLookupAction]:

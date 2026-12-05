@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -43,7 +43,7 @@ from .base import BaseBackend, BaseBackendArgs, HttpRequest
 from .last_access_marker import LastAccessMarkerTask
 from .pool import RoutePool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 HOP_ONLY_HEADERS: Final[CIMultiDict[int]] = CIMultiDict([
     ("Connection", 1),
@@ -134,7 +134,7 @@ class HTTPBackend(BaseBackend):
     @asynccontextmanager
     async def request_http(
         self, target: IngressTarget, request: HttpRequest
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         metrics = self._metrics
         remote = f"{target.host}:{target.port}"
         metrics.proxy.observe_upstream_http_request(remote=remote, total_bytes_size=0)
@@ -158,7 +158,7 @@ class HTTPBackend(BaseBackend):
     @asynccontextmanager
     async def connect_websocket(
         self, target: IngressTarget, request: web.Request, protocols: list[str] | None = None
-    ) -> AsyncIterator[aiohttp.ClientWebSocketResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientWebSocketResponse]:
         if protocols is None:
             protocols = []
         client_key = ClientKey(

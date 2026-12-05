@@ -134,11 +134,11 @@ class UpdateSessionGroupInput(BaseRequestModel):
     """
 
     id: UUID = Field(description="ID of the session group to update.")
-    placement_direction: SessionGroupPlacementDirectionEnum | None | Unset = Field(
+    placement_direction: SessionGroupPlacementDirectionEnum | Unset | None = Field(
         default=UNSET,
         description="New placement direction. Omit to leave unchanged.",
     )
-    placement_enforcement: SessionGroupPlacementEnforcementEnum | None | Unset = Field(
+    placement_enforcement: SessionGroupPlacementEnforcementEnum | Unset | None = Field(
         default=UNSET,
         description="New placement enforcement. Omit to leave unchanged.",
     )

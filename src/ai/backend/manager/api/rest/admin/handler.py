@@ -39,7 +39,7 @@ from ai.backend.manager.errors.common import ServerFrozen
 if TYPE_CHECKING:
     from strawberry import Schema as StrawberrySchema
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GQLMutationUnfrozenRequiredMiddleware:

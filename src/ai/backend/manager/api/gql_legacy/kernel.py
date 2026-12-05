@@ -98,7 +98,7 @@ async def _batch_load_kernel_allocations(
     return [aggregates.get(kid) or ResourceAllocationAggregate.empty() for kid in kernel_ids]
 
 
-class KernelNode(graphene.ObjectType):  # type: ignore[misc]
+class KernelNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -181,7 +181,7 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
         else:
             hide_agents = ctx.config_provider.config.manager.hide_agents
         status_history = row.status_history or {}
-        return KernelNode(
+        return cls(
             id=row.id,  # auto-converted to Relay global ID
             row_id=row.id,
             cluster_idx=row.cluster_idx,
@@ -234,12 +234,12 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class KernelConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = KernelNode
         description = "Added in 24.09.0."
 
 
-class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainer(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -417,7 +417,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
     ) -> int:
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(KernelRow)
             .where(KernelRow.session_id == session_id)
         )
@@ -455,7 +456,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         order: str | None = None,
     ) -> Sequence[ComputeContainer | None]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(KernelRow.session_id == session_id)
             .limit(limit)
             .offset(offset)
@@ -489,7 +491,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         session_ids: Sequence[SessionId],
     ) -> Sequence[Sequence[ComputeContainer]]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             # TODO: use "owner session ID" when we implement multi-container session
             .where(KernelRow.session_id.in_(session_ids))
             .options(selectinload(KernelRow.image_row).options(selectinload(ImageRow.aliases)))
@@ -513,7 +516,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         status: KernelStatus | None = None,
     ) -> Sequence[Sequence[ComputeContainer]]:
         query_stmt = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(KernelRow.agent.in_(agent_ids))
             .options(selectinload(KernelRow.image_row).options(selectinload(ImageRow.aliases)))
         )
@@ -544,7 +548,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         user_id: uuid.UUID | None = None,
     ) -> Sequence[ComputeContainer | None]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(
                 (KernelRow.id.in_(container_ids)),
             )
@@ -572,7 +577,7 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainerList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
@@ -584,7 +589,7 @@ class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
 MetricValueType = TypeVar("MetricValueType", int, float)
 
 
-class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSession(graphene.ObjectType):
     """
     Represents a main session.
     """
@@ -841,7 +846,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         elif isinstance(status, str):
             status_list = [KernelStatus[s] for s in status.split(",")]
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(kernels)
             .where(kernels.c.cluster_role == DEFAULT_ROLE)
         )
@@ -888,7 +894,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where(kernels.c.cluster_role == DEFAULT_ROLE)
             .order_by(*_ordering)
@@ -926,7 +933,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where(
                 (kernels.c.access_key.in_(access_keys)) & (kernels.c.cluster_role == DEFAULT_ROLE),
@@ -980,7 +988,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where((kernels.c.cluster_role == DEFAULT_ROLE) & (kernels.c.session_id.in_(sess_ids)))
         )
@@ -1003,7 +1012,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class LegacyComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

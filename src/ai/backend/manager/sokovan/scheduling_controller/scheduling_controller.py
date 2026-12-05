@@ -152,7 +152,7 @@ from ai.backend.manager.views.sokovan.workload import (
     ResourceRequest,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

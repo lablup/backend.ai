@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     )
     from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class FairShareObserver(KernelObserver):
@@ -123,7 +123,8 @@ class FairShareObserver(KernelObserver):
     ) -> sa.sql.expression.ColumnElement[Any]:
         """The instant before which a terminated kernel is no longer observed."""
         lookback_days = (
-            sa.select(
+            sa
+            .select(
                 sa.func.coalesce(
                     sa.cast(
                         ResourceGroupRow.fair_share_spec["lookback_days"].as_string(), sa.Integer

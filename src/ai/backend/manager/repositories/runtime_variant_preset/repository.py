@@ -9,7 +9,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
 from .db_source.db_source import RuntimeVariantPresetDBSource
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RuntimeVariantPresetRepository:

@@ -47,7 +47,7 @@ class InnerDTO(BaseModel):
 class ProbeDTO(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    name: str | None | Unset = UNSET
+    name: str | Unset | None = UNSET
     id: uuid.UUID | Unset = UNSET
     color: ProbeColor | Unset = UNSET
     count: int | Unset = UNSET

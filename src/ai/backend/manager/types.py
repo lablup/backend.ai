@@ -113,7 +113,7 @@ class TriState[TVal]:
         self._value = value
 
     @classmethod
-    def from_graphql(cls, value: TVal | None | UndefinedType) -> TriState[TVal]:
+    def from_graphql(cls, value: TVal | UndefinedType | None) -> TriState[TVal]:
         if value is None:
             return cls.nullify()
         if isinstance(value, (UndefinedType, UnsetType)):
@@ -121,7 +121,7 @@ class TriState[TVal]:
         return cls.update(value)
 
     @classmethod
-    def from_unset(cls, value: TVal | None | Unset) -> TriState[TVal]:
+    def from_unset(cls, value: TVal | Unset | None) -> TriState[TVal]:
         """Not provided → nop, None → nullify, value → update.
 
         For request DTO fields on a nullable column.
@@ -222,7 +222,7 @@ class OptionalState[TVal]:
         self._value = value
 
     @classmethod
-    def from_graphql(cls, value: TVal | None | UndefinedType | UnsetType) -> OptionalState[TVal]:
+    def from_graphql(cls, value: TVal | UndefinedType | UnsetType | None) -> OptionalState[TVal]:
         if isinstance(value, (UndefinedType, UnsetType)):
             return OptionalState.nop()
         if value is None:
@@ -230,7 +230,7 @@ class OptionalState[TVal]:
         return OptionalState.update(value)
 
     @classmethod
-    def from_unset(cls, value: TVal | None | Unset) -> OptionalState[TVal]:
+    def from_unset(cls, value: TVal | Unset | None) -> OptionalState[TVal]:
         """Not provided → nop, None → nop, value → update.
 
         For request DTO fields on a non-nullable column.
@@ -281,7 +281,7 @@ class OptionalState[TVal]:
             return OptionalState.update(fn(self.value()))
         return OptionalState.nop()
 
-    def and_optional[TNew](self, fn: Callable[[TVal], TNew | None | Unset]) -> OptionalState[TNew]:
+    def and_optional[TNew](self, fn: Callable[[TVal], TNew | Unset | None]) -> OptionalState[TNew]:
         """Read a field of the held value onto a non-nullable column.
 
         For nested request models. An absent parent yields nop.
@@ -290,7 +290,7 @@ class OptionalState[TVal]:
             return OptionalState.from_unset(fn(self.value()))
         return OptionalState.nop()
 
-    def and_tri[TNew](self, fn: Callable[[TVal], TNew | None | Unset]) -> TriState[TNew]:
+    def and_tri[TNew](self, fn: Callable[[TVal], TNew | Unset | None]) -> TriState[TNew]:
         """Read a field of the held value onto a nullable column.
 
         An absent parent yields nop; only the field's own null nullifies.

@@ -6,7 +6,7 @@ import inspect
 import queue
 import threading
 import warnings
-from collections.abc import AsyncIterator, Awaitable, Coroutine, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Coroutine, Iterator
 from contextvars import Context, ContextVar, copy_context
 from typing import (
     Any,
@@ -295,7 +295,7 @@ class BaseSession(metaclass=abc.ABCMeta):
         proxy_mode: bool = False,
     ) -> None:
         self._closed = False
-        self._config = config if config else get_config()
+        self._config = config or get_config()
         self._proxy_mode = proxy_mode
         self.api_version = parse_api_version(self._config.version)
 
@@ -380,14 +380,14 @@ class BaseSession(metaclass=abc.ABCMeta):
         return self._proxy_mode
 
     @abc.abstractmethod
-    def open(self) -> None | Awaitable[None]:
+    def open(self) -> Awaitable[None] | None:
         """
         Initializes the session and perform version negotiation.
         """
         raise NotImplementedError
 
     @abc.abstractmethod
-    def close(self) -> None | Awaitable[None]:
+    def close(self) -> Awaitable[None] | None:
         """
         Terminates the session and releases underlying resources.
         """
@@ -566,7 +566,7 @@ class AsyncSession(BaseSession):
 
 # TODO: Remove this after refactoring session management with contextvars
 @actxmgr
-async def set_api_context(session: BaseSession) -> AsyncIterator[None]:
+async def set_api_context(session: BaseSession) -> AsyncGenerator[None]:
     token = api_session.set(session)
     try:
         yield

@@ -111,7 +111,8 @@ class UserCreator(RoleManagedEntityCreator[UserRow, UserData]):
             status_info=self.status_info,
             domain_id=self.domain_id,
             # Deprecated column kept in step with the id, computed inside the INSERT.
-            domain_name=sa.select(DomainRow.name)
+            domain_name=sa
+            .select(DomainRow.name)
             .where(DomainRow.id == self.domain_id)
             .scalar_subquery(),
             role=self.role,

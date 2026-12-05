@@ -656,7 +656,8 @@ class TestCheckPresetsOccupiedSlots:
             # Update AgentResourceRow.used to match kernel occupied slots
             for slot_name, value in kernel_slots.items():
                 await db_sess.execute(
-                    sa.update(AgentResourceRow)
+                    sa
+                    .update(AgentResourceRow)
                     .where(
                         (AgentResourceRow.agent_id == test_agent_id)
                         & (AgentResourceRow.slot_name == slot_name)
@@ -769,7 +770,8 @@ class TestCheckPresetsOccupiedSlots:
                 )
             for slot_name, value in kernel_slots.items():
                 await db_sess.execute(
-                    sa.update(AgentResourceRow)
+                    sa
+                    .update(AgentResourceRow)
                     .where(
                         (AgentResourceRow.agent_id == test_agent_id)
                         & (AgentResourceRow.slot_name == slot_name)
@@ -1017,7 +1019,8 @@ class TestCheckPresetsOccupiedSlots:
             # Update AgentResourceRow.used to match ACTUAL kernel occupied (3 CPU, 6144 mem)
             for slot_name, value in kernel_slots.items():
                 await db_sess.execute(
-                    sa.update(AgentResourceRow)
+                    sa
+                    .update(AgentResourceRow)
                     .where(
                         (AgentResourceRow.agent_id == agent_id)
                         & (AgentResourceRow.slot_name == slot_name)

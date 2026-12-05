@@ -63,7 +63,7 @@ class SystemdNotifier:
             self.socket = asyncudp.Socket(
                 *(
                     await loop.create_datagram_endpoint(
-                        asyncudp._SocketProtocol,
+                        lambda: asyncudp._SocketProtocol(0),  # ty: ignore[invalid-argument-type]
                         family=socket.AF_UNIX,
                         remote_addr=self.address,
                     )

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -13,7 +13,7 @@ from ai.backend.manager.reporters.base import (
     StartedActionMessage,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -77,7 +77,7 @@ class ReporterHub(AbstractReporter):
     @contextmanager
     def _action_scope(
         self, message: StartedActionMessage | FinishedActionMessage
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         with ExitStack() as stack:
             stack.enter_context(
                 with_log_context(action_id=message.action_id, action_name=message.action_type)

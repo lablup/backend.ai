@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import StringIO
@@ -41,7 +41,7 @@ class SimpleDependencyProvider(NonMonitorableDependencyProvider[Any, str]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: Any) -> AsyncIterator[str]:
+    async def provide(self, setup_input: Any) -> AsyncGenerator[str]:
         """
         Provide a resource.
         """
@@ -105,7 +105,7 @@ class TestVisualizingDependencyStack:
             @override
             async def compose(
                 self, stack: DependencyStack, setup_input: str
-            ) -> AsyncIterator[ComposerResources]:
+            ) -> AsyncGenerator[ComposerResources]:
                 provider1 = SimpleDependencyProvider("dep1", cleanup_tracker)
                 provider2 = SimpleDependencyProvider("dep2", cleanup_tracker)
 
@@ -151,7 +151,9 @@ class TestVisualizingDependencyStack:
 
             @asynccontextmanager
             @override
-            async def compose(self, stack: DependencyStack, setup_input: str) -> AsyncIterator[str]:
+            async def compose(
+                self, stack: DependencyStack, setup_input: str
+            ) -> AsyncGenerator[str]:
                 provider = SimpleDependencyProvider("inner-dep", cleanup_tracker)
                 resource = await stack.enter_dependency(provider, setup_input)
                 yield resource
@@ -164,7 +166,9 @@ class TestVisualizingDependencyStack:
 
             @asynccontextmanager
             @override
-            async def compose(self, stack: DependencyStack, setup_input: str) -> AsyncIterator[str]:
+            async def compose(
+                self, stack: DependencyStack, setup_input: str
+            ) -> AsyncGenerator[str]:
                 inner_composer = InnerComposer()
                 resource = await stack.enter_composer(inner_composer, setup_input)
                 yield resource
@@ -193,8 +197,9 @@ class TestVisualizingDependencyStack:
         provider1 = SimpleDependencyProvider("dep1", cleanup_tracker)
         provider2 = SimpleDependencyProvider("dep2", cleanup_tracker, raise_on_enter=True)
 
+        stack = VisualizingDependencyStack(output=output, show_timestamps=False)
         with pytest.raises(RuntimeError, match="Simulated error in dep2"):
-            async with VisualizingDependencyStack(output=output, show_timestamps=False) as stack:
+            async with stack:
                 await stack.enter_dependency(provider1, "input")
                 await stack.enter_dependency(provider2, "input")
 
@@ -272,11 +277,13 @@ class TestVisualizingDependencyStack:
 
             @asynccontextmanager
             @override
-            async def compose(self, stack: DependencyStack, setup_input: str) -> AsyncIterator[str]:
+            async def compose(
+                self, stack: DependencyStack, setup_input: str
+            ) -> AsyncGenerator[str]:
                 provider1 = SimpleDependencyProvider("dep1", cleanup_tracker)
                 await stack.enter_dependency(provider1, setup_input)
                 raise RuntimeError("Composer internal error")
-                yield  # type: ignore[unreachable]  # Never reached but required for async generator
+                yield  # Never reached but required for async generator
 
         with pytest.raises(RuntimeError, match="Composer internal error"):
             async with VisualizingDependencyStack(output=output, show_timestamps=False) as stack:

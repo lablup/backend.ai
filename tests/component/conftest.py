@@ -492,9 +492,8 @@ def database(
     and install the table schema using alembic.
     """
     db_url = (
-        yarl.URL(
-            f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{POSTGRES_MAINTENANCE_DB}"
-        )
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{POSTGRES_MAINTENANCE_DB}")
         .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
@@ -622,7 +621,8 @@ async def db_engine(
 ) -> AsyncIterator[SAEngine]:
     """Provide a function-scoped SQLAlchemy async engine connected to the test database."""
     db_url = (
-        yarl.URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{test_db}")
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{test_db}")
         .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
@@ -658,7 +658,8 @@ async def domain_fixture(
     domain_name = f"domain-{secrets.token_hex(6)}"
     async with db_engine.begin() as conn:
         result = await conn.execute(
-            sa.insert(domains)
+            sa
+            .insert(domains)
             .values(
                 name=domain_name,
                 description=f"Test domain {domain_name}",

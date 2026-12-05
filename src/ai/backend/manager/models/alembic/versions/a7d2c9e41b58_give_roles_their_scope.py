@@ -318,7 +318,8 @@ def backfill(conn: Connection) -> None:
         for role_id, (scope_type, scope_id) in assigned.items()
     ]
     conn.execute(
-        sa.update(roles)
+        sa
+        .update(roles)
         .where(roles.c.id == sa.bindparam("b_role_id"))
         .values(scope_type=sa.bindparam("b_scope_type"), scope_id=sa.bindparam("b_scope_id")),
         updates,

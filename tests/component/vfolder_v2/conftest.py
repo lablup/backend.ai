@@ -184,17 +184,20 @@ async def vfolder_host_permission_fixture(
     host_perms = VFolderHostPermissionMap({"local": all_perms})
     async with db_engine.begin() as conn:
         await conn.execute(
-            domains.update()
+            domains
+            .update()
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            keypair_resource_policies.update()
+            keypair_resource_policies
+            .update()
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            keypair_resource_policies.update()
+            keypair_resource_policies
+            .update()
             .where(keypair_resource_policies.c.name == "default")
             .values(allowed_vfolder_hosts=host_perms)
         )
@@ -202,12 +205,14 @@ async def vfolder_host_permission_fixture(
     empty_perms = VFolderHostPermissionMap()
     async with db_engine.begin() as conn:
         await conn.execute(
-            domains.update()
+            domains
+            .update()
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=empty_perms)
         )
         await conn.execute(
-            keypair_resource_policies.update()
+            keypair_resource_policies
+            .update()
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=empty_perms)
         )

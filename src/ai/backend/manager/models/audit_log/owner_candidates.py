@@ -65,7 +65,8 @@ class AuditLogScopeOwnerCandidates(FieldOwnerCandidates[AuditLogScopeID]):
     ) -> Sequence[sa.sql.Select[tuple[AuditLogScopeID, uuid.UUID, EntityType]]]:
         recorded_scope = aliased(AuditLogScopeRow)
         entity = (
-            sa.select(
+            sa
+            .select(
                 AuditLogScopeRow.id,
                 sa.type_coerce(AuditLogRow.entity_id, GUID[uuid.UUID]()),
                 sa.type_coerce(AuditLogRow.entity_type, EntityTypeColumn()),
@@ -78,12 +79,14 @@ class AuditLogScopeOwnerCandidates(FieldOwnerCandidates[AuditLogScopeID]):
             )
         )
         scopes = (
-            sa.select(AuditLogScopeRow.id, recorded_scope.scope_id, recorded_scope.scope_type)
+            sa
+            .select(AuditLogScopeRow.id, recorded_scope.scope_id, recorded_scope.scope_type)
             .join(recorded_scope, recorded_scope.audit_log_id == AuditLogScopeRow.audit_log_id)
             .where(AuditLogScopeRow.id.in_(field_ids))
         )
         triggered_by = (
-            sa.select(
+            sa
+            .select(
                 AuditLogScopeRow.id,
                 sa.cast(AuditLogRow.triggered_by, GUID[uuid.UUID]()),
                 sa.literal(UserEntityType(), EntityTypeColumn()),

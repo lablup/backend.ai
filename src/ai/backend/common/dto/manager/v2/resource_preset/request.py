@@ -53,17 +53,17 @@ class UpdateResourcePresetInput(BaseRequestModel):
     """Input for updating a resource preset. All fields optional for partial update."""
 
     id: UUID = Field(description="UUID of the resource preset to update.")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated name. Omit to leave unchanged."
     )
-    resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET, description="Updated resource slot allocations. Omit to leave unchanged."
     )
-    shared_memory: BinarySizeInput | None | Unset = Field(
+    shared_memory: BinarySizeInput | Unset | None = Field(
         default=UNSET,
         description="Updated shared memory. Omit to leave unchanged; null clears.",
     )
-    resource_group_name: str | None | Unset = Field(
+    resource_group_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated resource group name. Omit to leave unchanged; null makes the preset global.",
     )
@@ -73,13 +73,13 @@ class PartialBulkUpdateResourcePresetItemInput(BaseRequestModel):
     """One resource preset of a partial bulk update and the fields to update on it."""
 
     id: UUID = Field(description="UUID of the resource preset to update.")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated name. Omit to leave unchanged."
     )
-    resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET, description="Updated resource slot allocations. Omit to leave unchanged."
     )
-    shared_memory: BinarySizeInput | None | Unset = Field(
+    shared_memory: BinarySizeInput | Unset | None = Field(
         default=UNSET,
         description="Updated shared memory. Omit to leave unchanged; null clears.",
     )

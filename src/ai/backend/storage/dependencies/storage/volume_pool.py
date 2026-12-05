@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -36,7 +36,7 @@ class VolumePoolProvider(NonMonitorableDependencyProvider[VolumePoolInput, Volum
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: VolumePoolInput) -> AsyncIterator[VolumePool]:
+    async def provide(self, setup_input: VolumePoolInput) -> AsyncGenerator[VolumePool]:
         volume_pool = await VolumePool.create(
             local_config=setup_input.local_config,
             etcd=setup_input.etcd,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager as AbstractAsyncCtxMgr
 from contextlib import asynccontextmanager as actxmgr
 from typing import (
@@ -15,6 +15,10 @@ from typing import (
 )
 
 import sqlalchemy as sa
+import sqlalchemy.exc
+import sqlalchemy.orm
+import sqlalchemy.sql.elements
+import sqlalchemy.sql.functions
 from sqlalchemy.dialects import postgresql as psql
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
@@ -37,7 +41,7 @@ from ai.backend.manager.defs import LockID
 from ai.backend.manager.errors.resource import DBOperationFailed
 from ai.backend.manager.types import Sentinel
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 column_constraints = ["nullable", "index", "unique", "primary_key"]
 
 # TODO: Implement begin(), begin_readonly() for AsyncSession also
@@ -99,7 +103,7 @@ class ExtendedAsyncSAEngine(SAEngine):
         return self._txn_concurrency_threshold > 0 and txn_count >= self._txn_concurrency_threshold
 
     @actxmgr
-    async def _begin(self, connection: SAConnection) -> AsyncIterator[SAConnection]:
+    async def _begin(self, connection: SAConnection) -> AsyncGenerator[SAConnection]:
         """
         Begin generic transaction within the given connection.
         """
@@ -118,7 +122,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def _begin_readonly(
         self, connection: SAConnection, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         """
         Begin read-only transaction within the given connection.
         """
@@ -137,7 +141,7 @@ class ExtendedAsyncSAEngine(SAEngine):
 
     @actxmgr
     @override
-    async def begin(self, bind: SAConnection | None = None) -> AsyncIterator[SAConnection]:
+    async def begin(self, bind: SAConnection | None = None) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind, self._begin(_bind) as conn:
                 yield conn
@@ -146,7 +150,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield conn
 
     @actxmgr
-    async def begin_read_committed(self) -> AsyncIterator[SAConnection]:
+    async def begin_read_committed(self) -> AsyncGenerator[SAConnection]:
         """
         Begin a read-write connection with READ COMMITTED isolation level.
         """
@@ -176,7 +180,7 @@ class ExtendedAsyncSAEngine(SAEngine):
         *,
         deferrable: bool = False,
         isolation_level: str | None = None,  # override only when existing conn is not given
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind:
                 if isolation_level is not None:
@@ -190,7 +194,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield conn
 
     @actxmgr
-    async def begin_readonly_read_committed(self) -> AsyncIterator[SAConnection]:
+    async def begin_readonly_read_committed(self) -> AsyncGenerator[SAConnection]:
         """
         Begin a read-only connection with READ COMMITTED isolation level.
         """
@@ -209,9 +213,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         bind: SAConnection | None = None,
         expire_on_commit: bool = False,
         commit_on_end: bool = True,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin(connection) as conn:
                 self._sess_factory.configure(bind=conn, expire_on_commit=expire_on_commit)
                 session = self._sess_factory()
@@ -227,7 +231,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield sess
 
     @actxmgr
-    async def begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-write session with READ COMMITTED isolation level.
         """
@@ -248,9 +252,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         *,
         deferrable: bool = False,
         isolation_level: str | None = None,  # override only when existing conn is not given
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin_readonly(connection, deferrable) as conn:
                 self._readonly_sess_factory.configure(bind=conn)
                 session = self._readonly_sess_factory()
@@ -269,7 +273,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield sess
 
     @actxmgr
-    async def begin_readonly_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def begin_readonly_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-only session with READ COMMITTED isolation level.
         """
@@ -286,7 +290,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield session
 
     @actxmgr
-    async def advisory_lock(self, lock_id: LockID) -> AsyncIterator[None]:
+    async def advisory_lock(self, lock_id: LockID) -> AsyncGenerator[None]:
         lock_acquired = False
         # Here we use the session-level advisory lock,
         # which follows the lifetime of underlying DB connection.
@@ -328,7 +332,7 @@ TQueryResult = TypeVar("TQueryResult")
 
 
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]],
     connection: SAConnection,
@@ -340,7 +344,7 @@ async def execute_with_txn_retry(
 # Setting "type ignore" here becuase Mypy deduces all fields and attributes in `sqlalchemy` module to `Any` type
 # including `SASession` and `SAConnection`.
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SAConnection]],
     connection: SAConnection,
@@ -350,7 +354,7 @@ async def execute_with_txn_retry(
 
 
 # TODO: Allow `SASession` parameter only, remove type overloading and remove `begin_trx` after migrating Core APIs to ORM APIs.
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]]
     | Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]]
@@ -377,7 +381,7 @@ async def execute_with_txn_retry(
             with attempt:
                 try:
                     async with begin_trx(bind=connection) as session_or_conn:
-                        result = await txn_func(session_or_conn, *args, **kwargs)  # type: ignore[arg-type]
+                        result = await txn_func(session_or_conn, *args, **kwargs)  # ty: ignore[invalid-argument-type]
                 except DBAPIError as e:
                     if is_db_retry_error(e):
                         raise TryAgain from e
@@ -396,7 +400,7 @@ async def reenter_txn_session(
     pool: ExtendedAsyncSAEngine,
     sess: SASession | None,
     read_only: bool = False,
-) -> AsyncIterator[SASession]:
+) -> AsyncGenerator[SASession]:
     if sess is None:
         if read_only:
             async with pool.begin_readonly_session() as new_sess:

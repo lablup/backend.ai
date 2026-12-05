@@ -540,7 +540,8 @@ class TestPrepareVFolderMountsSubpathFlow:
         project_vfolder_id = uuid4()
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(VFolderRow)
+                sa
+                .update(VFolderRow)
                 .where(VFolderRow.id == personal_vfolder_id)
                 .values(name=case.vfolder_name)
             )
@@ -680,7 +681,8 @@ class TestPrepareVFolderMountsSubpathFlow:
         user_uuid, domain_name, group_id, vfolder_id = fixture_vfolder
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(VFolderRow)
+                sa
+                .update(VFolderRow)
                 .where(VFolderRow.id == vfolder_id)
                 .values(unmanaged_path="/mnt/unmanaged/data")
             )

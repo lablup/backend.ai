@@ -228,7 +228,7 @@ from ai.backend.manager.data.secret.types import (
 from ai.backend.manager.defs import DEFAULT_METRIC_RANGE_VECTOR_TIMEWINDOW
 from ai.backend.manager.pglock import PgAdvisoryLock
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _default_smtp_template = """
 Action type: {{ action_type }}
@@ -2529,7 +2529,7 @@ class VolumeTypeConfig(BaseConfigSchema):
 
 
 # Same as aiohttp default timeout settings
-_DEFAULT_TIMEOUT = HttpTimeoutConfig()  # type: ignore[call-arg]
+_DEFAULT_TIMEOUT = HttpTimeoutConfig()
 
 # Listing volumes answers a user's request, so an unreachable proxy must give up before
 # the browser does instead of holding the response for the aiohttp default.

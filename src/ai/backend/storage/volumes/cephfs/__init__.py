@@ -23,7 +23,7 @@ from ai.backend.storage.volumes.abc import (
 )
 from ai.backend.storage.volumes.vfs import BaseFSOpModel, BaseQuotaModel, BaseVolume
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class CephDirQuotaModel(BaseQuotaModel):
@@ -46,9 +46,9 @@ class CephDirQuotaModel(BaseQuotaModel):
             return None
 
         def read_attrs() -> tuple[int, int]:
-            used_bytes = int(os.getxattr(qspath, "ceph.dir.rbytes").decode())  # type: ignore[attr-defined,unused-ignore]
+            used_bytes = int(os.getxattr(qspath, "ceph.dir.rbytes").decode())
             try:
-                limit_bytes = int(os.getxattr(qspath, "ceph.quota.max_bytes").decode())  # type: ignore[attr-defined,unused-ignore]
+                limit_bytes = int(os.getxattr(qspath, "ceph.quota.max_bytes").decode())
             except OSError as e:
                 match e.errno:
                     case 61:
@@ -64,8 +64,6 @@ class CephDirQuotaModel(BaseQuotaModel):
                 )
             return used_bytes, limit_bytes
 
-        # without type: ignore mypy will raise error when trying to run on macOS
-        # because os.getxattr() exists only for linux
         used_bytes, limit_bytes = await run_in_executor_with_context(
             None,
             read_attrs,
@@ -84,9 +82,7 @@ class CephDirQuotaModel(BaseQuotaModel):
 
         await run_in_executor_with_context(
             None,
-            # without type: ignore mypy will raise error when trying to run on macOS
-            # because os.setxattr() exists only for linux
-            lambda: os.setxattr(  # type: ignore[attr-defined,unused-ignore]
+            lambda: os.setxattr(
                 qspath, "ceph.quota.max_bytes", str(int(config.limit_bytes)).encode()
             ),
         )
@@ -99,9 +95,7 @@ class CephDirQuotaModel(BaseQuotaModel):
 
         await run_in_executor_with_context(
             None,
-            # without type: ignore mypy will raise error when trying to run on macOS
-            # because os.setxattr() exists only for linux
-            lambda: os.setxattr(qspath, "ceph.quota.max_bytes", b"0"),  # type: ignore[attr-defined,unused-ignore]
+            lambda: os.setxattr(qspath, "ceph.quota.max_bytes", b"0"),
         )
 
 
@@ -111,8 +105,8 @@ class CephFSOpModel(BaseFSOpModel):
         raw_reports = await run_in_executor_with_context(
             None,
             lambda: (
-                os.getxattr(path, "ceph.dir.rentries"),  # type: ignore[attr-defined,unused-ignore]
-                os.getxattr(path, "ceph.dir.rbytes"),  # type: ignore[attr-defined,unused-ignore]
+                os.getxattr(path, "ceph.dir.rentries"),
+                os.getxattr(path, "ceph.dir.rbytes"),
             ),
         )
         file_count = int(raw_reports[0].strip().decode())
@@ -123,7 +117,7 @@ class CephFSOpModel(BaseFSOpModel):
     async def scan_tree_size(self, path: Path) -> BinarySize:
         raw_report = await run_in_executor_with_context(
             None,
-            lambda: os.getxattr(path, "ceph.dir.rbytes"),  # type: ignore[attr-defined,unused-ignore]
+            lambda: os.getxattr(path, "ceph.dir.rbytes"),
         )
         return BinarySize(raw_report.strip().decode())
 

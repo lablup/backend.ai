@@ -343,43 +343,43 @@ class SearchImageAliasesInput(BaseRequestModel):
 class UpdateImageBody(BaseRequestModel):
     """Fields to update on an image. All fields optional -- only provided fields will be updated."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated canonical name. Omit to leave unchanged."
     )
-    registry: str | None | Unset = Field(
+    registry: str | Unset | None = Field(
         default=UNSET, description="Updated registry hostname. Omit to leave unchanged."
     )
-    image: str | None | Unset = Field(
+    image: str | Unset | None = Field(
         default=UNSET,
         description="Updated namespace/path within registry. Omit to leave unchanged.",
     )
-    tag: str | None | Unset = Field(
+    tag: str | Unset | None = Field(
         default=UNSET, description="Updated image tag. Omit to leave unchanged."
     )
-    architecture: str | None | Unset = Field(
+    architecture: str | Unset | None = Field(
         default=UNSET, description="Updated CPU architecture. Omit to leave unchanged."
     )
-    is_local: bool | None | Unset = Field(
+    is_local: bool | Unset | None = Field(
         default=UNSET, description="Updated local-only status. Omit to leave unchanged."
     )
-    size_bytes: int | None | Unset = Field(
+    size_bytes: int | Unset | None = Field(
         default=UNSET, description="Updated image size in bytes. Omit to leave unchanged."
     )
-    type: str | None | Unset = Field(
+    type: str | Unset | None = Field(
         default=UNSET,
         description="Updated image type (compute, system, service). Omit to leave unchanged.",
     )
-    config_digest: str | None | Unset = Field(
+    config_digest: str | Unset | None = Field(
         default=UNSET, description="Updated config digest. Omit to leave unchanged."
     )
-    labels: dict[str, str] | None | Unset = Field(
+    labels: dict[str, str] | Unset | None = Field(
         default=UNSET, description="Updated labels dict. Omit to leave unchanged."
     )
-    supported_accelerators: str | None | Unset = Field(
+    supported_accelerators: str | Unset | None = Field(
         default=UNSET,
         description="Updated accelerator string. Omit to leave unchanged; null clears.",
     )
-    resource_limits: dict[str, Any] | None | Unset = Field(
+    resource_limits: dict[str, Any] | Unset | None = Field(
         default=UNSET, description="Updated resource limits dict. Omit to leave unchanged."
     )
 

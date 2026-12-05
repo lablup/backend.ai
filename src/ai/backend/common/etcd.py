@@ -18,7 +18,6 @@ from abc import ABC, abstractmethod
 from collections import ChainMap, namedtuple
 from collections.abc import (
     AsyncGenerator,
-    AsyncIterator,
     Awaitable,
     Callable,
     Iterable,
@@ -77,7 +76,7 @@ __all__ = (
 
 Event = namedtuple("Event", "key event value")
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # An endpoint that refuses connections stays in the client's balancer, so a request that failed
 # with a connect error can reach it again. The request never reached a server, so resend it longer.
@@ -102,7 +101,7 @@ def make_dict_from_pairs(
     result: dict[str, Any] = {}
     len_prefix = len(key_prefix)
     if isinstance(pairs, dict):
-        iterator: Iterable[tuple[str, str]] = pairs.items()
+        iterator: Iterable[tuple[str, str]] = pairs.items()  # ty: ignore[invalid-assignment]
     else:
         iterator = pairs
     for k, v in iterator:
@@ -447,7 +446,7 @@ class AsyncEtcd(AbstractKVStore):
             Delay in seconds, capped at ``watch_reconnect_max_intvl``.
         """
         delay = self.watch_reconnect_intvl * (2 ** (attempt - 1))
-        return cast(float, min(delay, self.watch_reconnect_max_intvl))
+        return min(delay, self.watch_reconnect_max_intvl)
 
     @classmethod
     def create_from_config(
@@ -492,7 +491,7 @@ class AsyncEtcd(AbstractKVStore):
         return cast(bool | None, await connection.__aexit__(exc_type, exc_val, exc_tb))
 
     @contextlib.asynccontextmanager
-    async def _connect(self) -> AsyncIterator[EtcdCommunicator]:
+    async def _connect(self) -> AsyncGenerator[EtcdCommunicator]:
         """The connection opened by :meth:`open`, or a new one per call when not opened."""
         if self._communicator is not None:
             yield self._communicator
@@ -589,7 +588,9 @@ class AsyncEtcd(AbstractKVStore):
         have the immutable version in typeshed.
         (ref: https://github.com/python/typeshed/issues/6042)
         """
-        return ChainMap(cast(MutableMapping[str, Any], override) or {}, self.scope_prefix_map)
+        return ChainMap(
+            cast(MutableMapping[ConfigScopes, str], override) or {}, self.scope_prefix_map
+        )
 
     @override
     async def put(

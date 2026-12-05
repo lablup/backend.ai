@@ -138,7 +138,8 @@ class AgentRuntime:
                 "AgentRuntime.create_runtime": "Redis runtime configuration is not set."
             })
         valkey_target = (
-            local_config.redis.to_redis_profile_target()
+            local_config.redis
+            .to_redis_profile_target()
             .profile_target(RedisRole.STORAGE_VOLUME)
             .to_valkey_target()
         )

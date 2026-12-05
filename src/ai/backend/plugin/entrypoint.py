@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from importlib.metadata import EntryPoint, distributions, entry_points
 from pathlib import Path
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 def scan_entrypoints(
@@ -32,7 +32,7 @@ def scan_entrypoints(
             continue
         if match_plugin_list(entrypoint.value, blocklist):
             continue
-        if existing_entrypoint := existing_names.get(entrypoint.name, None):
+        if existing_entrypoint := existing_names.get(entrypoint.name):
             if existing_entrypoint.value == entrypoint.value:
                 # Allow if the same plugin is scanned multiple times.
                 # This may happen if:

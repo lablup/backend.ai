@@ -23,7 +23,7 @@ from ai.backend.common.storage.probe.anomaly import AbstractStatusAnomalyDetecto
 from ai.backend.common.storage.probe.volume import AbstractVolumeStatusCheck
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

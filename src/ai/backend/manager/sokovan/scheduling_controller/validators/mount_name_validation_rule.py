@@ -32,7 +32,7 @@ class MountNameValidationRule(SessionSpecValidatorRule):
     def validate(
         self,
         spec: SessionSpec,
-        _context: SessionSpecContext,
+        context: SessionSpecContext,
     ) -> None:
         for kernel_idx, kernel in enumerate(spec.resource_spec.kernel_specs):
             seen_paths: set[str] = set()

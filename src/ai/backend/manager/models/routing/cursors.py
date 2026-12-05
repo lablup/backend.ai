@@ -24,7 +24,8 @@ class ReplicaCursor:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             created_at = (
-                sa.select(RoutingRow.created_at)
+                sa
+                .select(RoutingRow.created_at)
                 .where(RoutingRow.id == replica_id)
                 .scalar_subquery()
             )

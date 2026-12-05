@@ -32,7 +32,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .utils import auth_required
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # NOTE: Coordinator no longer tracks per-route health state (removed along with
 # HealthCheckEngine). HTTP health is handled by Traefik's loadBalancer.healthCheck
@@ -137,7 +137,8 @@ async def get_health_summary(request: web.Request) -> PydanticResponse[HealthSta
 
         # Query all circuits that have endpoints with health checking enabled and are in INFERENCE mode
         circuit_query = (
-            sa.select(Circuit)
+            sa
+            .select(Circuit)
             .join(Endpoint, Circuit.endpoint_id == Endpoint.id)
             .where(
                 sa.and_(

@@ -135,7 +135,8 @@ class ResourceSlotDBSource:
             ra.c.free_at.is_(None),
         )
         slot_stmt = (
-            sa.select(
+            sa
+            .select(
                 ra.c.slot_name,
                 sa.func.sum(effective_amount).label("total_amount"),
                 rst.c.rank,
@@ -147,7 +148,8 @@ class ResourceSlotDBSource:
             .group_by(ra.c.slot_name, rst.c.rank)
         )
         count_stmt = (
-            sa.select(sa.func.count(sa.distinct(k.c.session_id)).label("session_count"))
+            sa
+            .select(sa.func.count(sa.distinct(k.c.session_id)).label("session_count"))
             .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
             .where(*common_where)
         )
@@ -171,7 +173,8 @@ class ResourceSlotDBSource:
         )
         effective_amount = sa.func.coalesce(ra.c.used, ra.c.requested)
         return (
-            sa.select(
+            sa
+            .select(
                 k.c.agent,
                 ra.c.slot_name,
                 sa.func.sum(effective_amount).label("total_amount"),
@@ -266,7 +269,8 @@ class ResourceSlotDBSource:
 
         drift_rows = (
             await db_sess.execute(
-                sa.select(
+                sa
+                .select(
                     k.c.id.label("kernel_id"),
                     k.c.session_id.label("session_id"),
                     k.c.status.label("from_status"),
@@ -292,7 +296,8 @@ class ResourceSlotDBSource:
         reconciled_kernel_ids = [r.kernel_id for r in reconciliations]
 
         await db_sess.execute(
-            sa.update(k)
+            sa
+            .update(k)
             .where(k.c.id.in_(reconciled_kernel_ids))
             .values(
                 status=KernelStatus.CANCELLED,
@@ -307,7 +312,8 @@ class ResourceSlotDBSource:
             )
         )
         await db_sess.execute(
-            sa.update(ra)
+            sa
+            .update(ra)
             .where(
                 ra.c.kernel_id.in_(reconciled_kernel_ids),
                 ra.c.free_at.is_(None),
@@ -325,7 +331,8 @@ class ResourceSlotDBSource:
         ra = ResourceAllocationRow.__table__
         terminal_statuses = KernelStatus.terminal_statuses()
         result = await db_sess.execute(
-            sa.update(ra)
+            sa
+            .update(ra)
             .where(
                 ra.c.free_at.is_(None),
                 ra.c.kernel_id.in_(sa.select(k.c.id).where(k.c.status.in_(terminal_statuses))),
@@ -367,7 +374,8 @@ class ResourceSlotDBSource:
                     )
                 )
                 await db_sess.execute(
-                    sa.update(ar)
+                    sa
+                    .update(ar)
                     .where(ar.c.agent_id == row.agent_id, ar.c.slot_name == row.slot_name)
                     .values(used=actual)
                 )
@@ -406,7 +414,8 @@ class ResourceSlotDBSource:
             ra.c.free_at.is_(None),
         )
         slot_stmt = (
-            sa.select(
+            sa
+            .select(
                 ra.c.slot_name,
                 sa.func.sum(effective_amount).label("total_amount"),
                 rst.c.rank,
@@ -418,7 +427,8 @@ class ResourceSlotDBSource:
             .group_by(ra.c.slot_name, rst.c.rank)
         )
         count_stmt = (
-            sa.select(sa.func.count(sa.distinct(k.c.session_id)).label("session_count"))
+            sa
+            .select(sa.func.count(sa.distinct(k.c.session_id)).label("session_count"))
             .select_from(ra.join(k, ra.c.kernel_id == k.c.id))
             .where(*common_where)
         )

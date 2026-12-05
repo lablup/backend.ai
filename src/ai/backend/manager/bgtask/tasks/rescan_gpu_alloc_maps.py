@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.clients.agent.pool import AgentClientPool
     from ai.backend.manager.repositories.agent.repository import AgentRepository
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RescanGPUAllocMapsManifest(BaseBackgroundTaskManifest):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,7 +45,7 @@ class BootstrapComposer(DependencyComposer[BootstrapInput, BootstrapResources]):
         self,
         stack: DependencyStack,
         setup_input: BootstrapInput,
-    ) -> AsyncIterator[BootstrapResources]:
+    ) -> AsyncGenerator[BootstrapResources]:
         """Compose bootstrap dependencies."""
         config = await stack.enter_dependency(
             ConfigProvider(),

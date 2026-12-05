@@ -49,7 +49,8 @@ def upgrade() -> None:
         kernel_ids_to_update = [row.id for row in fetch_result]
 
         stmt = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .where(kernels.c.id.in_(kernel_ids_to_update))
             .values(requested_slots={})
         )

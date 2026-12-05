@@ -123,7 +123,8 @@ def _backfill_domain_admin_roles(db_conn: Connection) -> None:
 
     # Find domain admin roles that have no scope mapping yet.
     already_mapped = (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(assoc)
         .where(
             assoc.c.entity_type == "role",
@@ -181,7 +182,8 @@ def _backfill_project_admin_roles(db_conn: Connection) -> None:
     groups = _get_groups_table()
 
     already_mapped = (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(assoc)
         .where(
             assoc.c.entity_type == "role",
@@ -196,7 +198,8 @@ def _backfill_project_admin_roles(db_conn: Connection) -> None:
 
     # Match against groups whose UUID starts with the same 8 chars.
     stmt = (
-        sa.select(roles.c.id.label("role_id"), groups.c.id.label("project_id"))
+        sa
+        .select(roles.c.id.label("role_id"), groups.c.id.label("project_id"))
         .select_from(
             roles.join(
                 groups,
@@ -241,7 +244,8 @@ def _backfill_user_roles(db_conn: Connection) -> None:
     user_roles = _get_user_roles_table()
 
     already_mapped = (
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(assoc)
         .where(
             assoc.c.entity_type == "role",
@@ -251,7 +255,8 @@ def _backfill_user_roles(db_conn: Connection) -> None:
     )
 
     stmt = (
-        sa.select(
+        sa
+        .select(
             roles.c.id.label("role_id"),
             user_roles.c.user_id,
         )

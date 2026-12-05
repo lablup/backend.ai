@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -66,7 +66,7 @@ class StorageComposer(DependencyComposer[StorageComposerInput, StorageResources]
         self,
         stack: DependencyStack,
         setup_input: StorageComposerInput,
-    ) -> AsyncIterator[StorageResources]:
+    ) -> AsyncGenerator[StorageResources]:
         """Compose all storage dependencies."""
         local_config = setup_input.local_config
 

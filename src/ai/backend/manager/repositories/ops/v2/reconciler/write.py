@@ -134,7 +134,8 @@ class ReconcileWriteOps(V2WriteOps):
         last = await self._latest_history(history_class, transition.match_conditions)
         if last is not None and last.should_merge_with(new_row):
             await self._sess.execute(
-                sa.update(history_class)
+                sa
+                .update(history_class)
                 .where(history_class.id == last.id)
                 .values(attempts=last.attempts + 1)
             )
@@ -201,7 +202,8 @@ class ReconcileWriteOps(V2WriteOps):
                 rows_to_insert.append(cast(Base, new_row))
         if merge_ids:
             await self._sess.execute(
-                sa.update(history_class)
+                sa
+                .update(history_class)
                 .where(history_class.id.in_(merge_ids))
                 .values(attempts=history_class.attempts + 1)
             )
@@ -216,7 +218,8 @@ class ReconcileWriteOps(V2WriteOps):
     ) -> dict[Any, ReconcileHistoryMixin]:
         """The newest history row of each owner, in one query."""
         query = (
-            sa.select(history_class)
+            sa
+            .select(history_class)
             .where(owner_column.in_(owner_ids))
             .distinct(owner_column)
             .order_by(owner_column, sa.desc(history_class.created_at))

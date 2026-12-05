@@ -264,7 +264,8 @@ class TestVisibleImageSearch:
     async def _public_node(self, sess: AsyncSession) -> VirtualEntityRow:
         return (
             await sess.execute(
-                sa.select(VirtualEntityRow)
+                sa
+                .select(VirtualEntityRow)
                 .join(GlobalEntityRow, GlobalEntityRow.id == VirtualEntityRow.entity_id)
                 .where(GlobalEntityRow.name == GlobalEntityName.PUBLIC)
             )

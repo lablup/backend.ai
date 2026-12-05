@@ -58,7 +58,7 @@ from ai.backend.manager.repositories.vfolder.host_permission import ensure_host_
 from ai.backend.manager.repositories.vfolder.mount_policy import resolve_mount_policy
 from ai.backend.manager.types import UserScope
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__: Sequence[str] = ("HeldPermissions", "prepare_vfolder_mounts", "query_reachable_vfolders")
 
@@ -79,7 +79,7 @@ def _normalize_mount_subpath(raw_subpath: str | None) -> str:
     Python ≥ 3.12, so the ``is_relative_to`` shorthand cannot be used
     as the escape guard — the explicit checks below are required.
     """
-    candidate = raw_subpath if raw_subpath else "."
+    candidate = raw_subpath or "."
     normed = os.path.normpath(candidate)
     if normed == ".." or normed.startswith("../") or PurePosixPath(normed).is_absolute():
         raise InvalidAPIParameters(
@@ -133,7 +133,8 @@ async def query_reachable_vfolders(
     project_id = ProjectID(user_scope.group_id)
     rows = (
         await conn.execute(
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .where(conditions, sa.or_(*(scope.to_condition()() for scope in scopes)))
             .order_by(
                 ConditionOrder(membership.reached_by(ProjectEntityType(), project_id)).first(),

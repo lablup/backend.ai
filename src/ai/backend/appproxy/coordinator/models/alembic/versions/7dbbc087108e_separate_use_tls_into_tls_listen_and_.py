@@ -45,7 +45,8 @@ def upgrade() -> None:
     ]
     if updates:
         update_query = (
-            sa.update(workers)
+            sa
+            .update(workers)
             .values(tls_advertised=bindparam("tls_advertised"))
             .where(workers.c.id == bindparam("wid"))
         )

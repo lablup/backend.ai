@@ -218,7 +218,8 @@ async def _create_user(
 
 def _node_of(entity_type: str, entity_id: uuid.UUID) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -234,7 +235,8 @@ async def _joined_project_ids(db: ExtendedAsyncSAEngine, user_id: UserID) -> set
             entity_id
             for entity_id in (
                 await session.scalars(
-                    sa.select(VirtualEntityRow.entity_id)
+                    sa
+                    .select(VirtualEntityRow.entity_id)
                     .join(
                         EntityMembershipRow,
                         EntityMembershipRow.virtual_entity_id == VirtualEntityRow.id,

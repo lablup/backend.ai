@@ -62,7 +62,8 @@ class TemplateDBSource:
         async with self._db.begin_readonly() as conn:
             if owner_access_key is not None and owner_access_key != requester_access_key:
                 query = (
-                    sa.select(keypairs.c.user, users.c.role, users.c.domain_name)
+                    sa
+                    .select(keypairs.c.user, users.c.role, users.c.domain_name)
                     .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
                     .where(keypairs.c.access_key == owner_access_key)
                 )
@@ -89,7 +90,8 @@ class TemplateDBSource:
 
             # Validate domain is active
             query = (
-                sa.select(domains.c.name)
+                sa
+                .select(domains.c.name)
                 .select_from(domains)
                 .where((domains.c.name == owner_domain) & domains.c.is_active)
             )
@@ -163,7 +165,8 @@ class TemplateDBSource:
                 isouter=True,
             ).join(groups, SessionTemplateRow.group_id == groups.c.id, isouter=True)
             q = (
-                sa.select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
+                sa
+                .select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
                 .set_label_style(sa.LABEL_STYLE_TABLENAME_PLUS_COL)
                 .select_from(j)
                 .where(
@@ -201,7 +204,8 @@ class TemplateDBSource:
         """Get a single active task template by ID."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(
+                sa
+                .select(
                     SessionTemplateRow.template,
                     SessionTemplateRow.name,
                     SessionTemplateRow.user_uuid,
@@ -229,7 +233,8 @@ class TemplateDBSource:
         """Check if an active task template exists."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.id)
+                sa
+                .select(SessionTemplateRow.id)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -258,7 +263,8 @@ class TemplateDBSource:
                 )
             ).first()
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values({
                     "group_id": group_id,
                     "user_uuid": user_uuid,
@@ -315,7 +321,8 @@ class TemplateDBSource:
                 isouter=True,
             ).join(groups, SessionTemplateRow.group_id == groups.c.id, isouter=True)
             q = (
-                sa.select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
+                sa
+                .select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
                 .set_label_style(sa.LABEL_STYLE_TABLENAME_PLUS_COL)
                 .select_from(j)
                 .where(
@@ -367,7 +374,8 @@ class TemplateDBSource:
             if "user" in allowed_types:
                 j = sa.join(SessionTemplateRow, users, SessionTemplateRow.user_uuid == users.c.uuid)
                 query = (
-                    sa.select(
+                    sa
+                    .select(
                         SessionTemplateRow.name,
                         SessionTemplateRow.id,
                         SessionTemplateRow.created_at,
@@ -404,7 +412,8 @@ class TemplateDBSource:
             if "group" in allowed_types:
                 if user_role == UserRole.ADMIN:
                     grp_query = (
-                        sa.select(groups.c.id)
+                        sa
+                        .select(groups.c.id)
                         .select_from(groups)
                         .where(groups.c.domain_name == domain_name)
                     )
@@ -418,7 +427,8 @@ class TemplateDBSource:
 
                 j3 = sa.join(SessionTemplateRow, groups, SessionTemplateRow.group_id == groups.c.id)
                 grp_tmpl_query = (
-                    sa.select(
+                    sa
+                    .select(
                         SessionTemplateRow.name,
                         SessionTemplateRow.id,
                         SessionTemplateRow.created_at,
@@ -469,7 +479,8 @@ class TemplateDBSource:
         """Get a single active cluster template by ID. Returns template dict or None."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.template)
+                sa
+                .select(SessionTemplateRow.template)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -488,7 +499,8 @@ class TemplateDBSource:
         """Check if an active cluster template exists."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.id)
+                sa
+                .select(SessionTemplateRow.id)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -508,7 +520,8 @@ class TemplateDBSource:
         """Update a cluster template. Returns rowcount."""
         async with self._db.begin() as conn:
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values(template=template_data, name=name)
                 .where(SessionTemplateRow.id == template_id)
             )
@@ -521,7 +534,8 @@ class TemplateDBSource:
         """Soft-delete a template by setting is_active=False. Returns rowcount."""
         async with self._db.begin() as conn:
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values(is_active=False)
                 .where(
                     (SessionTemplateRow.id == template_id)

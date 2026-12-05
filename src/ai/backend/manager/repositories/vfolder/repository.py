@@ -1,9 +1,10 @@
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
@@ -377,7 +378,8 @@ class VfolderRepository:
         keypair. Returns ``None`` when the user has no default keypair.
         """
         stmt = (
-            sa.select(
+            sa
+            .select(
                 KeyPairRow.access_key,
                 keypair_resource_policies.c.allowed_vfolder_hosts,
             )
@@ -412,7 +414,8 @@ class VfolderRepository:
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if group_uuid:
                 project_max_vfolder_count: int | None = await db_session.scalar(
-                    sa.select(ProjectResourcePolicyRow.max_vfolder_count)
+                    sa
+                    .select(ProjectResourcePolicyRow.max_vfolder_count)
                     .select_from(ProjectRow)
                     .join(
                         ProjectResourcePolicyRow,
@@ -426,7 +429,8 @@ class VfolderRepository:
                 return project_max_vfolder_count
 
             user_max_vfolder_count: int | None = await db_session.scalar(
-                sa.select(UserResourcePolicyRow.max_vfolder_count)
+                sa
+                .select(UserResourcePolicyRow.max_vfolder_count)
                 .select_from(UserRow)
                 .join(UserResourcePolicyRow, UserRow.resource_policy == UserResourcePolicyRow.name)
                 .where(UserRow.uuid == user_uuid)
@@ -629,7 +633,8 @@ class VfolderRepository:
             return []
 
         stmt = (
-            sa.select(VFolderRow, ModelCardRow)
+            sa
+            .select(VFolderRow, ModelCardRow)
             .outerjoin(ModelCardRow, ModelCardRow.vfolder == VFolderRow.id)
             .where(VFolderRow.id.in_(vfolder_ids))
         )
@@ -847,7 +852,8 @@ class VfolderRepository:
 
                 if succeeded_ids:
                     delete_stmt = (
-                        sa.update(VFolderRow)
+                        sa
+                        .update(VFolderRow)
                         .where(VFolderRow.id.in_(succeeded_ids))
                         .values(status=VFolderOperationStatus.DELETE_ONGOING)
                     )
@@ -1051,7 +1057,8 @@ class VfolderRepository:
         or the folder's default when none stands."""
         invitee = UserRow.__table__.alias("invitee")
         return (
-            sa.select(
+            sa
+            .select(
                 EntityShareRow,
                 VFolderRow,
                 UserRow.email,
@@ -1110,7 +1117,8 @@ class VfolderRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     (VFolderRow.user == user_id)
@@ -1128,7 +1136,8 @@ class VfolderRepository:
 
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     (VFolderRow.group == group_id)
@@ -1144,7 +1153,8 @@ class VfolderRepository:
         """Whether a vfolder the scope reaches, not hard-deleted, already carries the name."""
         async with self._db.begin_readonly_session_read_committed() as session:
             query = sa.select(
-                sa.select(VFolderRow.id)
+                sa
+                .select(VFolderRow.id)
                 .where(
                     VFolderRow.name == name,
                     VFolderRow.status.not_in(VFolderOperationStatus.hard_deleted()),
@@ -1237,7 +1247,8 @@ class VfolderRepository:
             else:  # UUID
                 project_cond = ProjectRow.id == group_id_or_name
             query = (
-                sa.select(
+                sa
+                .select(
                     ProjectRow.id,
                     ProjectRow.type,
                     ProjectResourcePolicyRow.max_vfolder_count,
@@ -1269,7 +1280,8 @@ class VfolderRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(UserResourcePolicyRow.max_quota_scope_size, UserRow.container_uid)
+                sa
+                .select(UserResourcePolicyRow.max_quota_scope_size, UserRow.container_uid)
                 .select_from(UserRow)
                 .join(UserResourcePolicyRow, UserRow.resource_policy == UserResourcePolicyRow.name)
                 .where(UserRow.uuid == user_id)
@@ -1411,7 +1423,8 @@ class VfolderRepository:
                 EntityShareRow.recipient_entity_id == user_id,
             )
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     sa.or_(VFolderRow.user == user_id, lent.exists()),
@@ -1747,7 +1760,8 @@ class VfolderRepository:
         async def _update_source_status() -> None:
             async with self._db.begin_session() as db_session:
                 query = (
-                    sa.update(vfolders)
+                    sa
+                    .update(vfolders)
                     .values(status=VFolderOperationStatus.CLONING)
                     .where(source_vf_cond)
                 )
@@ -1905,7 +1919,8 @@ class VfolderRepository:
 
             users_table = UserRow.__table__
             db_query = (
-                sa.select(users_table.c.uuid)
+                sa
+                .select(users_table.c.uuid)
                 .select_from(users_table)
                 .where(users_table.c.email.in_(emails))
             )
@@ -1982,7 +1997,8 @@ class VfolderRepository:
             users_table = UserRow.__table__
             policy_table = VFolderUserMountPolicyRow.__table__
             j = (
-                share_table.join(vf_table, vf_table.c.id == share_table.c.target_entity_id)
+                share_table
+                .join(vf_table, vf_table.c.id == share_table.c.target_entity_id)
                 .join(users_table, users_table.c.uuid == share_table.c.recipient_entity_id)
                 .outerjoin(
                     policy_table,
@@ -1993,7 +2009,8 @@ class VfolderRepository:
                 )
             )
             db_query = (
-                sa.select(
+                sa
+                .select(
                     share_table.c.recipient_entity_id.label("user"),
                     sa.func.coalesce(
                         policy_table.c.permission, vf_table.c.default_mount_permission
@@ -2118,9 +2135,7 @@ class VfolderRepository:
                 allowed_hosts_by_user = await get_allowed_vfolder_hosts_by_user(
                     conn, resource_policy, domain_name, user_uuid, group_id
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_user
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_user
             if "group" in allowed_vfolder_types:
                 allowed_hosts_by_group = await get_allowed_vfolder_hosts_by_group(
                     conn,
@@ -2128,9 +2143,7 @@ class VfolderRepository:
                     domain_name,
                     group_id,
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_group
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_group
             return allowed_hosts
 
     @vfolder_repository_resilience.apply()
@@ -2149,7 +2162,8 @@ class VfolderRepository:
             conn = await session.connection()
             j = sa.join(users, keypairs, users.c.uuid == keypairs.c.user)
             db_query = (
-                sa.select(users.c.uuid, users.c.domain_name, keypairs.c.resource_policy)
+                sa
+                .select(users.c.uuid, users.c.domain_name, keypairs.c.resource_policy)
                 .select_from(j)
                 .where((users.c.email == user_email) & (users.c.status == UserStatus.ACTIVE))
             )
@@ -2179,7 +2193,8 @@ class VfolderRepository:
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             db_query = (
-                sa.select(vfolders.c.host, vfolders.c.user)
+                sa
+                .select(vfolders.c.host, vfolders.c.user)
                 .select_from(vfolders)
                 .where(
                     (vfolders.c.id == vfolder_id)
@@ -2202,7 +2217,8 @@ class VfolderRepository:
             async with self._db.begin_session() as session:
                 conn = await session.connection()
                 update_query = (
-                    sa.update(vfolders)
+                    sa
+                    .update(vfolders)
                     .values(user=user_info.uuid, group=new_owner_project)
                     .where(
                         (vfolders.c.id == vfolder_id)

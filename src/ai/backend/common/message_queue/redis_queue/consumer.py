@@ -24,7 +24,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .exceptions import MessageQueueClosedError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _DEFAULT_AUTOCLAIM_IDLE_TIMEOUT = 300_000  # 5 minutes
 _DEFAULT_AUTOCLAIM_INTERVAL = 60_000
@@ -180,7 +180,7 @@ class RedisConsumer(AbstractConsumer):
         )
 
     @override
-    async def consume_queue(self) -> AsyncGenerator[MQMessage]:  # type: ignore[override]
+    async def consume_queue(self) -> AsyncGenerator[MQMessage]:  # ty: ignore[incompatible-method-override]
         """
         Consume messages from the queue.
 

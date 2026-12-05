@@ -124,7 +124,8 @@ class ResourceGroupDBSource:
         async with self._db.begin_session() as session:
             if agent_selection_policy is None:
                 stored_options = await session.scalar(
-                    sa.select(ResourceGroupRow.default_deployment_options)
+                    sa
+                    .select(ResourceGroupRow.default_deployment_options)
                     .where(ResourceGroupRow.name == name)
                     .with_for_update()
                 )
@@ -132,7 +133,8 @@ class ResourceGroupDBSource:
                     raise ResourceGroupNotFound(f"Resource group not found (name:{name})")
                 agent_selection_policy = stored_options.agent_selection_policy
             stmt = (
-                sa.update(ResourceGroupRow)
+                sa
+                .update(ResourceGroupRow)
                 .where(ResourceGroupRow.name == name)
                 .values(
                     default_deployment_options=DeploymentOptions(
@@ -166,7 +168,8 @@ class ResourceGroupDBSource:
         """
         async with self._db.begin_session() as session:
             stmt = (
-                sa.update(ResourceGroupRow)
+                sa
+                .update(ResourceGroupRow)
                 .where(ResourceGroupRow.name == name)
                 .values(default_session_options=options)
                 .returning(ResourceGroupRow.default_session_options)
@@ -186,7 +189,8 @@ class ResourceGroupDBSource:
         """Checks if a resource group is associated with a domain."""
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ResourceGroupForDomainRow)
                 .where(
                     sa.and_(
@@ -224,7 +228,8 @@ class ResourceGroupDBSource:
         """Checks if a resource group is associated with a user group (project)."""
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ResourceGroupForProjectRow)
                 .where(
                     sa.and_(
@@ -267,7 +272,8 @@ class ResourceGroupDBSource:
 
             # Capacity: ALIVE + schedulable agents, JOIN rst for rank ordering
             capacity_stmt = (
-                sa.select(ar.c.slot_name, sa.func.sum(ar.c.capacity).label("total"))
+                sa
+                .select(ar.c.slot_name, sa.func.sum(ar.c.capacity).label("total"))
                 .select_from(
                     ar.join(ag, ar.c.agent_id == ag.c.id).join(
                         rst, ar.c.slot_name == rst.c.slot_name
@@ -286,7 +292,8 @@ class ResourceGroupDBSource:
 
             # Used: ALIVE agents (regardless of schedulable), JOIN rst for rank ordering
             used_stmt = (
-                sa.select(ar.c.slot_name, sa.func.sum(ar.c.used).label("total"))
+                sa
+                .select(ar.c.slot_name, sa.func.sum(ar.c.used).label("total"))
                 .select_from(
                     ar.join(ag, ar.c.agent_id == ag.c.id).join(
                         rst, ar.c.slot_name == rst.c.slot_name
@@ -325,7 +332,8 @@ class ResourceGroupDBSource:
         """Get allowed domain names for a resource group."""
         async with self._db.begin_readonly_session_read_committed() as session:
             result = await session.execute(
-                sa.select(DomainRow.name)
+                sa
+                .select(DomainRow.name)
                 .join(
                     ResourceGroupForDomainRow,
                     ResourceGroupForDomainRow.domain_id == DomainRow.id,
@@ -354,7 +362,8 @@ class ResourceGroupDBSource:
         """Get allowed resource group names for a domain."""
         async with self._db.begin_readonly_session_read_committed() as session:
             result = await session.execute(
-                sa.select(ResourceGroupRow.name)
+                sa
+                .select(ResourceGroupRow.name)
                 .join(
                     ResourceGroupForDomainRow,
                     ResourceGroupForDomainRow.resource_group_id == ResourceGroupRow.id,
@@ -370,7 +379,8 @@ class ResourceGroupDBSource:
         """Get allowed resource group names for a project."""
         async with self._db.begin_readonly_session_read_committed() as session:
             result = await session.execute(
-                sa.select(ResourceGroupRow.name)
+                sa
+                .select(ResourceGroupRow.name)
                 .join(
                     ResourceGroupForProjectRow,
                     ResourceGroupForProjectRow.resource_group_id == ResourceGroupRow.id,

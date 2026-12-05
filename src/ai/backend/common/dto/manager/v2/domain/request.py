@@ -72,15 +72,15 @@ class CreateDomainInput(BaseRequestModel):
 class UpdateDomainInput(BaseRequestModel):
     """Input for updating domain information. All fields optional — only provided fields will be updated."""
 
-    name: String64 | None | Unset = Field(
+    name: String64 | Unset | None = Field(
         default=UNSET,
         description="New domain name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated domain description. Omit to leave unchanged; null clears.",
     )
-    is_active: bool | None | Unset = Field(
+    is_active: bool | Unset | None = Field(
         default=UNSET,
         description=(
             f"Deprecated since {NEXT_RELEASE_VERSION}. Use the domain delete and restore "
@@ -90,11 +90,11 @@ class UpdateDomainInput(BaseRequestModel):
         ),
         deprecated=True,
     )
-    allowed_docker_registries: list[str] | None | Unset = Field(
+    allowed_docker_registries: list[str] | Unset | None = Field(
         default=UNSET,
         description="Updated list of allowed Docker registry URLs. Omit to leave unchanged.",
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration identifier. Omit to leave unchanged; null clears.",
     )

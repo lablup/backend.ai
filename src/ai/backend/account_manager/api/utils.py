@@ -35,7 +35,7 @@ def set_handler_attr(func: Callable[..., Any], key: str, value: Any) -> None:
     if attrs is None:
         attrs = {}
     attrs[key] = value
-    func._backend_attrs = attrs  # type: ignore[attr-defined]
+    func._backend_attrs = attrs  # ty: ignore[missing-attribute]
 
 
 def get_handler_attr(request: web.Request, key: str, default: Any = None) -> Any:
@@ -98,8 +98,8 @@ type THandlerFuncWithParam[TParamModel: BaseModel, TAnyResponse: web.StreamRespo
 ]
 
 
-def ensure_stream_response_type[TAnyResponse: web.StreamResponse](
-    response: ResponseModel[Any] | TAnyResponse,
+def ensure_stream_response_type(
+    response: ResponseModel[Any] | web.StreamResponse,
 ) -> web.StreamResponse:
     json_body: Any
     match response:
@@ -117,7 +117,7 @@ def ensure_stream_response_type[TAnyResponse: web.StreamResponse](
 
 
 def pydantic_api_response_handler(
-    handler: THandlerFuncWithoutParam,  # type: ignore[type-arg]
+    handler: THandlerFuncWithoutParam,
     is_deprecated: bool = False,
 ) -> Handler:
     """
@@ -144,9 +144,9 @@ def pydantic_api_handler[TParamModel: BaseModel, TQueryModel: BaseModel](
     loads: Callable[[str], Any] | None = None,
     query_param_checker: type[TQueryModel] | None = None,
     is_deprecated: bool = False,
-) -> Callable[[THandlerFuncWithParam], Handler]:  # type: ignore[type-arg]
+) -> Callable[[THandlerFuncWithParam], Handler]:
     def wrap(
-        handler: THandlerFuncWithParam,  # type: ignore[type-arg]
+        handler: THandlerFuncWithParam,
     ) -> Handler:
         @functools.wraps(handler)
         async def wrapped(

@@ -12,7 +12,7 @@ from ai.backend.manager.api.gql_legacy.schema import Mutation, Query
 if TYPE_CHECKING:
     from .context import CLIContext
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 @click.group()

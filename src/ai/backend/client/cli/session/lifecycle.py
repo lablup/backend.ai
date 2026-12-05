@@ -309,7 +309,7 @@ def _create_cmd(docs: str | None = None) -> Callable[..., None]:
 
     if docs is not None:
         create.__doc__ = docs
-    return create  # type: ignore[no-any-return]
+    return create
 
 
 main.command(aliases=["start"])(_create_cmd(docs='Alias of "session create"'))
@@ -592,7 +592,7 @@ def _create_from_template_cmd(docs: str | None = None) -> Callable[..., None]:
 
     if docs is not None:
         create_from_template.__doc__ = docs
-    return create_from_template  # type: ignore[no-any-return]
+    return create_from_template
 
 
 main.command(aliases=["start-from-template"])(
@@ -1044,7 +1044,7 @@ def convert_to_image(session_id: str, image_name: str) -> None:
                                         f"Task finished with {len(errors)} issues."
                                     )
             finally:
-                completion_msg_func()  # type: ignore[no-untyped-call]
+                completion_msg_func()
                 sys.exit()
 
     asyncio.run(export_tracker(result["task_id"]))
@@ -1573,7 +1573,7 @@ def show_dependency_session_table(root_node: OrderedDict[str, Any]) -> None:
     )
 
 
-def get_dependency_session_tree(root_node: OrderedDict[str, Any]) -> treelib.Tree:  # type: ignore[name-defined]
+def get_dependency_session_tree(root_node: OrderedDict[str, Any]) -> treelib.Tree:
     dependency_tree = treelib.Tree()
 
     root_session_name = root_node["session_name"]

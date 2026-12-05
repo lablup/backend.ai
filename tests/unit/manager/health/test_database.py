@@ -21,7 +21,7 @@ async def database_engine(
 ) -> AsyncIterator[ExtendedAsyncSAEngine]:
     """Create a database engine for testing."""
     _container_id, postgres_addr = postgres_container
-    db_config = DatabaseConfig(  # type: ignore[call-arg]
+    db_config = DatabaseConfig(
         addr=HostPortPair(host=postgres_addr.host, port=postgres_addr.port),
         name=POSTGRES_MAINTENANCE_DB,
         user=POSTGRES_USER,

@@ -25,7 +25,7 @@ from ai.backend.manager.api.rest.v2.path_params import RegistryIdPathParam
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.container_registry.adapter import ContainerRegistryAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2ContainerRegistryHandler:

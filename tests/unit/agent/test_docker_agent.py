@@ -31,12 +31,18 @@ from ai.backend.agent.docker.agent import (
 from ai.backend.common.types import ContainerId, KernelId
 
 LDD_PRELOAD_ERROR_LINES = "\n".join([
-    "ERROR: ld.so: object '/opt/kernel/libbaihook.so' from LD_PRELOAD cannot be preloaded"
-    " (file too short): ignored.",
-    "ERROR: ld.so: object '/opt/kernel/libnvmlhook.ubuntu18.04.x86_64.so' from LD_PRELOAD cannot"
-    " be preloaded (file too short): ignored.",
-    "ERROR: ld.so: object '/opt/kernel/libcudahook.ubuntu18.04.x86_64.so' from /etc/ld.so.preload"
-    " cannot be preloaded (file too short): ignored.",
+    (
+        "ERROR: ld.so: object '/opt/kernel/libbaihook.so' from LD_PRELOAD cannot be preloaded"
+        " (file too short): ignored."
+    ),
+    (
+        "ERROR: ld.so: object '/opt/kernel/libnvmlhook.ubuntu18.04.x86_64.so' from LD_PRELOAD cannot"
+        " be preloaded (file too short): ignored."
+    ),
+    (
+        "ERROR: ld.so: object '/opt/kernel/libcudahook.ubuntu18.04.x86_64.so' from /etc/ld.so.preload"
+        " cannot be preloaded (file too short): ignored."
+    ),
 ])
 LDD_GLIBC_TRAILER = "\n".join([
     "Copyright (C) 2024 Free Software Foundation, Inc.",

@@ -114,7 +114,7 @@ from .kube_object import (
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKernel]):
@@ -847,8 +847,8 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
         return {
             "container_id": "",
             "kernel_host": target_node_ip,
-            "repl_in_port": repl_in_port,
-            "repl_out_port": repl_out_port,
+            "repl_in_port": repl_in_port,  # ty: ignore[possibly-unresolved-reference]
+            "repl_out_port": repl_out_port,  # ty: ignore[possibly-unresolved-reference]
             "stdin_port": stdin_port,  # legacy
             "stdout_port": stdout_port,  # legacy
             "assigned_ports": assigned_ports,
@@ -862,7 +862,7 @@ class KubernetesAgent(
     AbstractAgent[KubernetesKernel, KubernetesKernelCreationContext],
 ):
     workers: MutableMapping[str, MutableMapping[str, str]] = {}
-    k8s_ptask_group: aiotools.PersistentTaskGroup
+    k8s_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     agent_sockpath: Path
 
     def __init__(
@@ -903,7 +903,7 @@ class KubernetesAgent(
 
         await self.check_krunner_pv_status()
         await self.fetch_workers()
-        self.k8s_ptask_group = aiotools.PersistentTaskGroup()
+        self.k8s_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
         # Socket Relay initialization
         # Agent socket handler initialization
         # K8s event monitor task initialization
@@ -1100,7 +1100,7 @@ class KubernetesAgent(
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         raise NotImplementedError
 
@@ -1164,7 +1164,7 @@ class KubernetesAgent(
         apps_api = kube_client.AppsV1Api()
 
         async def force_cleanup(_reason: str = "self-terminated") -> None:
-            await self.send_event("kernel_terminated", kernel_id, "self-terminated", None)  # type: ignore[attr-defined]
+            await self.send_event("kernel_terminated", kernel_id, "self-terminated", None)  # ty: ignore[missing-attribute]
 
         try:
             kernel = self.kernel_registry[kernel_id]

@@ -54,7 +54,7 @@ class ManagerAdminService:
         status = await self._config_provider.legacy_etcd_config_loader.get_manager_status()
         active_sessions = await self._repository.count_active_sessions()
         configs = self._config_provider.config.manager
-        manager_id = configs.id if configs.id else socket.gethostname()
+        manager_id = configs.id or socket.gethostname()
         return FetchManagerStatusActionResult(
             status=status.value,
             active_sessions=active_sessions,

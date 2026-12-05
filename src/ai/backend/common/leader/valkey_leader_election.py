@@ -12,7 +12,7 @@ from ai.backend.common.leader.base import AbstractLeaderElection, LeaderTask
 from ai.backend.common.leader.exceptions import AlreadyStartedError
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)

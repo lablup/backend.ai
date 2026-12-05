@@ -13,6 +13,7 @@ from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 
 from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.manager.models.resource_slot.row import (

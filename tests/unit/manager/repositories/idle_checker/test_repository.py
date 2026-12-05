@@ -851,7 +851,8 @@ class TestFetchJudgmentBatch:
         assert pair in assignments.current_pairs
         async with database.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(SessionIdleCheckRow)
+                sa
+                .update(SessionIdleCheckRow)
                 .where(
                     SessionIdleCheckRow.session_id == pair.session_id,
                     SessionIdleCheckRow.idle_checker_id == pair.checker_id,

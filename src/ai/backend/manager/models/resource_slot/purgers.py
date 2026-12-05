@@ -55,7 +55,8 @@ class ResourceSlotTypePurger(EntityPurger[ResourceSlotTypeRow, ResourceSlotTypeD
 
         def slot_name() -> sa.ScalarSelect[str]:
             return (
-                sa.select(ResourceSlotTypeRow.slot_name)
+                sa
+                .select(ResourceSlotTypeRow.slot_name)
                 .where(ResourceSlotTypeRow.uuid == slot_type_id)
                 .scalar_subquery()
             )

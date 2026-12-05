@@ -111,7 +111,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         sessions: Sequence[SessionWithKernels],
     ) -> SessionExecutionResult:
         """Start kernels on agents for PREPARED sessions.

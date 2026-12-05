@@ -134,6 +134,7 @@ class GetSessionInfoAction(SessionAction):
     def operation_type(cls) -> str:
         return "get_info"
 
+
 # ActionResult definition
 @dataclass
 class GetSessionInfoActionResult(BaseActionResult):
@@ -143,6 +144,7 @@ class GetSessionInfoActionResult(BaseActionResult):
     @override
     def entity_id(self) -> Optional[str]:
         return str(self.session_data.id)
+
 
 # Service method
 class SessionService:
@@ -200,17 +202,23 @@ Exceptions are defined as domain exceptions inheriting from BackendAIError and a
 # Exception definitions
 class SessionError(BackendAIError):
     """Base exception for session service"""
+
     pass
+
 
 class SessionNotFound(SessionError):
     """Session not found"""
+
     def __init__(self, session_name: str) -> None:
         super().__init__(f"Session {session_name} not found")
 
+
 class InvalidSessionState(SessionError):
     """Invalid session state"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
+
 
 # Raising exceptions in Service
 async def destroy_session(
@@ -224,9 +232,7 @@ async def destroy_session(
 
     # Validate state
     if session.status not in TERMINATABLE_STATUSES:
-        raise InvalidSessionState(
-            f"Cannot terminate session in {session.status} state"
-        )
+        raise InvalidSessionState(f"Cannot terminate session in {session.status} state")
 
     # Perform business logic
     await self._do_destroy_session(session)
@@ -244,6 +250,7 @@ Communicate with external services through the Clients package.
 
 ```python
 from ai.backend.manager.clients.storage_proxy import StorageProxyClient
+
 
 class VFolderService:
     _storage_proxy_client: StorageProxyClient
@@ -288,9 +295,7 @@ async def create_session_with_vfolders(
     )
 
     # 2. Check quota
-    quota = await self._user_repository.get_resource_quota(
-        action.owner_access_key
-    )
+    quota = await self._user_repository.get_resource_quota(action.owner_access_key)
     if not self._check_quota(action.requested_slots, quota):
         raise InsufficientQuota("Resource quota exceeded")
 
@@ -316,6 +321,7 @@ Actions define the input for service methods.
 @dataclass
 class CreateSessionAction(SessionAction):
     """Session creation request"""
+
     image: str
     type: SessionType
     cluster_size: int
@@ -334,9 +340,11 @@ class CreateSessionAction(SessionAction):
     def operation_type(cls) -> str:
         return "create"
 
+
 @dataclass
 class DestroySessionAction(SessionAction):
     """Session termination request"""
+
     session_name: str
     owner_access_key: AccessKey
     forced: bool = False
@@ -359,6 +367,7 @@ ActionResults define the output of service methods.
 @dataclass
 class CreateSessionActionResult(BaseActionResult):
     """Session creation result"""
+
     session_id: str
     service_ports: list[ServicePort]
 
@@ -366,9 +375,11 @@ class CreateSessionActionResult(BaseActionResult):
     def entity_id(self) -> Optional[str]:
         return self.session_id
 
+
 @dataclass
 class DestroySessionActionResult(BaseActionResult):
     """Session termination result"""
+
     session_id: str
     terminated_at: datetime
 
@@ -385,13 +396,16 @@ Domain data used in business logic is defined as dataclasses.
 @dataclass(frozen=True)
 class VFolderMount:
     """VFolder mount information"""
+
     name: str
     mount_path: str
     permission: VFolderPermission
 
+
 @dataclass(frozen=True)
 class ServicePort:
     """Service port information"""
+
     name: str
     protocol: str
     port: int
@@ -407,25 +421,34 @@ Each service defines domain-specific exceptions.
 # services/session/exceptions.py
 class SessionError(BackendAIError):
     """Base exception for session service"""
+
     pass
+
 
 class SessionNotFound(SessionError):
     """Session not found"""
+
     def __init__(self, session_name: str) -> None:
         super().__init__(f"Session {session_name} not found")
 
+
 class InvalidSessionState(SessionError):
     """Invalid session state"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
+
 
 class InsufficientQuota(SessionError):
     """Insufficient quota"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
 
+
 class SessionCreationFailed(SessionError):
     """Session creation failed"""
+
     pass
 ```
 
@@ -437,9 +460,7 @@ async def create_session(
     action: CreateSessionAction,
 ) -> CreateSessionActionResult:
     # Check quota
-    quota = await self._user_repository.get_resource_quota(
-        action.owner_access_key
-    )
+    quota = await self._user_repository.get_resource_quota(action.owner_access_key)
     if not self._check_quota(action.requested_slots, quota):
         # Explicitly raise exception
         raise InsufficientQuota("Resource quota exceeded")
@@ -542,9 +563,11 @@ async def create_session(
 
     return CreateSessionActionResult(session_id=str(session.id))
 
+
 async def _validate_session_spec(self, action: CreateSessionAction) -> None:
     """Validate session specification"""
     ...
+
 
 async def _check_resource_quota(
     self,
@@ -552,6 +575,7 @@ async def _check_resource_quota(
 ) -> ResourceSlot:
     """Check resource quota"""
     ...
+
 
 async def _validate_vfolders(
     self,
@@ -569,6 +593,7 @@ Keep input data immutable.
 @dataclass(frozen=True)
 class CreateSessionAction(SessionAction):
     """Immutability guaranteed with frozen=True"""
+
     image: str
     type: SessionType
     requested_slots: ResourceSlot
@@ -588,6 +613,7 @@ async def get_session_info(
     """Query session information"""
     ...
 
+
 async def destroy_session(
     self,
     action: DestroySessionAction,
@@ -595,10 +621,12 @@ async def destroy_session(
     """Terminate session"""
     ...
 
+
 # Bad examples
 async def process(self, data: dict) -> dict:
     """Ambiguous name"""
     ...
+
 
 async def handle(self, id: str) -> None:
     """Unclear intent"""
@@ -830,9 +858,7 @@ class StorageNamespaceService:
         # 2. Check business rules
         existing = await self._repository.get_by_name(action.name)
         if existing:
-            raise StorageNamespaceAlreadyExists(
-                f"Namespace '{action.name}' already exists"
-            )
+            raise StorageNamespaceAlreadyExists(f"Namespace '{action.name}' already exists")
 
         # 3. Create entity via repository
         namespace_id = await self._repository.create(
@@ -933,10 +959,7 @@ import pytest
 @pytest.fixture
 def database_engine() -> None:
     """Raise error if service test tries to use database."""
-    raise RuntimeError(
-        "Service tests must not use database. "
-        "Mock repositories instead."
-    )
+    raise RuntimeError("Service tests must not use database. Mock repositories instead.")
 
 
 @pytest.fixture

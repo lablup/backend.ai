@@ -16,7 +16,7 @@ from ai.backend.manager.models.uuid7 import UUID_GENERATE_V7_DDL
 if TYPE_CHECKING:
     from .context import CLIContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RevisionDump(TypedDict):
@@ -187,7 +187,7 @@ def apply_missing_revisions(
     for script_to_apply in scripts:
         log.info("applying revision", revision=str(script_to_apply))
 
-    if not dry_run:
+    if not dry_run and scripts:
         with EnvironmentContext(
             alembic_cfg,
             script_directory,
@@ -195,7 +195,7 @@ def apply_missing_revisions(
                 MigrationStep.upgrade_from_script(script_directory.revision_map, script_to_apply)
                 for script_to_apply in scripts
             ],
-            destination_rev=script_to_apply.revision,
+            destination_rev=scripts[-1].revision,
         ):
             script_directory.run_env()
 

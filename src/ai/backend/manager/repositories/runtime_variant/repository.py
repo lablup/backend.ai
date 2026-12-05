@@ -20,7 +20,7 @@ from ai.backend.manager.repositories.ops.v2.write import V2WriteOps
 
 from .db_source.db_source import RuntimeVariantDBSource
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RuntimeVariantRepository:

@@ -123,28 +123,28 @@ class CreateUserInput(BaseRequestModel):
 class UpdateUserInput(BaseRequestModel):
     """Input for updating user information. All fields optional — only provided fields will be updated."""
 
-    username: str | None | Unset = Field(
+    username: str | Unset | None = Field(
         default=UNSET,
         description="New username. Omit to leave unchanged.",
     )
-    password: str | None | Unset = Field(
+    password: str | Unset | None = Field(
         default=UNSET,
         description="New password. Omit to leave unchanged.",
     )
-    old_password: str | None | Unset = Field(
+    old_password: str | Unset | None = Field(
         default=UNSET,
         repr=False,
         description=f"Current password, required for own password changes. Added in {NEXT_RELEASE_VERSION}.",
     )
-    full_name: str | None | Unset = Field(
+    full_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated full display name. Omit to leave unchanged; null clears.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    status: UserStatus | None | Unset = Field(
+    status: UserStatus | Unset | None = Field(
         default=UNSET,
         description=(
             "New account status, ACTIVE or INACTIVE. Omit to leave unchanged. "
@@ -152,51 +152,51 @@ class UpdateUserInput(BaseRequestModel):
             "delete, and ACTIVE on a deleted user as a user restore."
         ),
     )
-    role: UserRole | None | Unset = Field(
+    role: UserRole | Unset | None = Field(
         default=UNSET,
         description="New user role. Omit to leave unchanged.",
     )
-    domain_name: str | None | Unset = Field(
+    domain_name: str | Unset | None = Field(
         default=UNSET,
         description="New domain assignment. Omit to leave unchanged.",
     )
-    group_ids: list[UUID] | None | Unset = Field(
+    group_ids: list[UUID] | Unset | None = Field(
         default=UNSET,
         description="Updated project (group) assignments, replacing the existing ones. Omit to leave unchanged.",
     )
-    allowed_client_ip: list[str] | None | Unset = Field(
+    allowed_client_ip: list[str] | Unset | None = Field(
         default=UNSET,
         description="Updated allowed client IP addresses or CIDR ranges. Omit to leave unchanged; null allows all.",
     )
-    need_password_change: bool | None | Unset = Field(
+    need_password_change: bool | Unset | None = Field(
         default=UNSET,
         description="Set password change requirement. Omit to leave unchanged.",
     )
-    resource_policy: str | None | Unset = Field(
+    resource_policy: str | Unset | None = Field(
         default=UNSET,
         description="New user resource policy name. Omit to leave unchanged.",
     )
-    sudo_session_enabled: bool | None | Unset = Field(
+    sudo_session_enabled: bool | Unset | None = Field(
         default=UNSET,
         description="Enable or disable sudo session capability. Omit to leave unchanged.",
     )
-    main_access_key: str | None | Unset = Field(
+    main_access_key: str | Unset | None = Field(
         default=UNSET,
         description="Updated primary API access key. Omit to leave unchanged; it cannot be cleared, so null is ignored.",
     )
-    container_uid: int | None | Unset = Field(
+    container_uid: int | Unset | None = Field(
         default=UNSET,
         description="Updated container user ID. Omit to leave unchanged; null clears.",
     )
-    container_main_gid: int | None | Unset = Field(
+    container_main_gid: int | Unset | None = Field(
         default=UNSET,
         description="Updated container primary group ID. Omit to leave unchanged; null clears.",
     )
-    container_gids: list[int] | None | Unset = Field(
+    container_gids: list[int] | Unset | None = Field(
         default=UNSET,
         description="Updated container supplementary group IDs. Omit to leave unchanged; null clears.",
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration identifier. Omit to leave unchanged; null clears.",
     )

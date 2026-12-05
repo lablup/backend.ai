@@ -112,11 +112,11 @@ jobs:
             - 'seeds/**'
 
   # A run `detect-changes` marks `full-run` checks every target; anything else only what
-  # changed since `base-ref`. A fork PR gets no problem-matcher annotations. Only a push to
-  # a branch passes `cache-branch`, and the caches are saved only when
-  # `decide-cache-save.sh` finds it at the tip of main or of a maintained version.
-  check-build-and-lint:
-    # `contents: read`: only lints and builds
+  # changed since `base-ref`. Only a push to a branch passes `cache-branch`, and the caches
+  # are saved only when `decide-cache-save.sh` finds it at the tip of main or of a
+  # maintained version.
+  lint-build:
+    # `contents: read`: only checks the BUILD files
     # `actions: write`: `pants-caches` deletes superseded caches
     permissions:
       contents: read
@@ -130,15 +130,14 @@ jobs:
         || startsWith(github.ref, 'refs/tags/')
         || needs.detect-changes.outputs.release == 'true'
       )
-    uses: ./.github/workflows/ci-lint.yml
+    uses: ./.github/workflows/ci-lint-build.yml
     with:
       detect-changes-result: ${{ needs.detect-changes.result }}
       base-ref: ${{ needs.detect-changes.outputs.base-ref }}
-      annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
       full-run: ${{ needs.detect-changes.outputs.full-run == 'true' }}
       cache-branch: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref_name || '' }}
 
-  # Builds the dependents map once and hands every typecheck and test job its
+  # Builds the dependents map once and hands every test job its
   # targets in the `ci-targets` artifact, with the shards that hold a target. A
   # job with no targets is not started, so each gate below also checks this job.
   plan-targets:
@@ -153,7 +152,6 @@ jobs:
       )
     runs-on: ubuntu-latest
     outputs:
-      typecheck: ${{ steps.plan.outputs.typecheck }}
       unit-shards: ${{ steps.plan.outputs.unit-shards }}
       component-shards: ${{ steps.plan.outputs.component-shards }}
       integration-shards: ${{ steps.plan.outputs.integration-shards }}
@@ -172,8 +170,11 @@ jobs:
         # Depth 2 holds `base-ref`.
         fetch-depth: 2
         lfs: false
-    - name: Install uv
-      run: pip install uv
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: '0.13.12'
+        # Holds the ruff that `uvx ruff@RUFF_GRAPH_VERSION` runs.
+        cache-dependency-glob: .github/scripts/plan-ci-targets.py
     - name: Restore the test durations
       id: durations
       uses: actions/cache/restore@v5
@@ -201,29 +202,49 @@ jobs:
   typecheck:
     permissions:
       contents: read
-    needs: plan-targets
-    # Always runs on a tag push: a skipped `typecheck` skips `release` even past `lint-and-typecheck`.
-    if: >-
-      needs.plan-targets.result == 'success'
-      && (needs.plan-targets.outputs.typecheck == 'true' || startsWith(github.ref, 'refs/tags/'))
+    needs: detect-changes
+    # Checks the whole tree. Always runs on a tag push: a skipped `typecheck` skips `release`
+    # even past `lint-and-typecheck`.
+    if: |
+      needs.detect-changes.result == 'success'
+      && (
+        needs.detect-changes.outputs.code == 'true'
+        || startsWith(github.ref, 'refs/tags/')
+        || needs.detect-changes.outputs.release == 'true'
+      )
     uses: ./.github/workflows/ci-typecheck.yml
     with:
-      targets-artifact: ci-targets
+      annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
+
+  # Checks the whole tree without Pants, side by side with `lint-build`.
+  lint-src:
+    permissions:
+      contents: read
+    needs: detect-changes
+    if: |
+      needs.detect-changes.result == 'success'
+      && (
+        needs.detect-changes.outputs.code == 'true'
+        || startsWith(github.ref, 'refs/tags/')
+        || needs.detect-changes.outputs.release == 'true'
+      )
+    uses: ./.github/workflows/ci-lint-src.yml
+    with:
       annotate: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
 
   lint-and-typecheck:
-    needs: [check-build-and-lint, plan-targets, typecheck]
+    needs: [lint-build, lint-src, typecheck]
     if: always()
     runs-on: ubuntu-latest
     steps:
     - run: |
-        lint_result="${{ needs.check-build-and-lint.result }}"
-        plan_result="${{ needs.plan-targets.result }}"
+        lint_build_result="${{ needs.lint-build.result }}"
+        lint_src_result="${{ needs.lint-src.result }}"
         typecheck_result="${{ needs.typecheck.result }}"
-        echo "check-build-and-lint: $lint_result"
-        echo "plan-targets: $plan_result"
+        echo "lint-build: $lint_build_result"
+        echo "lint-src: $lint_src_result"
         echo "typecheck: $typecheck_result"
-        for r in "$lint_result" "$plan_result" "$typecheck_result"; do
+        for r in "$lint_build_result" "$lint_src_result" "$typecheck_result"; do
           if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
             echo "FAIL: unexpected result $r"
             exit 1

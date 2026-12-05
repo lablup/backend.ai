@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -49,7 +49,7 @@ class PluginsComposer(DependencyComposer[PluginsInput, PluginsResources]):
         self,
         stack: DependencyStack,
         setup_input: PluginsInput,
-    ) -> AsyncIterator[PluginsResources]:
+    ) -> AsyncGenerator[PluginsResources]:
         """Compose plugin context dependencies in order.
 
         Args:

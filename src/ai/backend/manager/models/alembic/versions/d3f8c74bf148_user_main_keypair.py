@@ -142,7 +142,8 @@ def upgrade() -> None:
     while True:
         user_id_kp_maps = []
         user_query = (
-            sa.select(UserRow)
+            sa
+            .select(UserRow)
             .where(UserRow.main_access_key.is_(sa.null()))
             .limit(PAGE_SIZE)
             .options(selectinload(UserRow.keypairs))
@@ -166,7 +167,8 @@ def upgrade() -> None:
                 user_id_kp_maps.append({"user_id": row.uuid, "main_access_key": main_kp.access_key})
 
         update_query = (
-            sa.update(UserRow)
+            sa
+            .update(UserRow)
             .where(UserRow.uuid == sa.bindparam("user_id"))
             .values(main_access_key=sa.bindparam("main_access_key"))
         )

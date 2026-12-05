@@ -37,7 +37,8 @@ class TestColumnOrderApply:
             "owners", sa.MetaData(), sa.Column("id", sa.Uuid), sa.Column("email", sa.String)
         )
         owner_email = (
-            sa.select(owners.c.email)
+            sa
+            .select(owners.c.email)
             .where(owners.c.id == items_table.c.id)
             .correlate(items_table)
             .scalar_subquery()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -65,7 +65,7 @@ class ServiceDiscoveryProvider(
     @override
     async def provide(
         self, setup_input: ServiceDiscoveryInput
-    ) -> AsyncIterator[ServiceDiscoveryResources]:
+    ) -> AsyncGenerator[ServiceDiscoveryResources]:
         local_config = setup_input.local_config
         sd_config = local_config.service_discovery
         sd_type = sd_config.type

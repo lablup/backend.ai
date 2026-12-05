@@ -1,6 +1,6 @@
 import asyncio
 from abc import abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any, override
 from uuid import UUID
@@ -71,7 +71,7 @@ class _BaseEndpointTemplate(WrapperTestTemplate):
     @override
     @actxmgr
     # TODO: Automatically generate the required model VFolder through the VFolderTemplateWrapper.
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = ClientSessionContext.current()
         model_service_dep = ModelServiceContext.current()
 

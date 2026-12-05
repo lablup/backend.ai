@@ -281,7 +281,8 @@ class TestApply:
         edges = await _edges(db, admin.id)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(UserRow)
+                sa
+                .update(UserRow)
                 .where(UserRow.uuid == admin.id)
                 .values(email="edited@example.com", description="edited")
             )

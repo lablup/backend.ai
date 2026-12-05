@@ -216,7 +216,7 @@ class BackendAgentError(BackendAIError, web.HTTPInternalServerError):
         return f"<{type(self).__name__}: {self.agent_error_title}>"
 
     @override
-    def __reduce__(self) -> tuple[type[BackendAgentError], tuple[Any, ...]]:  # type: ignore[override]
+    def __reduce__(self) -> tuple[type[BackendAgentError], tuple[Any, ...]]:  # ty: ignore[incompatible-method-override]
         return (type(self), (self.agent_error_type, self.agent_details))
 
 

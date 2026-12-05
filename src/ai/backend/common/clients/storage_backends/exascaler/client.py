@@ -18,7 +18,7 @@ from ai.backend.common.dto.clients.storage_backends.exascaler.response import (
 )
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _byte_to_kilobyte(byte: int) -> int:

@@ -358,9 +358,8 @@ def database(
     request: pytest.FixtureRequest, bootstrap_config: BootstrapConfig, test_db: str
 ) -> None:
     db_url = (
-        yarl.URL(
-            f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{POSTGRES_MAINTENANCE_DB}"
-        )
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{POSTGRES_MAINTENANCE_DB}")
         .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
@@ -465,7 +464,8 @@ async def db_engine(
 ) -> AsyncIterator[SAEngine]:
     """Provide a function-scoped SQLAlchemy async engine connected to the test database."""
     db_url = (
-        yarl.URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{test_db}")
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{test_db}")
         .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
@@ -658,7 +658,8 @@ async def admin_user_fixture(
                 domain_name=domain_fixture,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.SUPERADMIN,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture)
                 .scalar_subquery(),
             )
@@ -739,7 +740,8 @@ async def regular_user_fixture(
                 domain_name=domain_fixture,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture)
                 .scalar_subquery(),
             )

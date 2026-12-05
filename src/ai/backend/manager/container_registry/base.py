@@ -5,7 +5,7 @@ import copy
 import logging
 import uuid
 from abc import ABCMeta, abstractmethod
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager as actxmgr
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -58,7 +58,7 @@ from ai.backend.manager.models.user.queriers import BulkUserQuerier
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 concurrency_sema: ContextVar[asyncio.Semaphore] = ContextVar("concurrency_sema")
 progress_reporter: ContextVar[ProgressReporter | None] = ContextVar(
     "progress_reporter", default=None
@@ -181,7 +181,9 @@ class BaseContainerRegistry(metaclass=ABCMeta):
         self.ssl_verify = ssl_verify
 
     @actxmgr
-    async def prepare_client_session(self) -> AsyncIterator[tuple[yarl.URL, aiohttp.ClientSession]]:
+    async def prepare_client_session(
+        self,
+    ) -> AsyncGenerator[tuple[yarl.URL, aiohttp.ClientSession]]:
         ssl_ctx: SSLContextType = True  # default
         if not self.registry_info.ssl_verify:
             ssl_ctx = False

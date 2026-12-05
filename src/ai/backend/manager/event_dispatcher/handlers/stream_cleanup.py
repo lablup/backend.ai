@@ -18,7 +18,7 @@ from ai.backend.manager.models.kernel.searchers import KernelSearcher
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class StreamCleanupEventHandler:

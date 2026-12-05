@@ -18,7 +18,7 @@ from ai.backend.manager.errors.common import (
 )
 from ai.backend.manager.errors.container_registry import ContainerRegistryQuotaAlreadyExists
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class HarborProjectQuotaInfo(TypedDict):

@@ -40,7 +40,7 @@ from ai.backend.common.types import CommitStatus, KernelId, Sentinel, SessionId
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.plugin.entrypoint import scan_entrypoints
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 DEFAULT_CHUNK_SIZE: Final = 256 * 1024  # 256 KiB
 DEFAULT_INFLIGHT_CHUNKS: Final = 8
@@ -549,8 +549,8 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
         log.debug("krunner environment checking", distro=distro, arch=arch)
         do_create = False
         try:
-            vol = DockerVolume(docker, volume_name)  # type: ignore[no-untyped-call]
-            await vol.show()  # type: ignore[no-untyped-call]
+            vol = DockerVolume(docker, volume_name)
+            await vol.show()
             # Instead of checking the version from txt files inside the volume,
             # we check the version via the volume name and its existence.
             # This is because:
@@ -575,7 +575,7 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
                     volume_name=volume_name,
                     krunner_version=current_version,
                 )
-                await docker.volumes.create({  # type: ignore[no-untyped-call]
+                await docker.volumes.create({
                     "Name": volume_name,
                     "Driver": "local",
                 })

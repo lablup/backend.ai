@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlalchemy as sa
+import sqlalchemy.event
 from asyncpg.exceptions import NoActiveSQLTransactionError
 from sqlalchemy.engine.base import ExceptionContextImpl
 

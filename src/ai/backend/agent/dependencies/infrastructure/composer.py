@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -65,7 +65,7 @@ class AgentInfrastructureComposer(
         self,
         stack: DependencyStack,
         setup_input: AgentInfrastructureInput,
-    ) -> AsyncIterator[AgentInfrastructureResources]:
+    ) -> AsyncGenerator[AgentInfrastructureResources]:
         """Compose all infrastructure dependencies.
 
         Args:

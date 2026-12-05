@@ -29,7 +29,10 @@ SDK v2 does not import `client.cli`, `client.func`, `client.session` or `client.
 ```python
 async def admin_create(self, request: CreateFooInput) -> FooPayload:
     return await self._client.typed_request(
-        "POST", _PATH, request=request, response_model=FooPayload,
+        "POST",
+        _PATH,
+        request=request,
+        response_model=FooPayload,
     )
 ```
 

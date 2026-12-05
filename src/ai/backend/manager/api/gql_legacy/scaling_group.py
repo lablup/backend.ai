@@ -110,7 +110,7 @@ __all__ = (
     "ScalingGroupNode",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def _resolve_resource_group_id(
@@ -259,7 +259,7 @@ async def _unlink_resource_groups_from_keypair(
 
 
 @graphene_federation.key("id")
-class ScalingGroupNode(graphene.ObjectType):  # type: ignore[misc]
+class ScalingGroupNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.12.0."
@@ -323,7 +323,8 @@ class ScalingGroupNode(graphene.ObjectType):  # type: ignore[misc]
             ResourceGroupRow.id == ResourceGroupForProjectRow.resource_group_id,
         )
         _stmt = (
-            sa.select(ResourceGroupRow)
+            sa
+            .select(ResourceGroupRow)
             .select_from(j)
             .where(ResourceGroupForProjectRow.group.in_(group_ids))
         )
@@ -371,7 +372,8 @@ class ScalingGroupNode(graphene.ObjectType):  # type: ignore[misc]
             ResourceGroupRow.id == ResourceGroupForKeypairsRow.resource_group_id,
         )
         _stmt = (
-            sa.select(ResourceGroupRow)
+            sa
+            .select(ResourceGroupRow)
             .select_from(j)
             .where(ResourceGroupForKeypairsRow.access_key.in_(access_keys))
         )
@@ -387,12 +389,12 @@ class ScalingGroupNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ScalingGroupConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ScalingGroupNode
         description = "Added in 24.12.0."
 
 
-class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
+class ScalingGroup(graphene.ObjectType):
     name = graphene.String()
     description = graphene.String()
     is_active = graphene.Boolean()
@@ -471,7 +473,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
         async with graph_ctx.db.begin_readonly_session() as db_session:
             j = sa.join(AgentResourceRow, AgentRow, AgentResourceRow.agent_id == AgentRow.id)
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentResourceRow.slot_name,
                     sa.func.sum(AgentResourceRow.capacity).label("total_capacity"),
                     sa.func.sum(AgentResourceRow.used).label("total_used"),
@@ -507,7 +510,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
         async with graph_ctx.db.begin_readonly_session() as db_session:
             j = sa.join(AgentResourceRow, AgentRow, AgentResourceRow.agent_id == AgentRow.id)
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentResourceRow.slot_name,
                     sa.func.max(AgentResourceRow.capacity).label("max_capacity"),
                 )
@@ -540,7 +544,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
             ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id
         ).join(AgentRow, KernelRow.agent == AgentRow.id)
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(ResourceAllocationRow.used).label("total"),
             )
@@ -651,7 +656,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
             resource_groups.c.id == sgroups_for_domains.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(j)
             .where(
                 sgroups_for_domains.c.domain_id
@@ -704,7 +710,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
             resource_groups.c.id == sgroups_for_keypairs.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(j)
             .where(sgroups_for_keypairs.c.access_key == access_key)
         )
@@ -729,7 +736,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
             resource_groups.c.id == sgroups_for_groups.c.resource_group_id,
         )
         query = (
-            sa.select(resource_groups, sgroups_for_groups.c.group)
+            sa
+            .select(resource_groups, sgroups_for_groups.c.group)
             .select_from(j)
             .where(sgroups_for_groups.c.group.in_(group_ids))
         )
@@ -750,7 +758,8 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
         names: Sequence[str],
     ) -> Sequence[ScalingGroup | None]:
         query = (
-            sa.select(resource_groups)
+            sa
+            .select(resource_groups)
             .select_from(resource_groups)
             .where(resource_groups.c.name.in_(names))
         )
@@ -765,7 +774,7 @@ class ScalingGroup(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class CreateScalingGroupInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateScalingGroupInput(graphene.InputObjectType):
     description = graphene.String(required=False, default_value="")
     is_active = graphene.Boolean(required=False, default_value=True)
     is_public = graphene.Boolean(required=False, default_value=True)
@@ -778,7 +787,7 @@ class CreateScalingGroupInput(graphene.InputObjectType):  # type: ignore[misc]
     use_host_network = graphene.Boolean(required=False, default_value=False)
 
 
-class ModifyScalingGroupInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyScalingGroupInput(graphene.InputObjectType):
     description = graphene.String(required=False)
     is_active = graphene.Boolean(required=False)
     is_public = graphene.Boolean(required=False)
@@ -811,7 +820,7 @@ class ModifyScalingGroupInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateScalingGroup(graphene.Mutation):  # type: ignore[misc]
+class CreateScalingGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -866,7 +875,7 @@ class CreateScalingGroup(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyScalingGroup(graphene.Mutation):  # type: ignore[misc]
+class ModifyScalingGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -894,7 +903,7 @@ class ModifyScalingGroup(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class DeleteScalingGroup(graphene.Mutation):  # type: ignore[misc]
+class DeleteScalingGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -920,7 +929,7 @@ class DeleteScalingGroup(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupWithDomain(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupWithDomain(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -949,7 +958,7 @@ class AssociateScalingGroupWithDomain(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupsWithDomain(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupsWithDomain(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)
@@ -981,7 +990,7 @@ class AssociateScalingGroupsWithDomain(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupWithDomain(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupWithDomain(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1010,7 +1019,7 @@ class DisassociateScalingGroupWithDomain(graphene.Mutation):  # type: ignore[mis
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupsWithDomain(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupsWithDomain(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)
@@ -1042,7 +1051,7 @@ class DisassociateScalingGroupsWithDomain(graphene.Mutation):  # type: ignore[mi
         return cls(ok=True, msg="success")
 
 
-class DisassociateAllScalingGroupsWithDomain(graphene.Mutation):  # type: ignore[misc]
+class DisassociateAllScalingGroupsWithDomain(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1073,7 +1082,7 @@ class DisassociateAllScalingGroupsWithDomain(graphene.Mutation):  # type: ignore
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupWithUserGroup(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupWithUserGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1099,7 +1108,7 @@ class AssociateScalingGroupWithUserGroup(graphene.Mutation):  # type: ignore[mis
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupsWithUserGroup(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupsWithUserGroup(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)
@@ -1128,7 +1137,7 @@ class AssociateScalingGroupsWithUserGroup(graphene.Mutation):  # type: ignore[mi
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupWithUserGroup(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupWithUserGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1154,7 +1163,7 @@ class DisassociateScalingGroupWithUserGroup(graphene.Mutation):  # type: ignore[
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupsWithUserGroup(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupsWithUserGroup(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)
@@ -1183,7 +1192,7 @@ class DisassociateScalingGroupsWithUserGroup(graphene.Mutation):  # type: ignore
         return cls(ok=True, msg="success")
 
 
-class DisassociateAllScalingGroupsWithGroup(graphene.Mutation):  # type: ignore[misc]
+class DisassociateAllScalingGroupsWithGroup(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1210,7 +1219,7 @@ class DisassociateAllScalingGroupsWithGroup(graphene.Mutation):  # type: ignore[
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupWithKeyPair(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupWithKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1234,7 +1243,7 @@ class AssociateScalingGroupWithKeyPair(graphene.Mutation):  # type: ignore[misc]
         return cls(ok=True, msg="success")
 
 
-class AssociateScalingGroupsWithKeyPair(graphene.Mutation):  # type: ignore[misc]
+class AssociateScalingGroupsWithKeyPair(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)
@@ -1260,7 +1269,7 @@ class AssociateScalingGroupsWithKeyPair(graphene.Mutation):  # type: ignore[misc
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupWithKeyPair(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupWithKeyPair(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1284,7 +1293,7 @@ class DisassociateScalingGroupWithKeyPair(graphene.Mutation):  # type: ignore[mi
         return cls(ok=True, msg="success")
 
 
-class DisassociateScalingGroupsWithKeyPair(graphene.Mutation):  # type: ignore[misc]
+class DisassociateScalingGroupsWithKeyPair(graphene.Mutation):
     """Added in 24.03.9."""
 
     allowed_roles = (UserRole.SUPERADMIN,)

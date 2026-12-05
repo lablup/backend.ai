@@ -178,13 +178,11 @@ def upsert_situation(
     else:
         worker_service_discovery.get_service_group.side_effect = ValueError("No services found")
     traefik_etcd = AsyncMock(spec=TraefikEtcd)
-    traefik_etcd.get_prefix.side_effect = (
-        lambda etcd_prefix: case.state.applied_revision_subtrees_by_etcd_prefix.get(etcd_prefix, {})
+    traefik_etcd.get_prefix.side_effect = lambda etcd_prefix: (
+        case.state.applied_revision_subtrees_by_etcd_prefix.get(etcd_prefix, {})
     )
-    traefik_etcd.compare_and_replace_prefixes.side_effect = (
-        lambda subtrees_by_etcd_prefix, guards: not (
-            guards.keys() & case.state.revision_etcd_keys_changed_by_another_write
-        )
+    traefik_etcd.compare_and_replace_prefixes.side_effect = lambda subtrees_by_etcd_prefix, guards: (
+        not (guards.keys() & case.state.revision_etcd_keys_changed_by_another_write)
     )
     return _TraefikWorkerClientSituation(
         traefik_worker_client=TraefikWorkerClient(

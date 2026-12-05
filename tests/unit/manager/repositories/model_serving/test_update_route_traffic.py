@@ -351,7 +351,8 @@ async def endpoint_with_revision_and_route(
         )
         await sess.flush()
         await sess.execute(
-            sa.update(EndpointRow)
+            sa
+            .update(EndpointRow)
             .where(EndpointRow.id == endpoint_id)
             .values(primary_replica_group_id=group_id)
         )

@@ -115,8 +115,10 @@ def sentinel_cluster() -> Iterator[SentinelCluster]:
             .with_command([
                 "sh",
                 "-c",
-                f"printf '{sentinel_config(master_host)}\\n' > /tmp/sentinel.conf"
-                " && exec redis-sentinel /tmp/sentinel.conf",
+                (
+                    f"printf '{sentinel_config(master_host)}\\n' > /tmp/sentinel.conf"
+                    " && exec redis-sentinel /tmp/sentinel.conf"
+                ),
             ])
         )
 

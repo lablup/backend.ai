@@ -525,7 +525,7 @@ class TheChannelNode(Then[AChannelAndACaller, NotificationChannelNode]):
 
     started: datetime
     named: str | Kept = KEPT
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     url: str | Kept = KEPT
     enabled: bool | Kept = KEPT
 
@@ -828,7 +828,7 @@ class TheRuleNode(Then[ARuleAndACaller, NotificationRuleNode]):
 
     started: datetime
     named: str | Kept = KEPT
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     message_template: str | Kept = KEPT
     enabled: bool | Kept = KEPT
 
@@ -1021,7 +1021,7 @@ class TheChannelsComeBack(
     """미리 만들어 둔 채널이 모두 처리된 목록에 온다. ``missing``이 있으면 그 id 만 실패 목록에 온다."""
 
     started: datetime
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     missing: UUID | None = None
 
     @override
@@ -1077,7 +1077,7 @@ class TheRulesComeBack(Then[ManyRulesAndACaller, PartialBulkPayload[Notification
     """미리 만들어 둔 규칙이 모두 처리된 목록에 온다. ``missing``이 있으면 그 id 만 실패 목록에 온다."""
 
     started: datetime
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     missing: UUID | None = None
 
     @override

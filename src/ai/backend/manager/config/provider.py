@@ -12,7 +12,7 @@ from .unified import ManagerUnifiedConfig
 
 SharedConfigChangeCallback = Callable[[ManagerUnifiedConfig], Awaitable[None]]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _WATCH_MAX_RETRY_DELAY_SEC = 30.0
 

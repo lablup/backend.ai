@@ -200,7 +200,7 @@ class SystemSessionEnvironEdgeGQL(Edge[SystemSessionEnvironGQL]):
     name="SystemSessionEnvironConnection",
 )
 class SystemSessionEnvironConnectionGQL(Connection[SystemSessionEnvironGQL]):
-    edges: list[SystemSessionEnvironEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[SystemSessionEnvironEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(description="Total number of rows matching the query.")

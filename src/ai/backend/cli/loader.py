@@ -6,7 +6,7 @@ from ai.backend.plugin.entrypoint import scan_entrypoints
 
 from .main import main
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 
 def load_entry_points(

@@ -22,7 +22,8 @@ _UUID_PATTERN = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 
 def _column_type(table: str, column: str) -> str | None:
     return (
-        op.get_bind()
+        op
+        .get_bind()
         .execute(
             sa.text(
                 "SELECT data_type FROM information_schema.columns "

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -29,7 +29,7 @@ class ContainerRegistryDependency(DomainDependency[None, ContainerRegistryResour
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: None) -> AsyncIterator[ContainerRegistryResources]:
+    async def provide(self, setup_input: None) -> AsyncGenerator[ContainerRegistryResources]:
         """Initialize and provide the container registry resources.
 
         Args:

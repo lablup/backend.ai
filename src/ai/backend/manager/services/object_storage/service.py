@@ -26,7 +26,7 @@ from ai.backend.manager.services.object_storage.actions.get_upload_presigned_url
     GetUploadPresignedURLActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ObjectStorageService:

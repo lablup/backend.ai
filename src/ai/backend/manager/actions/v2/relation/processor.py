@@ -16,7 +16,7 @@ from ai.backend.manager.actions.v2.relation.validator.base import RelationAction
 
 __all__ = ("RelationActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RelationActionProcessor[TAction: BaseRelationAction, TResult]:

@@ -28,7 +28,7 @@ FIRST_PROJECT_ID: Final = 100
 PROJECT_MAIN_ID_KEY: Final = "ddn/main-project-id"
 PROJECT_ID_FILE_NAME: Final = "project_id"
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class EXAScalerQuotaModel(BaseQuotaModel):

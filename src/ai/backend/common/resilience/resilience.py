@@ -77,7 +77,7 @@ class Resilience:
             @functools.wraps(func)
             async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
                 # Set the current operation name in context
-                token = _current_operation.set(func.__name__)
+                token = _current_operation.set(func.__name__)  # ty: ignore[missing-attribute]
                 try:
                     # Build middleware chain from policies
                     next_call: Callable[P, Coroutine[Any, Any, R]] = func
@@ -102,7 +102,7 @@ class Resilience:
                     if not trace.get_current_span().get_span_context().is_valid:
                         return await next_call(*args, **kwargs)
                     tracer = trace.get_tracer(__name__)
-                    with tracer.start_as_current_span(func.__qualname__):
+                    with tracer.start_as_current_span(func.__qualname__):  # ty: ignore[missing-attribute]
                         return await next_call(*args, **kwargs)
                 finally:
                     # Reset context variable

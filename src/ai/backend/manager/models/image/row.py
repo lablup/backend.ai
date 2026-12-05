@@ -11,12 +11,12 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Self,
-    cast,
     override,
 )
 from uuid import UUID
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 import trafaret as t
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlalchemy.orm import (
@@ -79,7 +79,7 @@ from ai.backend.manager.models.virtual_entity.queries import user_scope_membersh
 if TYPE_CHECKING:
     from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 __all__ = (
@@ -138,7 +138,7 @@ class ImageRow(CreatedAtMixin, Base):
     tag: Mapped[str | None] = mapped_column("tag", sa.TEXT, nullable=True)
     # The column name shadows DeclarativeBase.registry; harmless at runtime since
     # SQLAlchemy resolves the mapper registry at Base-class creation time.
-    registry: Mapped[str] = mapped_column(  # type: ignore[assignment,misc]
+    registry: Mapped[str] = mapped_column(  # ty: ignore[incompatible-attribute-override]
         "registry", sa.String, nullable=False, index=True
     )
     registry_id: Mapped[UUID] = mapped_column(
@@ -243,18 +243,18 @@ class ImageRow(CreatedAtMixin, Base):
     ) -> None:
         self.name = name
         self.project = project
-        self.registry = registry  # type: ignore[assignment]
+        self.registry = registry  # ty: ignore[invalid-assignment]
         self.registry_id = registry_id
-        self.image = image  # type: ignore[assignment]
+        self.image = image  # ty: ignore[invalid-assignment]
         self.tag = tag
         self.architecture = architecture
         self.is_local = is_local
-        self.config_digest = config_digest  # type: ignore[assignment]
-        self.size_bytes = size_bytes  # type: ignore[assignment]
-        self.type = type  # type: ignore[assignment]
+        self.config_digest = config_digest  # ty: ignore[invalid-assignment]
+        self.size_bytes = size_bytes  # ty: ignore[invalid-assignment]
+        self.type = type  # ty: ignore[invalid-assignment]
         self.accelerators = accelerators
-        self.labels = labels  # type: ignore[assignment]
-        self._resources = resources  # type: ignore[assignment]
+        self.labels = labels  # ty: ignore[invalid-assignment]
+        self._resources = resources  # ty: ignore[invalid-assignment]
         self.status = status
         self.customized = customized
         self.creator_id = creator_id
@@ -633,7 +633,7 @@ class ImagePermissionContextBuilder(
         user_query_stmt = (
             sa.select(UserRow).where(UserRow.uuid == user_id).options(joinedload(UserRow.domain))
         )
-        user_row = cast(UserRow | None, await self.db_session.scalar(user_query_stmt))
+        user_row = await self.db_session.scalar(user_query_stmt)
         if user_row is None:
             raise InvalidScope(f"User not found (id:{user_id})")
         if user_row.domain is None:
@@ -666,7 +666,8 @@ class ImagePermissionContextBuilder(
         image_id_permission_map: dict[UUID, frozenset[ImagePermission]] = {}
 
         img_query_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 load_only(
@@ -707,7 +708,7 @@ class ImagePermissionContextBuilder(
         image_id_permission_map: dict[UUID, frozenset[ImagePermission]] = {}
 
         domain_query_stmt = sa.select(DomainRow).where(DomainRow.name == scope.domain_name)
-        domain_row = cast(DomainRow | None, await self.db_session.scalar(domain_query_stmt))
+        domain_row = await self.db_session.scalar(domain_query_stmt)
         if domain_row is None:
             raise InvalidScope(f"Domain not found (n:{scope.domain_name})")
 
@@ -717,7 +718,8 @@ class ImagePermissionContextBuilder(
         allowed_registries = set(await self.db_session.scalars(allowed_registries_stmt))
 
         img_query_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 load_only(
@@ -775,7 +777,7 @@ class ImagePermissionContextBuilder(
         from ai.backend.manager.models.project.row import ProjectRow
 
         group_query_stmt = sa.select(ProjectRow).where(ProjectRow.id == scope.project_id)
-        group_row = cast(ProjectRow | None, await self.db_session.scalar(group_query_stmt))
+        group_row = await self.db_session.scalar(group_query_stmt)
         if group_row is None:
             raise InvalidScope(f"Project not found (project_id: {scope.project_id})")
 
@@ -798,7 +800,8 @@ class ImagePermissionContextBuilder(
             project_id_to_permission_map[str(scope.project_id)] = permissions
 
         image_select_stmt = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .join(ImageRow.registry_row)
             .options(
                 joinedload(ImageRow.registry_row).joinedload(

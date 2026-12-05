@@ -214,7 +214,8 @@ async def _set_preemption_config(
 ) -> None:
     async with db.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(ResourceGroupRow)
+            sa
+            .update(ResourceGroupRow)
             .where(ResourceGroupRow.id == resource_group_id)
             .values(
                 scheduler_opts=ResourceGroupOpts(
@@ -247,7 +248,8 @@ async def preemption_enabled(
     """Turn on preemption for the test scaling group."""
     async with db_with_cleanup.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(ResourceGroupRow)
+            sa
+            .update(ResourceGroupRow)
             .where(ResourceGroupRow.id == test_scaling_group_id)
             .values(
                 scheduler_opts=ResourceGroupOpts(

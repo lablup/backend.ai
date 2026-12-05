@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -259,7 +259,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
         self,
         stack: DependencyStack,
         setup_input: ProcessingInput,
-    ) -> AsyncIterator[ProcessingResources]:
+    ) -> AsyncGenerator[ProcessingResources]:
         # Step 1: Create EventDispatcher (not started yet)
         event_dispatcher = await stack.enter_dependency(
             EventDispatcherDependency(),

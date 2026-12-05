@@ -187,56 +187,56 @@ class CreateDeploymentRevisionPresetInput(BaseRequestModel):
 class UpdatePresetModelHealthCheckInput(BaseRequestModel):
     """Patch for a preset model's health check. Omit a field to keep its current stored value."""
 
-    enable: bool | None | Unset = Field(default=UNSET)
-    interval: float | None | Unset = Field(default=UNSET)
-    path: HealthCheckPath | None | Unset = Field(default=UNSET)
-    max_retries: int | None | Unset = Field(default=UNSET)
-    max_wait_time: float | None | Unset = Field(default=UNSET)
-    expected_status_code: Annotated[int, Field(gt=100)] | None | Unset = Field(default=UNSET)
-    initial_delay: Annotated[float, Field(ge=0)] | None | Unset = Field(default=UNSET)
+    enable: bool | Unset | None = Field(default=UNSET)
+    interval: float | Unset | None = Field(default=UNSET)
+    path: HealthCheckPath | Unset | None = Field(default=UNSET)
+    max_retries: int | Unset | None = Field(default=UNSET)
+    max_wait_time: float | Unset | None = Field(default=UNSET)
+    expected_status_code: Annotated[int, Field(gt=100)] | Unset | None = Field(default=UNSET)
+    initial_delay: Annotated[float, Field(ge=0)] | Unset | None = Field(default=UNSET)
 
 
 class UpdatePresetModelMetadataInput(BaseRequestModel):
     """Patch for a preset model's metadata. Omit a field to keep its current stored value."""
 
-    author: str | None | Unset = Field(default=UNSET)
-    title: str | None | Unset = Field(default=UNSET)
-    version: str | None | Unset = Field(default=UNSET)
-    created: str | None | Unset = Field(default=UNSET)
-    description: str | None | Unset = Field(default=UNSET)
-    task: str | None | Unset = Field(default=UNSET)
-    category: str | None | Unset = Field(default=UNSET)
-    architecture: str | None | Unset = Field(default=UNSET)
-    framework: list[str] | None | Unset = Field(default=UNSET)
-    label: list[str] | None | Unset = Field(default=UNSET)
-    license: str | None | Unset = Field(default=UNSET)
-    min_resource: dict[str, Any] | None | Unset = Field(default=UNSET)
+    author: str | Unset | None = Field(default=UNSET)
+    title: str | Unset | None = Field(default=UNSET)
+    version: str | Unset | None = Field(default=UNSET)
+    created: str | Unset | None = Field(default=UNSET)
+    description: str | Unset | None = Field(default=UNSET)
+    task: str | Unset | None = Field(default=UNSET)
+    category: str | Unset | None = Field(default=UNSET)
+    architecture: str | Unset | None = Field(default=UNSET)
+    framework: list[str] | Unset | None = Field(default=UNSET)
+    label: list[str] | Unset | None = Field(default=UNSET)
+    license: str | Unset | None = Field(default=UNSET)
+    min_resource: dict[str, Any] | Unset | None = Field(default=UNSET)
 
 
 class UpdatePresetModelServiceConfigInput(BaseRequestModel):
     """Patch for a preset model's service config. Omit a field to keep its current stored value."""
 
-    pre_start_actions: list[PreStartAction] | None | Unset = Field(default=UNSET)
-    command: str | None | Unset = Field(default=UNSET)
-    start_command: list[str] | None | Unset = Field(default=UNSET)
-    shell: str | None | Unset = Field(default=UNSET)
-    port: Annotated[int, Field(gt=1)] | None | Unset = Field(default=UNSET)
-    health_check: UpdatePresetModelHealthCheckInput | None | Unset = Field(default=UNSET)
+    pre_start_actions: list[PreStartAction] | Unset | None = Field(default=UNSET)
+    command: str | Unset | None = Field(default=UNSET)
+    start_command: list[str] | Unset | None = Field(default=UNSET)
+    shell: str | Unset | None = Field(default=UNSET)
+    port: Annotated[int, Field(gt=1)] | Unset | None = Field(default=UNSET)
+    health_check: UpdatePresetModelHealthCheckInput | Unset | None = Field(default=UNSET)
 
 
 class UpdatePresetModelConfigInput(BaseRequestModel):
     """Patch for a single preset model entry. Omit a field to keep its current stored value."""
 
-    name: Annotated[str, Field(min_length=1)] | None | Unset = Field(default=UNSET)
-    model_path: Annotated[str, Field(min_length=1)] | None | Unset = Field(default=UNSET)
-    service: UpdatePresetModelServiceConfigInput | None | Unset = Field(default=UNSET)
-    metadata: UpdatePresetModelMetadataInput | None | Unset = Field(default=UNSET)
+    name: Annotated[str, Field(min_length=1)] | Unset | None = Field(default=UNSET)
+    model_path: Annotated[str, Field(min_length=1)] | Unset | None = Field(default=UNSET)
+    service: UpdatePresetModelServiceConfigInput | Unset | None = Field(default=UNSET)
+    metadata: UpdatePresetModelMetadataInput | Unset | None = Field(default=UNSET)
 
 
 class UpdatePresetModelDefinitionInput(BaseRequestModel):
     """Patch for a preset's model definition. Omit `models` to keep the current model entry."""
 
-    models: Annotated[list[UpdatePresetModelConfigInput], Field(max_length=1)] | None | Unset = (
+    models: Annotated[list[UpdatePresetModelConfigInput], Field(max_length=1)] | Unset | None = (
         Field(default=UNSET)
     )
 
@@ -249,40 +249,40 @@ class UpdatePresetModelDefinitionInput(BaseRequestModel):
 
 class UpdateDeploymentRevisionPresetInput(BaseRequestModel):
     id: UUID = Field(description="Preset ID.")
-    runtime_variant_id: RuntimeVariantID | None | Unset = Field(
+    runtime_variant_id: RuntimeVariantID | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, min_length=1, max_length=256, description="Omit to leave unchanged."
     )
-    description: str | None | Unset = Field(default=UNSET)
-    rank: int | None | Unset = Field(default=UNSET, ge=0, description="Omit to leave unchanged.")
-    image_id: ImageID | None | Unset = Field(default=UNSET)
-    model_definition: UpdatePresetModelDefinitionInput | None | Unset = Field(default=UNSET)
-    resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    description: str | Unset | None = Field(default=UNSET)
+    rank: int | Unset | None = Field(default=UNSET, ge=0, description="Omit to leave unchanged.")
+    image_id: ImageID | Unset | None = Field(default=UNSET)
+    model_definition: UpdatePresetModelDefinitionInput | Unset | None = Field(default=UNSET)
+    resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    resource_opts: list[ResourceOptsEntryDTO] | None | Unset = Field(
+    resource_opts: list[ResourceOptsEntryDTO] | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    cluster_mode: str | None | Unset = Field(
+    cluster_mode: str | Unset | None = Field(
         default=UNSET, max_length=16, description="Omit to leave unchanged."
     )
-    cluster_size: int | None | Unset = Field(
+    cluster_size: int | Unset | None = Field(
         default=UNSET, ge=1, description="Omit to leave unchanged."
     )
-    startup_command: str | None | Unset = Field(default=UNSET)
-    bootstrap_script: str | None | Unset = Field(default=UNSET)
-    environ: list[EnvironmentVariableEntryInput] | None | Unset = Field(
+    startup_command: str | Unset | None = Field(default=UNSET)
+    bootstrap_script: str | Unset | None = Field(default=UNSET)
+    environ: list[EnvironmentVariableEntryInput] | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    preset_values: list[PresetValueInput] | None | Unset = Field(
+    preset_values: list[PresetValueInput] | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    open_to_public: bool | None | Unset = Field(default=UNSET)
-    replica_count: int | None | Unset = Field(default=UNSET, ge=0)
-    revision_history_limit: int | None | Unset = Field(default=UNSET, ge=0)
-    deployment_strategy: DeploymentStrategyInput | None | Unset = Field(default=UNSET)
+    open_to_public: bool | Unset | None = Field(default=UNSET)
+    replica_count: int | Unset | None = Field(default=UNSET, ge=0)
+    revision_history_limit: int | Unset | None = Field(default=UNSET, ge=0)
+    deployment_strategy: DeploymentStrategyInput | Unset | None = Field(default=UNSET)
 
 
 class PartialBulkUpdateDeploymentRevisionPresetsInput(BaseRequestModel):

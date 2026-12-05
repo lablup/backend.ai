@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock
@@ -217,7 +217,7 @@ class TestSyncInstalledImagesIntegration:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         images_data: list[_TestImageInput],
-    ) -> AsyncIterator[list[_TestImageData]]:
+    ) -> AsyncGenerator[list[_TestImageData]]:
         """Create test images in DB. TRUNCATE CASCADE handles cleanup."""
         test_images: list[_TestImageData] = []
         registry_id = uuid.uuid4()

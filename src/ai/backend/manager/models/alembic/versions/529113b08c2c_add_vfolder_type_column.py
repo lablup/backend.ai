@@ -109,7 +109,8 @@ def upgrade() -> None:
         updates.append({"vfid": row_mapping["id"], "otype": ownership_type})
     if updates:
         update_query = (
-            sa.update(vfolders)
+            sa
+            .update(vfolders)
             .values(ownership_type=bindparam("otype"))
             .where(vfolders.c.id == bindparam("vfid"))
         )

@@ -227,7 +227,7 @@ class PreemptionConfigInputDTO(BaseRequestModel):
 class UpdateResourceGroupSchedulerOptionsConfigInput(BaseRequestModel):
     """Input for updating the ``config`` section of a resource group's scheduler options."""
 
-    num_retries_to_skip: NonNegativeInt | None | Unset = Field(
+    num_retries_to_skip: NonNegativeInt | Unset | None = Field(
         default=UNSET,
         description=(
             "Number of scheduling retries before a pending session is skipped."
@@ -240,14 +240,14 @@ class UpdateResourceGroupSchedulerOptionsConfigInput(BaseRequestModel):
 class UpdateResourceGroupSchedulerOptionsInput(BaseRequestModel):
     """Input for updating a resource group's scheduler options. Omitted keys are kept."""
 
-    allowed_session_types: list[SessionTypes] | None | Unset = Field(
+    allowed_session_types: list[SessionTypes] | Unset | None = Field(
         default=UNSET,
         description=(
             "Session types that may be created in the resource group. Omit to leave unchanged."
             f" Added in {NEXT_RELEASE_VERSION}."
         ),
     )
-    pending_timeout: NonNegativeFloat | None | Unset = Field(
+    pending_timeout: NonNegativeFloat | Unset | None = Field(
         default=UNSET,
         description=(
             "Seconds a session may stay pending before it is cancelled (0 = no timeout)."
@@ -255,21 +255,21 @@ class UpdateResourceGroupSchedulerOptionsInput(BaseRequestModel):
             f" Added in {NEXT_RELEASE_VERSION}."
         ),
     )
-    config: UpdateResourceGroupSchedulerOptionsConfigInput | None | Unset = Field(
+    config: UpdateResourceGroupSchedulerOptionsConfigInput | Unset | None = Field(
         default=UNSET,
         description=(
             "The ``config`` section of the scheduler options. Omit to leave unchanged."
             f" Added in {NEXT_RELEASE_VERSION}."
         ),
     )
-    agent_selection_strategy: AgentSelectionStrategy | None | Unset = Field(
+    agent_selection_strategy: AgentSelectionStrategy | Unset | None = Field(
         default=UNSET,
         description=(
             "How agents are chosen for a session's kernels. Omit to leave unchanged."
             f" Added in {NEXT_RELEASE_VERSION}."
         ),
     )
-    allow_fractional_resource_fragmentation: bool | None | Unset = Field(
+    allow_fractional_resource_fragmentation: bool | Unset | None = Field(
         default=UNSET,
         description=(
             "Whether an agent may start a kernel that fragments a fractional resource request."
@@ -277,7 +277,7 @@ class UpdateResourceGroupSchedulerOptionsInput(BaseRequestModel):
             f" Added in {NEXT_RELEASE_VERSION}."
         ),
     )
-    route_cleanup_target_statuses: list[RouteHealthStatus] | None | Unset = Field(
+    route_cleanup_target_statuses: list[RouteHealthStatus] | Unset | None = Field(
         default=UNSET,
         description=(
             "Route health statuses whose routes are cleaned up automatically."
@@ -290,19 +290,19 @@ class UpdateResourceGroupSchedulerOptionsInput(BaseRequestModel):
 class UpdateResourceGroupInput(BaseRequestModel):
     """Input for updating a resource group. All fields optional for partial update."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET,
         description="Updated resource group name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    is_active: bool | None | Unset = Field(
+    is_active: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the resource group is active. Omit to leave unchanged.",
     )
-    is_default: bool | None | Unset = Field(
+    is_default: bool | Unset | None = Field(
         default=UNSET,
         description=(
             "Whether this is the default resource group. At most one resource group may hold"
@@ -310,49 +310,49 @@ class UpdateResourceGroupInput(BaseRequestModel):
             " that one first. Omit to leave unchanged."
         ),
     )
-    total_resource_slots: dict[str, Any] | None | Unset = Field(
+    total_resource_slots: dict[str, Any] | Unset | None = Field(
         default=UNSET,
         description="Updated total resource slot limits. Omit to leave unchanged; null clears.",
     )
-    allowed_vfolder_hosts: dict[str, Any] | None | Unset = Field(
+    allowed_vfolder_hosts: dict[str, Any] | Unset | None = Field(
         default=UNSET,
         description=(
             "Updated allowed vfolder host permissions. Omit to leave unchanged; null clears."
         ),
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration ID. Omit to leave unchanged; null clears.",
     )
-    resource_policy: str | None | Unset = Field(
+    resource_policy: str | Unset | None = Field(
         default=UNSET,
         description="Updated resource policy name. Omit to leave unchanged; null clears.",
     )
-    is_public: bool | None | Unset = Field(
+    is_public: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the resource group is public. Omit to leave unchanged.",
     )
-    app_proxy_addr: str | None | Unset = Field(
+    app_proxy_addr: str | Unset | None = Field(
         default=UNSET,
         description="App proxy address. Omit to leave unchanged; null clears.",
     )
-    appproxy_api_token: str | None | Unset = Field(
+    appproxy_api_token: str | Unset | None = Field(
         default=UNSET,
         description="App proxy API token. Omit to leave unchanged; null clears.",
     )
-    use_host_network: bool | None | Unset = Field(
+    use_host_network: bool | Unset | None = Field(
         default=UNSET,
         description="Whether to use host network mode. Omit to leave unchanged.",
     )
-    scheduler_type: SchedulerTypeDTO | None | Unset = Field(
+    scheduler_type: SchedulerTypeDTO | Unset | None = Field(
         default=UNSET,
         description="Scheduler type value (fifo/lifo/drf/fair-share). Omit to leave unchanged.",
     )
-    preemption: PreemptionConfigInputDTO | None | Unset = Field(
+    preemption: PreemptionConfigInputDTO | Unset | None = Field(
         default=UNSET,
         description="Preemption configuration. Omit to leave unchanged.",
     )
-    scheduler_options: UpdateResourceGroupSchedulerOptionsInput | None | Unset = Field(
+    scheduler_options: UpdateResourceGroupSchedulerOptionsInput | Unset | None = Field(
         default=UNSET,
         description=(
             "Scheduler options. Omit to leave unchanged; omitted keys are kept."
@@ -483,23 +483,23 @@ class UpdateResourceGroupFairShareSpecInput(BaseRequestModel):
     """Input for updating resource group fair share configuration (GQL-aligned)."""
 
     resource_group_name: str = Field(description="Name of the resource group to update.")
-    half_life_days: int | None | Unset = Field(
+    half_life_days: int | Unset | None = Field(
         default=UNSET,
         description="Half-life for exponential decay in days. Omit to leave unchanged.",
     )
-    lookback_days: int | None | Unset = Field(
+    lookback_days: int | Unset | None = Field(
         default=UNSET,
         description="Total lookback period in days. Omit to leave unchanged.",
     )
-    decay_unit_days: int | None | Unset = Field(
+    decay_unit_days: int | Unset | None = Field(
         default=UNSET,
         description="Granularity of decay buckets in days. Omit to leave unchanged.",
     )
-    default_weight: Decimal | None | Unset = Field(
+    default_weight: Decimal | Unset | None = Field(
         default=UNSET,
         description="Default weight for entities. Omit to leave unchanged.",
     )
-    resource_weights: list[ResourceWeightEntryInput] | None | Unset = Field(
+    resource_weights: list[ResourceWeightEntryInput] | Unset | None = Field(
         default=UNSET,
         description="Resource weights for fair share calculation. Omit to leave unchanged.",
     )
@@ -509,15 +509,15 @@ class UpdateResourceGroupConfigInput(BaseRequestModel):
     """Input for updating resource group configuration via GQL (all fields optional)."""
 
     resource_group_name: str = Field(description="Name of the resource group to update.")
-    is_active: bool | None | Unset = Field(
+    is_active: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the resource group is active. Omit to leave unchanged.",
     )
-    is_public: bool | None | Unset = Field(
+    is_public: bool | Unset | None = Field(
         default=UNSET,
         description="Whether the resource group is public. Omit to leave unchanged.",
     )
-    is_default: bool | None | Unset = Field(
+    is_default: bool | Unset | None = Field(
         default=UNSET,
         description=(
             "Whether this is the default resource group. At most one resource group may hold"
@@ -525,31 +525,31 @@ class UpdateResourceGroupConfigInput(BaseRequestModel):
             " that one first. Omit to leave unchanged."
         ),
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Human-readable description. Omit to leave unchanged; null clears.",
     )
-    app_proxy_addr: str | None | Unset = Field(
+    app_proxy_addr: str | Unset | None = Field(
         default=UNSET,
         description="App proxy address. Omit to leave unchanged; null clears.",
     )
-    appproxy_api_token: str | None | Unset = Field(
+    appproxy_api_token: str | Unset | None = Field(
         default=UNSET,
         description="App proxy API token. Omit to leave unchanged; null clears.",
     )
-    use_host_network: bool | None | Unset = Field(
+    use_host_network: bool | Unset | None = Field(
         default=UNSET,
         description="Whether to use host network mode. Omit to leave unchanged.",
     )
-    scheduler_type: SchedulerTypeDTO | None | Unset = Field(
+    scheduler_type: SchedulerTypeDTO | Unset | None = Field(
         default=UNSET,
         description="Scheduler type value (fifo/lifo/drf/fair-share). Omit to leave unchanged.",
     )
-    preemption: PreemptionConfigInputDTO | None | Unset = Field(
+    preemption: PreemptionConfigInputDTO | Unset | None = Field(
         default=UNSET,
         description="Preemption configuration. Omit to leave unchanged.",
     )
-    scheduler_options: UpdateResourceGroupSchedulerOptionsInput | None | Unset = Field(
+    scheduler_options: UpdateResourceGroupSchedulerOptionsInput | Unset | None = Field(
         default=UNSET,
         description=(
             "Scheduler options. Omit to leave unchanged; omitted keys are kept."

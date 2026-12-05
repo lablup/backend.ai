@@ -20,7 +20,7 @@ from ai.backend.logging.structured import StructuredLogger
 from .types import StubResponseModel
 from .utils import auth_required
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @auth_required("worker")

@@ -15,7 +15,7 @@ from ai.backend.common.message_queue.payload import BroadcastMessagePayload
 from ai.backend.common.types import RedisTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _RETRY_DELAY_SEC = 1.0
 # About 30 seconds of consecutive failures at `_RETRY_DELAY_SEC`.
@@ -81,7 +81,7 @@ class RedisSubscriber(AbstractSubscriber):
         return cls(client, channels)
 
     @override
-    async def subscribe_queue(self) -> AsyncGenerator[BroadcastMessagePayload]:  # type: ignore[override]
+    async def subscribe_queue(self) -> AsyncGenerator[BroadcastMessagePayload]:  # ty: ignore[incompatible-method-override]
         """
         Subscribe to broadcast messages.
 

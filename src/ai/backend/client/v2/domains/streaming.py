@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -32,7 +32,7 @@ class StreamingClient(BaseDomainClient):
     async def connect_terminal(
         self,
         session_name: str,
-    ) -> AsyncIterator[WebSocketSession]:
+    ) -> AsyncGenerator[WebSocketSession]:
         """Open a PTY WebSocket session for *session_name*."""
         async with self._client.ws_connect(
             f"{_STREAM_BASE}/{session_name}/pty",
@@ -47,7 +47,7 @@ class StreamingClient(BaseDomainClient):
     async def connect_execute(
         self,
         session_name: str,
-    ) -> AsyncIterator[WebSocketSession]:
+    ) -> AsyncGenerator[WebSocketSession]:
         """Open a code-execution WebSocket session for *session_name*."""
         async with self._client.ws_connect(
             f"{_STREAM_BASE}/{session_name}/execute",
@@ -63,7 +63,7 @@ class StreamingClient(BaseDomainClient):
         self,
         session_name: str,
         params: StreamProxyParams,
-    ) -> AsyncIterator[WebSocketSession]:
+    ) -> AsyncGenerator[WebSocketSession]:
         """Open an HTTP-proxy WebSocket to a service inside *session_name*."""
         async with self._client.ws_connect(
             f"{_STREAM_BASE}/{session_name}/httpproxy",
@@ -80,7 +80,7 @@ class StreamingClient(BaseDomainClient):
         self,
         session_name: str,
         params: StreamProxyParams,
-    ) -> AsyncIterator[WebSocketSession]:
+    ) -> AsyncGenerator[WebSocketSession]:
         """Open a TCP-proxy WebSocket to a service inside *session_name*."""
         async with self._client.ws_connect(
             f"{_STREAM_BASE}/{session_name}/tcpproxy",
@@ -101,7 +101,7 @@ class StreamingClient(BaseDomainClient):
         session_id: UUID | None = None,
         group_name: str = "*",
         scope: str = "*",
-    ) -> AsyncIterator[SSEConnection]:
+    ) -> AsyncGenerator[SSEConnection]:
         """Subscribe to session lifecycle events via SSE."""
         params: dict[str, str] = {
             "name": session_name,
@@ -126,7 +126,7 @@ class StreamingClient(BaseDomainClient):
     async def subscribe_background_task_events(
         self,
         task_id: UUID,
-    ) -> AsyncIterator[SSEConnection]:
+    ) -> AsyncGenerator[SSEConnection]:
         """Subscribe to background-task progress events via SSE."""
         async with self._client.sse_connect(
             f"{_EVENTS_BASE}/background-task",

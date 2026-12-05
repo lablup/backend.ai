@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -32,7 +32,7 @@ class RedisProvider(DependencyProvider[RedisProviderInput, ValkeySessionClient])
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: RedisProviderInput) -> AsyncIterator[ValkeySessionClient]:
+    async def provide(self, setup_input: RedisProviderInput) -> AsyncGenerator[ValkeySessionClient]:
         """
         Provide ValkeySessionClient for session storage.
         """

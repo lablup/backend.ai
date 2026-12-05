@@ -3,7 +3,7 @@ from __future__ import annotations
 import contextlib
 import subprocess
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -223,7 +223,7 @@ class TestSshAndScpCommandsWithoutSessionKey:
         """Make the session hold no SSH key and record the commands `subprocess.run` gets."""
 
         @contextlib.contextmanager
-        def no_session_key(session_ref: str, port: int) -> Iterator[Path | None]:
+        def no_session_key(session_ref: str, port: int) -> Generator[Path | None]:
             yield None
 
         commands: list[list[str]] = []

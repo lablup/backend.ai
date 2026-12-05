@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from typing import NewType, Self
 
@@ -53,7 +53,7 @@ class MessageMetadata(BaseModel):
         return cls.model_validate_json(data)
 
     @contextmanager
-    def apply_context(self) -> Iterator[None]:
+    def apply_context(self) -> Generator[None]:
         """
         Context manager to apply all context variables stored in metadata.
         """
@@ -64,7 +64,7 @@ class MessageMetadata(BaseModel):
             yield
 
     @contextmanager
-    def continue_trace(self, span_name: str, kind: SpanKind) -> Iterator[None]:
+    def continue_trace(self, span_name: str, kind: SpanKind) -> Generator[None]:
         """Open a span under the sender's span. Opens none when the sender had no span."""
         if self.traceparent is None:
             yield

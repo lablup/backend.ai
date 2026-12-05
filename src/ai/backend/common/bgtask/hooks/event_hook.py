@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -19,7 +19,7 @@ class EventProducerHook(AbstractTaskHook):
 
     @asynccontextmanager
     @override
-    async def apply(self, context: TaskContext) -> AsyncIterator[TaskContext]:
+    async def apply(self, context: TaskContext) -> AsyncGenerator[TaskContext]:
         # Pre-execution: send task started event
         cache_id = EventCacheDomain.BGTASK.cache_id(str(context.task_id))
         await self._event_producer.broadcast_event_with_cache(

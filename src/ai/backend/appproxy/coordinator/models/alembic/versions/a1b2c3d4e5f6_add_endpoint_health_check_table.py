@@ -57,7 +57,8 @@ def upgrade() -> None:
 
     conn = op.get_bind()
     select_query = (
-        sa.select(circuit.c.id, circuit.c.endpoint_id)
+        sa
+        .select(circuit.c.id, circuit.c.endpoint_id)
         .select_from(circuit)
         .where(circuit.c.endpoint_id.is_not(None))
     )

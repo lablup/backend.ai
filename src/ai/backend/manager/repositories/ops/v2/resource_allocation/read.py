@@ -186,7 +186,8 @@ class ResourceAllocationReadOps(V2ReadOps):
             ResourceSlotTypeRow, AgentResourceRow.slot_name == ResourceSlotTypeRow.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentRow.id.label("agent_id"),
                 AgentResourceRow.slot_name,
                 AgentResourceRow.capacity,
@@ -260,7 +261,8 @@ class ResourceAllocationReadOps(V2ReadOps):
         """The access key and resource policy of the user's default keypair."""
         row = (
             await self._sess.execute(
-                sa.select(KeyPairRow.access_key, KeyPairResourcePolicyRow)
+                sa
+                .select(KeyPairRow.access_key, KeyPairResourcePolicyRow)
                 .join(KeyPairRow, KeyPairRow.resource_policy == KeyPairResourcePolicyRow.name)
                 .where(KeyPairRow.user == user_id, KeyPairRow.is_default)
             )
@@ -321,7 +323,8 @@ class ResourceAllocationReadOps(V2ReadOps):
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
             )

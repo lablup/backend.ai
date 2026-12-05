@@ -19,7 +19,7 @@ _DEFAULT_SWEEP_INTERVAL = 60 * 10  # 10 minutes
 MODEL_SERVICE_ROUTE_TTL: Final[int] = 60 * 5  # 5 minutes
 MODEL_SERVICE_GROUP: Final[str] = "model-services"
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ServiceEndpoint(BackendAISchema):

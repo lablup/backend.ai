@@ -28,7 +28,7 @@ from .base import (
     progress_reporter,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class HarborRegistry_v1(BaseContainerRegistry):
@@ -38,7 +38,7 @@ class HarborRegistry_v1(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         api_url = self.registry_url / "api"
 
@@ -151,7 +151,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
     ) -> None:
         project = image.project
         if not project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, project)  # ty: ignore[invalid-argument-type]
 
         # Harbor takes the repository as a single path segment with its slashes encoded twice:
         # once here, and once more when yarl encodes the percent sign.
@@ -202,7 +202,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         api_url = self.registry_url / "api" / "v2.0"
 
@@ -312,7 +312,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
                                                 f"Unsupported artifact media-type: {media_type}"
                                             )
                             finally:
-                                if skip_reason:
+                                if skip_reason:  # ty: ignore[redundant-condition]
                                     log.trace(
                                         "image skipped",
                                         image_name=image,
@@ -387,7 +387,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
                 ) from e
 
     @override
-    async def _process_oci_index(
+    async def _process_oci_index(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -426,7 +426,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
             )
 
     @override
-    async def _process_oci_manifest(
+    async def _process_oci_manifest(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -493,7 +493,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
         await self._read_manifest(image, tag, manifests)
 
     @override
-    async def _process_docker_v2_multiplatform_image(
+    async def _process_docker_v2_multiplatform_image(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -530,7 +530,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
             )
 
     @override
-    async def _process_docker_v2_image(
+    async def _process_docker_v2_image(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,

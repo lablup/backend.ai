@@ -33,7 +33,8 @@ class SecretWriteOps(V2WriteOps, SecretReadOps):
         table = target.table()
         secret_column = table.c[target.secret_column]
         stmt = (
-            sa.update(table)
+            sa
+            .update(table)
             .values({secret_column: replacement})
             .where(table.c[target.key_column] == key)
             .where(secret_column == expected)

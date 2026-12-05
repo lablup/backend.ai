@@ -97,7 +97,8 @@ async def _read_edge(
         )
         lent = (
             await session.execute(
-                sa.select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
+                sa
+                .select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
                 .where(EntityMembershipCapRow.membership_id == membership_id)
                 .order_by(EntityMembershipCapRow.permission)
             )

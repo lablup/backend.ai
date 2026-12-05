@@ -26,7 +26,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_container_log layer
 valkey_container_log_resilience = Resilience(

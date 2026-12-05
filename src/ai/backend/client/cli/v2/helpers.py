@@ -313,7 +313,7 @@ def run_async(coro_fn: Callable[[], Awaitable[None]]) -> None:
         sys.exit(1)
 
 
-def nullable_option[T](value: T | None, set_null: bool, *, option: str) -> T | None | Unset:
+def nullable_option[T](value: T | None, set_null: bool, *, option: str) -> T | Unset | None:
     """Resolve a ``--<option>`` / ``--set-null-<option>`` pair for a nullable field.
 
     Omitted stays ``UNSET`` (unchanged); the flag clears with ``None``.

@@ -107,7 +107,8 @@ def _get_or_create_role(db_conn: Connection, name: str, source: str, status: str
     if role_id is not None:
         return role_id
     created_id: uuid.UUID = db_conn.execute(
-        sa.insert(roles_table)
+        sa
+        .insert(roles_table)
         .values({"name": name, "source": source, "status": status})
         .returning(roles_table.c.id)
     ).scalar_one()
@@ -154,7 +155,8 @@ class RoleCreator:
         """
         users_table = Tables.get_users_table()
         user_query = (
-            sa.select(
+            sa
+            .select(
                 users_table.c.uuid,
                 users_table.c.username,
                 users_table.c.role,

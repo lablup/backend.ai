@@ -24,7 +24,7 @@ from ai.backend.manager.views.replica_group import (
 
 __all__ = ("ReplicaGroupRow",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ReplicaGroupRow(LifecycleTimestampsMixin, Base):
