@@ -38,7 +38,7 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
 | 응답과 총 개수 | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `items` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
 | soft delete | 목록은 filter 의 `desiredState` 로 고르고, 없으면 `ready` 만 반환. get 은 soft delete 한 row 도 반환 |
-| 필터 타입 | 최상위는 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search). `AND`, `OR`, `NOT`(대문자)은 최상위에만 둠. `<X>Filter` 는 자기 필드만 펼쳐 담고(`own` 으로 감싸지 않음) nested 와 관계 필드에서 재사용 |
+| 필터 타입 | `<X>Filter` 는 엔티티 자기 필드만 담고(공통인 `desiredState` 포함) 중첩 목록의 `filter` 인자와 `<Y>RelationFilter` 에서 재사용. 최상위 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search)는 `<X>Filter` 의 필드에 `AND`, `OR`, `NOT`(대문자)과 relation 필터만 더함. REST 는 `allOf` 로 `<X>Filter` 를 참조하고 GQL 은 필드를 펼쳐 적으며(`own` 으로 감싸지 않음), `apischema check` 가 필드 일치와 그 밖의 필드를 검사 |
 
 cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
 
@@ -88,7 +88,7 @@ GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하�
 | 조회 필드 | id 는 항상, 나머지는 선택한 필드 |
 | DataLoader | batch 읽기는 모든 필드를 조회하고 id 마다 gate 결과를 따로 반환 |
 | 필터 이름 | 복수형 to-many 관계 이름(`replicas`, `aliases`) |
-| 필터 타입 | `<X>RelationFilter { some, every, none, exists }` 를 대상 엔티티마다 하나 둠. nested 는 한 단계 |
+| 필터 타입 | `<X>RelationFilter { some, every, none, exists }` 를 대상 엔티티마다 하나 둠. `some`, `every`, `none` 은 `<X>Filter`. nested 는 한 단계 |
 | `every` | 자식이 없는 부모도 참. 존재 여부는 `exists` |
 | soft delete | 행의 기본 제외는 최상위 search 에만 적용 |
 
