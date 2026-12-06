@@ -1,0 +1,18 @@
+#! /bin/bash
+# Run the import-linter that the `lint` group of pyproject.toml pins, from dist/devtools-venv, with the contracts of pyproject.toml.
+# Installs the `lint` group (ruff, flake8, import-linter) there first when import-linter is missing or another version.
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+VENV="$ROOT/dist/devtools-venv"
+WANT=$(python3 -I -c 'import re,sys;m=re.search(r"\"import-linter==([^\"]+)\"", open(sys.argv[1]).read());print(m.group(1) if m else sys.exit(1))' "$ROOT/pyproject.toml")
+if [ $? -ne 0 ]; then
+  >&2 echo "Could not read the import-linter version from the lint group of pyproject.toml"
+  exit 1
+fi
+HAVE=$("$VENV/bin/python" -I -c 'import importlib.metadata as m;print(m.version("import-linter"))' 2>/dev/null)
+if [ "$HAVE" != "$WANT" ]; then
+  >&2 echo "Installing import-linter $WANT into dist/devtools-venv"
+  uv venv -q --allow-existing "$VENV" \
+    && uv pip install -q --reinstall-package import-linter --python "$VENV" --group "$ROOT/pyproject.toml:lint" \
+    || exit 1
+fi
+cd "$ROOT" && PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}" exec "$VENV/bin/lint-imports" --config "$ROOT/pyproject.toml" "$@"

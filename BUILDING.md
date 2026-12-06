@@ -71,6 +71,11 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 - The `lint` group installs flake8 and the plugin; `[tool.flake8]` in `pyproject.toml` holds the rules that are on and the paths
 - CI checks every file on every run
 
+### Import Linter
+- Checks the layer import contracts of `[tool.importlinter]` in `pyproject.toml`, outside Pants
+- The `lint` group installs import-linter; `./lint-imports` runs it with `PYTHONPATH=src` and `--config pyproject.toml`
+- CI checks every contract on every run; the pre-commit hook does not run it
+
 ## Running Pants Commands
 
 **Basic Structure:**
@@ -105,6 +110,9 @@ uv pip install --python dist/devtools-venv --group pyproject.toml:lint
 
 # Check the repository rules
 dist/devtools-venv/bin/flake8
+
+# Check the import contracts (./lint-imports installs the `lint` group into dist/devtools-venv)
+./lint-imports
 
 # Check the visibility rules
 pants lint --changed-since=HEAD~1
