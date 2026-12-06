@@ -123,7 +123,7 @@ jobs:
       actions: write
     needs: detect-changes
     if: |
-      always()
+      !cancelled()
       && (
         needs.detect-changes.result != 'success'
         || needs.detect-changes.outputs.code == 'true'
@@ -143,7 +143,7 @@ jobs:
   plan-targets:
     needs: detect-changes
     if: |
-      always()
+      !cancelled()
       && (
         needs.detect-changes.result != 'success'
         || needs.detect-changes.outputs.code == 'true'
@@ -234,7 +234,7 @@ jobs:
 
   lint-and-typecheck:
     needs: [lint-build, lint-src, typecheck]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
     - run: |
@@ -278,7 +278,7 @@ jobs:
       actions: read
     needs: detect-changes
     if: |
-      always()
+      !cancelled()
       && (
         needs.detect-changes.result != 'success'
         || needs.detect-changes.outputs.code == 'true'
@@ -290,7 +290,7 @@ jobs:
 
   check-alembic-migrations:
     needs: [alembic]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
     - run: |
@@ -364,7 +364,7 @@ jobs:
 
   test-unit-gate:
     needs: [plan-targets, test-unit]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
     - run: |
@@ -383,7 +383,7 @@ jobs:
 
   test-component-gate:
     needs: [plan-targets, test-component, test-scenario]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
     - run: |
@@ -403,7 +403,7 @@ jobs:
 
   test-integration-gate:
     needs: [plan-targets, test-integration]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
     - run: |
