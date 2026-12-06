@@ -24,15 +24,10 @@ runs:
           echo "python=$VENV/bin/python"
         } >> "$GITHUB_OUTPUT"
 
-    - uses: actions/setup-python@v6
+    # The venv cache below holds the installed packages, so the uv cache (off by default) would duplicate it.
+    - uses: ./.github/actions/uv-python
       with:
         python-version: ${{ steps.paths.outputs.version }}
-
-    # The venv cache below holds the installed packages, so the uv cache would duplicate it.
-    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-      with:
-        version: '0.13.12'
-        enable-cache: false
 
     - name: Restore the venv
       id: cache

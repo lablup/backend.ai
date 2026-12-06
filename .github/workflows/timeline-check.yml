@@ -26,16 +26,14 @@ jobs:
         lfs: false
         fetch-depth: ${{ env.PR_FETCH_DEPTH }}
         sparse-checkout: |
+          .github/actions/uv-python
           changes
           tools
     - name: Set up Python
-      uses: actions/setup-python@v6
-      with:
-        python-version: "3.12"
-        check-latest: true
+      uses: ./.github/actions/uv-python
     - name: Install dependencies
       run: |
-        python -m pip install -U -r tools/towncrier-requirements.txt
+        uv pip install -U -r tools/towncrier-requirements.txt
     - name: Check existence of news fragment
       run: |
         # The oldest commit in the shallow checkout, not the first-parent root: in a
