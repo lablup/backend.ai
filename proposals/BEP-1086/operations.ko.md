@@ -88,7 +88,7 @@ GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하�
 | 조회 필드 | id 는 항상, 나머지는 선택한 필드 |
 | DataLoader | batch 읽기는 모든 필드를 조회하고 id 마다 gate 결과를 따로 반환 |
 | 필터 이름 | 복수형 to-many 관계 이름(`replicas`, `aliases`) |
-| 필터 타입 | `<X>RelationFilter { some, every, none, exists }` 를 대상 엔티티마다 하나 둠. `some`, `every`, `none` 은 `<X>Filter`. nested 는 한 단계 |
+| 필터 타입 | `<Y>RelationFilter { some, every, none, exists }` 를 대상 엔티티 `<Y>` 마다 하나 둠. `some`, `every`, `none` 은 `<Y>Filter`. nested 는 한 단계 |
 | `every` | 자식이 없는 부모도 참. 존재 여부는 `exists` |
 | soft delete | 행의 기본 제외는 최상위 search 에만 적용 |
 

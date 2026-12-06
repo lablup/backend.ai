@@ -88,7 +88,7 @@ As BEP-1082 says, GQL reads only the columns of the selected top-level fields an
 | Read fields | The id always, the others as selected |
 | DataLoader | A batch read reads every field and returns the gate result per id |
 | Filter name | The plural to-many relation name (`replicas`, `aliases`) |
-| Filter type | One `<X>RelationFilter { some, every, none, exists }` per target entity. `some`, `every` and `none` are `<X>Filter`. nested is one level |
+| Filter type | One `<Y>RelationFilter { some, every, none, exists }` per target entity `<Y>`. `some`, `every` and `none` are `<Y>Filter`. nested is one level |
 | `every` | A parent with no children is true as well. Existence is `exists` |
 | soft delete | The default exclusion of rows applies only to the top-level search |
 
