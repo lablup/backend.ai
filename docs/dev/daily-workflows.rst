@@ -84,7 +84,7 @@ To run lint for a specific target or a set of targets:
 
 Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
 Run it with ``./ty`` over the whole tree or over the paths you work on.
-``./ty`` installs the version the ``typecheck`` group of ``pyproject.toml`` pins into ``dist/lint-venv`` when it is missing or another version.
+``./ty`` installs the version the ``typecheck`` group of ``pyproject.toml`` pins into ``dist/devtools-venv`` when it is missing or another version.
 It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
 CI runs ``ty check`` over the whole tree.
 ``pants check`` also runs ty, through the ``ty_check`` plugin of ``tools/pants-plugins``.
@@ -246,8 +246,8 @@ For linters and formatters, configure the tool executable paths to indicate
 ``dist/export/python/virtualenvs/RESOLVE_NAME/PYTHON_VERSION/bin/EXECUTABLE``.
 
 Ruff runs outside Pants. Run it with ``./ruff``, which installs the ``lint`` group of ``pyproject.toml``
-into ``dist/lint-venv`` when ruff is missing or another version,
-and point the editor at ``dist/lint-venv/bin/ruff``.
+into ``dist/devtools-venv`` when ruff is missing or another version,
+and point the editor at ``dist/devtools-venv/bin/ruff``.
 
 Currently we have the following Python tools to configure in this way:
 
@@ -311,7 +311,7 @@ Set the following keys in the workspace settings to configure Python tools:
    * - Setting ID
      - Example value
    * - ``ty.path``
-     - ``["/abs/path/to/dist/lint-venv/bin/ty"]`` (use the absolute path)
+     - ``["/abs/path/to/dist/devtools-venv/bin/ty"]`` (use the absolute path)
    * - ``ruff.path``
      - ``["/abs/path/to/dist/export/bin/python"]`` (use the absolute path)
    * - ``ruff.nativeServer``
@@ -343,7 +343,7 @@ Then put the followings in ``.vimrc`` (or ``.nvimrc`` for NeoVim) in the build r
 .. code-block:: vim
 
    let s:cwd = getcwd()
-   let g:ale_python_ruff_executable = s:cwd . '/dist/lint-venv/bin/ruff'
+   let g:ale_python_ruff_executable = s:cwd . '/dist/devtools-venv/bin/ruff'
    let g:ale_linters = { "python": ['ruff'] }
    let g:ale_fixers = {'python': ['ruff']}
    let g:ale_fix_on_save = 1
@@ -363,16 +363,16 @@ as basedpyright shares most configurations with pyright).
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
      "languageserver": {
        "ty": {
-         "command": "/abs/path/to/dist/lint-venv/bin/ty",  // absolute path
+         "command": "/abs/path/to/dist/devtools-venv/bin/ty",  // absolute path
          "args": ["server"],
          "filetypes": ["python"],
          "rootPatterns": ["pyproject.toml"],
        },
      },
      "python.linting.ruffEnabled": true,
-     "python.linting.ruffPath": "dist/lint-venv/bin/ruff",
+     "python.linting.ruffPath": "dist/devtools-venv/bin/ruff",
      "python.formatting.provider": "ruff",
-     "python.formatting.ruffPath": "dist/lint-venv/bin/ruff",
+     "python.formatting.ruffPath": "dist/devtools-venv/bin/ruff",
    }
 
 .. code-block:: json5
@@ -383,7 +383,7 @@ as basedpyright shares most configurations with pyright).
      "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
      "languageserver": {
        "ty": {
-         "command": "/abs/path/to/dist/lint-venv/bin/ty",  // absolute path
+         "command": "/abs/path/to/dist/devtools-venv/bin/ty",  // absolute path
          "args": ["server"],
          "filetypes": ["python"],
          "rootPatterns": ["pyproject.toml"],
@@ -396,7 +396,7 @@ as basedpyright shares most configurations with pyright).
      "ruff.enabled": true,
      "ruff.autoFixOnSave": true,
      "ruff.useDetectRuffCommand": false,
-     "ruff.path": "/abs/path/to/dist/lint-venv/bin/ruff",  // absolute path
+     "ruff.path": "/abs/path/to/dist/devtools-venv/bin/ruff",  // absolute path
      "ruff.nativeServer": true,
    }
 

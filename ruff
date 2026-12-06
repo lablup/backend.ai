@@ -1,8 +1,8 @@
 #! /bin/bash
-# Run the ruff that the `lint` group of pyproject.toml pins, from dist/lint-venv.
+# Run the ruff that the `lint` group of pyproject.toml pins, from dist/devtools-venv.
 # Installs the `lint` group (ruff, flake8, import-linter) there first when ruff is missing or another version.
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-RUFF="$ROOT/dist/lint-venv/bin/ruff"
+RUFF="$ROOT/dist/devtools-venv/bin/ruff"
 WANT=$(python3 -I -c 'import re,sys;m=re.search(r"\"ruff==([^\"]+)\"", open(sys.argv[1]).read());print(m.group(1) if m else sys.exit(1))' "$ROOT/pyproject.toml")
 if [ $? -ne 0 ]; then
   >&2 echo "Could not read the ruff version from the lint group of pyproject.toml"
@@ -10,9 +10,9 @@ if [ $? -ne 0 ]; then
 fi
 HAVE=$("$RUFF" --version 2>/dev/null | cut -d' ' -f2)
 if [ "$HAVE" != "$WANT" ]; then
-  >&2 echo "Installing ruff $WANT into dist/lint-venv"
-  uv venv -q --allow-existing "$ROOT/dist/lint-venv" \
-    && uv pip install -q --reinstall-package ruff --python "$ROOT/dist/lint-venv" --group "$ROOT/pyproject.toml:lint" \
+  >&2 echo "Installing ruff $WANT into dist/devtools-venv"
+  uv venv -q --allow-existing "$ROOT/dist/devtools-venv" \
+    && uv pip install -q --reinstall-package ruff --python "$ROOT/dist/devtools-venv" --group "$ROOT/pyproject.toml:lint" \
     || exit 1
 fi
 exec "$RUFF" "$@"

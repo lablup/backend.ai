@@ -47,7 +47,7 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 
 ### Git Pre-commit Hook (`scripts/pre-commit.sh`)
 - Runs on every `git commit`
-- Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/lint-venv`
+- Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/devtools-venv`
 - Runs `flake8` (the repository rules, see Flake8 below) on the same staged files
 - Runs `./ty check` on the staged `.py` and `.pyi` files; skipped with a warning when the exported `python-default` venv that `[tool.ty.environment] python` names does not exist
 - A file that `ruff format` rewrites blocks the commit; stage it and commit again
@@ -62,7 +62,7 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 
 ### Ruff
 - Runs outside Pants. `pyproject.toml` holds the version (`[dependency-groups] lint`), the rules and the paths (`[tool.ruff]`)
-- CI, the pre-commit hook and `scripts/release.sh` install it with `uv pip install --group pyproject.toml:lint`; the hook and `release.sh` into `dist/lint-venv`
+- CI, the pre-commit hook and `scripts/release.sh` install it with `uv pip install --group pyproject.toml:lint`; the hook and `release.sh` into `dist/devtools-venv`
 - CI checks every file on every run; `pants lint` runs only the visibility rules
 - BUILD files are formatted by ruff and not linted; `pants update-build-files` does not format them
 
@@ -94,8 +94,8 @@ pants {subcommand} {targets} -- {arguments-passed-to-spawned-processes}
 ### Code Quality
 ```bash
 # Install the pinned ruff and flake8
-uv venv --allow-existing dist/lint-venv
-uv pip install --python dist/lint-venv --group pyproject.toml:lint
+uv venv --allow-existing dist/devtools-venv
+uv pip install --python dist/devtools-venv --group pyproject.toml:lint
 
 # Format code (Python and BUILD files)
 ./ruff format
@@ -104,12 +104,12 @@ uv pip install --python dist/lint-venv --group pyproject.toml:lint
 ./ruff check --fix
 
 # Check the repository rules
-dist/lint-venv/bin/flake8
+dist/devtools-venv/bin/flake8
 
 # Check the visibility rules
 pants lint --changed-since=HEAD~1
 
-# Type check (./ty installs the ty of the `typecheck` group of pyproject.toml into dist/lint-venv)
+# Type check (./ty installs the ty of the `typecheck` group of pyproject.toml into dist/devtools-venv)
 ./ty check
 # The same check through Pants (the `ty_check` plugin of tools/pants-plugins), slower
 pants check ::

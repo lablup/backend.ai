@@ -33,12 +33,12 @@ fi
 
 # ruff and flake8 from the `lint` group of pyproject.toml, in a gitignored venv
 install_lint_venv() {
-  uv venv --quiet --allow-existing dist/lint-venv
-  uv pip install --quiet --python dist/lint-venv --group pyproject.toml:lint
+  uv venv --quiet --allow-existing dist/devtools-venv
+  uv pip install --quiet --python dist/devtools-venv --group pyproject.toml:lint
 }
 install_lint_venv
-RUFF=(dist/lint-venv/bin/ruff)
-FLAKE8=(dist/lint-venv/bin/flake8)
+RUFF=(dist/devtools-venv/bin/ruff)
+FLAKE8=(dist/devtools-venv/bin/flake8)
 
 EXIT_CODE=0
 
@@ -66,7 +66,7 @@ if ! "${FLAKE8[@]}" "${PY_FILES[@]}"; then
   EXIT_CODE=1
 fi
 
-# 4. Type check (./ty installs the ty of the `typecheck` group into dist/lint-venv)
+# 4. Type check (./ty installs the ty of the `typecheck` group into dist/devtools-venv)
 TY_FILES=()
 for f in "${PY_FILES[@]}"; do
   case "$f" in
