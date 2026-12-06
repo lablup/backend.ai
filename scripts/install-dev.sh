@@ -605,20 +605,6 @@ install_node() {
   fi
 }
 
-set_brew_python_build_flags() {
-  local _prefix_openssl="$(brew --prefix openssl)"
-  local _prefix_sqlite3="$(brew --prefix sqlite3)"
-  local _prefix_readline="$(brew --prefix readline)"
-  local _prefix_zlib="$(brew --prefix zlib)"
-  local _prefix_gdbm="$(brew --prefix gdbm)"
-  local _prefix_tcltk="$(brew --prefix tcl-tk)"
-  local _prefix_xz="$(brew --prefix xz)"
-  local _prefix_libffi="$(brew --prefix libffi)"
-  local _prefix_protobuf="$(brew --prefix protobuf)"
-  export CFLAGS="-I${_prefix_openssl}/include -I${_prefix_sqlite3}/include -I${_prefix_readline}/include -I${_prefix_zlib}/include -I${_prefix_gdbm}/include -I${_prefix_tcltk}/include -I${_prefix_xz}/include -I${_prefix_libffi}/include -I${_prefix_protobuf}/include"
-  export LDFLAGS="-L${_prefix_openssl}/lib -L${_prefix_sqlite3}/lib -L${_prefix_readline}/lib -L${_prefix_zlib}/lib -L${_prefix_gdbm}/lib -L${_prefix_tcltk}/lib -L${_prefix_xz}/lib -L${_prefix_libffi}/lib -L${_prefix_protobuf}/lib"
-}
-
 install_python() {
   uv python install "${PYTHON_VERSION}"
   if [ $? -ne 0 ]; then
