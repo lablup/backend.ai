@@ -36,7 +36,7 @@ Installing additional agents in different nodes
 
 First, you need to initialize a working copy of the core repository for each additional agent node.
 As our ``scripts/install-dev.sh`` does not yet provide an "agent-only" installation mode,
-you need to manually perform the same repository cloning along with the pyenv, Python, and Pants setup procedures as the script does.
+you need to manually perform the same repository cloning along with the uv, Python, and Pants setup procedures as the script does.
 
 .. note::
 

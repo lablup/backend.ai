@@ -275,16 +275,8 @@ First, create a runner script at ``${HOME}/bin/run-manager.sh``:
       export HOME="/home/bai"
    fi
 
-   # -- If you have installed using static python --
+   # -- If you have installed using static python or uv --
    source .venv/bin/activate
-
-   # -- If you have installed using pyenv --
-   if [ -z "$PYENV_ROOT" ]; then
-      export PYENV_ROOT="$HOME/.pyenv"
-      export PATH="$PYENV_ROOT/bin:$PATH"
-   fi
-   eval "$(pyenv init --path)"
-   eval "$(pyenv virtualenv-init -)"
 
    if [ "$#" -eq 0 ]; then
       exec python -m ai.backend.manager.server

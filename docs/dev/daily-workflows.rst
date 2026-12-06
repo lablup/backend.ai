@@ -700,8 +700,8 @@ In this case, we recommend to do it as follows:
    to the ``docker create`` or ``docker run`` commands for all the component
    directories found in the previous step.
 
-   If it is a local checkout with a pyenv-based virtualenv, you could replace
-   ``$(pyenv prefix)/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
+   If it is a local checkout with a virtualenv, you could replace
+   ``{VIRTUALENV_PATH}/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
    with symbolic links to the mono-repo's component source directories.
 
 Boosting the performance of Pants commands

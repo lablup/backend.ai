@@ -9,75 +9,77 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Backend.AI API Documentation 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-11-11 22:50-0600\n"
+"POT-Creation-Date: 2026-12-06 07:40+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: ko\n"
+"Language-Team: ko <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.10.3\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../install/install-from-source.rst:2 1583d3c8b5f44012898d41d7358472d4
+#: ../../install/install-from-source.rst:2 cfec2f4c6d724c9c831f76327434ea54
 msgid "Install from Source"
 msgstr ""
 
-#: ../../install/install-from-source.rst:6 e05809fe6e654795a5b0893dd98d4295
+#: ../../install/install-from-source.rst:6 85b2a13ecb3148e0b6be1051479e52fc
 msgid ""
 "For production deployments, we recommend to create separate virtualenvs "
 "for individual services and install the pre-built wheel distributions, "
 "following :doc:`/install/install-from-package`."
 msgstr ""
 
-#: ../../install/install-from-source.rst:11 f53a2beb30a0490c90912d0a79730de7
+#: ../../install/install-from-source.rst:11 d5c5d3c4add14c26b4a3e3b22043a1b5
 msgid "Setting Up Manager and Agent (single node, all-in-one)"
 msgstr ""
 
-#: ../../install/install-from-source.rst:13 6fd54305343b444b90290c03c7ee9be9
+#: ../../install/install-from-source.rst:13 c7f6baf5b6da4825838ef4de4469953d
 msgid "Check out :doc:`/dev/development-setup`."
 msgstr ""
 
-#: ../../install/install-from-source.rst:18 08cd640effde4b4aab3cc43a5c4a895c
+#: ../../install/install-from-source.rst:18 a87f75f5b76e4c509d90f2cd917ae342
 msgid "Setting Up Additional Agents (multi-node)"
 msgstr ""
 
-#: ../../install/install-from-source.rst:21 9dac1b3e20cd4cf19b255460962c63d7
+#: ../../install/install-from-source.rst:21 6c47da9c92bd4153b653f6635074e2d3
 msgid "Updating manager configuration for multi-nodes"
 msgstr ""
 
-#: ../../install/install-from-source.rst:23 2f09431502e8460eabf5358b48b78884
+#: ../../install/install-from-source.rst:23 34c64c63b0fa4070bce440155e34e7b9
 msgid ""
 "Since ``scripts/install-dev.sh`` assumes a single-node all-in-one setup, "
-"it configures the etcd and Redis addresses to be ``127.0.0.1``."
+"it configures the etcd and Valkey addresses to be ``127.0.0.1``."
 msgstr ""
 
-#: ../../install/install-from-source.rst:25 71acd4fdc48a4fba86583258ebbf9fc2
+#: ../../install/install-from-source.rst:25 dcafbf3732144353896db9d55a701cfc
 msgid ""
-"You need to update the etcd configuration of the Redis address so that "
-"additional agent nodes can connect to the Redis server using the address "
-"advertised via etcd:"
+"You need to update the Valkey address in the ``[redis]`` table of "
+"``agent.toml`` on each additional agent node so that it can connect to "
+"the Valkey server:"
 msgstr ""
 
-#: ../../install/install-from-source.rst:33 0ed9598977f540188199515c33819b4c
+#: ../../install/install-from-source.rst:32 40f1c417f86a408aa67ec14df8040e4e
 msgid ""
 "where ``MANAGER_IP`` is an IP address of the manager node accessible from"
 " other agent nodes."
 msgstr ""
 
-#: ../../install/install-from-source.rst:36 04ecf9e8e114470da0e020d2c5ec58c1
+#: ../../install/install-from-source.rst:35 48cd47c3cddf438992dfd95ac3b3c600
 msgid "Installing additional agents in different nodes"
 msgstr ""
 
-#: ../../install/install-from-source.rst:38 f54d867e27714d00afb8e188305c1d75
+#: ../../install/install-from-source.rst:37 8e7f3787735745dd8c0007c825bc361d
 msgid ""
 "First, you need to initialize a working copy of the core repository for "
 "each additional agent node. As our ``scripts/install-dev.sh`` does not "
 "yet provide an \"agent-only\" installation mode, you need to manually "
-"perform the same repository cloning along with the pyenv, Python, and "
-"Pants setup procedures as the script does."
+"perform the same repository cloning along with the uv, Python, and Pants "
+"setup procedures as the script does."
 msgstr ""
 
-#: ../../install/install-from-source.rst:44 e9349f6f07404d3cab36ee4c2b92d511
+#: ../../install/install-from-source.rst:43 0359ab3c4b5f412089c0b634f0606fc6
 msgid ""
 "Since we use the mono-repo for the core packages, there is no way to "
 "separately clone the agent sources only. Just clone the entire repository"
@@ -85,13 +87,13 @@ msgid ""
 "LFS files** when you manually clone it."
 msgstr ""
 
-#: ../../install/install-from-source.rst:48 e9866a26ff964ef49c5d0ad653343e14
+#: ../../install/install-from-source.rst:47 d197bbe85d6d49ee93f51c2833dbe28e
 msgid ""
-"Once your ``pants`` is up and working, run ``pants export`` to "
-"populate virtualenvs and install dependencies."
+"Once your ``pants`` is up and working, run ``pants export`` to populate "
+"virtualenvs and install dependencies."
 msgstr ""
 
-#: ../../install/install-from-source.rst:50 ca4e5d23670546dbad1c6a6a87a20aec
+#: ../../install/install-from-source.rst:49 a7d7e719e9114b66aab693f6c253c12a
 msgid ""
 "Then start to configure ``agent.toml`` by copying it from "
 "`configs/agent/halfstack.toml "
@@ -99,40 +101,40 @@ msgid ""
 " as follows:"
 msgstr ""
 
-#: ../../install/install-from-source.rst:52 2bb9f635d5454a4aaf50cc5cdac552de
+#: ../../install/install-from-source.rst:51 92ffe1c589fd4486b511163f071178af
 msgid "**agent.toml**"
 msgstr ""
 
-#: ../../install/install-from-source.rst:54 8f5f0ee4b23042de8a3b4493ad11349e
+#: ../../install/install-from-source.rst:53 9421fc4c0d0d44cda7ab70d2f5754026
 msgid "``[etcd].addr.host``: Replace with ``MANAGER_IP``"
 msgstr ""
 
-#: ../../install/install-from-source.rst:56 4332a8dca72d40fb861fb0d8b97d579d
+#: ../../install/install-from-source.rst:55 5c043697ff9848f89462835f49a91d53
 msgid "``[agent].rpc-listen-addr.host``: Replace with ``AGENT_IP``"
 msgstr ""
 
-#: ../../install/install-from-source.rst:58 efeb59f2f6ca41fc84924749cdedf216
+#: ../../install/install-from-source.rst:57 4f812008a4c8491bb62d37e2d8b9e671
 msgid "``[container].bind-host``: Replace with ``AGENT_IP``"
 msgstr ""
 
-#: ../../install/install-from-source.rst:60 1bdbb50086314d3c8a6a6ccd5f85aff0
+#: ../../install/install-from-source.rst:59 167e75e2179d4a229d44ad31261760d1
 msgid "``[watcher].service-addr.host``: Replace with ``AGENT_IP``"
 msgstr ""
 
-#: ../../install/install-from-source.rst:62 585de63713ee4ca8ab1b191d09e49143
+#: ../../install/install-from-source.rst:61 c0841efd490b4b9895701d982216e14d
 msgid ""
 "where ``AGENT_IP`` is an IP address of this agent node accessible from "
 "the manager and ``MANAGER_IP`` is an IP address of the manager node "
 "accessible from this agent node."
 msgstr ""
 
-#: ../../install/install-from-source.rst:64 becae019351a4ae48be0f21d2677bc2d
+#: ../../install/install-from-source.rst:63 7d4114d7c7984ff6b38d5212b9925eb1
 msgid ""
 "Now execute ``./backend.ai ag start-server`` to connect this agent node "
 "to an existing manager."
 msgstr ""
 
-#: ../../install/install-from-source.rst:66 51e6d4aa8b1b42a482f9a683e4441868
+#: ../../install/install-from-source.rst:65 8035d7f5a6c54db19a25c45c38d880d7
 msgid ""
 "We assume that the agent and manager nodes reside in a same local "
 "network, where all TCP ports are open to each other. If this is not the "
@@ -140,41 +142,41 @@ msgid ""
 "appearing in ``agent.toml``."
 msgstr ""
 
-#: ../../install/install-from-source.rst:69 48e08129660046a3806cab8ab871e222
+#: ../../install/install-from-source.rst:68 019f7c25283747789dce0757bf430787
 msgid ""
 "There are more complicated setup scenarios such as splitting network "
 "planes for control and container-to-container communications, but we "
 "provide assistance with them for enterprise customers only."
 msgstr ""
 
-#: ../../install/install-from-source.rst:73 28673912bc3f4bb7806f70dc76e2f9bf
+#: ../../install/install-from-source.rst:72 668f7394e7d74a8899dfaa47dff84194
 msgid "Setting Up Accelerators"
 msgstr ""
 
-#: ../../install/install-from-source.rst:75 83e5eea24ff7418dac8778c26ee72fb8
+#: ../../install/install-from-source.rst:74 b71c037931d8486881a848628653836f
 msgid ""
 "Ensure that your accelerator is properly set up using vendor-specific "
 "installation methods."
 msgstr ""
 
-#: ../../install/install-from-source.rst:77 28d72d8758a64b39afa362f02501e072
+#: ../../install/install-from-source.rst:76 5fe5cc280f504e0bb9d8c6b9d8b3ac1c
 msgid ""
 "Clone the accelerator plugin package into ``plugins`` directory if "
 "necessary or just use one of the already existing one in the mono-repo."
 msgstr ""
 
-#: ../../install/install-from-source.rst:79 1f850d850c3b44f7920f90e183ecef1b
+#: ../../install/install-from-source.rst:78 73b45955b69a431595c68ce54ee008b5
 msgid ""
 "You also need to configure ``agent.toml``'s ``[agent].allow-compute-"
 "plugins`` with the full package path (e.g., "
 "``ai.backend.accelerator.cuda_open``) to activate them."
 msgstr ""
 
-#: ../../install/install-from-source.rst:82 718851a410d94154ac5983f1f82849f4
+#: ../../install/install-from-source.rst:81 44b3f91752bb4901997140e5ff4d23ff
 msgid "Setting Up Shared Storage"
 msgstr ""
 
-#: ../../install/install-from-source.rst:84 7f604512af854145a2384600de275bf0
+#: ../../install/install-from-source.rst:83 77137f9368254df78d0ee9701f5c5f12
 msgid ""
 "To make vfolders working properly with multiple nodes, you must enable "
 "and configure Linux NFS to share the manager node's ``vfroot/local`` "
@@ -182,18 +184,18 @@ msgid ""
 "agent nodes."
 msgstr ""
 
-#: ../../install/install-from-source.rst:86 5f3ba0ef8c5043e5af5f827b85d9a9ba
+#: ../../install/install-from-source.rst:85 e68f07491729462cb07591ccd1c04776
 msgid ""
 "It is recommended to unify the UID and GID of the storage-proxy service, "
 "all of the agent services across nodes, container UID and GID "
 "(configurable in ``agent.toml``), and the NFS volume."
 msgstr ""
 
-#: ../../install/install-from-source.rst:89 2e5c30b43c5c4bc1b06f2029c65fb254
+#: ../../install/install-from-source.rst:88 a7c52756890d47d288d2911438761701
 msgid "Configuring Overlay Networks for Multi-node Training (Optional)"
 msgstr ""
 
-#: ../../install/install-from-source.rst:93 761bbcd686ae46698979a2faab197ea0
+#: ../../install/install-from-source.rst:92 d65907542628461ba548e8c688fa42d3
 msgid ""
 "All other features of Backend.AI except multi-node training work without "
 "this configuration. The Docker Swarm mode is used to configure overlay "
@@ -201,7 +203,7 @@ msgid ""
 "monitoring and configuration is done by Backend.AI itself."
 msgstr ""
 
-#: ../../install/install-from-source.rst:97 80ae9bafc5a645018f95053d420b87a5
+#: ../../install/install-from-source.rst:96 f60b2599248345b896244f92d61cbe2d
 msgid ""
 "Currently the cross-node inter-container overlay routing is controlled "
 "via Docker Swarm's overlay networks. In the manager, you need to `create "
@@ -310,16 +312,6 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid ""
-#~ "The installer tries to install pyenv,"
-#~ " the designated Python version, docker-"
-#~ "compose, and a few libraries (e.g., "
-#~ "libsnappy) automatically after checking their"
-#~ " availability.  If it encounters an "
-#~ "error during installation, it will show"
-#~ " manual instructions and stop."
-#~ msgstr ""
-
-#~ msgid ""
 #~ "It creates a set of Docker "
 #~ "containers for Redis 5, PostgreSQL 9.6,"
 #~ " and etcd 3.3 via docker-compose, "
@@ -337,15 +329,6 @@ msgstr ""
 #~ "virtualenvs. They are all installed as"
 #~ " \"editable\" so modifying the cloned "
 #~ "sources takes effects immediately."
-#~ msgstr ""
-
-#~ msgid ""
-#~ "For convenience, when ``cd``-ing into "
-#~ "individual component directories, pyenv will"
-#~ " activate the virtualenv automatically for"
-#~ " supported shells. This is configured "
-#~ "via ``pyenv local`` command during "
-#~ "installation."
 #~ msgstr ""
 
 #~ msgid ""
@@ -451,5 +434,20 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "(TODO)"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Since ``scripts/install-dev.sh`` assumes a "
+#~ "single-node all-in-one setup, it"
+#~ " configures the etcd and Redis "
+#~ "addresses to be ``127.0.0.1``."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "You need to update the etcd "
+#~ "configuration of the Redis address so"
+#~ " that additional agent nodes can "
+#~ "connect to the Redis server using "
+#~ "the address advertised via etcd:"
 #~ msgstr ""
 
