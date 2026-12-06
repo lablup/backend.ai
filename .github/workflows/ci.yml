@@ -498,12 +498,12 @@ jobs:
         PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> "$GITHUB_ENV"
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
     - name: Install local dependencies for packaging
       run: |
-        pip install -U 'twine~=6.0'
+        uv pip install -U 'twine~=6.0'
     - name: Download wheels
       uses: actions/download-artifact@v6
       with:

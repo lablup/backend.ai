@@ -55,13 +55,12 @@ jobs:
         PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
     - name: Set up Python
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-        cache: pip
     - name: Install local dependencies for packaging
       run: |
-        pip install -U 'packaging>=21.3'
+        uv pip install -U 'packaging>=21.3'
     - name: Normalize the package version
       shell: bash
       run: |
@@ -79,7 +78,7 @@ jobs:
     - name: Create conda environment
       # FIXME: Let's think about resolving dependency of backend.ai-client package programmatically, instead of hardcoding it.
       run: |
-        pip install conda-pack
+        uv tool install conda-pack
         conda create -n backend.ai-client python=${{ env.PROJECT_PYTHON_VERSION }}
         conda activate backend.ai-client
         pip install dist/backend_ai_client-${{ env.PKGVER }}-py3-none-any.whl dist/backend_ai_cli-${{ env.PKGVER }}-py3-none-any.whl dist/backend_ai_common-${{ env.PKGVER }}-py3-none-any.whl dist/backend_ai_plugin-${{ env.PKGVER }}-py3-none-any.whl
