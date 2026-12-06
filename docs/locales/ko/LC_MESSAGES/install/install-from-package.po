@@ -9,31 +9,33 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Backend.AI API Documentation 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2023-03-25 14:34+0900\n"
+"POT-Creation-Date: 2026-12-06 07:40+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: ko\n"
+"Language-Team: ko <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.12.1\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../install/install-from-package.rst:43 014568633eef4e35898d1684329cdfb2
+#: ../../install/install-from-package.rst:43
 msgid "Table of Contents"
 msgstr ""
 
-#: ../../install/install-from-package.rst:2 ce6c01c610174d5a8242fe9ba7471399
+#: ../../install/install-from-package.rst:2 61c8e45de9da4caf8c5b87ff5dc0afe7
 msgid "Install from Packages"
 msgstr ""
 
-#: ../../install/install-from-package.rst:6 9d09de3f2bc249d8a989e169bc8aed41
+#: ../../install/install-from-package.rst:6 0f55b8c451804b5f8959e209b142aaf1
 msgid ""
 "This guide covers how to install Backend.AI from the official release "
 "packages. You can build a fully-functional Backend.AI cluster with open-"
 "source packages."
 msgstr ""
 
-#: ../../install/install-from-package.rst:9 71a03d857b0544b7a101e75ea7545788
+#: ../../install/install-from-package.rst:9 a593b80bdf504f0b8b864d57fec36e72
 msgid ""
 "Backend.AI consists of a `variety of components "
 "<https://github.com/lablup/backend.ai#major-components>`_, including "
@@ -41,14 +43,14 @@ msgid ""
 "modules. Some of the major components are:"
 msgstr ""
 
-#: ../../install/install-from-package.rst:14 1cc8435eead24542a527ca7643c9ad9f
+#: ../../install/install-from-package.rst:14 5a192332d00b416b80080b4f2e1170ea
 msgid ""
 "Backend.AI Manager : API gateway and resource management. Manager "
 "delegates workload requests to Agent and storage/file requests to Storage"
 " Proxy."
 msgstr ""
 
-#: ../../install/install-from-package.rst:16 340f289f357a468096940af3513839f9
+#: ../../install/install-from-package.rst:16 5970b1d2618349ae936d977b4b489090
 msgid ""
 "Backend.AI Agent : Installs on a compute node (usually GPU nodes) to "
 "start and manage the workload execution. It sends periodic heartbeat "
@@ -57,7 +59,7 @@ msgid ""
 "workloads continue to be executed."
 msgstr ""
 
-#: ../../install/install-from-package.rst:21 69086d7d23964ba3a7dd9260b117e451
+#: ../../install/install-from-package.rst:21 9f5898d402344df7b13655ecc7b55fcc
 msgid ""
 "Backend.AI Storage Proxy : Handles requests relating to storage and "
 "files. It offloads the Manager's burden of handling long-running file I/O"
@@ -65,7 +67,7 @@ msgid ""
 " features for each storage type."
 msgstr ""
 
-#: ../../install/install-from-package.rst:25 daf19b1c39cd4a8ea97ee1587753e0fd
+#: ../../install/install-from-package.rst:25 c155a4cce4db4ed6a506dc3b4b080647
 msgid ""
 "Backend.AI Webserver : A web server that provides persistent user web "
 "sessions. Users can use the Backend.AI features without subsequent "
@@ -73,7 +75,7 @@ msgid ""
 "graphical user interface in an Enterprise environment."
 msgstr ""
 
-#: ../../install/install-from-package.rst:29 575b6fd7f2644725877a5d3cf48d5e77
+#: ../../install/install-from-package.rst:29 5f7bcd2753f64bd6903b756a74359ef1
 msgid ""
 "Backend.AI Web UI : Web application with a graphical user interface. "
 "Users can enjoy the easy-to-use interface to launch their secure "
@@ -82,7 +84,7 @@ msgid ""
 "desktop applications for many operating systems and architectures."
 msgstr ""
 
-#: ../../install/install-from-package.rst:35 e630e39b5ab841538bc56b7bf7e1419a
+#: ../../install/install-from-package.rst:35 127e427ea7434dcc86a234fa647f85b5
 msgid ""
 "Most components can be installed in a single management node except "
 "Agent, which is usually installed on dedicated computing nodes (often GPU"
@@ -90,7 +92,7 @@ msgid ""
 " the management node."
 msgstr ""
 
-#: ../../install/install-from-package.rst:40 fe215042de104b95a1d51fbcfb33a46d
+#: ../../install/install-from-package.rst:40 37657579b51441a3bae7c8d9c766a4a9
 msgid ""
 "It is also possible to configure a high-availability (HA) setup with "
 "three or more management nodes, although this is not the focus of this "
@@ -167,14 +169,8 @@ msgstr ""
 
 #~ msgid ""
 #~ "`Use a standalone static build of "
-#~ "Python <https://github.com/astral-sh/python-build-"
-#~ "standalone/releases>`_"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "`Use pyenv to manually build and "
-#~ "select a specific Python version "
-#~ "<https://github.com/pyenv/pyenv>`_"
+#~ "Python <https://github.com/astral-sh/python-"
+#~ "build-standalone/releases>`_"
 #~ msgstr ""
 
 #~ msgid ""

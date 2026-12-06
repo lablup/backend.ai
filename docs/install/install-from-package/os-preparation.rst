@@ -153,34 +153,26 @@ packages can be compiled and installed on your system.
 
 
 
-(Alternative) Use pyenv to manually build and select a specific Python version
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-If you prefer, there is no problem using pyenv and pyenv-virtualenv.
+(Alternative) Use uv to install a specific Python version
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+If you prefer, there is no problem using `uv <https://docs.astral.sh/uv/>`_,
+which installs the same standalone static built Python.
 
-Install `pyenv <https://github.com/pyenv/pyenv>`_ and
-`pyenv-virtualenv <https://github.com/pyenv/pyenv-virtualenv>`_. Then, install
-a Python version that are needed:
+Install uv. Then, install a Python version that are needed:
 
 .. code-block:: console
 
-   $ pyenv install "${YOUR_PYTHON_VERSION}"
-
-.. note::
-
-   You may need to install
-   `suggested build environment <https://github.com/pyenv/pyenv/wiki#suggested-build-environment>`_
-   to build Python from pyenv.
+   $ uv python install "${YOUR_PYTHON_VERSION}"
 
 Then, you can create multiple virtual environments per service. To create a
-virtual environment for Backend.AI Manager and automatically activate
-it, for example, you may run:
+virtual environment for Backend.AI Manager and activate it, for example, you may run:
 
 .. code-block:: console
 
    $ mkdir "${HOME}/manager"
    $ cd "${HOME}/manager"
-   $ pyenv virtualenv "${YOUR_PYTHON_VERSION}" bai-manager
-   $ pyenv local bai-manager
+   $ uv venv --seed --python "${YOUR_PYTHON_VERSION}" .venv
+   $ source .venv/bin/activate
    $ pip install -U pip setuptools wheel
 
 You also need to make ``pip`` available to the Python installation with the
