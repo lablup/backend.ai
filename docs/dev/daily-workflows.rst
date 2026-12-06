@@ -313,7 +313,7 @@ Set the following keys in the workspace settings to configure Python tools:
    * - ``ty.path``
      - ``["/abs/path/to/dist/devtools-venv/bin/ty"]`` (use the absolute path)
    * - ``ruff.path``
-     - ``["/abs/path/to/dist/export/bin/python"]`` (use the absolute path)
+     - ``["/abs/path/to/dist/devtools-venv/bin/ruff"]`` (use the absolute path)
    * - ``ruff.nativeServer``
      - ``true``
 
@@ -348,19 +348,19 @@ Then put the followings in ``.vimrc`` (or ``.nvimrc`` for NeoVim) in the build r
    let g:ale_fixers = {'python': ['ruff']}
    let g:ale_fix_on_save = 1
 
-When using CoC, run ``:CocInstall coc-basedpyright @yaegassy/coc-ruff`` and ``:CocLocalConfig`` after opening a file
-in the local working copy to initialize basedpyright functionalities.
-Register ty as a language server under the ``languageserver`` key to get its type checking.
-In the local configuration file (``.vim/coc-settings.json``), you may put the linter/formatter configurations
-just like VSCode (see `the official reference <https://www.npmjs.com/package/coc-pyright>`_,
-as basedpyright shares most configurations with pyright).
+When using CoC, run ``:CocInstall @yaegassy/coc-ruff`` and register ty as a language server under the ``languageserver`` key.
+ty provides the type checking, completion and code navigation with the same ``[tool.ty]`` settings as CI.
+We recommend disabling coc-basedpyright in the working copy with ``"basedpyright.enable": false``,
+because it reports diagnostics that CI does not report.
+Run ``:CocLocalConfig`` after opening a file in the local working copy and put the configurations
+in the local configuration file (``.vim/coc-settings.json``):
 
 .. code-block:: json5
 
    {
      "coc.preferences.formatOnType": true,
      "coc.preferences.formatOnSaveFiletypes": ["python"],
-     "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
+     "basedpyright.enable": false,
      "languageserver": {
        "ty": {
          "command": "/abs/path/to/dist/devtools-venv/bin/ty",  // absolute path
@@ -369,29 +369,6 @@ as basedpyright shares most configurations with pyright).
          "rootPatterns": ["pyproject.toml"],
        },
      },
-     "python.linting.ruffEnabled": true,
-     "python.linting.ruffPath": "dist/devtools-venv/bin/ruff",
-     "python.formatting.provider": "ruff",
-     "python.formatting.ruffPath": "dist/devtools-venv/bin/ruff",
-   }
-
-.. code-block:: json5
-
-   {
-     "coc.preferences.formatOnType": true,
-     "coc.preferences.formatOnSaveFiletypes": ["python"],
-     "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.18/bin/python",
-     "languageserver": {
-       "ty": {
-         "command": "/abs/path/to/dist/devtools-venv/bin/ty",  // absolute path
-         "args": ["server"],
-         "filetypes": ["python"],
-         "rootPatterns": ["pyproject.toml"],
-       },
-     },
-     "python.linting.ruffEnabled": false,  // delegate to coc-ruff
-     "python.formatting.provider": "none",  // delegate to coc-ruff
-     "pyright.organizeimports.provider": "none",  // delegate to coc-ruff
      // configuration for @yaegassy/coc-ruff extension
      "ruff.enabled": true,
      "ruff.autoFixOnSave": true,
