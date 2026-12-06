@@ -52,15 +52,20 @@ runs:
         cache-dependency-glob: ${{ inputs.cache-dependency-glob }}
 
     # Pants searches `<PATH>` (pants.ci.toml) for `python` and `python3`, so they must be
-    # the uv-managed interpreter itself, not a virtualenv.
+    # the uv-managed interpreter itself, not a virtualenv. The scripts directory holds the
+    # commands that `uv pip install` installs (ruff, ty, lint-imports, ...).
     - name: Install the Python
       shell: bash
       env:
         VERSION: ${{ steps.version.outputs.version }}
         UV_PYTHON_BIN_DIR: ${{ runner.temp }}/uv-python-bin
       run: |
-        uv python install --default "$VERSION"
-        echo "$UV_PYTHON_BIN_DIR" >> "$GITHUB_PATH"
+        uv python install --default --preview-features python-install-default "$VERSION"
+        SCRIPTS_DIR=$("$UV_PYTHON_BIN_DIR/python" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')
+        {
+          echo "$UV_PYTHON_BIN_DIR"
+          echo "$SCRIPTS_DIR"
+        } >> "$GITHUB_PATH"
         {
           echo "UV_PYTHON=$VERSION"
           echo "UV_SYSTEM_PYTHON=1"
