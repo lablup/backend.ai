@@ -54,10 +54,9 @@ jobs:
       if: ${{ startsWith(matrix.os, 'macos') }}
       run: brew install coreutils
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-        cache: "pip"
     - name: Restore the Pants caches
       uses: ./.github/actions/pants-caches
       with:
@@ -110,13 +109,12 @@ jobs:
         echo "PANTS_CONFIG_FILES=pants.ci.toml" >> $GITHUB_ENV
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
-        cache: "pip"
     - name: Install local dependencies for packaging
       run: |
-        pip install -U 'packaging>=21.3'
+        uv pip install -U 'packaging>=21.3'
     - name: Restore the Pants caches
       uses: ./.github/actions/pants-caches
       with:
@@ -167,7 +165,7 @@ jobs:
         echo "PANTS_CONFIG_FILES=pants.ci.toml" >> $GITHUB_ENV
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
     - name: Restore the Pants caches
@@ -229,7 +227,7 @@ jobs:
         PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
     - name: Extract the release changelog

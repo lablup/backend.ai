@@ -50,13 +50,7 @@ jobs:
           token: ${{ secrets.OCTODOG }}
       # The script installs the ruff of the `lint` group into a venv of its own.
       - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.x'
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          version: '0.13.12'
-          enable-cache: false
+        uses: ./.github/actions/uv-python
       - name: Freeze the cut line and advance NEXT_RELEASE_VERSION on main
         # Set the `NEXT_DEV_VERSION` repository variable (e.g. 27.1.0) before
         # cutting the last line of a year, and clear it afterwards.
