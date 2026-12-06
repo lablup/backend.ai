@@ -29,22 +29,20 @@ jobs:
         PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)
         echo "PROJECT_PYTHON_VERSION=$PYTHON_VERSION" >> $GITHUB_ENV
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ env.PROJECT_PYTHON_VERSION }}
+        enable-cache: 'true'
+        # Holds the `lint` group.
+        cache-dependency-glob: pyproject.toml
     - name: Test the release-grade classifier
       run: python ./scripts/test_determine_release_type.py
     - name: Test the NEXT_RELEASE_VERSION freeze
       run: python ./scripts/test_freeze_release_version.py
     - name: Check the changelog fragment names
       run: python ./scripts/validate-changelog-fragments.py
-    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-      with:
-        version: '0.13.12'
-        # Holds the `lint` group.
-        cache-dependency-glob: pyproject.toml
     - name: Install the `lint` group
-      run: uv pip install --system --group pyproject.toml:lint
+      run: uv pip install --group pyproject.toml:lint
     - name: Check the import contracts
       run: PYTHONPATH=src lint-imports --config pyproject.toml
     # Every file, every run: the versions, paths and rules are in pyproject.toml.
