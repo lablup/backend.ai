@@ -644,11 +644,12 @@ serially.
 Changing or updating the Python runtime for Pants
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-When you run ``scripts/install-dev.sh``, it automatically creates ``.pants.bootstrap``
-to explicitly set a specific pyenv Python version to run Pants.
+When you run ``scripts/install-dev.sh``, it installs the Python version in ``pants.toml``
+with ``uv python install`` and sets ``[python-bootstrap].search_path`` in ``.pants.rc``
+to the directory of that uv-managed Python.
 
-If you have removed/upgraded this specific Python version from pyenv, you also need to
-update ``.pants.bootstrap`` accordingly.
+If you have removed or upgraded this Python version with uv, you also need to
+update ``.pants.rc`` accordingly.
 
 .. _debugging-tests:
 

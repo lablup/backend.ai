@@ -85,7 +85,7 @@ pip_version = "26.2.2"
 tailor_pex_binary_targets = false
 
 [python-bootstrap]
-search_path = ["<PYENV>"]
+search_path = ["<PATH>"]
 
 [python-infer]
 use_rust_parser = true
