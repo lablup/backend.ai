@@ -144,6 +144,39 @@ pants generate-lockfiles --resolve=python-default
 pants export --resolve=python-default
 ```
 
+### Changing the Python version
+
+Pants finds the Python through `[python-bootstrap].search_path` in `.pants.rc`, which
+`scripts/install-dev.sh` sets to the `bin` directory of the uv-managed Python. The directory name
+holds the patch version, so every version change makes the setting stale.
+
+The change that bumps the version updates and commits:
+
+| File | Value |
+|---|---|
+| `pants.toml` | `[python].interpreter_constraints` |
+| `pyproject.toml` | `requires-python`, `[tool.ty.environment].python`, `[tool.pyright].venv` |
+| `scripts/python.sh`, `scripts/pyscript.sh` | `PYVER` |
+| `tools/build-macros.py` | `--scie-python-version` |
+| `README.md`, `src/ai/backend/README.md` | The required CPython version |
+| `*.lock` | `pants generate-lockfiles` |
+
+Every checkout, including the one making the change, then runs the following, also after pulling a
+version change. `scripts/install-dev.sh` does the first three commands.
+
+```bash
+PYVER=$(sed -n 's/^interpreter_constraints = \["CPython==\([0-9.]*\)"\]$/\1/p' pants.toml)
+uv python install "$PYVER"
+scripts/pyscript.sh scripts/tomltool.py -f .pants.rc set 'python-bootstrap.search_path' \
+  "['$(dirname "$(uv python find --managed-python "$PYVER")")']"
+rm -rf dist/export
+pants export --resolve=python-default --resolve=python-kernel --resolve=towncrier
+scripts/setup-docs-venv.sh   # only when dist/docs-venv exists
+```
+
+Then point the editor interpreter at `dist/export/python/virtualenvs/python-default/<version>/bin/python`.
+A Pants error that no interpreter matches `CPython==<version>` means `.pants.rc` was not updated.
+
 ### Running Project Entrypoints
 
 **Using skills** (recommended):
@@ -194,6 +227,9 @@ See `.claude/skills/db-status/SKILL.md` and `.claude/skills/db-migrate/SKILL.md`
 - Ensure the imported module exists
 - Check for typos in the import path
 - Check whether the module has a proper `__init__.py` if needed
+
+### No interpreter matches `CPython==<version>`
+- `.pants.rc` points at another Python version → Follow [Changing the Python version](#changing-the-python-version)
 
 ### Lock File Conflicts
 - Run `pants generate-lockfiles --resolve=python-default`

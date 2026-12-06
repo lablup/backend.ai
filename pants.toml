@@ -72,12 +72,12 @@ batch_size = 5
 
 [python]
 enable_resolves = true
-# When changing this main Python version:
+# When changing this main Python version (full steps: BUILDING.md, "Changing the Python version"):
 # * Update and commit:
 #   - Regenerate lockfiles
 #   - pyproject.toml: [tool.ty.environment].python, [tool.pyright].venv
 # * Let other developers do:
-#   - Run `pants export` again
+#   - Update [python-bootstrap].search_path in .pants.rc and run `pants export` again
 #   - Update their local IDE/editor's interpreter path configurations
 interpreter_constraints = ["CPython==3.13.18"]
 resolver = "uv"

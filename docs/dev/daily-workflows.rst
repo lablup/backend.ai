@@ -641,8 +641,10 @@ When you run ``scripts/install-dev.sh``, it installs the Python version in ``pan
 with ``uv python install`` and sets ``[python-bootstrap].search_path`` in ``.pants.rc``
 to the directory of that uv-managed Python.
 
-If you have removed or upgraded this Python version with uv, you also need to
-update ``.pants.rc`` accordingly.
+When ``pants.toml`` changes the Python version, or you have removed or upgraded this Python version
+with uv, you also need to update ``.pants.rc`` accordingly. The commands are in
+`Changing the Python version <https://github.com/lablup/backend.ai/blob/main/BUILDING.md#changing-the-python-version>`_
+of ``BUILDING.md``.
 
 .. _debugging-tests:
 
