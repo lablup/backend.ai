@@ -485,26 +485,19 @@ Here are considerations for writing Pants-friendly tests:
 Writing documentation
 ---------------------
 
-* Create a new pyenv virtualenv based on Python 3.10.
+* Build ``dist/docs-venv`` with uv, using the Python version in ``pants.toml``
+  and ``docs/requirements.txt``:
 
   .. code-block:: console
 
-     $ pyenv virtualenv 3.10.9 venv-bai-docs
-
-* Activate the virtualenv and run:
-
-  .. code-block:: console
-
-     $ pyenv activate venv-bai-docs
-     $ pip install -U pip setuptools wheel
-     $ pip install -U -r docs/requirements.txt
+     $ scripts/setup-docs-venv.sh
 
 * You can build the docs as follows:
 
   .. code-block:: console
 
+     $ source dist/docs-venv/bin/activate
      $ cd docs
-     $ pyenv activate venv-bai-docs
      $ make html
 
 * To locally serve the docs:
