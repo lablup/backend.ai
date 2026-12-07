@@ -39,6 +39,12 @@ if [ "$CHECK" -eq 0 ]; then
   exit 0
 fi
 
+# The checks read the working tree, not the commit.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "❌ The working tree has uncommitted changes: commit or stash the changes before you push" >&2
+  exit 1
+fi
+
 EXIT=0
 
 echo "✓ Checking documents changed since $BASE..."
