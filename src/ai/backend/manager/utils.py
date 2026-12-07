@@ -117,6 +117,7 @@ async def query_userinfo(
             role_for_group_resolution = actual_owner_role
         elif owner_uuid == requester_uuid:
             # Another keypair of the requester is their own session, not a delegation.
+            # A superadmin may work in any project; anyone else must be a member.
             role_for_group_resolution = (
                 UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
             )
@@ -142,8 +143,8 @@ async def query_userinfo(
         owner_domain = requester_domain
         owner_uuid = requester_uuid
         actual_owner_role = requester_role
-        # Own-session creation goes through the USER path to enforce explicit project
-        # membership, except for a superadmin, who may work in any project.
+        # Own-session creation: a superadmin may work in any project, anyone else goes
+        # through the USER path, which enforces explicit project membership.
         role_for_group_resolution = (
             UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
         )
