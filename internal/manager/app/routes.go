@@ -45,7 +45,7 @@ func (noAuthenticator) Authenticate(*http.Request) (rbac.Principal, error) {
 }
 
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
-// mounts and the GraphQL endpoint of es, behind the request id, log, panic recovery
+// mounts and the GraphQL endpoint of es, behind the request id, client address, log, panic recovery
 // and authentication middleware. A nil auth rejects every request with 401. A path no
 // tag registered answers 404 to an authenticated caller.
 func apiHandler(mounts []restMount, es graphql.ExecutableSchema, auth middleware.Authenticator, v *validate.Validator) http.Handler {
@@ -60,5 +60,5 @@ func apiHandler(mounts []restMount, es graphql.ExecutableSchema, auth middleware
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	return middleware.Chain(middleware.RequestID, middleware.Log, middleware.Recover, middleware.Authenticate(auth))(mux)
+	return middleware.Chain(middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(auth))(mux)
 }

@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 // RequestIDHeader carries the request id in a request and in the response.
@@ -31,16 +31,8 @@ func Chain(ms ...Middleware) Middleware {
 	}
 }
 
-type requestIDKey struct{}
-
-// RequestIDFrom returns the request id in ctx. It is empty without RequestID.
-func RequestIDFrom(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDKey{}).(string)
-	return id
-}
-
 // RequestID takes the request id from the header, makes one when the header is empty,
-// puts it in the context and in the response header.
+// puts it in the context (requestctx) and in the response header.
 func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(RequestIDHeader)
@@ -52,7 +44,7 @@ func RequestID(next http.Handler) http.Handler {
 			}
 		}
 		w.Header().Set(RequestIDHeader, id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+		next.ServeHTTP(w, r.WithContext(requestctx.WithRequestID(r.Context(), id)))
 	})
 }
 
@@ -85,6 +77,7 @@ func Log(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
 		defer func() {
+			requestID, _ := requestctx.RequestIDFrom(r.Context())
 			// A handler that writes nothing answers 200.
 			status := sw.status
 			if status == 0 {
@@ -95,7 +88,7 @@ func Log(next http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"status", status,
 				"duration", time.Since(start),
-				"request_id", RequestIDFrom(r.Context()))
+				"request_id", requestID)
 		}()
 		next.ServeHTTP(sw, r)
 	})
