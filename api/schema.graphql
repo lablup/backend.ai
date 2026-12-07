@@ -33,26 +33,6 @@ input AdminDomainFilter {
 }
 
 """
-Added in 27.01.0. Input for creating relations between domains and container registries.
-"""
-input CreateDomainContainerRegistryRelationsInput {
-  """
-  The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
-  """
-  items: [DomainContainerRegistryRelationInput!]!
-}
-
-"""
-Added in 27.01.0. The relations a create made.
-"""
-type CreateDomainContainerRegistryRelationsPayload {
-  """
-  The relations this request created, in the order named. A relation that exists already is left out.
-  """
-  items: [DomainContainerRegistryRelation!]!
-}
-
-"""
 Added in 27.01.0. Input for creating a domain.
 """
 input CreateDomainInput {
@@ -124,9 +104,13 @@ type Domain implements Node {
 }
 
 """
-Added in 27.01.0. A relation between one domain and one container registry.
+Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
 """
-type DomainContainerRegistryRelation {
+type DomainContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
   """
   UUID of the domain.
   """
@@ -138,9 +122,27 @@ type DomainContainerRegistryRelation {
 }
 
 """
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DomainContainerRegistryFailure {
+  """
+  UUID of the domain of the pair.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry of the pair.
+  """
+  containerRegistryId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
 Added in 27.01.0. One domain and one container registry, the two ends of a relation.
 """
-input DomainContainerRegistryRelationInput {
+input DomainContainerRegistryPairInput {
   """
   UUID of the domain.
   """
@@ -248,14 +250,6 @@ type Mutation {
   """
   updateDomain(id: UUID!, input: UpdateDomainInput!): Domain!
   """
-  Added in 27.01.0. Create relations between domains and container registries, in one transaction. A relation that exists already is left as it stands. The permission is asked of every domain and every registry named, and one refusal refuses all. A domain whose purge is requested or under way answers a conflict.
-  """
-  createDomainContainerRegistryRelations(input: CreateDomainContainerRegistryRelationsInput!): CreateDomainContainerRegistryRelationsPayload!
-  """
-  Added in 27.01.0. Purge relations between domains and container registries, in one transaction. A relation that does not exist is skipped. The permission is asked of every domain and every registry named, and one refusal refuses all. A domain whose purge is requested or under way answers a conflict.
-  """
-  purgeDomainContainerRegistryRelations(input: PurgeDomainContainerRegistryRelationsInput!): PurgeDomainContainerRegistryRelationsPayload!
-  """
   Added in 27.01.0. Soft delete a domain. The request sets `state` to `DELETED`. A domain whose purge is requested or under way answers a conflict.
   """
   deleteDomain(id: UUID!): Domain!
@@ -283,6 +277,14 @@ type Mutation {
   Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `purgeDomain`, the request does not wait for the worker, and a domain whose `state` is `READY` is in `failed` with a conflict.
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Relate several domains and container registries. Each pair is answered for separately: the permission is asked of the domain and of the registry of each pair, a pair that is related already, a missing end and a domain whose purge is requested or under way are in `failed`.
+  """
+  partialBulkLinkDomainContainerRegistry(input: PartialBulkLinkDomainContainerRegistryInput!): PartialBulkLinkDomainContainerRegistryPayload!
+  """
+  Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for `partialBulkLinkDomainContainerRegistry`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
 }
 
 """
@@ -342,6 +344,30 @@ type PartialBulkFailure {
 }
 
 """
+Added in 27.01.0. Input for relating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkLinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkDomainContainerRegistryPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
 Added in 27.01.0. Input for requesting the permanent deletion of several domains, each answered for separately.
 """
 input PartialBulkPurgeDomainInput {
@@ -359,6 +385,30 @@ input PartialBulkRestoreDomainInput {
   UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
   """
   ids: [UUID!]!
+}
+
+"""
+Added in 27.01.0. Input for unrelating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkUnlinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDomainContainerRegistryPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [DomainContainerRegistryFailure!]!
 }
 
 """
@@ -383,26 +433,6 @@ input PartialBulkUpdateDomainItemInput {
   Fields to update on the domain.
   """
   input: UpdateDomainInput!
-}
-
-"""
-Added in 27.01.0. Input for purging relations between domains and container registries.
-"""
-input PurgeDomainContainerRegistryRelationsInput {
-  """
-  The domain and container registry pairs whose relations to purge. At least one and at most 100, and a pair at most once.
-  """
-  items: [DomainContainerRegistryRelationInput!]!
-}
-
-"""
-Added in 27.01.0. The relations a purge removed.
-"""
-type PurgeDomainContainerRegistryRelationsPayload {
-  """
-  The relations this request purged, in the order named. A relation that does not exist is left out.
-  """
-  items: [DomainContainerRegistryRelation!]!
 }
 
 type Query {
@@ -491,6 +521,24 @@ input UUIDFilter {
   in: [UUID!] = null
   notEquals: UUID = null
   notIn: [UUID!] = null
+}
+
+"""
+Added in 27.01.0. A relation a unlink removed.
+"""
+type UnlinkedDomainContainerRegistry {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
 }
 
 """

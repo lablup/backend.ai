@@ -143,17 +143,17 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
-// A relation create and a purge take at least one and at most 100 pairs, a pair at most once
+// A partial bulk link and unlink take at least one and at most 100 pairs, a pair at most once
 // (the same domain with another registry is another pair), and a missing list is rejected.
 func TestRegistryRelationsInput(t *testing.T) {
-	pair := func(d, r int) gen.DomainContainerRegistryRelationInput {
-		return gen.DomainContainerRegistryRelationInput{
+	pair := func(d, r int) gen.DomainContainerRegistryPairInput {
+		return gen.DomainContainerRegistryPairInput{
 			DomainId:            uuid.MustParse(fmt.Sprintf("0192f4a0-0000-7000-8000-%012d", d)),
 			ContainerRegistryId: uuid.MustParse(fmt.Sprintf("0192f4a0-0001-7000-8000-%012d", r)),
 		}
 	}
-	pairs := func(n int) []gen.DomainContainerRegistryRelationInput {
-		out := make([]gen.DomainContainerRegistryRelationInput, n)
+	pairs := func(n int) []gen.DomainContainerRegistryPairInput {
+		out := make([]gen.DomainContainerRegistryPairInput, n)
 		for i := range out {
 			out[i] = pair(1, i+1)
 		}
@@ -161,27 +161,27 @@ func TestRegistryRelationsInput(t *testing.T) {
 	}
 	cases := []struct {
 		name  string
-		items []gen.DomainContainerRegistryRelationInput
+		items []gen.DomainContainerRegistryPairInput
 		ok    bool
 	}{
 		{"one", pairs(1), true},
-		{"one domain with two registries", []gen.DomainContainerRegistryRelationInput{pair(1, 1), pair(1, 2)}, true},
-		{"empty", []gen.DomainContainerRegistryRelationInput{}, false},
+		{"one domain with two registries", []gen.DomainContainerRegistryPairInput{pair(1, 1), pair(1, 2)}, true},
+		{"empty", []gen.DomainContainerRegistryPairInput{}, false},
 		{"missing", nil, false},
 		{"100", pairs(100), true},
 		{"101", pairs(101), false},
-		{"repeats a pair", []gen.DomainContainerRegistryRelationInput{pair(1, 1), pair(2, 1), pair(1, 1)}, false},
+		{"repeats a pair", []gen.DomainContainerRegistryPairInput{pair(1, 1), pair(2, 1), pair(1, 1)}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			create := gen.CreateDomainContainerRegistryRelationsInput{Items: c.items}
-			if err := v.Struct(create); (err == nil) != c.ok {
-				t.Fatalf("create: Struct = %v, want ok=%v", err, c.ok)
+			link := gen.PartialBulkLinkDomainContainerRegistryInput{Items: c.items}
+			if err := v.Struct(link); (err == nil) != c.ok {
+				t.Fatalf("link: Struct = %v, want ok=%v", err, c.ok)
 			}
-			purge := gen.PurgeDomainContainerRegistryRelationsInput{Items: c.items}
-			if err := v.Struct(purge); (err == nil) != c.ok {
-				t.Fatalf("purge: Struct = %v, want ok=%v", err, c.ok)
+			unlink := gen.PartialBulkUnlinkDomainContainerRegistryInput{Items: c.items}
+			if err := v.Struct(unlink); (err == nil) != c.ok {
+				t.Fatalf("unlink: Struct = %v, want ok=%v", err, c.ok)
 			}
 		})
 	}

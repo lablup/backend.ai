@@ -44,9 +44,13 @@ type shapeType struct {
 	Node    bool
 }
 
+// purgedID is the Relay ID an unlink payload carries for a client to delete the relation
+// from its store. Only the GraphQL layer makes it.
+const purgedID = "purgedId"
+
 // restRenames and the drop of a Node `id` are the intended differences between the two
 // schemas: the GraphQL `entityId` is the REST `id` (uuid), and the GraphQL `id` of a Node
-// is a Relay ID that REST has no counterpart of.
+// and the `purgedId` of an unlink payload are Relay IDs that REST has no counterpart of.
 func restRenames() map[string]string {
 	return map[string]string{"entityId": "id"}
 }
@@ -408,7 +412,7 @@ func nestedFilterProblems(doc *ast.SchemaDocument, types map[string]*shapeType) 
 
 // pairProblems compares each GraphQL type with the REST schema of the same name: the kind,
 // the fields (REST names, types, required) and the enum values. The GraphQL `entityId` is
-// the REST `id`, and the `id` of a Node has no REST field.
+// the REST `id`, and the `id` of a Node and a `purgedId` have no REST field.
 func pairProblems(gql, rest map[string]*shapeType) []string {
 	var out []string
 	for _, name := range sortedKeys(gql) {
@@ -428,7 +432,7 @@ func pairProblems(gql, rest map[string]*shapeType) []string {
 		}
 		var want []shape
 		for _, f := range g.Fields {
-			if g.Node && f.Name == "id" {
+			if g.Node && f.Name == "id" || f.Name == purgedID {
 				continue
 			}
 			f.Name = restName(f.Name)

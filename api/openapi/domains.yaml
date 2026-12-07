@@ -46,31 +46,6 @@ components:
               validate: omitnil,min=1,dive
         type: object
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
-    CreateDomainContainerRegistryRelationsInput:
-      properties:
-        items:
-          description: The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
-          items:
-            $ref: '#/components/schemas/DomainContainerRegistryRelationInput'
-          maxItems: 100
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique,dive
-      required:
-      - items
-      type: object
-    CreateDomainContainerRegistryRelationsPayload:
-      description: The relations a create made.
-      properties:
-        items:
-          description: The relations this request created, in the order named. A relation that exists already is left out.
-          items:
-            $ref: '#/components/schemas/DomainContainerRegistryRelation'
-          type: array
-      required:
-      - items
-      type: object
     CreateDomainInput:
       properties:
         description:
@@ -129,8 +104,8 @@ components:
       - created_at
       - updated_at
       type: object
-    DomainContainerRegistryRelation:
-      description: A relation between one domain and one container registry.
+    DomainContainerRegistry:
+      description: A relation between one domain and one container registry. The pair of both ends identifies it.
       properties:
         container_registry_id:
           description: UUID of the container registry.
@@ -144,7 +119,26 @@ components:
       - domain_id
       - container_registry_id
       type: object
-    DomainContainerRegistryRelationInput:
+    DomainContainerRegistryFailure:
+      description: One pair a partial bulk link or unlink did not process.
+      properties:
+        container_registry_id:
+          description: UUID of the container registry.
+          format: uuid
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        message:
+          description: Reason the pair failed.
+          type: string
+      required:
+      - domain_id
+      - container_registry_id
+      - message
+      type: object
+    DomainContainerRegistryPairInput:
       description: One domain and one container registry, the two ends of a relation.
       properties:
         container_registry_id:
@@ -183,38 +177,6 @@ components:
           description: At least one value.
           items:
             $ref: '#/components/schemas/DomainDesiredState'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1
-      type: object
-    DomainState:
-      description: 'The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the
-        domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.'
-      enum:
-      - ready
-      - deleted
-      - purging
-      type: string
-    DomainStateEnumFilter:
-      description: 'Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.'
-      properties:
-        equals:
-          $ref: '#/components/schemas/DomainState'
-        in:
-          description: At least one value.
-          items:
-            $ref: '#/components/schemas/DomainState'
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1
-        not_equals:
-          $ref: '#/components/schemas/DomainState'
-        not_in:
-          description: At least one value.
-          items:
-            $ref: '#/components/schemas/DomainState'
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
@@ -270,6 +232,38 @@ components:
       - items
       - total_count
       type: object
+    DomainState:
+      description: 'The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the
+        domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.'
+      enum:
+      - ready
+      - deleted
+      - purging
+      type: string
+    DomainStateEnumFilter:
+      description: 'Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DomainState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/DomainState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
     PartialBulkDeleteDomainInput:
       properties:
         ids:
@@ -298,6 +292,37 @@ components:
           description: The domains processed, as they stand after the request. After a soft delete state is deleted, and after a purge request desired_state is purged and state is purging while the cleanup runs.
           items:
             $ref: '#/components/schemas/Domain'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkLinkDomainContainerRegistryInput:
+      properties:
+        items:
+          description: The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkLinkDomainContainerRegistryPayload:
+      description: 'Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is related already is a conflict.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryFailure'
+          type: array
+        successes:
+          description: The relations this request created.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistry'
           type: array
       required:
       - successes
@@ -333,6 +358,37 @@ components:
       required:
       - ids
       type: object
+    PartialBulkUnlinkDomainContainerRegistryInput:
+      properties:
+        items:
+          description: The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryPairInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+      - items
+      type: object
+    PartialBulkUnlinkDomainContainerRegistryPayload:
+      description: 'Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The pairs not processed, each with the reason. A pair that is not related is not found.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryFailure'
+          type: array
+        successes:
+          description: The relations this request removed, by the ends of each.
+          items:
+            $ref: '#/components/schemas/UnlinkedDomainContainerRegistry'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
     PartialBulkUpdateDomainInput:
       properties:
         items:
@@ -359,30 +415,20 @@ components:
       - id
       - input
       type: object
-    PurgeDomainContainerRegistryRelationsInput:
+    UnlinkedDomainContainerRegistry:
+      description: A relation a unlink removed, by the ends it had.
       properties:
-        items:
-          description: The domain and container registry pairs whose relations to purge. At least one and at most 100, and a pair at most once.
-          items:
-            $ref: '#/components/schemas/DomainContainerRegistryRelationInput'
-          maxItems: 100
-          minItems: 1
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=100,unique,dive
+        container_registry_id:
+          description: UUID of the container registry.
+          format: uuid
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
       required:
-      - items
-      type: object
-    PurgeDomainContainerRegistryRelationsPayload:
-      description: The relations a purge removed.
-      properties:
-        items:
-          description: The relations this request purged, in the order named. A relation that does not exist is left out.
-          items:
-            $ref: '#/components/schemas/DomainContainerRegistryRelation'
-          type: array
-      required:
-      - items
+      - domain_id
+      - container_registry_id
       type: object
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
@@ -403,6 +449,55 @@ components:
             validate: omitnil,min=1,max=64
       type: object
 paths:
+  /v2/domain-container-registries/partial-bulk-link:
+    post:
+      operationId: partialBulkLinkDomainContainerRegistry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkLinkDomainContainerRegistryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkLinkDomainContainerRegistryPayload'
+          description: The relations created and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Relate several domains and container registries. Each pair is answered for separately.
+      tags: &id001
+      - domains
+  /v2/domain-container-registries/partial-bulk-unlink:
+    post:
+      operationId: partialBulkUnlinkDomainContainerRegistry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUnlinkDomainContainerRegistryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkUnlinkDomainContainerRegistryPayload'
+          description: The relations removed and the pairs that failed, each with the reason. The status is 200 even when some or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+      summary: Unrelate several domains and container registries. Each pair is answered for separately.
+      tags: *id001
   /v2/domains:
     post:
       operationId: adminCreateDomain
@@ -438,91 +533,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A domain with this name exists.
       summary: Create a domain (superadmin only).
-      tags: &id001
-      - domains
-  /v2/domains/container-registry-relations/create:
-    post:
-      operationId: createDomainContainerRegistryRelations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateDomainContainerRegistryRelationsInput'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreateDomainContainerRegistryRelationsPayload'
-          description: The relations created.
-        '400':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The list is empty, over the limit or names a pair twice.
-        '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The caller may not create a relation on one of the domains or registries named.
-        '404':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: A domain or a container registry named does not exist.
-        '409':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The purge of a domain named is requested or under way.
-      summary: Create relations between domains and container registries, in one transaction. A relation that exists already is skipped.
-      tags: *id001
-  /v2/domains/container-registry-relations/purge:
-    post:
-      operationId: purgeDomainContainerRegistryRelations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PurgeDomainContainerRegistryRelationsInput'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PurgeDomainContainerRegistryRelationsPayload'
-          description: The relations purged.
-        '400':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The list is empty, over the limit or names a pair twice.
-        '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The caller may not purge a relation on one of the domains or registries named.
-        '404':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: A domain or a container registry named does not exist.
-        '409':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The purge of a domain named is requested or under way.
-      summary: Purge relations between domains and container registries, in one transaction. A relation that does not exist is skipped.
       tags: *id001
   /v2/domains/partial-bulk-delete:
     post:

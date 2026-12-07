@@ -205,6 +205,10 @@ input DomainFilter {
   entityId: UUIDFilter = null
   limit: Int = null
 }
+type Unlinked {
+  purgedId: ID!
+  domainId: UUID!
+}
 input CreateDomain {
   name: String!
   ok: Boolean! = true
@@ -229,6 +233,11 @@ DomainFilter:
   properties:
     id: {$ref: '#/components/schemas/UUIDFilter'}
     limit: {type: integer}
+Unlinked:
+  type: object
+  required: [domain_id]
+  properties:
+    domain_id: {type: string, format: uuid}
 CreateDomain:
   type: object
   required: [name]
