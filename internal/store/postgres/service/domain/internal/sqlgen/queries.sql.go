@@ -84,6 +84,40 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 	return i, err
 }
 
+const lockDomain = `-- name: LockDomain :one
+SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
+FROM domains
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockDomainRow struct {
+	ID           entity.DomainID
+	Name         entity.DomainName
+	Description  pgtype.Text
+	IsDefault    bool
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainRow, error) {
+	row := db.QueryRow(ctx, lockDomain, id)
+	var i LockDomainRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.IsDefault,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const requestPurgeDomain = `-- name: RequestPurgeDomain :one
 UPDATE domains
 SET desired_state = 'purged', updated_at = now()
