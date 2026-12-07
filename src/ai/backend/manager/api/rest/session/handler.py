@@ -619,8 +619,7 @@ class SessionHandler:
 
         result = await self._session.create_from_template.run(
             CreateFromTemplateAction(
-                project_id=params.project_id
-                or await self._resolve_project_id(domain_name, str(params.group)),
+                project_id=await self._resolve_project_id(domain_name, str(params.group)),
                 params=CreateFromTemplateActionParams(
                     template_id=params.template_id or UUID(int=0),
                     session_name=(
@@ -644,7 +643,6 @@ class SessionHandler:
                     group_name=(
                         params.group if "group" in _set and params.group is not None else undefined
                     ),
-                    project_id=params.project_id,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -721,8 +719,7 @@ class SessionHandler:
 
         result = await self._session.create_from_params.run(
             CreateFromParamsAction(
-                project_id=params.project_id
-                or await self._resolve_project_id(domain_name, params.group),
+                project_id=await self._resolve_project_id(domain_name, params.group),
                 params=CreateFromParamsActionParams(
                     session_name=params.session_name,
                     image=params.image,
@@ -782,8 +779,7 @@ class SessionHandler:
 
         result = await self._session.create_cluster.run(
             CreateClusterAction(
-                project_id=params.project_id
-                or await self._resolve_project_id(domain_name, params.group),
+                project_id=await self._resolve_project_id(domain_name, params.group),
                 session_name=params.session_name,
                 user_id=request["user"]["uuid"],
                 user_role=request["user"]["role"],

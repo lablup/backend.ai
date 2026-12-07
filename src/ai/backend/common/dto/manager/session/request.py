@@ -7,13 +7,12 @@ JSON body in ``ai.backend.manager.api.session``.
 
 from __future__ import annotations
 
-from typing import Any, Self
+from typing import Any
 from uuid import UUID
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
-from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.session.types import CustomizedImageVisibilityScope
 from ai.backend.common.defs.session import (
     JOB_PRIORITY_DEFAULT,
@@ -22,7 +21,6 @@ from ai.backend.common.defs.session import (
     SESSION_PRIORITY_MIN,
 )
 from ai.backend.common.dto.manager.session.types import TimeoutSeconds
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ClusterMode, SessionTypes
 
 __all__ = (
@@ -96,10 +94,6 @@ class CreateFromTemplateRequest(BaseRequestModel):
         default=None,
         validation_alias=AliasChoices("group", "groupName", "group_name"),
     )
-    project_id: ProjectID | None = Field(
-        default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
-    )
     domain: str | None = Field(
         default=None,
         validation_alias=AliasChoices("domain", "domainName", "domain_name"),
@@ -151,12 +145,6 @@ class CreateFromTemplateRequest(BaseRequestModel):
     )
     owner_access_key: str | None = None
 
-    @model_validator(mode="after")
-    def _check_not_both_group_and_project_id(self) -> Self:
-        if self.project_id is not None and "group" in self.model_fields_set:
-            raise ValueError("Give only one of group and project_id.")
-        return self
-
 
 class CreateFromParamsRequest(BaseRequestModel):
     """POST ``/`` and POST ``/_/create``"""
@@ -191,10 +179,6 @@ class CreateFromParamsRequest(BaseRequestModel):
     group: str = Field(
         default="default",
         validation_alias=AliasChoices("group", "groupName", "group_name"),
-    )
-    project_id: ProjectID | None = Field(
-        default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     domain: str = Field(
         default="default",
@@ -247,12 +231,6 @@ class CreateFromParamsRequest(BaseRequestModel):
     )
     owner_access_key: str | None = None
 
-    @model_validator(mode="after")
-    def _check_not_both_group_and_project_id(self) -> Self:
-        if self.project_id is not None and "group" in self.model_fields_set:
-            raise ValueError("Give only one of group and project_id.")
-        return self
-
 
 class CreateClusterRequest(BaseRequestModel):
     """POST ``/_/create-cluster``"""
@@ -270,10 +248,6 @@ class CreateClusterRequest(BaseRequestModel):
     group: str = Field(
         default="default",
         validation_alias=AliasChoices("group", "groupName", "group_name"),
-    )
-    project_id: ProjectID | None = Field(
-        default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     domain: str = Field(
         default="default",
@@ -294,12 +268,6 @@ class CreateClusterRequest(BaseRequestModel):
         validation_alias=AliasChoices("max_wait_seconds", "maxWaitSeconds"),
     )
     owner_access_key: str | None = None
-
-    @model_validator(mode="after")
-    def _check_not_both_group_and_project_id(self) -> Self:
-        if self.project_id is not None and "group" in self.model_fields_set:
-            raise ValueError("Give only one of group and project_id.")
-        return self
 
 
 # ---------------------------------------------------------------------------
