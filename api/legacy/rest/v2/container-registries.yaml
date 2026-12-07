@@ -311,16 +311,6 @@ components:
         - type
       title: CreateContainerRegistryInput
       type: object
-    CreateDomainContainerRegistryRelationsInput:
-      description: Input for creating relations between domains and container registries.
-      properties:
-        items:
-          $ref: '#/components/schemas/NonEmptyList_DomainContainerRegistryRelationInput_'
-          description: The domain and container registry pairs to relate. At least one.
-      required:
-        - items
-      title: CreateDomainContainerRegistryRelationsInput
-      type: object
     DeleteContainerRegistryInput:
       description: Input for deleting a container registry.
       properties:
@@ -333,29 +323,6 @@ components:
         - id
       title: DeleteContainerRegistryInput
       type: object
-    DomainContainerRegistryRelationInput:
-      description: One domain and one container registry, the two ends of a relation.
-      properties:
-        container_registry_id:
-          description: ID of the container registry.
-          format: uuid
-          title: Container Registry Id
-          type: string
-        domain_id:
-          description: ID of the domain.
-          format: uuid
-          title: Domain Id
-          type: string
-      required:
-        - domain_id
-        - container_registry_id
-      title: DomainContainerRegistryRelationInput
-      type: object
-    NonEmptyList_DomainContainerRegistryRelationInput_:
-      items:
-        $ref: '#/components/schemas/DomainContainerRegistryRelationInput'
-      minItems: 1
-      type: array
     PartialBulkPurgeContainerRegistriesInput:
       description: Input for purging several container registries, each answered for separately.
       properties:
@@ -365,16 +332,6 @@ components:
       required:
         - ids
       title: PartialBulkPurgeContainerRegistriesInput
-      type: object
-    PurgeDomainContainerRegistryRelationsInput:
-      description: Input for purging relations between domains and container registries.
-      properties:
-        items:
-          $ref: '#/components/schemas/NonEmptyList_DomainContainerRegistryRelationInput_'
-          description: The domain and container registry pairs whose relations to purge. At least one.
-      required:
-        - items
-      title: PurgeDomainContainerRegistryRelationsInput
       type: object
     ScopedSearchContainerRegistriesInput:
       description: Input for searching the container registries the named scopes reach.
@@ -668,48 +625,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AdminSearchContainerRegistriesInput'
-      responses:
-        "200":
-          description: Successful response
-      security:
-        - TokenAuth: []
-      tags:
-        - v2/container-registries
-  /v2/domains/container-registry-relations/create:
-    post:
-      description: |
-        Create relations between domains and container registries.
-
-        **Preconditions:**
-        * User privilege required.
-      operationId: v2/container-registries.create_container_registry_relations
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateDomainContainerRegistryRelationsInput'
-      responses:
-        "200":
-          description: Successful response
-      security:
-        - TokenAuth: []
-      tags:
-        - v2/container-registries
-  /v2/domains/container-registry-relations/purge:
-    post:
-      description: |
-        Purge relations between domains and container registries.
-
-        **Preconditions:**
-        * User privilege required.
-      operationId: v2/container-registries.purge_container_registry_relations
-      parameters: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PurgeDomainContainerRegistryRelationsInput'
       responses:
         "200":
           description: Successful response

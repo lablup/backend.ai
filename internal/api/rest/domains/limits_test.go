@@ -143,28 +143,45 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
-// The registry relation update takes an empty list (it unrelates every registry), at most
-// 100 registries and a registry at most once, and rejects a missing list.
+// A relation create and a purge take at least one and at most 100 pairs, a pair at most once
+// (the same domain with another registry is another pair), and a missing list is rejected.
 func TestRegistryRelationsInput(t *testing.T) {
-	a := uuid.MustParse("0192f4a0-0000-7000-8000-000000000001")
+	pair := func(d, r int) gen.DomainContainerRegistryRelationInput {
+		return gen.DomainContainerRegistryRelationInput{
+			DomainId:            uuid.MustParse(fmt.Sprintf("0192f4a0-0000-7000-8000-%012d", d)),
+			ContainerRegistryId: uuid.MustParse(fmt.Sprintf("0192f4a0-0001-7000-8000-%012d", r)),
+		}
+	}
+	pairs := func(n int) []gen.DomainContainerRegistryRelationInput {
+		out := make([]gen.DomainContainerRegistryRelationInput, n)
+		for i := range out {
+			out[i] = pair(1, i+1)
+		}
+		return out
+	}
 	cases := []struct {
-		name string
-		ids  []uuid.UUID
-		ok   bool
+		name  string
+		items []gen.DomainContainerRegistryRelationInput
+		ok    bool
 	}{
-		{"one", []uuid.UUID{a}, true},
-		{"empty", []uuid.UUID{}, true},
+		{"one", pairs(1), true},
+		{"one domain with two registries", []gen.DomainContainerRegistryRelationInput{pair(1, 1), pair(1, 2)}, true},
+		{"empty", []gen.DomainContainerRegistryRelationInput{}, false},
 		{"missing", nil, false},
-		{"100", distinctIDs(100), true},
-		{"101", distinctIDs(101), false},
-		{"repeats an id", []uuid.UUID{a, a}, false},
+		{"100", pairs(100), true},
+		{"101", pairs(101), false},
+		{"repeats a pair", []gen.DomainContainerRegistryRelationInput{pair(1, 1), pair(2, 1), pair(1, 1)}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			in := gen.UpdateDomainContainerRegistryRelationsInput{RegistryIds: c.ids}
-			if err := v.Struct(in); (err == nil) != c.ok {
-				t.Fatalf("Struct = %v, want ok=%v", err, c.ok)
+			create := gen.CreateDomainContainerRegistryRelationsInput{Items: c.items}
+			if err := v.Struct(create); (err == nil) != c.ok {
+				t.Fatalf("create: Struct = %v, want ok=%v", err, c.ok)
+			}
+			purge := gen.PurgeDomainContainerRegistryRelationsInput{Items: c.items}
+			if err := v.Struct(purge); (err == nil) != c.ok {
+				t.Fatalf("purge: Struct = %v, want ok=%v", err, c.ok)
 			}
 		})
 	}

@@ -225,26 +225,6 @@ type CreateContainerRegistryPayload {
 }
 
 """
-Added in 26.10.0. Input for creating relations between domains and container registries.
-"""
-input CreateDomainContainerRegistryRelationsInput {
-  """
-  The domain and container registry pairs to relate. At least one.
-  """
-  items: [DomainContainerRegistryRelationInput!]!
-}
-
-"""
-Added in 26.10.0. Payload for creating relations between domains and container registries.
-"""
-type CreateDomainContainerRegistryRelationsPayload {
-  """
-  The relations this request created. A relation that already exists is left out.
-  """
-  items: [DomainContainerRegistryRelation!]!
-}
-
-"""
 Added in 26.10.0. Input for creating relations between projects and container registries.
 """
 input CreateProjectContainerRegistryRelationsInput {
@@ -272,34 +252,6 @@ type DeleteContainerRegistryPayload {
   ID of the deleted registry.
   """
   id: String!
-}
-
-"""
-Added in 26.10.0. A relation between one domain and one container registry.
-"""
-type DomainContainerRegistryRelation {
-  """
-  ID of the domain.
-  """
-  domainId: UUID!
-  """
-  ID of the container registry.
-  """
-  containerRegistryId: UUID!
-}
-
-"""
-Added in 26.10.0. One domain and one container registry, the two ends of a relation.
-"""
-input DomainContainerRegistryRelationInput {
-  """
-  ID of the domain.
-  """
-  domainId: UUID!
-  """
-  ID of the container registry.
-  """
-  containerRegistryId: UUID!
 }
 
 """
@@ -370,26 +322,6 @@ type PurgeContainerRegistryPayload {
   Added in 26.10.0. UUID of the purged container registry.
   """
   entityId: UUID!
-}
-
-"""
-Added in 26.10.0. Input for purging relations between domains and container registries.
-"""
-input PurgeDomainContainerRegistryRelationsInput {
-  """
-  The domain and container registry pairs whose relations to purge. At least one.
-  """
-  items: [DomainContainerRegistryRelationInput!]!
-}
-
-"""
-Added in 26.10.0. Payload for purging relations between domains and container registries.
-"""
-type PurgeDomainContainerRegistryRelationsPayload {
-  """
-  The relations this request purged. A relation that does not exist is left out.
-  """
-  items: [DomainContainerRegistryRelation!]!
 }
 
 """
@@ -489,14 +421,6 @@ extend type Mutation {
   Added in 26.10.0. Purge several container registries (admin only), answering for each one.
   """
   adminPartialBulkPurgeContainerRegistriesV2(input: PartialBulkPurgeContainerRegistriesInput!): PartialBulkContainerRegistriesPayload!
-  """
-  Added in 26.10.0. Create relations between domains and container registries. A relation that already exists is left as it stands.
-  """
-  createDomainContainerRegistryRelations(input: CreateDomainContainerRegistryRelationsInput!): CreateDomainContainerRegistryRelationsPayload
-  """
-  Added in 26.10.0. Purge relations between domains and container registries. A relation that does not exist is skipped.
-  """
-  purgeDomainContainerRegistryRelations(input: PurgeDomainContainerRegistryRelationsInput!): PurgeDomainContainerRegistryRelationsPayload
   """
   Added in 26.10.0. Create relations between projects and container registries. A relation that already exists is left as it stands.
   """

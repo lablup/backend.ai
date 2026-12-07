@@ -46,6 +46,31 @@ components:
                 validate: omitnil,min=1,dive
           type: object
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
+    CreateDomainContainerRegistryRelationsInput:
+      properties:
+        items:
+          description: The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryRelationInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+        - items
+      type: object
+    CreateDomainContainerRegistryRelationsPayload:
+      description: The relations a create made.
+      properties:
+        items:
+          description: The relations this request created, in the order named. A relation that exists already is left out.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryRelation'
+          type: array
+      required:
+        - items
+      type: object
     CreateDomainInput:
       properties:
         description:
@@ -140,6 +165,36 @@ components:
         - state
         - created_at
         - updated_at
+      type: object
+    DomainContainerRegistryRelation:
+      description: A relation between one domain and one container registry.
+      properties:
+        container_registry_id:
+          description: UUID of the container registry.
+          format: uuid
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+      required:
+        - domain_id
+        - container_registry_id
+      type: object
+    DomainContainerRegistryRelationInput:
+      description: One domain and one container registry, the two ends of a relation.
+      properties:
+        container_registry_id:
+          description: UUID of the container registry.
+          format: uuid
+          type: string
+        domain_id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+      required:
+        - domain_id
+        - container_registry_id
       type: object
     DomainDesiredState:
       description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
@@ -419,6 +474,31 @@ components:
             $ref: '#/components/schemas/FieldError'
           type: array
       type: object
+    PurgeDomainContainerRegistryRelationsInput:
+      properties:
+        items:
+          description: The domain and container registry pairs whose relations to purge. At least one and at most 100, and a pair at most once.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryRelationInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique,dive
+      required:
+        - items
+      type: object
+    PurgeDomainContainerRegistryRelationsPayload:
+      description: The relations a purge removed.
+      properties:
+        items:
+          description: The relations this request purged, in the order named. A relation that does not exist is left out.
+          items:
+            $ref: '#/components/schemas/DomainContainerRegistryRelation'
+          type: array
+      required:
+        - items
+      type: object
     StringFilter:
       description: |-
         Comprehensive string field filter supporting multiple match operations.
@@ -621,39 +701,6 @@ components:
           title: Not In
       title: UUIDFilter
       type: object
-    UpdateDomainContainerRegistryRelationsInput:
-      properties:
-        registry_ids:
-          description: UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
-          items:
-            format: uuid
-            type: string
-          maxItems: 100
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: required,max=100,unique
-      required:
-        - registry_ids
-      type: object
-    UpdateDomainContainerRegistryRelationsPayload:
-      description: The container registries the update related and unrelated. A registry that was related before and stays is in neither list.
-      properties:
-        linked:
-          description: UUIDs of the registries the update related.
-          items:
-            format: uuid
-            type: string
-          type: array
-        unlinked:
-          description: UUIDs of the registries the update unrelated.
-          items:
-            format: uuid
-            type: string
-          type: array
-      required:
-        - linked
-        - unlinked
-      type: object
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
@@ -795,50 +842,6 @@ paths:
       summary: Update a domain. A field left out stays as it is.
       tags:
         - domains
-  /v2/domains/{domain_id}/container-registries:
-    put:
-      operationId: updateDomainContainerRegistryRelations
-      parameters:
-        - in: path
-          name: domain_id
-          required: true
-          schema:
-            format: uuid
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsPayload'
-          description: The registries related and unrelated.
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: A registry is named twice or the list is over the limit.
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The caller may not update the domain or one of the registries named.
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: No such domain, or a registry named does not exist.
-      summary: Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated.
-      tags:
-        - domains
   /v2/domains/{domain_id}/delete:
     post:
       operationId: deleteDomain
@@ -951,6 +954,92 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The purge of the domain is requested or under way.
       summary: Restore a soft deleted domain. The request sets state to ready.
+      tags:
+        - domains
+  /v2/domains/container-registry-relations/create:
+    post:
+      operationId: createDomainContainerRegistryRelations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDomainContainerRegistryRelationsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDomainContainerRegistryRelationsPayload'
+          description: The relations created.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not create a relation on one of the domains or registries named.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A domain or a container registry named does not exist.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of a domain named is requested or under way.
+      summary: Create relations between domains and container registries, in one transaction. A relation that exists already is skipped.
+      tags:
+        - domains
+  /v2/domains/container-registry-relations/purge:
+    post:
+      operationId: purgeDomainContainerRegistryRelations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeDomainContainerRegistryRelationsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeDomainContainerRegistryRelationsPayload'
+          description: The relations purged.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty, over the limit or names a pair twice.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not purge a relation on one of the domains or registries named.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A domain or a container registry named does not exist.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of a domain named is requested or under way.
+      summary: Purge relations between domains and container registries, in one transaction. A relation that does not exist is skipped.
       tags:
         - domains
   /v2/domains/partial-bulk-delete:

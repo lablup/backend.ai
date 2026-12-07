@@ -128,6 +128,18 @@ type AdminSearchDomainsInput struct {
 	OrderBy *[]DomainOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// CreateDomainContainerRegistryRelationsInput defines model for CreateDomainContainerRegistryRelationsInput.
+type CreateDomainContainerRegistryRelationsInput struct {
+	// Items The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+	Items []DomainContainerRegistryRelationInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// CreateDomainContainerRegistryRelationsPayload The relations a create made.
+type CreateDomainContainerRegistryRelationsPayload struct {
+	// Items The relations this request created, in the order named. A relation that exists already is left out.
+	Items []DomainContainerRegistryRelation `json:"items"`
+}
+
 // CreateDomainInput defines model for CreateDomainInput.
 type CreateDomainInput struct {
 	// Description Description, at most 512 characters.
@@ -177,6 +189,24 @@ type Domain struct {
 
 	// UpdatedAt Time the domain was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// DomainContainerRegistryRelation A relation between one domain and one container registry.
+type DomainContainerRegistryRelation struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+}
+
+// DomainContainerRegistryRelationInput One domain and one container registry, the two ends of a relation.
+type DomainContainerRegistryRelationInput struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
 }
 
 // DomainDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
@@ -368,6 +398,18 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// PurgeDomainContainerRegistryRelationsInput defines model for PurgeDomainContainerRegistryRelationsInput.
+type PurgeDomainContainerRegistryRelationsInput struct {
+	// Items The domain and container registry pairs whose relations to purge. At least one and at most 100, and a pair at most once.
+	Items []DomainContainerRegistryRelationInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// PurgeDomainContainerRegistryRelationsPayload The relations a purge removed.
+type PurgeDomainContainerRegistryRelationsPayload struct {
+	// Items The relations this request purged, in the order named. A relation that does not exist is left out.
+	Items []DomainContainerRegistryRelation `json:"items"`
+}
+
 // StringFilter Comprehensive string field filter supporting multiple match operations.
 //
 // Provides flexible string matching with four operation types (equals, contains,
@@ -452,21 +494,6 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
-// UpdateDomainContainerRegistryRelationsInput defines model for UpdateDomainContainerRegistryRelationsInput.
-type UpdateDomainContainerRegistryRelationsInput struct {
-	// RegistryIds UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
-	RegistryIds []openapi_types.UUID `json:"registry_ids" validate:"required,max=100,unique"`
-}
-
-// UpdateDomainContainerRegistryRelationsPayload The container registries the update related and unrelated. A registry that was related before and stays is in neither list.
-type UpdateDomainContainerRegistryRelationsPayload struct {
-	// Linked UUIDs of the registries the update related.
-	Linked []openapi_types.UUID `json:"linked"`
-
-	// Unlinked UUIDs of the registries the update unrelated.
-	Unlinked []openapi_types.UUID `json:"unlinked"`
-}
-
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
 	// Description Description, at most 512 characters.
@@ -478,6 +505,12 @@ type UpdateDomainInput struct {
 
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
 type AdminCreateDomainJSONRequestBody = CreateDomainInput
+
+// CreateDomainContainerRegistryRelationsJSONRequestBody defines body for CreateDomainContainerRegistryRelations for application/json ContentType.
+type CreateDomainContainerRegistryRelationsJSONRequestBody = CreateDomainContainerRegistryRelationsInput
+
+// PurgeDomainContainerRegistryRelationsJSONRequestBody defines body for PurgeDomainContainerRegistryRelations for application/json ContentType.
+type PurgeDomainContainerRegistryRelationsJSONRequestBody = PurgeDomainContainerRegistryRelationsInput
 
 // PartialBulkDeleteDomainJSONRequestBody defines body for PartialBulkDeleteDomain for application/json ContentType.
 type PartialBulkDeleteDomainJSONRequestBody = PartialBulkDeleteDomainInput
@@ -497,14 +530,17 @@ type AdminSearchDomainsJSONRequestBody = AdminSearchDomainsInput
 // UpdateDomainJSONRequestBody defines body for UpdateDomain for application/json ContentType.
 type UpdateDomainJSONRequestBody = UpdateDomainInput
 
-// UpdateDomainContainerRegistryRelationsJSONRequestBody defines body for UpdateDomainContainerRegistryRelations for application/json ContentType.
-type UpdateDomainContainerRegistryRelationsJSONRequestBody = UpdateDomainContainerRegistryRelationsInput
-
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
+	// CreateDomainContainerRegistryRelations Create relations between domains and container registries, in one transaction. A relation that exists already is skipped.
+	// (POST /v2/domains/container-registry-relations/create)
+	CreateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request)
+	// PurgeDomainContainerRegistryRelations Purge relations between domains and container registries, in one transaction. A relation that does not exist is skipped.
+	// (POST /v2/domains/container-registry-relations/purge)
+	PurgeDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
@@ -526,9 +562,6 @@ type ServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
-	// UpdateDomainContainerRegistryRelations Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated.
-	// (PUT /v2/domains/{domain_id}/container-registries)
-	UpdateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 	// DeleteDomain Soft delete a domain. The request sets state to deleted.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
@@ -554,6 +587,34 @@ func (siw *ServerInterfaceWrapper) AdminCreateDomain(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminCreateDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDomainContainerRegistryRelations operation middleware
+func (siw *ServerInterfaceWrapper) CreateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDomainContainerRegistryRelations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeDomainContainerRegistryRelations operation middleware
+func (siw *ServerInterfaceWrapper) PurgeDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeDomainContainerRegistryRelations(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -676,32 +737,6 @@ func (siw *ServerInterfaceWrapper) UpdateDomain(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateDomain(w, r, domainId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UpdateDomainContainerRegistryRelations operation middleware
-func (siw *ServerInterfaceWrapper) UpdateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "domain_id" -------------
-	var domainId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "domain_id", r.PathValue("domain_id"), &domainId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "domain_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateDomainContainerRegistryRelations(w, r, domainId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -912,10 +947,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.AdminCreateDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.UpdateDomain)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v2/domains/{domain_id}/container-registries", wrapper.UpdateDomainContainerRegistryRelations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/delete", wrapper.DeleteDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/purge", wrapper.PurgeDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/restore", wrapper.RestoreDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/container-registry-relations/create", wrapper.CreateDomainContainerRegistryRelations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/container-registry-relations/purge", wrapper.PurgeDomainContainerRegistryRelations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-delete", wrapper.PartialBulkDeleteDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-purge", wrapper.PartialBulkPurgeDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-restore", wrapper.PartialBulkRestoreDomain)
@@ -978,6 +1014,162 @@ func (response AdminCreateDomain403ApplicationProblemPlusJSONResponse) VisitAdmi
 type AdminCreateDomain409ApplicationProblemPlusJSONResponse Problem
 
 func (response AdminCreateDomain409ApplicationProblemPlusJSONResponse) VisitAdminCreateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDomainContainerRegistryRelationsRequestObject struct {
+	Body *CreateDomainContainerRegistryRelationsJSONRequestBody
+}
+
+type CreateDomainContainerRegistryRelationsResponseObject interface {
+	VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error
+}
+
+type CreateDomainContainerRegistryRelations200JSONResponse CreateDomainContainerRegistryRelationsPayload
+
+func (response CreateDomainContainerRegistryRelations200JSONResponse) VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse) VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse) VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse) VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDomainContainerRegistryRelations409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDomainContainerRegistryRelations409ApplicationProblemPlusJSONResponse) VisitCreateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDomainContainerRegistryRelationsRequestObject struct {
+	Body *PurgeDomainContainerRegistryRelationsJSONRequestBody
+}
+
+type PurgeDomainContainerRegistryRelationsResponseObject interface {
+	VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error
+}
+
+type PurgeDomainContainerRegistryRelations200JSONResponse PurgeDomainContainerRegistryRelationsPayload
+
+func (response PurgeDomainContainerRegistryRelations200JSONResponse) VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse) VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse) VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse) VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeDomainContainerRegistryRelations409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeDomainContainerRegistryRelations409ApplicationProblemPlusJSONResponse) VisitPurgeDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1326,71 +1518,6 @@ func (response UpdateDomain409ApplicationProblemPlusJSONResponse) VisitUpdateDom
 	return err
 }
 
-type UpdateDomainContainerRegistryRelationsRequestObject struct {
-	DomainId openapi_types.UUID `json:"domain_id"`
-	Body     *UpdateDomainContainerRegistryRelationsJSONRequestBody
-}
-
-type UpdateDomainContainerRegistryRelationsResponseObject interface {
-	VisitUpdateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error
-}
-
-type UpdateDomainContainerRegistryRelations200JSONResponse UpdateDomainContainerRegistryRelationsPayload
-
-func (response UpdateDomainContainerRegistryRelations200JSONResponse) VisitUpdateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse Problem
-
-func (response UpdateDomainContainerRegistryRelations400ApplicationProblemPlusJSONResponse) VisitUpdateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse Problem
-
-func (response UpdateDomainContainerRegistryRelations403ApplicationProblemPlusJSONResponse) VisitUpdateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse Problem
-
-func (response UpdateDomainContainerRegistryRelations404ApplicationProblemPlusJSONResponse) VisitUpdateDomainContainerRegistryRelationsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type DeleteDomainRequestObject struct {
 	DomainId openapi_types.UUID `json:"domain_id"`
 }
@@ -1588,6 +1715,12 @@ type StrictServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
+	// CreateDomainContainerRegistryRelations Create relations between domains and container registries, in one transaction. A relation that exists already is skipped.
+	// (POST /v2/domains/container-registry-relations/create)
+	CreateDomainContainerRegistryRelations(ctx context.Context, request CreateDomainContainerRegistryRelationsRequestObject) (CreateDomainContainerRegistryRelationsResponseObject, error)
+	// PurgeDomainContainerRegistryRelations Purge relations between domains and container registries, in one transaction. A relation that does not exist is skipped.
+	// (POST /v2/domains/container-registry-relations/purge)
+	PurgeDomainContainerRegistryRelations(ctx context.Context, request PurgeDomainContainerRegistryRelationsRequestObject) (PurgeDomainContainerRegistryRelationsResponseObject, error)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
@@ -1609,9 +1742,6 @@ type StrictServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(ctx context.Context, request UpdateDomainRequestObject) (UpdateDomainResponseObject, error)
-	// UpdateDomainContainerRegistryRelations Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated.
-	// (PUT /v2/domains/{domain_id}/container-registries)
-	UpdateDomainContainerRegistryRelations(ctx context.Context, request UpdateDomainContainerRegistryRelationsRequestObject) (UpdateDomainContainerRegistryRelationsResponseObject, error)
 	// DeleteDomain Soft delete a domain. The request sets state to deleted.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(ctx context.Context, request DeleteDomainRequestObject) (DeleteDomainResponseObject, error)
@@ -1689,6 +1819,68 @@ func (sh *strictHandler) AdminCreateDomain(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminCreateDomainResponseObject); ok {
 		if err := validResponse.VisitAdminCreateDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDomainContainerRegistryRelations operation middleware
+func (sh *strictHandler) CreateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request) {
+	var request CreateDomainContainerRegistryRelationsRequestObject
+
+	var body CreateDomainContainerRegistryRelationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDomainContainerRegistryRelations(ctx, request.(CreateDomainContainerRegistryRelationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDomainContainerRegistryRelations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDomainContainerRegistryRelationsResponseObject); ok {
+		if err := validResponse.VisitCreateDomainContainerRegistryRelationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeDomainContainerRegistryRelations operation middleware
+func (sh *strictHandler) PurgeDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request) {
+	var request PurgeDomainContainerRegistryRelationsRequestObject
+
+	var body PurgeDomainContainerRegistryRelationsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeDomainContainerRegistryRelations(ctx, request.(PurgeDomainContainerRegistryRelationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeDomainContainerRegistryRelations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeDomainContainerRegistryRelationsResponseObject); ok {
+		if err := validResponse.VisitPurgeDomainContainerRegistryRelationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1903,39 +2095,6 @@ func (sh *strictHandler) UpdateDomain(w http.ResponseWriter, r *http.Request, do
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateDomainResponseObject); ok {
 		if err := validResponse.VisitUpdateDomainResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UpdateDomainContainerRegistryRelations operation middleware
-func (sh *strictHandler) UpdateDomainContainerRegistryRelations(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID) {
-	var request UpdateDomainContainerRegistryRelationsRequestObject
-
-	request.DomainId = domainId
-
-	var body UpdateDomainContainerRegistryRelationsJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.UpdateDomainContainerRegistryRelations(ctx, request.(UpdateDomainContainerRegistryRelationsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateDomainContainerRegistryRelations")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdateDomainContainerRegistryRelationsResponseObject); ok {
-		if err := validResponse.VisitUpdateDomainContainerRegistryRelationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
