@@ -167,7 +167,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
                 result.failures.append(
                     self._to_transition_info(
                         session,
-                        message=str(start_error) or type(start_error).__name__,
+                        message=str(start_error),
                         error_code=(
                             str(start_error.error_code())
                             if isinstance(start_error, BackendAIError)

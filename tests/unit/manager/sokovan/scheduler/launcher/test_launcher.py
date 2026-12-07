@@ -22,7 +22,7 @@ from callosum.rpc import RPCUserError
 
 from ai.backend.common.types import AgentId, AutoPullBehavior
 from ai.backend.manager.errors.agent import AgentConnectionUnavailable
-from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
 from ai.backend.manager.sokovan.recorder.types import StepStatus
 from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
@@ -524,7 +524,7 @@ class TestSessionLauncherStartResult:
             ),
             _StartFailureCase(
                 cause=_StartFailureCause.START_TIMEOUT,
-                expected_error_type=TimeoutError,
+                expected_error_type=SessionStartTimeout,
             ),
         ],
         indirect=True,

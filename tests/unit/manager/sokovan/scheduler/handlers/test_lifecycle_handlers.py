@@ -703,8 +703,8 @@ class TestStartSessionsLifecycleHandler:
                 expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
             ),
             _StartErrorCase(
-                start_error=TimeoutError(),
-                expected_message="TimeoutError",
+                start_error=ValueError("Session has no kernels"),
+                expected_message="Session has no kernels",
                 expected_error_code=None,
             ),
         ],

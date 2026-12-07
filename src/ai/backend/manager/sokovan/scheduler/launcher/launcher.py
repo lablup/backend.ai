@@ -35,7 +35,7 @@ from ai.backend.manager.clients.agent.pool import AgentClientPool
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.dotfile.types import normalize_newlines
 from ai.backend.manager.defs import START_SESSION_TIMEOUT_SEC
-from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.exceptions import convert_to_status_data
 from ai.backend.manager.metrics.scheduler import (
     SchedulerPhaseMetricObserver,
@@ -238,12 +238,17 @@ class SessionLauncher:
 
         async def start_with_timeout(session: SessionDataForStart) -> SessionStartFailure | None:
             with with_log_context(session_id=session.session_id):
-                async with async_timeout.timeout(delay=START_SESSION_TIMEOUT_SEC):
-                    return await self._start_single_session(
-                        session,
-                        image_configs,
-                        system_session_environ_by_session[session.session_id],
-                    )
+                try:
+                    async with async_timeout.timeout(delay=START_SESSION_TIMEOUT_SEC):
+                        return await self._start_single_session(
+                            session,
+                            image_configs,
+                            system_session_environ_by_session[session.session_id],
+                        )
+                except TimeoutError as e:
+                    raise SessionStartTimeout(
+                        f"did not finish in {START_SESSION_TIMEOUT_SEC:g} seconds"
+                    ) from e
 
         results = await asyncio.gather(
             *[start_with_timeout(session) for session in sessions],
