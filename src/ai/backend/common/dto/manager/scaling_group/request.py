@@ -24,7 +24,7 @@ class ListScalingGroupsRequest(BaseRequestModel):
         default=None,
         deprecated=True,
         description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id",
-        validation_alias=AliasChoices("group", "group_name"),
+        validation_alias=AliasChoices("group", "group_id", "group_name"),
     )
     project_id: ProjectID | None = Field(
         default=None,
@@ -51,7 +51,7 @@ class WsproxyVersionQueryParam(BaseRequestModel):
         default=None,
         deprecated=True,
         description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id",
-        validation_alias=AliasChoices("group", "group_name"),
+        validation_alias=AliasChoices("group", "group_id", "group_name"),
     )
     project_id: ProjectID | None = Field(
         default=None,
