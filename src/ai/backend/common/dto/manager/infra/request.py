@@ -80,7 +80,7 @@ class ListScalingGroupsRequest(BaseRequestModel):
         default=None,
         deprecated=True,
         validation_alias=AliasChoices("group", "group_name"),
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain.",
+        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id.",
     )
     project_id: ProjectID | None = Field(
         default=None,
@@ -101,7 +101,7 @@ class GetWSProxyVersionRequest(BaseRequestModel):
         default=None,
         deprecated=True,
         validation_alias=AliasChoices("group", "group_name"),
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, for access control filtering.",
+        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id, for access control filtering.",
     )
     project_id: ProjectID | None = Field(
         default=None,
@@ -140,7 +140,7 @@ class CheckPresetsRequest(BaseRequestModel):
         deprecated=True,
         description=(
             f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. "
-            "Project name in the caller's domain to check resource limits against."
+            "Project name in the caller's domain, or a project id to check resource limits against."
         ),
     )
     project_id: ProjectID | None = Field(

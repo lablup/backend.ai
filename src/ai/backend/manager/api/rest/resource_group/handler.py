@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from http import HTTPStatus
 from typing import Final
+from uuid import UUID
 
 from ai.backend.common.api_handlers import APIResponse, PathParam, QueryParam
 from ai.backend.common.data.entity.domain import DomainName
@@ -65,11 +66,15 @@ class ResourceGroupHandler:
         self._project = project
 
     async def _resolve_project_id(self, domain_name: DomainName, project_name: str) -> ProjectID:
-        """The id of the project `project_name` names in `domain_name`."""
-        found = await self._project.lookup.run(
-            LookupProjectAction(domain_name=domain_name, project_name=project_name)
-        )
-        return found.resolved_entity_id
+        """A project id when `project_name` is one, else the id of the project it names
+        in `domain_name`."""
+        try:
+            return ProjectID(UUID(project_name))
+        except ValueError:
+            found = await self._project.lookup.run(
+                LookupProjectAction(domain_name=domain_name, project_name=project_name)
+            )
+            return found.resolved_entity_id
 
     async def list_available_sgroups(
         self,

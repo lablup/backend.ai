@@ -77,6 +77,15 @@ class TestListAvailableResourceGroups:
         assert _domain_ids(action.searcher.scopes) == [DEFAULT_DOMAIN]
         assert project.lookup.run.call_args.args[0].domain_name == "default"
 
+    async def test_group_that_is_a_project_id_is_used_without_a_lookup(self) -> None:
+        handler, resource_group, _, project = _handler(project_domain="default")
+        await handler.list_available_sgroups(
+            MagicMock(parsed=MagicMock(group=str(PROJECT_ID), project_id=None)),
+            _context(domain="default", is_admin=False),
+        )
+        project.lookup.run.assert_not_called()
+        assert project.get_project.run.call_args.args[0].project_id == PROJECT_ID
+
 
 class TestWsproxyVersion:
     async def test_project_id_decides_the_domain_target(self) -> None:
