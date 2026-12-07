@@ -144,7 +144,7 @@ func TestPartialBulkInputs(t *testing.T) {
 }
 
 // The registry relation update takes an empty list (it unrelates every registry), at most
-// 100 registries and a registry at most once.
+// 100 registries and a registry at most once, and rejects a missing list.
 func TestRegistryRelationsInput(t *testing.T) {
 	a := uuid.MustParse("0192f4a0-0000-7000-8000-000000000001")
 	cases := []struct {
@@ -154,6 +154,7 @@ func TestRegistryRelationsInput(t *testing.T) {
 	}{
 		{"one", []uuid.UUID{a}, true},
 		{"empty", []uuid.UUID{}, true},
+		{"missing", nil, false},
 		{"100", distinctIDs(100), true},
 		{"101", distinctIDs(101), false},
 		{"repeats an id", []uuid.UUID{a, a}, false},

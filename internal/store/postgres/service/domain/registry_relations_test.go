@@ -176,6 +176,20 @@ func TestUpdateContainerRegistryRelations(t *testing.T) {
 		_, err = e.store.UpdateContainerRegistryRelations(e.admin, domain.RegistryRelationsInput{DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())), RegistryIDs: []entity.ContainerRegistryID{a}})
 		wantCode(t, err, "domain_update_not-found")
 	})
+	t.Run("a domain whose purge is requested is a conflict and a deleted one is updated", func(t *testing.T) {
+		e := newEnv(t)
+		purged, deleted := e.create(t, "purged"), e.create(t, "deleted")
+		a := e.registry(t, "a")
+		e.setLife(t, purged.ID, lifePurged)
+		e.setLife(t, deleted.ID, lifeDeleted)
+		_, err := e.store.UpdateContainerRegistryRelations(e.admin, domain.RegistryRelationsInput{DomainID: purged.ID, RegistryIDs: []entity.ContainerRegistryID{a}})
+		wantCode(t, err, "domain_update_conflict")
+		wantRegistries(t, "rows", e.related(t, purged.ID))
+		if _, err := e.store.UpdateContainerRegistryRelations(e.admin, domain.RegistryRelationsInput{DomainID: deleted.ID, RegistryIDs: []entity.ContainerRegistryID{a}}); err != nil {
+			t.Fatal(err)
+		}
+		wantRegistries(t, "rows", e.related(t, deleted.ID), a)
+	})
 	t.Run("a user without the permission is refused and changes nothing", func(t *testing.T) {
 		e := newEnv(t)
 		d := e.create(t, "d")
