@@ -49531,10 +49531,31 @@
             "title": "Group",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
-            "default": "default",
-            "title": "Domain",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Domain"
           },
           "cluster_size": {
             "default": 1,
@@ -49774,6 +49795,20 @@
             "default": null,
             "title": "Group"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
             "anyOf": [
               {
@@ -49959,10 +49994,31 @@
             "title": "Group",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
-            "default": "default",
-            "title": "Domain",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Domain"
           },
           "scaling_group": {
             "anyOf": [
@@ -74753,6 +74809,25 @@
               "default": "*",
               "title": "Groupname",
               "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Projectid"
             }
           },
           {

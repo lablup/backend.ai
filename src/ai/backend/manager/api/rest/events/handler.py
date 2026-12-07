@@ -107,8 +107,11 @@ class EventsHandler:
             resolved_session_id = resolve_result.entity_id()
 
         # Resolve group name to group ID
-        if group_name == "*":
-            group_id: Any = WILDCARD
+        group_id: Any
+        if params.project_id is not None:
+            group_id = params.project_id
+        elif group_name == "*":
+            group_id = WILDCARD
         else:
             group_result = await self._project.lookup.run(
                 LookupProjectAction(
