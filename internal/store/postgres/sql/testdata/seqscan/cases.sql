@@ -5,7 +5,7 @@ SELECT id FROM domains WHERE description = @description;
 WITH picked AS (
     SELECT i.id FROM domains i WHERE i.description = @description ORDER BY i.integration_id LIMIT 10 FOR UPDATE SKIP LOCKED
 )
-UPDATE domains d SET status = 'x' FROM picked WHERE d.id = picked.id RETURNING d.id;
+UPDATE domains d SET integration_id = 'x' FROM picked WHERE d.id = picked.id RETURNING d.id;
 
 -- name: BadSubquery :many
 SELECT s.id

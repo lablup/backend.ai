@@ -105,8 +105,7 @@ func TestTypedValuesFollowTheColumns(t *testing.T) {
 	_ = search.Match(schema.DomainsDescription, query.StringFilter{})
 	_ = search.Match(schema.UsersEmail, query.StringFilter{})
 	_ = search.Match(schema.UsersUsername, query.StringFilter{})
-	_ = search.Match(schema.DomainsStatus, query.StringFilter{})
-	_ = search.Eq(schema.DomainsIsActive, true)
+	_ = search.Eq(schema.DomainsIsDefault, true)
 	_ = search.Eq(schema.DomainsCreatedAt, time.Time{})
 	_ = search.IsNull(schema.DomainsTotalResourceSlots)
 }
@@ -126,11 +125,11 @@ func TestTypedValuesFollowTheColumns(t *testing.T) {
 		{"search: string for a domain name", `_ = search.Eq(schema.DomainsName, plain)`, "cannot use plain"},
 		{"search: domain id for a user column", `_ = search.Eq(schema.UsersUUID, domainID)`, "does not match inferred type"},
 		{"search: Match on an id column", `_ = search.Match(schema.DomainsID, query.StringFilter{})`, "does not satisfy"},
-		{"search: string for a bool column", `_ = search.Eq(schema.DomainsIsActive, "문자열")`, "cannot use"},
+		{"search: string for a bool column", `_ = search.Eq(schema.DomainsIsDefault, "문자열")`, "cannot use"},
 		{"search: string for a timestamp column", `_ = search.Eq(schema.DomainsCreatedAt, "문자열")`, "cannot use"},
 		{"search: Eq on a json column", `_ = search.Eq(schema.DomainsTotalResourceSlots, []byte("{}"))`, "does not satisfy comparable"},
-		{"search: Eq on an array column", `_ = search.Eq(schema.DomainsAllowedDockerRegistries, []string{"a"})`, "does not satisfy comparable"},
-		{"search: Match on a bool column", `_ = search.Match(schema.DomainsIsActive, query.StringFilter{})`, "does not satisfy"},
+		{"search: Eq on an array column", `_ = search.Eq(schema.IdleCheckersTargetSessionTypes, []string{"a"})`, "does not satisfy comparable"},
+		{"search: Match on a bool column", `_ = search.Match(schema.DomainsIsDefault, query.StringFilter{})`, "does not satisfy"},
 	}
 	var body strings.Builder
 	body.WriteString(typedParams)

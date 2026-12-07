@@ -90,9 +90,6 @@ func TestCreateRowFillsTheColumnsTheAPIDoesNotTake(t *testing.T) {
 	if row.DesiredState != lifecycle.DesiredReady || row.State != domain.StateReady {
 		t.Errorf("a new domain is %s and %s", row.DesiredState, row.State)
 	}
-	if !row.IsActive || row.Status != "active" {
-		t.Errorf("legacy columns: is_active = %v, status = %q", row.IsActive, row.Status)
-	}
 }
 
 func TestUpdateInput(t *testing.T) {
