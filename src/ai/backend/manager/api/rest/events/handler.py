@@ -116,7 +116,7 @@ class EventsHandler:
                     project_name=group_name,
                 )
             )
-            group_id = group_result.entity_id
+            group_id = group_result.entity_id()
 
         filters = {
             "user_role": user_role,
