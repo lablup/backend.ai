@@ -103,7 +103,7 @@ components:
           nullable: true
           type: string
         has_next_page:
-          description: Whether a record follows the page.
+          description: Whether an item follows the page.
           type: boolean
         has_previous_page:
           description: 'Always false: a cursor search reads forward only.'

@@ -42,27 +42,6 @@ components:
               validate: omitnil,min=1,dive
         type: object
       description: 'Filter for the search of all records: the properties of TransitionHistoryFilter, and AND, OR, NOT.'
-    PageInfo:
-      description: Position of a page of a cursor search.
-      properties:
-        end_cursor:
-          description: Cursor of the last item of the page, to send as after for the next page. Absent for an empty page.
-          nullable: true
-          type: string
-        has_next_page:
-          description: Whether a record follows the page.
-          type: boolean
-        has_previous_page:
-          description: 'Always false: a cursor search reads forward only.'
-          type: boolean
-        start_cursor:
-          description: Cursor of the first item of the page. Absent for an empty page.
-          nullable: true
-          type: string
-      required:
-      - has_next_page
-      - has_previous_page
-      type: object
     ScopedSearchTransitionHistoryInput:
       description: The target, the filter and the page of the search of the records of one target. The order is fixed to created_at descending.
       properties:

@@ -169,7 +169,7 @@ type PageInfo struct {
 	// EndCursor Cursor of the last item of the page, to send as after for the next page. Absent for an empty page.
 	EndCursor *string `json:"end_cursor"`
 
-	// HasNextPage Whether a record follows the page.
+	// HasNextPage Whether an item follows the page.
 	HasNextPage bool `json:"has_next_page"`
 
 	// HasPreviousPage Always false: a cursor search reads forward only.
