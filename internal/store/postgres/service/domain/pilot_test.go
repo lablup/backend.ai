@@ -10,7 +10,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -162,7 +161,7 @@ func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 func TestBulkGet(t *testing.T) {
 	e := newEnv(t)
 	ready, deleted := e.create(t, "ready"), e.create(t, "deleted")
-	e.setDesired(t, deleted.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, deleted.ID, lifeDeleted)
 	missing := newID()
 
 	res, err := e.store.BulkGet(e.admin, []entity.DomainID{ready.ID, missing, deleted.ID})
@@ -201,9 +200,6 @@ func readLocationEnv(t *testing.T) locations {
 	t.Helper()
 	standbyEnv := newEnv(t)
 	onStandby := standbyEnv.create(t, "standby-only")
-	if _, err := standbyEnv.store.SoftDelete(standbyEnv.admin, onStandby.ID); err != nil {
-		t.Fatal(err)
-	}
 	e := newEnvWith(t, standbyEnv.pool)
 	return locations{env: e, onPrimary: e.create(t, "primary-only"), onStandby: onStandby}
 }

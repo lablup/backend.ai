@@ -49,7 +49,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
 
 	err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
-		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredReady, To: lifecycle.DesiredDeleted})
+		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,8 +59,31 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 		t.Fatalf("rows = %d, want 1", len(got))
 	}
 	r := got[0]
-	if r.targetType != "domain" || r.category != "request" || r.from == nil || *r.from != "ready" || r.to != "deleted" ||
+	if r.targetType != "domain" || r.category != "request" || r.from != nil || r.to != "purged" ||
 		r.result != "success" || r.attempts != 1 || r.actorType == nil || *r.actorType != "user" || r.actorID == nil || *r.actorID != user.UUID() {
+		t.Errorf("row = %+v", r)
+	}
+}
+
+func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
+	pool := dbtest.New(t)
+	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
+
+	err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
+		return history.New().RecordState(ctx, tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := rowsOf(t, pool, target.UUID)
+	if len(got) != 1 {
+		t.Fatalf("rows = %d, want 1", len(got))
+	}
+	r := got[0]
+	if r.category != "lifecycle" || r.from == nil || *r.from != "ready" || r.to != "deleted" || r.result != "success" ||
+		r.actorType == nil || *r.actorType != "user" || r.actorID == nil || *r.actorID != user.UUID() {
 		t.Errorf("row = %+v", r)
 	}
 }
@@ -69,7 +92,7 @@ func TestRecordDesiredStateWithoutAPrincipalHasNoActor(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredDeleted, To: lifecycle.DesiredPurged})
+		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +109,7 @@ func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	errStop := context.Canceled
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredReady, To: lifecycle.DesiredDeleted}); err != nil {
+		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged}); err != nil {
 			return err
 		}
 		return errStop

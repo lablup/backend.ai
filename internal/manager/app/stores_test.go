@@ -79,7 +79,7 @@ func TestAPIPutsTheWritePositionsOfThePrincipalInTheContext(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	var domainID uuid.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, desired_state, state) VALUES ('home', 'ready', 'ready') RETURNING id`).Scan(&domainID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id`).Scan(&domainID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)

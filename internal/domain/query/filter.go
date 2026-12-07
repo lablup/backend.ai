@@ -43,3 +43,12 @@ type TimeFilter struct {
 	Equals    *time.Time `json:"equals,omitempty"`
 	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
+
+// EnumFilter matches a column that holds a value of an enum. Operators that are set apply
+// together. In and NotIn hold at least one value when set.
+type EnumFilter[T comparable] struct {
+	Equals    *T  `json:"equals,omitempty"`
+	In        []T `json:"in,omitempty"`
+	NotEquals *T  `json:"not_equals,omitempty"`
+	NotIn     []T `json:"not_in,omitempty"`
+}

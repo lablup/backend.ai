@@ -18,19 +18,13 @@ import (
 
 // Defines values for DomainDesiredState.
 const (
-	DomainDesiredStateDeleted DomainDesiredState = "deleted"
-	DomainDesiredStatePurged  DomainDesiredState = "purged"
-	DomainDesiredStateReady   DomainDesiredState = "ready"
+	Purged DomainDesiredState = "purged"
 )
 
 // Valid indicates whether the value is a known member of the DomainDesiredState enum.
 func (e DomainDesiredState) Valid() bool {
 	switch e {
-	case DomainDesiredStateDeleted:
-		return true
-	case DomainDesiredStatePurged:
-		return true
-	case DomainDesiredStateReady:
+	case Purged:
 		return true
 	default:
 		return false
@@ -39,19 +33,19 @@ func (e DomainDesiredState) Valid() bool {
 
 // Defines values for DomainState.
 const (
-	DomainStateDeleted DomainState = "deleted"
-	DomainStatePurging DomainState = "purging"
-	DomainStateReady   DomainState = "ready"
+	Deleted DomainState = "deleted"
+	Purging DomainState = "purging"
+	Ready   DomainState = "ready"
 )
 
 // Valid indicates whether the value is a known member of the DomainState enum.
 func (e DomainState) Valid() bool {
 	switch e {
-	case DomainStateDeleted:
+	case Deleted:
 		return true
-	case DomainStatePurging:
+	case Purging:
 		return true
-	case DomainStateReady:
+	case Ready:
 		return true
 	default:
 		return false
@@ -97,8 +91,8 @@ type AdminDomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include, at least one. Without it only ready domains match.
-	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+	// DesiredState Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DomainDesiredStateEnumFilter `json:"desired_state,omitempty"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
@@ -111,6 +105,9 @@ type AdminDomainFilter struct {
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
 	Name *StringFilter `json:"name,omitempty"`
+
+	// State Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DomainStateEnumFilter `json:"state,omitempty"`
 
 	// UpdatedAt Filter for datetime fields supporting range and equality operations.
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
@@ -163,8 +160,8 @@ type Domain struct {
 	// Description Description of the domain.
 	Description *string `json:"description"`
 
-	// DesiredState The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
-	DesiredState DomainDesiredState `json:"desired_state"`
+	// DesiredState The purge request the worker handles. Absent while there is none.
+	DesiredState *DomainDesiredState `json:"desired_state"`
 
 	// Id UUID of the domain.
 	Id openapi_types.UUID `json:"id"`
@@ -175,17 +172,32 @@ type Domain struct {
 	// Name Domain name, unique across the system.
 	Name string `json:"name"`
 
-	// State The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).
+	// State The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
 	State DomainState `json:"state"`
 
 	// UpdatedAt Time the domain was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// DomainDesiredState The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).
+// DomainDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
 type DomainDesiredState string
 
-// DomainFilter Filter on the fields of a domain. The conditions that are set apply together. Without desired_state only ready domains match.
+// DomainDesiredStateEnumFilter Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DomainDesiredStateEnumFilter struct {
+	// Equals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	Equals *DomainDesiredState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DomainDesiredState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	NotEquals *DomainDesiredState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DomainDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// DomainFilter Filter on the fields of a domain. The conditions that are set apply together. Without a condition on state, a search returns the domains with state ready only.
 type DomainFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
@@ -197,8 +209,8 @@ type DomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include, at least one. Without it only ready domains match.
-	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+	// DesiredState Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DomainDesiredStateEnumFilter `json:"desired_state,omitempty"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
@@ -211,6 +223,9 @@ type DomainFilter struct {
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
 	Name *StringFilter `json:"name,omitempty"`
+
+	// State Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DomainStateEnumFilter `json:"state,omitempty"`
 
 	// UpdatedAt Filter for datetime fields supporting range and equality operations.
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
@@ -236,8 +251,23 @@ type DomainPage struct {
 	TotalCount int `json:"total_count"`
 }
 
-// DomainState The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).
+// DomainState The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
 type DomainState string
+
+// DomainStateEnumFilter Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DomainStateEnumFilter struct {
+	// Equals The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
+	Equals *DomainState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DomainState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
+	NotEquals *DomainState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DomainState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // FieldError An input field that broke a rule.
 type FieldError struct {
@@ -274,7 +304,7 @@ type PartialBulkDomainPayload struct {
 	// Failed The domains not processed, each with the reason.
 	Failed []PartialBulkFailure `json:"failed"`
 
-	// Successes The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
+	// Successes The domains processed, as they stand after the request. After a soft delete state is deleted, and after a purge request desired_state is purged and state is purging while the cleanup runs.
 	Successes []Domain `json:"successes"`
 }
 
@@ -460,7 +490,7 @@ type ServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
-	// PartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
+	// PartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose state is ready is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	PartialBulkPurgeDomain(w http.ResponseWriter, r *http.Request)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -478,13 +508,13 @@ type ServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
-	// DeleteDomain Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+	// DeleteDomain Soft delete a domain. The request sets state to deleted.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 	// PurgeDomain Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
 	// (POST /v2/domains/{domain_id}/purge)
 	PurgeDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
-	// RestoreDomain Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
+	// RestoreDomain Restore a soft deleted domain. The request sets state to ready.
 	// (POST /v2/domains/{domain_id}/restore)
 	RestoreDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 }
@@ -1448,7 +1478,7 @@ type StrictServerInterface interface {
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
-	// PartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
+	// PartialBulkPurgeDomain Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose state is ready is in failed with a conflict.
 	// (POST /v2/domains/partial-bulk-purge)
 	PartialBulkPurgeDomain(ctx context.Context, request PartialBulkPurgeDomainRequestObject) (PartialBulkPurgeDomainResponseObject, error)
 	// PartialBulkRestoreDomain Restore several soft deleted domains. Each item is answered for separately.
@@ -1466,13 +1496,13 @@ type StrictServerInterface interface {
 	// UpdateDomain Update a domain. A field left out stays as it is.
 	// (PATCH /v2/domains/{domain_id})
 	UpdateDomain(ctx context.Context, request UpdateDomainRequestObject) (UpdateDomainResponseObject, error)
-	// DeleteDomain Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+	// DeleteDomain Soft delete a domain. The request sets state to deleted.
 	// (POST /v2/domains/{domain_id}/delete)
 	DeleteDomain(ctx context.Context, request DeleteDomainRequestObject) (DeleteDomainResponseObject, error)
 	// PurgeDomain Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
 	// (POST /v2/domains/{domain_id}/purge)
 	PurgeDomain(ctx context.Context, request PurgeDomainRequestObject) (PurgeDomainResponseObject, error)
-	// RestoreDomain Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
+	// RestoreDomain Restore a soft deleted domain. The request sets state to ready.
 	// (POST /v2/domains/{domain_id}/restore)
 	RestoreDomain(ctx context.Context, request RestoreDomainRequestObject) (RestoreDomainResponseObject, error)
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
@@ -15,8 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
-// AdminSearch searches the domains of the whole table (superadmin). It adds no condition
-// of its own: a deleted domain is in the result unless the filter names the desired state.
+// AdminSearch searches the domains of the whole table (superadmin). A filter with no
+// state condition, nested ones included, returns the ready domains only.
 // It reads from the standby when the standby replayed the write positions of the request
 // (BEP-1094). A read records no audit entry.
 func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
@@ -29,9 +30,56 @@ func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.R
 			if err != nil {
 				return query.Result[domain.Domain]{}, err
 			}
-			return s.searcher.Admin(ctx, tx, search.Query{Where: s.filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
+			return s.searcher.Admin(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
 		},
 	})
+}
+
+// withDefaultState adds the condition state = ready to a filter that names no state, in
+// the filter or in a filter nested in it.
+func (s *Store) withDefaultState(f domain.Filter) search.Cond {
+	where := s.filterCond(f)
+	if f.HasState() {
+		return where
+	}
+	return search.And(where, search.Eq(schema.DomainsState, string(lifecycle.StateReady)))
+}
+
+// enumCond turns an enum filter on col into a condition. A column that may be NULL
+// (nullable) matches a not condition on its NULL rows too, as NULL is not any value.
+func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
+	eq := func(v T) search.Cond { return search.Eq(col, string(v)) }
+	anyOf := func(vs []T) search.Cond {
+		cs := make([]search.Cond, len(vs))
+		for i, v := range vs {
+			cs[i] = eq(v)
+		}
+		return search.Or(cs...)
+	}
+	not := func(c search.Cond) search.Cond {
+		if nullable {
+			return search.Or(search.IsNull(col), search.Not(c))
+		}
+		return search.Not(c)
+	}
+	var cs []search.Cond
+	if f.Equals != nil {
+		cs = append(cs, eq(*f.Equals))
+	}
+	if f.NotEquals != nil {
+		cs = append(cs, not(eq(*f.NotEquals)))
+	}
+	if f.In != nil {
+		cs = append(cs, anyOf(f.In))
+	}
+	if f.NotIn != nil {
+		cs = append(cs, not(anyOf(f.NotIn)))
+	}
+	if len(cs) == 0 {
+		// A filter with no operator is rejected, as an empty string filter is.
+		return search.Or()
+	}
+	return search.And(cs...)
 }
 
 // filterCond turns a filter into a condition: the conditions that are set apply together.
@@ -46,12 +94,11 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 	if f.EntityID != nil {
 		cs = append(cs, idCond(*f.EntityID))
 	}
+	if f.State != nil {
+		cs = append(cs, enumCond(schema.DomainsState, f.State, false))
+	}
 	if f.DesiredState != nil {
-		states := make([]search.Cond, len(f.DesiredState))
-		for i, st := range f.DesiredState {
-			states[i] = search.Eq(schema.DomainsDesiredState, string(st))
-		}
-		cs = append(cs, search.Or(states...))
+		cs = append(cs, enumCond(schema.DomainsDesiredState, f.DesiredState, true))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DomainsCreatedAt, *f.CreatedAt))

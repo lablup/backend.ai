@@ -27,11 +27,19 @@ type Writer struct {
 // New returns a Writer.
 func New() *Writer { return &Writer{q: sqlgen.New()} }
 
-// DesiredStateChange is a change of the desired_state of an entity.
+// DesiredStateChange is a change of the desired_state of an entity. From is
+// lifecycle.NoRequest when the entity had no request.
 type DesiredStateChange struct {
 	Target entity.RuntimeID
 	From   lifecycle.DesiredState
 	To     lifecycle.DesiredState
+}
+
+// StateChange is a change of the state of an entity the API made.
+type StateChange struct {
+	Target entity.RuntimeID
+	From   lifecycle.State
+	To     lifecycle.State
 }
 
 // RecordDesiredState records a change of the desired_state with the user of the context as the
@@ -41,16 +49,38 @@ func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredSta
 	p := sqlgen.InsertDesiredStateChangeParams{
 		TargetType: string(r.Target.Type),
 		TargetID:   r.Target.UUID,
-		FromState:  pgtype.Text{String: string(r.From), Valid: true},
+		FromState:  pgtype.Text{String: string(r.From), Valid: r.From != lifecycle.NoRequest},
 		ToState:    string(r.To),
 	}
-	if principal, ok := rbac.PrincipalFrom(ctx); ok {
-		p.ActorType = pgtype.Text{String: actorUser, Valid: true}
-		p.ActorID = uuid.NullUUID{UUID: principal.UserID.UUID(), Valid: true}
-	}
+	p.ActorType, p.ActorID = actor(ctx)
 	if err := w.q.InsertDesiredStateChange(ctx, tx, p); err != nil {
 		return postgres.TranslateError(
 			fmt.Errorf("record the desired_state change on %s %s: %w", r.Target.Type, r.Target.UUID, err), r.Target.Type, errcode.Update)
 	}
 	return nil
+}
+
+// RecordState records a change of the state the API made (a soft delete or a restore) with
+// the user of the context as the actor. The caller records a change that happened.
+func (w *Writer) RecordState(ctx context.Context, tx pgx.Tx, r StateChange) error {
+	p := sqlgen.InsertStateChangeParams{
+		TargetType: string(r.Target.Type),
+		TargetID:   r.Target.UUID,
+		FromState:  pgtype.Text{String: string(r.From), Valid: true},
+		ToState:    string(r.To),
+	}
+	p.ActorType, p.ActorID = actor(ctx)
+	if err := w.q.InsertStateChange(ctx, tx, p); err != nil {
+		return postgres.TranslateError(
+			fmt.Errorf("record the state change on %s %s: %w", r.Target.Type, r.Target.UUID, err), r.Target.Type, errcode.Update)
+	}
+	return nil
+}
+
+func actor(ctx context.Context) (pgtype.Text, uuid.NullUUID) {
+	principal, ok := rbac.PrincipalFrom(ctx)
+	if !ok {
+		return pgtype.Text{}, uuid.NullUUID{}
+	}
+	return pgtype.Text{String: actorUser, Valid: true}, uuid.NullUUID{UUID: principal.UserID.UUID(), Valid: true}
 }

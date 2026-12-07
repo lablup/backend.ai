@@ -5,101 +5,56 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// DesiredState is the lifetime of an entity the API requested. The API writes it.
+// State is the current state of an entity in the deletion lifecycle. The API changes it
+// between ready and deleted, and the worker moves it to purging.
+type State string
+
+// The states.
+const (
+	StateReady   State = "ready"
+	StateDeleted State = "deleted"
+	StatePurging State = "purging"
+)
+
+// DesiredState is the request the worker handles. NoRequest is the NULL of the column.
 type DesiredState string
 
 // The desired states.
 const (
-	DesiredReady   DesiredState = "ready"
-	DesiredDeleted DesiredState = "deleted"
-	DesiredPurged  DesiredState = "purged"
+	NoRequest     DesiredState = ""
+	DesiredPurged DesiredState = "purged"
 )
 
-// Transition is a change of the lifetime a request asks for: the state it leads to and the
-// permission operation the gate decides.
-type Transition struct {
-	Operation rbac.SingleOp
-	To        DesiredState
-}
-
-// Lifecycle is the table of the transitions of one entity type: for each current state
-// and each desired state, nil when the transition is allowed or the conflict error. A
-// repeated request is allowed and changes nothing.
-type Lifecycle struct {
-	t     entity.Type
-	cells map[DesiredState]map[DesiredState]error
-}
-
-// New returns the table of the entity type t.
-func New(t entity.Type) Lifecycle {
-	c := conflicts{t: t, name: strings.ReplaceAll(string(t), "_", " ")}
-	return Lifecycle{t: t, cells: map[DesiredState]map[DesiredState]error{
-		DesiredReady:   fromReady(c),
-		DesiredDeleted: fromDeleted(),
-		DesiredPurged:  fromPurged(c),
-	}}
-}
-
-func fromReady(c conflicts) map[DesiredState]error {
-	return map[DesiredState]error{
-		DesiredReady:   nil,
-		DesiredDeleted: nil,
-		DesiredPurged:  c.purge("purge needs a soft deleted " + c.name + "; the " + c.name + " is ready"),
-	}
-}
-
-func fromDeleted() map[DesiredState]error {
-	return map[DesiredState]error{
-		DesiredReady:   nil,
-		DesiredDeleted: nil,
-		DesiredPurged:  nil,
-	}
-}
-
-func fromPurged(c conflicts) map[DesiredState]error {
-	return map[DesiredState]error{
-		DesiredReady:   c.restore("the " + c.name + " is purged and cannot be restored"),
-		DesiredDeleted: c.softDelete("the " + c.name + " is purged"),
-		DesiredPurged:  nil,
-	}
-}
-
-// Move returns nil when an entity in the state cur may move to the state to, and the
-// conflict of the table otherwise. A state the table does not know is an internal error.
-func (l Lifecycle) Move(cur, to DesiredState) error {
-	row, ok := l.cells[cur]
-	if !ok {
-		return l.unknown("unknown current state " + string(cur))
-	}
-	err, ok := row[to]
-	if !ok {
-		return l.unknown("unknown desired state " + string(to))
-	}
-	return err
-}
-
-func (l Lifecycle) unknown(msg string) error {
-	return errcode.NewEntity(l.t, errcode.Update, errcode.Internal).WithMsg(msg)
-}
-
-// conflicts builds the conflict of a cell. The errcode operation is the one of the
-// desired state the cell leads to.
-type conflicts struct {
+// Conflicts builds the conflicts a request answers on an entity whose purge is requested
+// or whose state does not accept it.
+type Conflicts struct {
 	t    entity.Type
 	name string
 }
 
-func (c conflicts) restore(msg string) error {
-	return errcode.NewEntity(c.t, errcode.Restore, errcode.Conflict).WithMsg(msg)
+// New returns the conflicts of the entity type t.
+func New(t entity.Type) Conflicts {
+	return Conflicts{t: t, name: strings.ReplaceAll(string(t), "_", " ")}
 }
 
-func (c conflicts) softDelete(msg string) error {
-	return errcode.NewEntity(c.t, errcode.SoftDelete, errcode.Conflict).WithMsg(msg)
+// Update is the conflict of an update of an entity that is purged.
+func (c Conflicts) Update() error {
+	return errcode.NewEntity(c.t, errcode.Update, errcode.Conflict).WithMsg("the " + c.name + " is purged")
 }
 
-func (c conflicts) purge(msg string) error {
-	return errcode.NewEntity(c.t, errcode.Purge, errcode.Conflict).WithMsg(msg)
+// SoftDelete is the conflict of a soft delete of an entity that is purged.
+func (c Conflicts) SoftDelete() error {
+	return errcode.NewEntity(c.t, errcode.SoftDelete, errcode.Conflict).WithMsg("the " + c.name + " is purged")
+}
+
+// Restore is the conflict of a restore of an entity that is purged.
+func (c Conflicts) Restore() error {
+	return errcode.NewEntity(c.t, errcode.Restore, errcode.Conflict).WithMsg("the " + c.name + " is purged and cannot be restored")
+}
+
+// Purge is the conflict of a purge request on an entity that is not soft deleted.
+func (c Conflicts) Purge() error {
+	return errcode.NewEntity(c.t, errcode.Purge, errcode.Conflict).WithMsg("purge needs a soft deleted " + c.name)
 }

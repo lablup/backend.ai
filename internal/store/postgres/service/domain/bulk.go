@@ -7,7 +7,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
@@ -39,20 +38,20 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem
 
 // PartialBulkSoftDelete requests the soft delete of each domain of ids.
 func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, domain.SoftDeleteTransition(), domain.PartialBulkSoftDeleteOperation())
+	return s.bulkMove(ctx, ids, s.softDelete, domain.PartialBulkSoftDeleteOperation())
 }
 
 // PartialBulkRestore requests the restore of each domain of ids.
 func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, domain.RestoreTransition(), domain.PartialBulkRestoreOperation())
+	return s.bulkMove(ctx, ids, s.restore, domain.PartialBulkRestoreOperation())
 }
 
 // PartialBulkPurge requests the permanent deletion of each domain of ids.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, domain.PurgeTransition(), domain.PartialBulkPurgeOperation())
+	return s.bulkMove(ctx, ids, s.purgeRequest, domain.PartialBulkPurgeOperation())
 }
 
-func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {
+func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error), op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {
 	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
 		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
@@ -60,7 +59,7 @@ func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle
 		Op:  op,
 		IDs: ids,
 		Apply: func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-			return s.move(ctx, tx, id, t)
+			return run(ctx, tx, id)
 		},
 	})
 }

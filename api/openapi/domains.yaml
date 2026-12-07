@@ -76,7 +76,10 @@ components:
           nullable: true
           type: string
         desired_state:
-          $ref: '#/components/schemas/DomainDesiredState'
+          allOf:
+          - $ref: '#/components/schemas/DomainDesiredState'
+          description: The purge request the worker handles. Absent while there is none.
+          nullable: true
         id:
           description: UUID of the domain.
           format: uuid
@@ -97,46 +100,86 @@ components:
       - id
       - name
       - is_default
-      - desired_state
       - state
       - created_at
       - updated_at
       type: object
     DomainDesiredState:
-      description: 'The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested,
-        finished by the worker).'
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
       enum:
-      - ready
-      - deleted
       - purged
       type: string
-    DomainState:
-      description: 'The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when
-        node returns nothing).'
-      enum:
-      - ready
-      - deleted
-      - purging
-      type: string
-    DomainFilter:
-      description: Filter on the fields of a domain. The conditions that are set apply together. Without desired_state only ready domains match.
+    DomainDesiredStateEnumFilter:
+      description: 'Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
       properties:
-        created_at:
-          $ref: '#/components/schemas/DateTimeFilter'
-        description:
-          $ref: '#/components/schemas/StringFilter'
-        desired_state:
-          description: Desired states to include, at least one. Without it only ready domains match.
+        equals:
+          $ref: '#/components/schemas/DomainDesiredState'
+        in:
+          description: At least one value.
           items:
             $ref: '#/components/schemas/DomainDesiredState'
           minItems: 1
           type: array
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/DomainDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    DomainState:
+      description: 'The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the
+        domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.'
+      enum:
+      - ready
+      - deleted
+      - purging
+      type: string
+    DomainStateEnumFilter:
+      description: 'Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DomainState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/DomainState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    DomainFilter:
+      description: Filter on the fields of a domain. The conditions that are set apply together. Without a condition on state, a search returns the domains with state ready only.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        description:
+          $ref: '#/components/schemas/StringFilter'
+        desired_state:
+          $ref: '#/components/schemas/DomainDesiredStateEnumFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/DomainStateEnumFilter'
         updated_at:
           $ref: '#/components/schemas/DateTimeFilter'
       type: object
@@ -197,7 +240,7 @@ components:
             $ref: '#/components/schemas/PartialBulkFailure'
           type: array
         successes:
-          description: The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
+          description: The domains processed, as they stand after the request. After a soft delete state is deleted, and after a purge request desired_state is purged and state is purging while the cleanup runs.
           items:
             $ref: '#/components/schemas/Domain'
           type: array
@@ -357,7 +400,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is ready is in failed. The status is 202 even when some
+          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose state is ready is in failed. The status is 202 even when some
             or all failed, so check failed.
         '400':
           content:
@@ -371,7 +414,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is not a superadmin.
-      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose state is ready is in failed with a conflict.
       tags: *id001
   /v2/domains/partial-bulk-restore:
     post:
@@ -525,7 +568,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is taken, or the desired_state of the domain is purged.
+          description: The name is taken, or the purge of the domain is requested or under way.
       summary: Update a domain. A field left out stays as it is.
       tags: *id001
   /v2/domains/{domain_id}/delete:
@@ -539,7 +582,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state deleted.
+          description: The domain with state deleted.
         '403':
           content:
             application/problem+json:
@@ -557,8 +600,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is purged.
-      summary: Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+          description: The purge of the domain is requested or under way.
+      summary: Soft delete a domain. The request sets state to deleted.
       tags: *id001
   /v2/domains/{domain_id}/purge:
     post:
@@ -589,7 +632,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is ready.
+          description: The state of the domain is not deleted.
       summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags: *id001
   /v2/domains/{domain_id}/restore:
@@ -603,7 +646,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state ready.
+          description: The domain with state ready.
         '403':
           content:
             application/problem+json:
@@ -621,6 +664,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is purged.
-      summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
+          description: The purge of the domain is requested or under way.
+      summary: Restore a soft deleted domain. The request sets state to ready.
       tags: *id001

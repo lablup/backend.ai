@@ -23,11 +23,11 @@ type Domain implements Node {
   """
   isDefault: Boolean!
   """
-  What the API recorded as the wanted lifetime of the domain. Read only.
+  The purge request the worker handles. `null` while there is none. Read only.
   """
-  desiredState: DomainDesiredState!
+  desiredState: DomainDesiredState
   """
-  The progress the worker recorded, following `desiredState`. Read only.
+  The state of the domain: a soft delete and a restore change it between `READY` and `DELETED`, and the worker sets `PURGING`. Read only.
   """
   state: DomainState!
   """
@@ -41,16 +41,14 @@ type Domain implements Node {
 }
 
 """
-Added in 27.01.0. The wanted lifetime of a domain: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGED` (permanent deletion requested, finished by the worker).
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
 """
 enum DomainDesiredState {
-  READY
-  DELETED
   PURGED
 }
 
 """
-Added in 27.01.0. The progress of a domain, written by the worker: `READY`, `DELETED` or `PURGING` (cleanup in progress; the domain is gone when `node` returns nothing).
+Added in 27.01.0. The state of a domain: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGING` (cleanup in progress, set by the worker; the domain is gone when `node` returns nothing).
 """
 enum DomainState {
   READY
@@ -73,16 +71,49 @@ type DomainPage {
 }
 
 """
-Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without `desiredState` only `READY` domains match.
+Added in 27.01.0. Filter for `DomainDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DomainDesiredStateEnumFilter {
+  equals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  in: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `DomainState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DomainStateEnumFilter {
+  equals: DomainState = null
+  """
+  At least one value.
+  """
+  in: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without a condition on `state`, a search returns the domains with `state` `READY` only.
 """
 input DomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
   """
-  Desired states to include, at least one. Without it only `READY` domains match.
+  Without a condition on `state`, only the domains with `state` `READY` are returned.
   """
-  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -94,10 +125,11 @@ input AdminDomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
   """
-  Desired states to include, at least one. Without it only `READY` domains match.
+  Without a condition on `state`, only the domains with `state` `READY` are returned.
   """
-  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -210,7 +242,7 @@ Added in 27.01.0. Result of a partial bulk operation on domains. A domain that c
 """
 type PartialBulkDomainPayload {
   """
-  The domains processed, as they stand after the request. After a purge request `desiredState` is `PURGED`, and `state` is `PURGING` while the cleanup runs.
+  The domains processed, as they stand after the request. After a soft delete `state` is `DELETED`, and after a purge request `desiredState` is `PURGED` and `state` is `PURGING` while the cleanup runs.
   """
   successes: [Domain!]!
   """
@@ -236,19 +268,19 @@ type Mutation {
   """
   adminCreateDomain(input: CreateDomainInput!): Domain!
   """
-  Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose `desiredState` is `PURGED` answers a conflict.
+  Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose purge is requested or under way answers a conflict.
   """
   updateDomain(id: UUID!, input: UpdateDomainInput!): Domain!
   """
-  Added in 27.01.0. Soft delete a domain. The request sets `desiredState` to `DELETED` and the worker changes `state` after it. A domain whose `desiredState` is `PURGED` answers a conflict.
+  Added in 27.01.0. Soft delete a domain. The request sets `state` to `DELETED`. A domain whose purge is requested or under way answers a conflict.
   """
   deleteDomain(id: UUID!): Domain!
   """
-  Added in 27.01.0. Restore a soft deleted domain. The request sets `desiredState` to `READY` and the worker changes `state` after it. A domain whose `desiredState` is `PURGED` answers a conflict.
+  Added in 27.01.0. Restore a soft deleted domain. The request sets `state` to `READY`. A domain whose purge is requested or under way answers a conflict.
   """
   restoreDomain(id: UUID!): Domain!
   """
-  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. A domain whose `desiredState` is `READY` answers a conflict, and sending it again to a domain whose `desiredState` is `PURGED` returns the same domain. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
+  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. A domain whose `state` is not `DELETED` answers a conflict, and sending it again to a domain whose `desiredState` is `PURGED` returns the same domain. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
   """
   purgeDomain(id: UUID!): Domain!
   """
@@ -264,7 +296,7 @@ type Mutation {
   """
   partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
   """
-  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `purgeDomain`, the request does not wait for the worker, and a domain whose `desiredState` is `READY` is in `failed` with a conflict.
+  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `purgeDomain`, the request does not wait for the worker, and a domain whose `state` is `READY` is in `failed` with a conflict.
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
 }

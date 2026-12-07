@@ -24,37 +24,38 @@ func wantCode(t *testing.T, err error, code string) {
 	}
 }
 
-func TestTransitions(t *testing.T) {
-	cases := []struct {
-		name string
-		got  lifecycle.Transition
-		to   lifecycle.DesiredState
-		op   rbac.SingleOp
-	}{
-		{"soft delete", domain.SoftDeleteTransition(), lifecycle.DesiredDeleted, domain.SoftDeleteOperation()},
-		{"restore", domain.RestoreTransition(), lifecycle.DesiredReady, domain.RestoreOperation()},
-		{"purge", domain.PurgeTransition(), lifecycle.DesiredPurged, domain.PurgeOperation()},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if c.got.To != c.to || c.got.Operation != c.op {
-				t.Errorf("transition = %+v, want to %s and operation %s", c.got, c.to, c.op.ActionName)
-			}
-		})
-	}
-}
-
-func TestLifecycleNamesTheDomain(t *testing.T) {
-	wantCode(t, domain.Lifecycle().Move(lifecycle.DesiredPurged, lifecycle.DesiredReady), "domain_restore_conflict")
+func TestConflictsNameTheDomain(t *testing.T) {
+	c := domain.Conflicts()
+	wantCode(t, c.Restore(), "domain_restore_conflict")
+	wantCode(t, c.SoftDelete(), "domain_soft-delete_conflict")
+	wantCode(t, c.Purge(), "domain_purge_conflict")
 }
 
 func TestCheckUpdatable(t *testing.T) {
-	for _, s := range []lifecycle.DesiredState{lifecycle.DesiredReady, lifecycle.DesiredDeleted} {
-		if err := domain.CheckUpdatable(s); err != nil {
-			t.Errorf("%s: %v", s, err)
-		}
+	cases := []struct {
+		name    string
+		state   lifecycle.State
+		desired lifecycle.DesiredState
+		code    string
+	}{
+		{"ready", lifecycle.StateReady, lifecycle.NoRequest, ""},
+		{"deleted", lifecycle.StateDeleted, lifecycle.NoRequest, ""},
+		{"purge requested", lifecycle.StateDeleted, lifecycle.DesiredPurged, "domain_update_conflict"},
+		{"purging", lifecycle.StatePurging, lifecycle.DesiredPurged, "domain_update_conflict"},
+		{"purging without a request", lifecycle.StatePurging, lifecycle.NoRequest, "domain_update_conflict"},
 	}
-	wantCode(t, domain.CheckUpdatable(lifecycle.DesiredPurged), "domain_update_conflict")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := domain.CheckUpdatable(c.state, c.desired)
+			if c.code == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			wantCode(t, err, c.code)
+		})
+	}
 }
 
 func TestCreateInput(t *testing.T) {
@@ -88,8 +89,8 @@ func TestCreateRowFillsTheColumnsTheAPIDoesNotTake(t *testing.T) {
 	if row.Name != "team" || row.Description == nil || *row.Description != "d" {
 		t.Errorf("row = %+v", row)
 	}
-	if row.DesiredState != lifecycle.DesiredReady || row.State != domain.StateReady {
-		t.Errorf("a new domain is %s and %s", row.DesiredState, row.State)
+	if row.State != lifecycle.StateReady {
+		t.Errorf("a new domain is %s", row.State)
 	}
 }
 

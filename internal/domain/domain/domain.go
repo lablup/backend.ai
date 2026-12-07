@@ -7,24 +7,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 )
 
-// State is the progress of a domain the worker recorded, following the desired state.
-type State string
-
-// The states.
-const (
-	StateReady   State = "ready"
-	StateDeleted State = "deleted"
-	StatePurging State = "purging"
-)
-
 // Domain is a domain as the layers exchange it.
 type Domain struct {
-	ID           entity.DomainID
-	Name         entity.DomainName
-	Description  *string
-	IsDefault    bool
+	ID          entity.DomainID
+	Name        entity.DomainName
+	Description *string
+	IsDefault   bool
+	// State is ready or deleted, which the API changes, or purging, which the worker sets.
+	State lifecycle.State
+	// DesiredState is the purge request, lifecycle.NoRequest while there is none.
 	DesiredState lifecycle.DesiredState
-	State        State
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

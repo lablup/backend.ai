@@ -89,8 +89,8 @@ func toDomain(r sqlgen.GetDomainRow) domain.Domain {
 		ID:           r.ID,
 		Name:         r.Name,
 		IsDefault:    r.IsDefault,
-		DesiredState: lifecycle.DesiredState(r.DesiredState),
-		State:        domain.State(r.State),
+		DesiredState: lifecycle.DesiredState(r.DesiredState.String),
+		State:        lifecycle.State(r.State),
 		CreatedAt:    r.CreatedAt.Time,
 		UpdatedAt:    r.UpdatedAt.Time,
 	}
@@ -111,11 +111,14 @@ func searchColumns() []schema.AnyCol {
 
 func scanRow(r search.Row) (domain.Domain, error) {
 	var d domain.Domain
-	var desired, state string
+	var desired *string
+	var state string
 	if err := r.Scan(&d.ID, &d.Name, &d.Description, &d.IsDefault, &desired, &state, &d.CreatedAt, &d.UpdatedAt); err != nil {
 		return domain.Domain{}, err
 	}
-	d.DesiredState = lifecycle.DesiredState(desired)
-	d.State = domain.State(state)
+	if desired != nil {
+		d.DesiredState = lifecycle.DesiredState(*desired)
+	}
+	d.State = lifecycle.State(state)
 	return d, nil
 }

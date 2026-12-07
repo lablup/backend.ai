@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
@@ -47,25 +46,25 @@ type bulkCall func(*env, context.Context, []entity.DomainID) (query.Partial[enti
 func bulkCalls() map[string]struct {
 	call bulkCall
 	// the desired state an item must have to succeed, and the one it has afterwards
-	from, to lifecycle.DesiredState
+	from, to life
 	code     string
 	action   string
 } {
 	return map[string]struct {
 		call     bulkCall
-		from, to lifecycle.DesiredState
+		from, to life
 		code     string
 		action   string
 	}{
 		"soft delete": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkSoftDelete(c, ids)
-		}, lifecycle.DesiredReady, lifecycle.DesiredDeleted, "soft-delete", "partial_bulk_delete_domains"},
+		}, lifeReady, lifeDeleted, "soft-delete", "partial_bulk_delete_domains"},
 		"restore": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkRestore(c, ids)
-		}, lifecycle.DesiredDeleted, lifecycle.DesiredReady, "restore", "partial_bulk_restore_domains"},
+		}, lifeDeleted, lifeReady, "restore", "partial_bulk_restore_domains"},
 		"purge": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkPurge(c, ids)
-		}, lifecycle.DesiredDeleted, lifecycle.DesiredPurged, "purge", "partial_bulk_purge_domains"},
+		}, lifeDeleted, lifePurged, "purge", "partial_bulk_purge_domains"},
 	}
 }
 
@@ -76,17 +75,17 @@ func TestPartialBulkRequests(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			ok1, ok2 := e.create(t, "ok1"), e.create(t, "ok2")
-			e.setDesired(t, ok1.ID, c.from)
-			e.setDesired(t, ok2.ID, c.from)
-			// The state the request refuses: a purged domain, or for a purge a ready one.
+			e.setLife(t, ok1.ID, c.from)
+			e.setLife(t, ok2.ID, c.from)
+			// The state the request refuses: a purge requested domain, or for a purge a ready one.
 			refused := e.create(t, "refused")
-			if c.to == lifecycle.DesiredPurged {
-				e.setDesired(t, refused.ID, lifecycle.DesiredReady)
+			if c.to == lifePurged {
+				e.setLife(t, refused.ID, lifeReady)
 			} else {
-				e.setDesired(t, refused.ID, lifecycle.DesiredPurged)
+				e.setLife(t, refused.ID, lifePurged)
 			}
 			same := e.create(t, "same")
-			e.setDesired(t, same.ID, c.to)
+			e.setLife(t, same.ID, c.to)
 			missing := newID()
 			histBefore := e.count(t, `SELECT count(*) FROM transition_history`)
 			auditBefore := len(e.audits(t))
@@ -99,8 +98,8 @@ func TestPartialBulkRequests(t *testing.T) {
 				t.Errorf("successes = %v, want %v", got, want)
 			}
 			for _, d := range res.Successes {
-				if d.DesiredState != c.to {
-					t.Errorf("%s is %s, want %s", d.Name, d.DesiredState, c.to)
+				if lifeOf(d) != c.to {
+					t.Errorf("%s is %s, want %s", d.Name, lifeOf(d), c.to)
 				}
 			}
 			codes := failureCodes(t, res)
@@ -112,8 +111,8 @@ func TestPartialBulkRequests(t *testing.T) {
 			}
 
 			for _, d := range []domain.Domain{ok1, ok2} {
-				if st := e.stored(t, d.ID); st.desired != string(c.to) {
-					t.Errorf("%s stored desired_state = %s", d.Name, st.desired)
+				if st := e.stored(t, d.ID); st.life() != c.to {
+					t.Errorf("%s stored as %s", d.Name, st.life())
 				}
 			}
 			// Only the two changed rows have a request row.
@@ -147,7 +146,7 @@ func TestPartialBulkUpdateKeepsTheOtherItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone := e.create(t, "gone")
-	e.setDesired(t, gone.ID, lifecycle.DesiredPurged)
+	e.setLife(t, gone.ID, lifePurged)
 	missing, nullName := newID(), newID()
 	auditBefore := len(e.audits(t))
 
@@ -210,7 +209,7 @@ func TestPartialBulkUpdateKeepsTheOtherItems(t *testing.T) {
 func TestPartialBulkRefusedByTheGate(t *testing.T) {
 	e := newEnv(t)
 	a, b := e.create(t, "a"), e.create(t, "b")
-	e.setDesired(t, b.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, b.ID, lifeDeleted)
 	auditBefore := len(e.audits(t))
 	histBefore := e.count(t, `SELECT count(*) FROM transition_history`)
 
@@ -253,10 +252,10 @@ func TestPartialBulkRefusedByTheGate(t *testing.T) {
 			n += 2
 		})
 	}
-	if st := e.stored(t, a.ID); st.desired != "ready" {
+	if st := e.stored(t, a.ID); st.life() != lifeReady {
 		t.Errorf("a = %+v", st)
 	}
-	if st := e.stored(t, b.ID); st.desired != "deleted" {
+	if st := e.stored(t, b.ID); st.life() != lifeDeleted {
 		t.Errorf("b = %+v", st)
 	}
 	if got := e.count(t, `SELECT count(*) FROM transition_history`); got != histBefore {
@@ -278,7 +277,7 @@ func TestPartialBulkWithoutAPrincipalIsAnError(t *testing.T) {
 	a := e.create(t, "a")
 	_, err := e.store.PartialBulkSoftDelete(context.Background(), []entity.DomainID{a.ID})
 	wantCode(t, err, "domain_soft-delete_unauthorized")
-	if st := e.stored(t, a.ID); st.desired != "ready" {
+	if st := e.stored(t, a.ID); st.life() != lifeReady {
 		t.Errorf("a = %+v", st)
 	}
 }
