@@ -314,7 +314,7 @@ components:
           maxItems: 100
           type: array
           x-oapi-codegen-extra-tags:
-            validate: max=100,unique
+            validate: required,max=100,unique
       required:
       - registry_ids
       type: object

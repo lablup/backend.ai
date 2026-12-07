@@ -455,7 +455,7 @@ type UUIDFilter struct {
 // UpdateDomainContainerRegistryRelationsInput defines model for UpdateDomainContainerRegistryRelationsInput.
 type UpdateDomainContainerRegistryRelationsInput struct {
 	// RegistryIds UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
-	RegistryIds []openapi_types.UUID `json:"registry_ids" validate:"max=100,unique"`
+	RegistryIds []openapi_types.UUID `json:"registry_ids" validate:"required,max=100,unique"`
 }
 
 // UpdateDomainContainerRegistryRelationsPayload The container registries the update related and unrelated. A registry that was related before and stays is in neither list.

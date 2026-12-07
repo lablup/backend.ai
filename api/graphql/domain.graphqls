@@ -176,7 +176,7 @@ input UpdateDomainContainerRegistryRelationsInput {
   """
   UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
   """
-  registryIds: [UUID!]! @goTag(key: "validate", value: "max=100,unique")
+  registryIds: [UUID!]! @goTag(key: "validate", value: "required,max=100,unique")
 }
 
 """
