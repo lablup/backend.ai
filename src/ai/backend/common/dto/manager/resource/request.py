@@ -20,7 +20,14 @@ class CheckPresetsRequest(BaseRequestModel):
     """Request body for checking resource presets allocatability."""
 
     scaling_group: str | None = Field(default=None, description="Scaling group name")
-    group: str | None = Field(default=None, description="Project name in the caller's domain")
+    group: str | None = Field(
+        default=None,
+        deprecated=True,
+        description=(
+            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. "
+            "Project name in the caller's domain"
+        ),
+    )
     project_id: ProjectID | None = Field(
         default=None,
         description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",

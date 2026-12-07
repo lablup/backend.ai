@@ -116,7 +116,11 @@ class CheckPresetsRequest(BaseRequestModel):
     )
     group: str | None = Field(
         default=None,
-        description="Project name in the caller's domain to check resource limits against.",
+        deprecated=True,
+        description=(
+            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. "
+            "Project name in the caller's domain to check resource limits against."
+        ),
     )
     project_id: ProjectID | None = Field(
         default=None,
