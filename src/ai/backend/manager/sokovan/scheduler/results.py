@@ -63,6 +63,18 @@ class ScheduleResult:
         return len(self.scheduled_session_ids)
 
 
+@dataclass(frozen=True)
+class SessionStartFailure:
+    session_id: SessionId
+    error: BaseException
+
+
+@dataclass(frozen=True)
+class SessionStartResult:
+    started_session_ids: list[SessionId]
+    failures: list[SessionStartFailure]
+
+
 # ============================================================================
 # New types for coordinator-handler pattern (DeploymentCoordinator style)
 # ============================================================================
