@@ -44,7 +44,7 @@ func siblingGroups() []string {
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.
 func sharedDomain() []string {
-	return []string{"entity", "query", "patch", "errcode", "rbac"}
+	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle"}
 }
 
 // entityRef names the entity package a path is in: the group directory and the entity name.
