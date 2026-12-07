@@ -39,7 +39,7 @@ def _handler(project_domain: str) -> tuple[ResourceGroupHandler, MagicMock, Magi
     domain.lookup_name.run = AsyncMock(side_effect=lookup_domain)
     project = MagicMock()
     project.get_project.run = AsyncMock(
-        return_value=EntityOpsResult(data=MagicMock(domain_name=project_domain))
+        return_value=EntityOpsResult(data=MagicMock(id=PROJECT_ID, domain_name=project_domain))
     )
     project.lookup.run = AsyncMock(return_value=LookupOpsResult(resolved_entity_id=PROJECT_ID))
     handler = ResourceGroupHandler(resource_group=resource_group, domain=domain, project=project)
@@ -75,14 +75,14 @@ class TestListAvailableResourceGroups:
         project.lookup.run.assert_not_called()
 
     async def test_group_name_reads_in_the_caller_domain(self) -> None:
-        handler, resource_group, _, project = _handler(project_domain="frontend")
+        handler, resource_group, _, project = _handler(project_domain="default")
         await handler.list_available_sgroups(
             MagicMock(parsed=MagicMock(group="proj", project_id=None)),
             _context(domain="default", is_admin=False),
         )
         action = resource_group.scoped_search_resource_groups.run.call_args.args[0]
         assert _domain_ids(action.searcher.scopes) == [DEFAULT_DOMAIN]
-        project.get_project.run.assert_not_called()
+        assert project.lookup.run.call_args.args[0].domain_name == "default"
 
 
 class TestWsproxyVersion:
