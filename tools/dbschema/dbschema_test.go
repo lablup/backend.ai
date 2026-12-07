@@ -95,7 +95,7 @@ func TestRenderCollision(t *testing.T) {
 }
 
 // TestMatchesDatabase checks the parsed tables and columns of the real migrations against
-// the database they create. The type is the name in pg_type, `enum` for an enum, `[]` for an array.
+// the database they create. A partitioned table is a table and its partitions are not. The type is the name in pg_type, `enum` for an enum, `[]` for an array.
 func TestMatchesDatabase(t *testing.T) {
 	pool := dbtest.New(t)
 
@@ -113,7 +113,7 @@ JOIN pg_class c ON c.oid = a.attrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
 JOIN pg_type t ON t.oid = a.atttypid
 JOIN pg_type b ON b.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
-WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'goose_db_version'
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relname <> 'goose_db_version'
   AND a.attnum > 0 AND NOT a.attisdropped`)
 	if err != nil {
 		t.Fatal(err)
