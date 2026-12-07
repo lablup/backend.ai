@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
+	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -24,17 +25,36 @@ const (
 // restMount registers the routes of one REST tag on mux below baseURL.
 type restMount = func(mux *http.ServeMux, baseURL string, v *validate.Validator)
 
-// restMounts lists the REST tags that moved. A tag adds one line:
-//
-//	func(mux *http.ServeMux, baseURL string, v *validate.Validator) { domainsrest.Mount(mux, baseURL, domainService, v) },
-func restMounts() []restMount {
-	return []restMount{}
+// restMounts lists the REST tags that moved, each mounted on the store of its entity. A tag
+// adds one line.
+func restMounts(st stores) []restMount {
+	return []restMount{
+		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+			domainsrest.Mount(mux, baseURL, st.domain, v)
+		},
+	}
 }
 
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
-// moved adds its Ops to the Resolver here.
-func executableSchema() graphql.ExecutableSchema {
-	return gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{}})
+// moved adds its store to the Resolver here.
+func executableSchema(st stores) graphql.ExecutableSchema {
+	return gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{Domains: st.domain}})
+}
+
+// newHandler builds the handler of the server from the stores that are ready: the /api
+// routes behind the middleware, mounted on the root mux.
+func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader) http.Handler {
+	api := apiHandler(apiParts{
+		mounts:    restMounts(st),
+		schema:    executableSchema(st),
+		auth:      auth,
+		validator: validate.New(),
+		positions: positions,
+	})
+	mux := http.NewServeMux()
+	mux.Handle(apiPrefix, api)
+	mux.Handle(apiPrefix+"/", api)
+	return mux
 }
 
 // noAuthenticator rejects every request: the manager has no Authenticator configured.
