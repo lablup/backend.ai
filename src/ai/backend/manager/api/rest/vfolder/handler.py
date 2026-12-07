@@ -464,8 +464,9 @@ class VFolderHandler:
             SearchHostsAction(
                 user_uuid=ctx.user_uuid,
                 domain_name=ctx.user_domain,
-                group_id=params.group_id,
+                project_id=ProjectID(params.group_id) if params.group_id is not None else None,
                 resource_policy=resource_policy,
+                is_superadmin=ctx.is_superadmin,
             )
         )
 

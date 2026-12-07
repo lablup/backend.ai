@@ -193,7 +193,7 @@ class TestListHostsAction:
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
-            group_id=None,
+            project_id=None,
             resource_policy={"max_vfolder_count": 10},
         )
         result = await vfolder_service.list_hosts(action)
@@ -217,7 +217,7 @@ class TestListHostsAction:
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
-            group_id=None,
+            project_id=None,
             resource_policy={},
         )
         result = await vfolder_service.list_hosts(action)
@@ -246,7 +246,7 @@ class TestListHostsAction:
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
-            group_id=None,
+            project_id=None,
             resource_policy={},
         )
         result = await vfolder_service.list_hosts(action)
@@ -274,7 +274,7 @@ class TestListHostsAction:
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
-            group_id=None,
+            project_id=None,
             resource_policy={},
         )
         result = await vfolder_service.list_hosts(action)
@@ -304,7 +304,7 @@ class TestListHostsAction:
         action = SearchHostsAction(
             user_uuid=user_uuid,
             domain_name="default",
-            group_id=None,
+            project_id=None,
             resource_policy={},
         )
         result = await vfolder_service.list_hosts(action)
