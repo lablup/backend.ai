@@ -180,8 +180,13 @@ async def query_userinfo(
         )
         query = (
             sa.select(groups.c.id, groups.c.domain_name)
-            .select_from(groups)
-            .where(domain_condition & (group_match_query) & (groups.c.is_active))
+            .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
+            .where(
+                domain_condition
+                & (group_match_query)
+                & (groups.c.is_active)
+                & (domains.c.is_active)
+            )
         )
         qresult = await conn.execute(query)
         group_row = qresult.first()
@@ -330,8 +335,13 @@ async def query_userinfo_from_session(
         )
         query = (
             sa.select(groups.c.id, groups.c.domain_name)
-            .select_from(groups)
-            .where(domain_condition & (group_match_query) & (groups.c.is_active))
+            .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
+            .where(
+                domain_condition
+                & (group_match_query)
+                & (groups.c.is_active)
+                & (domains.c.is_active)
+            )
         )
         qresult = await db_sess.execute(query)
         group_row = qresult.first()

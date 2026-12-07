@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import pytest
+import sqlalchemy as sa
 
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
@@ -591,6 +592,32 @@ class TestQueryUserinfo:
             )
         assert result.group_id == other_domain_project.project_id
         assert result.domain_name == other_domain_project.domain_name
+
+    async def test_superadmin_project_id_in_an_inactive_domain_is_rejected(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        async with db.begin_session() as sess:
+            await sess.execute(
+                sa.update(DomainRow)
+                .where(DomainRow.name == other_domain_project.domain_name)
+                .values(is_active=False)
+            )
+        with pytest.raises(InvalidAPIParameters, match="Invalid group"):
+            async with db.begin() as conn:
+                await query_userinfo(
+                    conn,
+                    superadmin.user_uuid,
+                    superadmin.access_key,
+                    UserRole.SUPERADMIN,
+                    seed.domain_name,
+                    {"some": "policy"},
+                    seed.domain_name,
+                    other_domain_project.project_id,
+                )
 
     async def test_superadmin_project_name_outside_requested_domain_is_rejected(
         self,
