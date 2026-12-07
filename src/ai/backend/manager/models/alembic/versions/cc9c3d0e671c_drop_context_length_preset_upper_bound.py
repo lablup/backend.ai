@@ -4,7 +4,7 @@ Removes `ui_option.number.max` from the vLLM `max-model-len` and the SGLang `con
 `max-total-tokens` presets where it is still the seeded 131072. A bound set to another value is kept.
 
 Revision ID: cc9c3d0e671c
-Revises: ae624fa26235
+Revises: 8e7b251252a3
 Create Date: 2026-12-07
 
 """
@@ -16,7 +16,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "cc9c3d0e671c"  # Part of: NEXT_RELEASE_VERSION
-down_revision = "ae624fa26235"
+down_revision = "8e7b251252a3"
 branch_labels = None
 depends_on = None
 
