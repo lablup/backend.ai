@@ -62,6 +62,7 @@ type Spec struct {
 	id        schema.AnyCol
 	createdAt schema.AnyCol
 	key       []schema.AnyCol
+	keyed     bool // WithKey was given, with or without columns
 	maxLimit  int
 	settle    time.Duration
 	scopes    map[entity.Type]schema.AnyCol
@@ -85,7 +86,9 @@ func WithCreatedAt(c schema.AnyCol) SpecOption { return func(s *Spec) { s.create
 // a row, together unique (a composite key is allowed). It replaces WithID and WithCreatedAt,
 // which it excludes. The default order is the key ascending and the key follows every other
 // order key; the Spec has no cursor search.
-func WithKey(cols ...schema.AnyCol) SpecOption { return func(s *Spec) { s.key = cols } }
+func WithKey(cols ...schema.AnyCol) SpecOption {
+	return func(s *Spec) { s.key, s.keyed = cols, true }
+}
 
 // WithSettle sets the settle window of the cursor search: a row created within the window
 // before the reference time is left out, because the commit order of such rows is not final.
@@ -123,13 +126,13 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		return nil, errors.New("search spec: table is required")
 	case s.entity == "":
 		return nil, errors.New("search spec: WithEntity is required")
-	case s.key != nil && (s.id != nil || s.createdAt != nil):
+	case s.keyed && (s.id != nil || s.createdAt != nil):
 		return nil, errors.New("search spec: WithKey excludes WithID and WithCreatedAt")
-	case s.key != nil && len(s.key) == 0:
+	case s.keyed && len(s.key) == 0:
 		return nil, errors.New("search spec: WithKey needs a column")
-	case s.key == nil && s.id == nil:
+	case !s.keyed && s.id == nil:
 		return nil, errors.New("search spec: WithID is required")
-	case s.key == nil && s.createdAt == nil:
+	case !s.keyed && s.createdAt == nil:
 		return nil, errors.New("search spec: WithCreatedAt is required")
 	case s.maxLimit < 1:
 		return nil, fmt.Errorf("search spec: max limit must be positive: %d", s.maxLimit)
@@ -137,7 +140,7 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		return nil, fmt.Errorf("search spec: settle window must not be negative: %s", s.settle)
 	}
 	own := slices.Clone(s.key)
-	if s.key == nil {
+	if !s.keyed {
 		own = []schema.AnyCol{s.id, s.createdAt}
 	}
 	for _, c := range s.scopes {

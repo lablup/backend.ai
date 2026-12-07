@@ -2,6 +2,7 @@ package search_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,6 +162,12 @@ func TestRowSpecOptions(t *testing.T) {
 		{"key of another table", []search.SpecOption{search.WithKey(colID)}, false},
 		{"negative settle window", []search.SpecOption{search.WithKey(colLinkDomain), search.WithSettle(-time.Second)}, false},
 	}
+	t.Run("an empty key is named in the error", func(t *testing.T) {
+		_, err := search.NewSpec(links, search.WithEntity(itemEntity), search.WithKey())
+		if err == nil || !strings.Contains(err.Error(), "WithKey needs a column") {
+			t.Fatalf("err = %v, want the empty key error", err)
+		}
+	})
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := search.NewSpec(links, append([]search.SpecOption{search.WithEntity(itemEntity)}, c.opts...)...)
@@ -322,7 +329,7 @@ func TestCursorPage(t *testing.T) {
 	})
 
 	t.Run("bad limits", func(t *testing.T) {
-		for _, n := range []int{-1, search.DefaultMaxLimit + 1} {
+		for _, n := range []int{-1, 0, search.DefaultMaxLimit + 1} {
 			_, err := searcher.AdminCursor(t.Context(), pool, cursorQuery(n, nil, search.Cond{}))
 			wantKind(t, err, errcode.InvalidInput)
 		}

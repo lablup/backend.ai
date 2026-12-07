@@ -144,6 +144,9 @@ func (s *Spec) buildCursor(q CursorQuery, scopes []entity.RuntimeID, scoped bool
 	if err := s.checkPage(query.Page{Limit: q.Limit}, &st); err != nil {
 		return st, err
 	}
+	if st.limit < 1 {
+		return st, s.invalid("limit must be positive")
+	}
 	b := &builder{}
 	where, err := s.whereParts(b, q.Where, scopes, scoped)
 	if err != nil {
