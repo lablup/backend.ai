@@ -239,11 +239,6 @@ def _reject_disabled_signup(request: web.Request, path: str | None) -> None:
         raise SignupDisabledError()
 
 
-def _is_client_connection_closed(request: web.BaseRequest) -> bool:
-    transport = request.transport
-    return transport is None or transport.is_closing()
-
-
 async def _send_upstream(
     send: Callable[[AcquiredEndpoint], Awaitable[web.StreamResponse]],
     *,
@@ -367,7 +362,8 @@ async def _run_proxy_request(
                     return frontend_resp
             except (BackendClientError, ConnectionResetError):
                 # Not raised, so the endpoint pool does not count a client disconnect.
-                if _is_client_connection_closed(frontend_rqst):
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
                     return client_closed_response()
                 raise
 
@@ -602,7 +598,8 @@ async def web_plugin_handler(
                     return frontend_resp
             except (BackendClientError, ConnectionResetError):
                 # Not raised, so the endpoint pool does not count a client disconnect.
-                if _is_client_connection_closed(frontend_rqst):
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
                     return client_closed_response()
                 raise
 
