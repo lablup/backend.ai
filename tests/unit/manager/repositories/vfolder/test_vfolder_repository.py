@@ -161,7 +161,6 @@ class TestVfolderRepository:
         """Build the insert spec of a project-owned vfolder for testing."""
         return ProjectVFolderCreator(
             name=name or f"test-model-{uuid.uuid4().hex[:8]}",
-            domain_name=domain_name,
             quota_scope_id=f"project:{group_id}",
             usage_mode=usage_mode,
             default_mount_permission=permission,
@@ -431,6 +430,7 @@ class TestVfolderRepository:
         assert vfolder_data.usage_mode == VFolderUsageMode.MODEL
         assert vfolder_data.ownership_type == VFolderOwnershipType.GROUP
         assert vfolder_data.group == test_model_store_group
+        assert vfolder_data.domain_name == test_domain.domain_name
 
     async def test_a_project_folder_maker_gets_a_read_write_row(
         self,
@@ -592,7 +592,6 @@ class TestVfolderRepository:
         owner = uuid.uuid4()
         row = PersonalVFolderCreator(
             name="personal",
-            domain_name="default",
             quota_scope_id=f"user:{owner}",
             host="local",
             creator_id=owner,

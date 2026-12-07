@@ -218,7 +218,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=PersonalVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, user_uuid)),
                 host=host or "",
                 creator_id=user_uuid,
@@ -240,7 +239,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=ProjectVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, project_id)),
                 host="local:volume1",
                 creator_id=user_uuid,
@@ -284,21 +282,6 @@ class TestCreateVFolderAction:
         assert isinstance(creator, ProjectVFolderCreator)
         assert creator.project == ProjectID(group_uuid)
         assert creator.quota_scope_id == str(QuotaScopeID(QuotaScopeType.PROJECT, group_uuid))
-
-    async def test_a_project_folder_is_recorded_in_the_project_domain(
-        self,
-        vfolder_service: VFolderService,
-        mock_vfolder_repository: MagicMock,
-        user_uuid: uuid.UUID,
-        group_uuid: uuid.UUID,
-    ) -> None:
-        self._arrange(mock_vfolder_repository, self._project_info(group_uuid, ProjectType.GENERAL))
-        mock_vfolder_repository.get_project_domain_name = AsyncMock(return_value="frontend")
-
-        await vfolder_service.create(self._project_action(user_uuid, group_uuid))
-
-        creator = mock_vfolder_repository.create_vfolder_with_permission.call_args.args[0]
-        assert creator.domain_name == "frontend"
 
     async def test_no_default_host_and_none_specified_raises_invalid_parameter(
         self,

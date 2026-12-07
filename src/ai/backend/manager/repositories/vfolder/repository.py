@@ -457,17 +457,6 @@ class VfolderRepository:
             return ProjectID(project_id)
 
     @vfolder_repository_resilience.apply()
-    async def get_project_domain_name(self, project_id: ProjectID) -> str:
-        """The domain the project belongs to. Raises ``ProjectNotFound`` for an unknown project."""
-        async with self._db.begin_readonly_session_read_committed() as session:
-            domain_name = await session.scalar(
-                sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
-            )
-        if domain_name is None:
-            raise ProjectNotFound(f"Project with {project_id} not found.")
-        return str(domain_name)
-
-    @vfolder_repository_resilience.apply()
     async def create_vfolder_with_permission(self, creator: VFolderBaseCreator) -> VFolderCreation:
         """Write the vfolder row and answer with what making its storage folder needs.
 
@@ -502,7 +491,7 @@ class VfolderRepository:
     async def _storage_limits(self, creator: VFolderBaseCreator) -> tuple[int, int | None]:
         """The quota scope size the folder is made with, and the uid its files take."""
         if isinstance(creator, ProjectVFolderCreator):
-            project = await self.get_group_resource_info(creator.project, creator.domain_name)
+            project = await self.get_group_resource_info(creator.project)
             if project is None:
                 raise ProjectNotFound(f"Project with {creator.project} not found.")
             return project.max_quota_scope_size, None
@@ -1238,9 +1227,9 @@ class VfolderRepository:
 
     @vfolder_repository_resilience.apply()
     async def get_group_resource_info(
-        self, group_id_or_name: str | uuid.UUID, domain_name: str
+        self, group_id_or_name: str | uuid.UUID, domain_name: str | None = None
     ) -> ProjectResourceInfo | None:
-        """Get group resource information by group ID or name."""
+        """Get group resource information by group ID or name, in `domain_name` when given."""
 
         async with self._db.begin_readonly_session_read_committed() as session:
             if isinstance(group_id_or_name, str):
@@ -1259,8 +1248,10 @@ class VfolderRepository:
                     ProjectResourcePolicyRow,
                     ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
                 )
-                .where((ProjectRow.domain_name == domain_name) & project_cond)
+                .where(project_cond)
             )
+            if domain_name is not None:
+                query = query.where(ProjectRow.domain_name == domain_name)
             row = (await session.execute(query)).first()
 
             if row is None:
@@ -1785,7 +1776,6 @@ class VfolderRepository:
             target = await w.create_entity(
                 PersonalVFolderCreator(
                     name=vfolder_info.target_vfolder_name,
-                    domain_name=vfolder_info.domain_name,
                     quota_scope_id=str(vfolder_info.target_quota_scope_id),
                     host=vfolder_info.target_host,
                     creator_id=vfolder_info.user_id,
