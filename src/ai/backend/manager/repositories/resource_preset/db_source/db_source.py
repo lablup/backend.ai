@@ -280,30 +280,32 @@ class ResourcePresetDBSource:
         A `group_name` is looked up in `domain_name`. A `group_id` may be in any domain,
         and the project's domain replaces `domain_name` for the limits and occupancy.
         """
+        project_id: ProjectID | None = None
+        if group_id is not None:
+            # Read before `read_ops` takes its connection, so one request holds one at a time.
+            async with self._db.begin_readonly_session() as conn:
+                project_domain = await conn.scalar(
+                    sa.select(groups.c.domain_name).where(groups.c.id == group_id)
+                )
+            if project_domain is None:
+                raise ProjectNotFound(f"Project not found (id: {group_id})")
+            project_id = ProjectID(group_id)
+            domain_name = project_domain
+        elif group_name is None:
+            raise InvalidAPIParameters("Give exactly one of group and group_id.")
         async with self._v2_ops.read_ops() as r:
-            if group_id is not None:
-                project_id = ProjectID(group_id)
-                async with self._db.begin_readonly_session() as conn:
-                    project_domain = await conn.scalar(
-                        sa.select(groups.c.domain_name).where(groups.c.id == group_id)
-                    )
-                if project_domain is None:
-                    raise ProjectNotFound(f"Project not found (id: {group_id})")
-                domain_name = project_domain
-            elif group_name is not None:
+            domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
+            if domain_id is None:
+                raise DomainNotFound(f"Domain not found (name: {domain_name})")
+            if project_id is None:
                 looked_up = await r.lookup_entity_id(
                     ProjectNameInDomainLookup(
-                        domain_name=DomainName(domain_name), project_name=group_name
+                        domain_name=DomainName(domain_name), project_name=str(group_name)
                     )
                 )
                 if looked_up is None:
                     raise ProjectNotFound(f"Project not found (name: {group_name})")
                 project_id = looked_up
-            else:
-                raise InvalidAPIParameters("Give exactly one of group and group_id.")
-            domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
-            if domain_id is None:
-                raise DomainNotFound(f"Domain not found (name: {domain_name})")
             search = AllowedResourceGroupsSearch(
                 domain_id=domain_id, project_ids=[project_id], user_id=UserID(user_id)
             )
