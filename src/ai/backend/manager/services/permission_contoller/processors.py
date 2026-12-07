@@ -87,6 +87,10 @@ from .actions.get_permission_matrix import (
     PublicGetPermissionMatrixAction,
     PublicGetPermissionMatrixActionResult,
 )
+from .actions.get_project_access import (
+    PublicGetProjectAccessAction,
+    PublicGetProjectAccessActionResult,
+)
 from .actions.get_scope_types import (
     PublicGetScopeTypesAction,
     PublicGetScopeTypesActionResult,
@@ -154,6 +158,9 @@ class PermissionControllerProcessors:
     ]
     public_get_entity_types: PublicActionProcessor[
         PublicGetEntityTypesAction, PublicGetEntityTypesActionResult
+    ]
+    public_get_project_access: PublicActionProcessor[
+        PublicGetProjectAccessAction, PublicGetProjectAccessActionResult
     ]
     public_get_permission_matrix: PublicActionProcessor[
         PublicGetPermissionMatrixAction, PublicGetPermissionMatrixActionResult
@@ -234,6 +241,9 @@ class PermissionControllerProcessors:
         )
         self.public_get_entity_types = role_group.public(
             PublicGetEntityTypesAction, service.get_entity_types
+        )
+        self.public_get_project_access = role_group.public(
+            PublicGetProjectAccessAction, service.get_project_access
         )
         self.public_get_permission_matrix = role_group.public(
             PublicGetPermissionMatrixAction, service.get_permission_matrix

@@ -9,6 +9,7 @@ from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.actions.action.rbac import build_operation_description
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.data.permission.types import GrantableOperation
+from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.repositories.permission_controller.repository import (
     PermissionControllerRepository,
 )
@@ -26,6 +27,10 @@ from ai.backend.manager.services.permission_contoller.actions.get_held_permissio
 from ai.backend.manager.services.permission_contoller.actions.get_permission_matrix import (
     PublicGetPermissionMatrixAction,
     PublicGetPermissionMatrixActionResult,
+)
+from ai.backend.manager.services.permission_contoller.actions.get_project_access import (
+    PublicGetProjectAccessAction,
+    PublicGetProjectAccessActionResult,
 )
 from ai.backend.manager.services.permission_contoller.actions.get_role_detail import (
     GetRoleDetailAction,
@@ -103,6 +108,22 @@ class PermissionControllerService:
             entries=action.entries,
         )
         return ReplaceRolePermissionsActionResult(data=result)
+
+    async def get_project_access(
+        self, action: PublicGetProjectAccessAction
+    ) -> PublicGetProjectAccessActionResult:
+        """The project's domain for a user who may act in it. A project the user may not act
+        in is reported as not found."""
+        access = await self._permission_check.project_access(
+            action.user_id,
+            action.user_role,
+            action.project_id,
+            action.required_entity_type,
+            action.required_permission,
+        )
+        if access is None:
+            raise ProjectNotFound(f"Project not found (id: {action.project_id})")
+        return PublicGetProjectAccessActionResult(access=access)
 
     async def get_scope_types(
         self, _action: PublicGetScopeTypesAction

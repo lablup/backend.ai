@@ -12,24 +12,29 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.domain import DomainEntityType
-from ai.backend.common.data.entity.project import ProjectEntityType
+from ai.backend.common.data.entity.domain import DomainEntityType, DomainID, DomainName
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.role import RoleEntityType, RoleID
+from ai.backend.common.data.entity.session import SessionEntityType
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.data.permission.types import (
+    Permission,
     RoleSource,
     role_scope_types,
 )
+from ai.backend.common.data.user.types import UserRole
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import GroupMeta
 from ai.backend.manager.data.common.types import SearchResult
+from ai.backend.manager.data.permission.project_access import ProjectAccess
 from ai.backend.manager.data.permission.role import (
     AssignedUserData,
     RoleData,
     RoleDetailData,
 )
 from ai.backend.manager.data.permission.status import RoleStatus
+from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.models.rbac_models.user_role.searchers import RoleAssignmentSearcher
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.repositories.base.querier import BatchQuerier
@@ -38,6 +43,9 @@ from ai.backend.manager.services.permission_contoller.actions.get_entity_types i
 )
 from ai.backend.manager.services.permission_contoller.actions.get_permission_matrix import (
     PublicGetPermissionMatrixAction,
+)
+from ai.backend.manager.services.permission_contoller.actions.get_project_access import (
+    PublicGetProjectAccessAction,
 )
 from ai.backend.manager.services.permission_contoller.actions.get_role_detail import (
     GetRoleDetailAction,
@@ -146,6 +154,65 @@ class TestGetRoleDetail:
         mock_repository.get_role_with_permissions.assert_called_once_with(role_id)
         assert result.role.id == role_id
         assert result.role.name == "detail-role"
+
+
+class TestGetProjectAccess:
+    @pytest.fixture
+    def permission_check(self) -> MagicMock:
+        return MagicMock()
+
+    @pytest.fixture
+    def service(self, permission_check: MagicMock) -> PermissionControllerService:
+        return PermissionControllerService(
+            repository=MagicMock(),
+            permission_check=permission_check,
+            action_registry=MagicMock(),
+        )
+
+    @pytest.fixture
+    def action(self) -> PublicGetProjectAccessAction:
+        return PublicGetProjectAccessAction(
+            user_id=UserID(uuid.uuid4()),
+            user_role=UserRole.USER,
+            project_id=ProjectID(uuid.uuid4()),
+            required_entity_type=SessionEntityType(),
+            required_permission=Permission.CREATE,
+        )
+
+    async def test_returns_the_access_the_repository_found(
+        self,
+        service: PermissionControllerService,
+        permission_check: MagicMock,
+        action: PublicGetProjectAccessAction,
+    ) -> None:
+        access = ProjectAccess(
+            project_id=action.project_id,
+            domain_id=DomainID(uuid.uuid4()),
+            domain_name=DomainName("frontend"),
+        )
+        permission_check.project_access = AsyncMock(return_value=access)
+
+        result = await service.get_project_access(action)
+
+        assert result.access == access
+        permission_check.project_access.assert_awaited_once_with(
+            action.user_id,
+            UserRole.USER,
+            action.project_id,
+            SessionEntityType(),
+            Permission.CREATE,
+        )
+
+    async def test_a_refused_access_is_a_project_not_found(
+        self,
+        service: PermissionControllerService,
+        permission_check: MagicMock,
+        action: PublicGetProjectAccessAction,
+    ) -> None:
+        permission_check.project_access = AsyncMock(return_value=None)
+
+        with pytest.raises(ProjectNotFound):
+            await service.get_project_access(action)
 
 
 class TestSearchUsersAssignedToRole:
