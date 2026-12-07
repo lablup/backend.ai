@@ -49,5 +49,9 @@ func APIHandlerFrom(p APIParts) http.Handler {
 // DomainStore returns the domain store the server assembled at Start; it is nil before.
 func DomainStore(s *Server) *domainstore.Store { return s.stores.domain }
 
+// PositionReader returns the reader of the write positions the server gave the API, nil
+// when there is no standby.
+func PositionReader(s *Server) middleware.PositionReader { return s.reader }
+
 // APIPrefix is the path the API lives under.
 const APIPrefix = apiPrefix

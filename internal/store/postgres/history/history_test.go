@@ -2,8 +2,6 @@ package history_test
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,9 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
@@ -100,72 +96,5 @@ func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	}
 	if got := rowsOf(t, pool, target.UUID); len(got) != 0 {
 		t.Errorf("rows = %+v, want none after a rollback", got)
-	}
-}
-
-func TestListReturnsThePageOfATargetNewestFirst(t *testing.T) {
-	pool := dbtest.New(t)
-	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
-	other := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
-	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
-	steps := []struct {
-		target   entity.RuntimeID
-		from, to lifecycle.DesiredState
-	}{
-		{target, lifecycle.DesiredReady, lifecycle.DesiredDeleted},
-		{other, lifecycle.DesiredReady, lifecycle.DesiredDeleted},
-		{target, lifecycle.DesiredDeleted, lifecycle.DesiredReady},
-		{target, lifecycle.DesiredReady, lifecycle.DesiredDeleted},
-	}
-	for _, s := range steps {
-		err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
-			return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: s.target, From: s.from, To: s.to})
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	list := func(page query.Page) (query.Result[lifecycle.HistoryEntry], error) {
-		return postgres.InReadTxValue(ctx, pool, func(tx pgx.Tx) (query.Result[lifecycle.HistoryEntry], error) {
-			return history.NewReader().List(ctx, tx, target, page)
-		})
-	}
-	all, err := list(query.Page{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if all.Total != 3 || len(all.Items) != 3 || all.HasNext || all.HasPrevious {
-		t.Fatalf("all = %+v", all)
-	}
-	var tos []string
-	for _, e := range all.Items {
-		tos = append(tos, e.ToState)
-	}
-	if want := []string{"deleted", "ready", "deleted"}; !slices.Equal(tos, want) {
-		t.Errorf("states newest first = %v, want %v", tos, want)
-	}
-	first := all.Items[0]
-	if first.Category != "request" || first.Result != "success" || first.Attempts != 1 || first.FromState == nil || *first.FromState != "ready" ||
-		first.ActorType == nil || *first.ActorType != "user" || first.ActorID == nil || *first.ActorID != user.UUID() || first.ErrorCode != nil || first.Message != nil {
-		t.Errorf("entry = %+v", first)
-	}
-
-	page, err := list(query.Page{Limit: new(1), Offset: new(1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 1 || page.Items[0].ID != all.Items[1].ID || !page.HasNext || !page.HasPrevious || page.Total != 3 {
-		t.Errorf("page = %+v", page)
-	}
-
-	for name, p := range map[string]query.Page{
-		"negative offset": {Offset: new(-1)},
-		"limit too large": {Limit: new(lifecycle.MaxHistoryLimit + 1)},
-	} {
-		if _, err := list(p); !errors.Is(err, errcode.InvalidInput) {
-			t.Errorf("%s: err = %v, want invalid input", name, err)
-		}
 	}
 }

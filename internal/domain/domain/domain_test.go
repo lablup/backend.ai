@@ -169,6 +169,7 @@ func TestOperations(t *testing.T) {
 	}{
 		{domain.CreateOperation().Operation, rbac.PermissionCreate, "create_", errcode.Create},
 		{domain.GetOperation().Operation, rbac.PermissionRead, "get_", errcode.Read},
+		{domain.BulkGetOperation().Operation, rbac.PermissionRead, "bulk_get_", errcode.Read},
 		{domain.SearchOperation().Operation, rbac.PermissionRead, "search_", errcode.Search},
 		{domain.UpdateOperation().Operation, rbac.PermissionUpdate, "update_", errcode.Update},
 		{domain.SoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "delete_", errcode.SoftDelete},
