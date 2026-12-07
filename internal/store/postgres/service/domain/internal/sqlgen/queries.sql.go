@@ -84,14 +84,14 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 	return i, err
 }
 
-const getDomainForUpdate = `-- name: GetDomainForUpdate :one
+const lockDomain = `-- name: LockDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains
 WHERE id = $1
 FOR UPDATE
 `
 
-type GetDomainForUpdateRow struct {
+type LockDomainRow struct {
 	ID           entity.DomainID
 	Name         entity.DomainName
 	Description  pgtype.Text
@@ -102,9 +102,9 @@ type GetDomainForUpdateRow struct {
 	UpdatedAt    pgtype.Timestamptz
 }
 
-func (q *Queries) GetDomainForUpdate(ctx context.Context, db DBTX, id entity.DomainID) (GetDomainForUpdateRow, error) {
-	row := db.QueryRow(ctx, getDomainForUpdate, id)
-	var i GetDomainForUpdateRow
+func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainRow, error) {
+	row := db.QueryRow(ctx, lockDomain, id)
+	var i LockDomainRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,

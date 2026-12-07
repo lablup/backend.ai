@@ -113,7 +113,7 @@ type lifetimeSpec struct {
 func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
 	// The row lock serializes the lifetime requests of one domain: the statement and the
 	// decision below see the state the request that held the lock left.
-	cur, found, err := postgres.Optional(l.q.GetDomainForUpdate(ctx, tx, l.id))
+	cur, found, err := postgres.Optional(l.q.LockDomain(ctx, tx, l.id))
 	if err != nil {
 		return domain.Domain{}, false, postgres.TranslateError(err, domain.Type(), l.op)
 	}

@@ -8,7 +8,7 @@ SELECT id, name, description, is_default, desired_state, state, created_at, upda
 FROM domains
 WHERE id = @id;
 
--- name: GetDomainForUpdate :one
+-- name: LockDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains
 WHERE id = @id
