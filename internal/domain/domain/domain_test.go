@@ -180,6 +180,7 @@ func TestOperations(t *testing.T) {
 		{domain.PartialBulkSoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
 		{domain.PartialBulkRestoreOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
 		{domain.PartialBulkPurgeOperation().Operation, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
+		{domain.UpdateRegistryRelationsOperation().Operation, rbac.PermissionUpdate, "update_", errcode.Update},
 	}
 	format := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]bool{}

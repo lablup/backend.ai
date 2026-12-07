@@ -143,6 +143,32 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
+// The registry relation update takes an empty list (it unrelates every registry), at most
+// 100 registries and a registry at most once.
+func TestRegistryRelationsInput(t *testing.T) {
+	a := uuid.MustParse("0192f4a0-0000-7000-8000-000000000001")
+	cases := []struct {
+		name string
+		ids  []uuid.UUID
+		ok   bool
+	}{
+		{"one", []uuid.UUID{a}, true},
+		{"empty", []uuid.UUID{}, true},
+		{"100", distinctIDs(100), true},
+		{"101", distinctIDs(101), false},
+		{"repeats an id", []uuid.UUID{a, a}, false},
+	}
+	v := validate.New()
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := gen.UpdateDomainContainerRegistryRelationsInput{RegistryIds: c.ids}
+			if err := v.Struct(in); (err == nil) != c.ok {
+				t.Fatalf("Struct = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
 // An empty state or desiredState list matches nothing, so the filter rejects it.
 func TestFilterRejectsEmptyStateLists(t *testing.T) {
 	purged := gen.Purged

@@ -30,7 +30,7 @@ func single(id entity.RuntimeID, perm rbac.Permission) call {
 
 func relation(from, to entity.RuntimeID, perm rbac.Permission) call {
 	return func(g *rbacstore.Gate, ctx context.Context, tx pgx.Tx) error {
-		return g.Relation(ctx, tx, rbac.RelationOp{Operation: opOf(perm)}, rbacstore.Pair{From: from, To: to})
+		return g.Relation(ctx, tx, rbac.RelationOp{Operation: opOf(perm)}, []entity.RuntimeID{from, to})
 	}
 }
 
