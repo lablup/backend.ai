@@ -78,7 +78,7 @@ class TestListAvailableResourceGroups:
         assert project.lookup.run.call_args.args[0].domain_name == "default"
 
     async def test_group_that_is_a_project_id_is_used_without_a_lookup(self) -> None:
-        handler, resource_group, _, project = _handler(project_domain="default")
+        handler, _, _, project = _handler(project_domain="default")
         await handler.list_available_sgroups(
             MagicMock(parsed=MagicMock(group=str(PROJECT_ID), project_id=None)),
             _context(domain="default", is_admin=False),
