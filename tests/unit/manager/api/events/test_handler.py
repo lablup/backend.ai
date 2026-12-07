@@ -185,10 +185,12 @@ class TestPushSessionEventsGroup:
         query.parsed.session_name = "*"
         query.parsed.scope = "session"
         query.parsed.group_name = "my-project"
+        query.parsed.owner_access_key = None
         ctx = MagicMock(spec=RequestCtx)
         ctx.request = {"user": {"role": "user", "domain_name": "default"}}
         user_ctx = MagicMock(spec=UserContext)
         user_ctx.user_uuid = uuid.uuid4()
+        user_ctx.access_key = "AKTEST"
 
         await handler.push_session_events(
             cast(QueryParam[PushSessionEventsRequest], query),
