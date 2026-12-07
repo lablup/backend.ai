@@ -73664,7 +73664,7 @@
               ],
               "default": null,
               "deprecated": true,
-              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain",
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
               "title": "Group"
             }
           },
@@ -73731,7 +73731,7 @@
               ],
               "default": null,
               "deprecated": true,
-              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain",
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
               "title": "Group"
             }
           },
