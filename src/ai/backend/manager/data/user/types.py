@@ -91,7 +91,8 @@ class SessionOwnerContext:
     group_id: UUID
     resource_policy: dict[str, Any]
     owner_role: UserRole
-    project_domain_name: str
+    domain_name_of_project: str
+    """The domain of the project ``group_id``, where the session lands."""
 
 
 @dataclass
