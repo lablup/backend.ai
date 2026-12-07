@@ -85,7 +85,11 @@ func newProject(t *testing.T, queriesDir string) *project {
 	p.queries = filepath.Join(p.dir, "queries")
 	p.gen = filepath.Join(p.dir, "gen")
 
-	entry := c.cfg["sql"].([]any)[0].(map[string]any)
+	// The copy holds the settings of the first entry only: the other entries name their own
+	// queries and output, which the copy does not have.
+	entries := c.cfg["sql"].([]any)[:1]
+	c.cfg["sql"] = entries
+	entry := entries[0].(map[string]any)
 	entry["schema"] = c.migrations()
 	entry["queries"] = c.rel(p.queries)
 	entry["gen"].(map[string]any)["go"].(map[string]any)["out"] = c.rel(p.gen)
