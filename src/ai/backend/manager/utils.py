@@ -71,19 +71,6 @@ async def check_if_requester_is_eligible_to_act_as_target_user_uuid(
     )
 
 
-def _own_session_role(requester_role: UserRole) -> UserRole:
-    """Role used to resolve the project of a session the requester owns."""
-    if requester_role == UserRole.SUPERADMIN:
-        return UserRole.SUPERADMIN
-    return UserRole.USER
-
-
-def _group_match_condition(requesting_group: str | UUID) -> sa.ColumnElement[bool]:
-    if isinstance(requesting_group, str):
-        return groups.c.name == requesting_group
-    return groups.c.id == requesting_group
-
-
 async def query_userinfo(
     conn: SAConnection,
     requester_uuid: UUID,
@@ -130,7 +117,9 @@ async def query_userinfo(
             role_for_group_resolution = actual_owner_role
         elif owner_uuid == requester_uuid:
             # Another keypair of the requester is their own session, not a delegation.
-            role_for_group_resolution = _own_session_role(requester_role)
+            role_for_group_resolution = (
+                UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
+            )
         else:
             check_if_requester_is_eligible_to_act_as_target_user(
                 requester_role,
@@ -153,7 +142,11 @@ async def query_userinfo(
         owner_domain = requester_domain
         owner_uuid = requester_uuid
         actual_owner_role = requester_role
-        role_for_group_resolution = _own_session_role(requester_role)
+        # Own-session creation goes through the USER path to enforce explicit project
+        # membership, except for a superadmin, who may work in any project.
+        role_for_group_resolution = (
+            UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
+        )
         resource_policy = keypair_resource_policy or {}
 
     query = (
@@ -168,28 +161,29 @@ async def query_userinfo(
     if domain_name is None:
         raise InvalidAPIParameters(f"Invalid or inactive domain: {owner_domain}")
 
-    group_match_query = _group_match_condition(requesting_group)
+    if isinstance(requesting_group, str):
+        group_match_query = groups.c.name == requesting_group
+    else:
+        group_match_query = groups.c.id == requesting_group
     session_domain = owner_domain
     if role_for_group_resolution == UserRole.SUPERADMIN:
-        # superadmin can spawn container in any project: by id across domains,
-        # by name within the requesting domain.
-        domain_condition = (
-            sa.true()
-            if isinstance(requesting_group, UUID)
-            else groups.c.domain_name == requesting_domain
-        )
+        # superadmin can spawn container in any designated group: by id in any domain,
+        # by name in the requesting domain.
         query = (
             sa.select(groups.c.id, groups.c.domain_name)
             .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
             .where(
-                domain_condition
+                (
+                    sa.true()
+                    if isinstance(requesting_group, UUID)
+                    else groups.c.domain_name == requesting_domain
+                )
                 & (group_match_query)
                 & (groups.c.is_active)
-                & (domains.c.is_active)
+                & (domains.c.is_active),
             )
         )
-        qresult = await conn.execute(query)
-        group_row = qresult.first()
+        group_row = (await conn.execute(query)).first()
         if group_row is not None:
             group_id = group_row.id
             session_domain = group_row.domain_name
@@ -285,7 +279,7 @@ async def query_userinfo_from_session(
             role_for_group_resolution = actual_owner_role
         elif owner_uuid == requester_uuid:
             # Another keypair of the requester is their own session, not a delegation.
-            role_for_group_resolution = _own_session_role(requester_role)
+            role_for_group_resolution = UserRole.USER
         else:
             check_if_requester_is_eligible_to_act_as_target_user(
                 requester_role,
@@ -308,7 +302,9 @@ async def query_userinfo_from_session(
         owner_domain = requester_domain
         owner_uuid = requester_uuid
         actual_owner_role = requester_role
-        role_for_group_resolution = _own_session_role(requester_role)
+        # Own-session creation always goes through the USER path to enforce
+        # explicit project membership, regardless of the requester's actual role.
+        role_for_group_resolution = UserRole.USER
         resource_policy = keypair_resource_policy or {}
 
     query = (
@@ -323,31 +319,23 @@ async def query_userinfo_from_session(
     if domain_name is None:
         raise InvalidAPIParameters(f"Invalid or inactive domain: {owner_domain}")
 
-    group_match_query = _group_match_condition(requesting_group)
-    session_domain = owner_domain
+    if isinstance(requesting_group, str):
+        group_match_query = groups.c.name == requesting_group
+    else:
+        group_match_query = groups.c.id == requesting_group
     if role_for_group_resolution == UserRole.SUPERADMIN:
-        # superadmin can spawn container in any project: by id across domains,
-        # by name within the requesting domain.
-        domain_condition = (
-            sa.true()
-            if isinstance(requesting_group, UUID)
-            else groups.c.domain_name == requesting_domain
-        )
+        # superadmin can spawn container in any designated domain/group.
         query = (
-            sa.select(groups.c.id, groups.c.domain_name)
-            .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
+            sa.select(groups.c.id)
+            .select_from(groups)
             .where(
-                domain_condition
+                (groups.c.domain_name == requesting_domain)
                 & (group_match_query)
-                & (groups.c.is_active)
-                & (domains.c.is_active)
+                & (groups.c.is_active),
             )
         )
         qresult = await db_sess.execute(query)
-        group_row = qresult.first()
-        if group_row is not None:
-            group_id = group_row.id
-            session_domain = group_row.domain_name
+        group_id = qresult.scalar()
     elif role_for_group_resolution == UserRole.ADMIN:
         # domain-admin can spawn container in any group in the same domain.
         if requesting_domain != owner_domain:
@@ -388,5 +376,5 @@ async def query_userinfo_from_session(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        domain_name=session_domain,
+        domain_name=owner_domain,
     )

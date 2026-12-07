@@ -57,22 +57,7 @@ __all__ = (
 # ---------------------------------------------------------------------------
 
 
-class _ProjectRefRequest(BaseRequestModel):
-    """A session request names its project by `group` (a name in `domain`) or by `project_id`."""
-
-    project_id: ProjectID | None = Field(
-        default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
-    )
-
-    @model_validator(mode="after")
-    def _check_not_both_group_and_project_id(self) -> Self:
-        if self.project_id is not None and "group" in self.model_fields_set:
-            raise ValueError("Give only one of group and project_id.")
-        return self
-
-
-class CreateFromTemplateRequest(_ProjectRefRequest):
+class CreateFromTemplateRequest(BaseRequestModel):
     """POST ``/_/create-from-template``"""
 
     template_id: UUID | None = Field(
@@ -110,6 +95,10 @@ class CreateFromTemplateRequest(_ProjectRefRequest):
     group: str | None = Field(
         default=None,
         validation_alias=AliasChoices("group", "groupName", "group_name"),
+    )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     domain: str | None = Field(
         default=None,
@@ -162,8 +151,14 @@ class CreateFromTemplateRequest(_ProjectRefRequest):
     )
     owner_access_key: str | None = None
 
+    @model_validator(mode="after")
+    def _check_not_both_group_and_project_id(self) -> Self:
+        if self.project_id is not None and "group" in self.model_fields_set:
+            raise ValueError("Give only one of group and project_id.")
+        return self
 
-class CreateFromParamsRequest(_ProjectRefRequest):
+
+class CreateFromParamsRequest(BaseRequestModel):
     """POST ``/`` and POST ``/_/create``"""
 
     session_name: str = Field(
@@ -196,6 +191,10 @@ class CreateFromParamsRequest(_ProjectRefRequest):
     group: str = Field(
         default="default",
         validation_alias=AliasChoices("group", "groupName", "group_name"),
+    )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     domain: str = Field(
         default="default",
@@ -248,8 +247,14 @@ class CreateFromParamsRequest(_ProjectRefRequest):
     )
     owner_access_key: str | None = None
 
+    @model_validator(mode="after")
+    def _check_not_both_group_and_project_id(self) -> Self:
+        if self.project_id is not None and "group" in self.model_fields_set:
+            raise ValueError("Give only one of group and project_id.")
+        return self
 
-class CreateClusterRequest(_ProjectRefRequest):
+
+class CreateClusterRequest(BaseRequestModel):
     """POST ``/_/create-cluster``"""
 
     session_name: str = Field(
@@ -265,6 +270,10 @@ class CreateClusterRequest(_ProjectRefRequest):
     group: str = Field(
         default="default",
         validation_alias=AliasChoices("group", "groupName", "group_name"),
+    )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     domain: str = Field(
         default="default",
@@ -285,6 +294,12 @@ class CreateClusterRequest(_ProjectRefRequest):
         validation_alias=AliasChoices("max_wait_seconds", "maxWaitSeconds"),
     )
     owner_access_key: str | None = None
+
+    @model_validator(mode="after")
+    def _check_not_both_group_and_project_id(self) -> Self:
+        if self.project_id is not None and "group" in self.model_fields_set:
+            raise ValueError("Give only one of group and project_id.")
+        return self
 
 
 # ---------------------------------------------------------------------------
