@@ -62,7 +62,7 @@ kernel entrypoint 와 내장 앱 바이너리(ttyd, dropbear, sftp-server)는 �
 
 ![앱 시작 요청 경로](BEP-1090/request-path.ko.svg)
 
-앱 시작과 중지는 api 가 의도로 기록하고 worker 가 api 터널(BEP-1089)을 거쳐 kernel entrypoint 에 전달하며, 결과는 보고와 GQL subscription 으로 전달됩니다. bare-metal 은 agent gateway 와 node agent 를 거쳐 커널마다 bind mount 한 unix socket 으로, Kubernetes 는 cluster gateway 가 Pod 포트와 토큰으로 전달합니다. 요청은 HTTP 와 JSON 이고, 경로의 계약 버전으로 떠 있는 커널의 이전 바이너리와 맞춥니다.
+앱 시작과 중지는 api 가 의도로 기록하고 worker 가 api 터널(BEP-1089)을 거쳐 kernel entrypoint 에 전달하며, 결과는 보고로 기록되고 client 가 query polling 으로 받습니다. bare-metal 은 agent gateway 와 node agent 를 거쳐 커널마다 bind mount 한 unix socket 으로, Kubernetes 는 cluster gateway 가 Pod 포트와 토큰으로 전달합니다. 요청은 HTTP 와 JSON 이고, 경로의 계약 버전으로 떠 있는 커널의 이전 바이너리와 맞춥니다.
 
 | 요청 | 내용 |
 |---|---|

@@ -13,11 +13,11 @@
 <rect class="acc" x="20" y="104" width="310" height="72" rx="10"/>
 <text class="t" x="175.0" y="126" text-anchor="middle">primary</text>
 <text class="s" x="175.0" y="144" text-anchor="middle">쓰기, 인증, 단건 조회</text>
-<text class="s" x="175.0" y="162" text-anchor="middle">subscription 조회, worker, LISTEN</text>
+<text class="s" x="175.0" y="162" text-anchor="middle">worker, LISTEN</text>
 <path class="ac" d="M505.0 74 L505.0 104"/>
 <polygon class="ah" points="499.0,98 511.0,98 505.0,104"/>
 <rect class="box" x="350" y="104" width="310" height="72" rx="10"/>
 <text class="t" x="505.0" y="126" text-anchor="middle">standby</text>
 <text class="s" x="505.0" y="144" text-anchor="middle">history, 감사 기록</text>
-<text class="s" x="505.0" y="162" text-anchor="middle">통계, export, 공개 목록</text>
+<text class="s" x="505.0" y="162" text-anchor="middle">상태 polling, 통계, export</text>
 </svg>

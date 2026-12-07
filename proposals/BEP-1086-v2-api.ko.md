@@ -19,7 +19,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | 표준 동작과 bulk | 표준 동작 구현이 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | 엔티티 하나가 8개 표준 동작과 partial bulk 를 제공 | (이슈 미정) |
 | 오류 형식과 scope | 오류 코드와 scope 검사가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | REST 와 GQL 이 같은 `error_code` 로 응답하고 빈 scope 를 거부 | (이슈 미정) |
 | aggregate | v2 GQL 스키마에 aggregate 필드가 없음(`api/legacy/graphql/v2-schema.graphql`) | admin, scoped aggregate 의 total 이 search 의 totalCount 와 같음 | (이슈 미정) |
-| 이벤트와 GQL subscription | 전달 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | api replica 여럿이 같은 이벤트를 subscription 으로 전달 | (이슈 미정) |
+| 상태 변경 조회 | 상태 필드만 골라 조회하는 경로가 없음(`internal/` 은 `doc.go`, `dbtest`, `example`) | client 가 `nodes(ids)`, bulk get, search 를 polling 해 상태 변경을 받음 | (이슈 미정) |
 | 인증 틀과 파일 토큰 | 인증과 토큰 서명이 없음(`cmd/` 는 `doc.go` 만) | 개인 토큰과 쿠키 세션으로 요청하고 api 가 서명한 파일 토큰을 발급 | (이슈 미정) |
 
 ## 목표가 아닌 것
@@ -30,7 +30,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 - 보고 수신: BEP-1089 에서 다룹니다.
 - Storage Proxy 의 토큰 확인과 업로드 offset: 나중에 추가할 v2 Storage Proxy BEP 에서 다룹니다.
 - SSO 와 TOTP 의 구현과 방식별 요청, 응답 형식: worker 붙이기 단계(BAI-1013)에서 이 BEP 의 인증 틀 위에 정합니다.
-- 이벤트 보존 기간의 값, 구독 재연결 때 재전송: 정하지 않습니다.
+- GQL subscription 과 SSE: v2 는 두지 않고 client polling 으로 대신합니다.
 
 ## 문서 목록
 
@@ -40,7 +40,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 | [bulk](./BEP-1086/bulk.ko.md) | partial bulk update, soft delete, restore, purge, bulk get, bulk create, 전체 교체의 요청, gate, 응답 |
 | [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산과 bulk link, unlink |
 | [aggregate](./BEP-1086/aggregate.ko.md) | admin, scoped aggregate 의 입력, 응답, 계산 |
-| [이벤트와 subscription](./BEP-1086/events.ko.md) | 변경 조회와 전달, GQL subscription |
+| [상태 변경 조회](./BEP-1086/events.ko.md) | 상태 polling 의 주기와 읽기 위치, 기각한 대안 |
 | [인증 틀](./BEP-1086/auth.ko.md) | 자격 증명, 권한 판정, 로그인 방식을 붙이는 위치, 파일 토큰 서명 |
 
 ## 설계
@@ -127,7 +127,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 2. 표준 동작과 bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
 3. scope 쓰기와 관계 연산: scope 쓰기, link, unlink, bulk link, bulk unlink 동작(이슈 미정)
 4. aggregate: admin, scoped aggregate 가 동작(이슈 미정)
-5. 이벤트와 GQL subscription: api replica 여럿이 같은 이벤트를 전달(이슈 미정)
+5. 상태 변경 조회: 상태 필드만 골라 조회하는 query 가 polling 으로 동작(이슈 미정)
 6. 인증 틀과 파일 토큰: 개인 토큰, 쿠키 세션, 서명 토큰이 동작(이슈 미정)
 
 ## 참고

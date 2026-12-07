@@ -10,7 +10,7 @@ v2 의 Manager api 와 worker, agent gateway, cluster gateway, node agent, Stora
 | 컴포넌트 사이 인증 | 컴포넌트 토큰 인증이 없음(Python 은 manager ↔ agent 가 ZeroMQ CURVE, manager → Storage Proxy 가 공유 비밀 헤더. `src/ai/backend/agent/config/unified.py` 의 `rpc_auth_manager_public_key`, storage 설정의 공유 비밀) | 컴포넌트가 가입 토큰으로 등록하고 연결이 컴포넌트 토큰으로 인증됨 | BAI-1013 |
 | runtime interface 와 Kubernetes 객체 대응 | runtime interface 와 Kubernetes 객체 대응이 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 같은 sokovan 호출로 두 runtime 의 세션이 실행되고 객체가 정한 대로 만들어짐 | BAI-1013 |
 | 상태 모델과 worker 실행 | 요청, 상태, 보고를 나눈 column 과 독립 worker 가 없음(`internal/` 은 `doc.go`, `dbtest`, `example` 만) | 요청, 상태, 보고가 나뉘고 worker 가 Postgres 만으로 깨어나 실행됨 | BAI-1013 |
-| API, 이벤트 전달, SSO 와 TOTP | 같은 DTO 의 GQL 과 REST v2, SSO 로그인을 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만, `cmd/` 는 `doc.go` 만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, api replica 여럿이 같은 이벤트를 GQL subscription 으로 전달하며, SSO 로그인과 TOTP 가 동작 | BAI-1012, BAI-1013 |
+| API, 상태 변경 조회, SSO 와 TOTP | 같은 DTO 의 GQL 과 REST v2, SSO 로그인을 제공하는 Go 구현이 없음(`api/legacy/` 는 스키마 파일만, `cmd/` 는 `doc.go` 만) | GQL 과 REST v2 를 같은 DTO 로 제공하고, client 가 query 를 polling 해 상태 변경을 받으며, SSO 로그인과 TOTP 가 동작 | BAI-1012, BAI-1013 |
 | 앱 접근 | Envoy 설정과 ext_authz 경로가 없음(`cmd/` 는 `doc.go` 만) | Kubernetes 는 클러스터마다 Envoy Gateway, bare-metal 은 사이트 Envoy 로 접근 | BAI-1013 |
 | 업로드, 다운로드 | Go Storage Proxy 가 없음(`cmd/` 는 `doc.go` 만) | Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리 | BAI-1014 |
 
@@ -35,7 +35,7 @@ worker 와 Postgres 는 Manager 네트워크 안에만 두고, 실행 환경마�
 | 컴포넌트 | 역할 |
 |---|---|
 | WebUI 정적 컨테이너 | `index.html`, 설정, 정적 파일 제공. bare-metal 도 같은 정적 이미지 사용 |
-| Manager api | `/api` 아래 동작(GQL, REST v2, subscription)과 파일 토큰 서명(BEP-1086), 보고 수신과 gateway 터널 종단, worker 요청 중계(BEP-1089), ext_authz(BEP-1092) |
+| Manager api | `/api` 아래 동작(GQL, REST v2)과 파일 토큰 서명(BEP-1086), 보고 수신과 gateway 터널 종단, worker 요청 중계(BEP-1089), ext_authz(BEP-1092) |
 | Manager worker | sokovan, reconciler, runtime interface(BEP-1087), HTTPRoute 기록(BEP-1092). gateway 와 kube-apiserver 에 직접 연결하지 않고 informer 를 실행하지 않음 |
 | gateway, node agent | 실행 환경마다 gateway 하나. bare-metal 사이트는 agent gateway 와 노드마다 node agent, Kubernetes 클러스터는 cluster gateway(클러스터마다 하나, 상태 없음)(BEP-1089, BEP-1079) |
 | kernel entrypoint | 커널마다 상주하는 Go 정적 바이너리. 시작 설정, 앱 시작과 중지, 명령 실행(BEP-1090) |
@@ -100,7 +100,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 |---|---|
 | 깨우기 | 커밋 후 별도 트랜잭션의 NOTIFY, worker 는 LISTEN 과 주기적 확인 |
 | 단일 실행 | `leases` table 의 `term` 으로 lease 마다 worker 하나만 실행. DB 만 쓰는 reconciler 는 전역 lease, 실행 환경을 호출하는 reconciler 는 환경마다 lease(BEP-1087) |
-| 클라이언트 이벤트 | api replica 가 구독 중인 id 의 상태를 주기적으로 조회해 SSE 로 전달. 이벤트 row 없음(BEP-1086) |
+| 클라이언트 상태 변경 | client 가 query 를 polling 해 standby 에서 읽음. 서버의 구독과 이벤트 row 없음(BEP-1086) |
 | 놓친 보고 | worker 가 gateway 를 거친 커널 목록을 받아 DB 와 비교(BEP-1087) |
 
 기각한 대안: worker 가 처리할 요청도 api 가 `state` 를 직접 전이하는 방식. 요청한 값이 남지 않아 worker 가 실제 상태와의 차이를 읽지 못하고, 같은 전이를 쓰는 쪽이 둘이 됩니다.
@@ -123,7 +123,7 @@ Kubernetes 는 등록한 클러스터마다 Envoy Gateway 와 worker 가 api 의
 
 ## 영향
 
-- WebUI: GQL subscription, `/api` 경로, 쿠키 로그인으로 호환이 바뀝니다.
+- WebUI: GQL subscription 대신 query polling, `/api` 경로, 쿠키 로그인으로 호환이 바뀝니다.
 - 설치: bare-metal 은 Docker 28.3 이상, WebUI 정적 이미지, 사이트마다 Envoy 프로세스 하나가 필요합니다.
 - Kubernetes: 1.37 이상, 전용 노드 pool 이 필요하고 원격 클러스터도 지원합니다.
 - 클러스터에 Envoy Gateway, DRA driver(없으면 device plugin), vfolder 용 storage 가 필요합니다.
@@ -132,7 +132,7 @@ Kubernetes 는 등록한 클러스터마다 Envoy Gateway 와 worker 가 api 의
 
 ## 구현 순서
 
-1. API(BAI-1012): 모든 엔티티 API 가 요청을 DB 에 기록하고 이벤트를 GQL subscription 으로 전달
+1. API(BAI-1012): 모든 엔티티 API 가 요청을 DB 에 기록하고 상태 변경을 query polling 으로 전달
 2. worker 와 runtime(BAI-1013): api 터널 경유 세션 실행, 컴포넌트 토큰, 앱 접근, SSO, TOTP
 3. Storage Proxy(BAI-1014): Go Storage Proxy 가 api 가 서명한 파일 토큰으로 업로드와 다운로드를 처리
 

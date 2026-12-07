@@ -15,7 +15,7 @@ v2 api 가 지연을 허용하는 조회를 standby 에서 실행하고, 사용�
 ## 목표가 아닌 것
 
 - worker 의 깨우기, 주기적 확인: BEP-1087 에서 다룹니다.
-- 이벤트 전달과 subscription: BEP-1086 에서 다룹니다.
+- 상태 변경 조회(polling): BEP-1086 에서 다룹니다.
 - 자격 증명의 형식과 만료: BEP-1093 에서 다룹니다.
 - primary 전환(failover) 구성, 복제 설정값, 백업: 설치 문서에서 다룹니다.
 - worker 가 변경한 상태의 쓰기 후 읽기: 다루지 않습니다.
@@ -34,7 +34,7 @@ store 의 동작이 읽기 위치를 선언하고 기본값은 primary 입니다
 | 쓰기, 쓰기 안의 조회, 인증, 파일 토큰 발급, 앱 접속 | primary |
 | 단건 조회, `node`, `nodes` | primary |
 | worker 의 모든 쿼리, LISTEN | primary |
-| subscription 조회 | standby, 권한 LSN 만 비교. 시작할 때의 첫 값은 사용자 LSN 도 비교 |
+| 상태 polling 조회 | standby, 사용자 LSN 과 권한 LSN 비교 |
 | history, 감사 기록, 로그인 이력, 사용량과 기간 통계, export, dashboard 개수 | standby, 권한 LSN 만 비교 |
 | 공개 app config, 세션 생성 화면의 이미지 목록, model store 목록 | standby |
 | 그 밖의 admin, scope 목록 | 처음에는 primary, 쓰기 후 읽기를 구현한 후 standby |
@@ -57,7 +57,7 @@ store 의 동작이 읽기 위치를 선언하고 기본값은 primary 입니다
 | 기록 값 | 저장된 값보다 큰 경우만 변경 |
 | standby 의 재생 위치 | api 가 서버마다 주기적으로 읽음. 오래된 값은 primary 조회로 이어짐 |
 | 비교 | 두 LSN 을 모두 재생한 경우만 standby. 권한 LSN 만 비교하는 조회는 권한 LSN 을 재생한 경우만 standby. 그 밖은 아래 지연과 장애의 처리를 따름 |
-| 권한 LSN 만 비교하는 조회 | 사용자 LSN 을 보지 않음. 자기 쓰기의 반영은 subscription(BEP-1086 events, standby 의 state 를 읽어 전달)으로 받고, 이 조회의 데이터는 짧게 늦어도 됨. 권한 판정은 standby 트랜잭션에서 하므로 권한 LSN 은 반드시 비교함 |
+| 권한 LSN 만 비교하는 조회 | 사용자 LSN 을 보지 않음. 자기 쓰기의 결과는 응답으로 받고, 이 조회의 데이터는 짧게 늦어도 됨. 상태 polling 은 두 LSN 을 비교함. 권한 판정은 standby 트랜잭션에서 하므로 권한 LSN 은 반드시 비교함 |
 | 제외 | 토큰 사용 시각, 세션 연장은 사용자 LSN 을 기록하지 않음 |
 
 기각한 대안: 쓰기 후 10초 동안 primary 조회. 지연이 10초를 넘으면 옛 값을 읽고, 지연이 짧은 때도 primary 를 사용합니다.

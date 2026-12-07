@@ -25,7 +25,7 @@
 <text class="s" x="645.0" y="141.0" text-anchor="middle">요청, 상태, 보고, history</text>
 <rect class="ext" x="290" y="300" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="323.0" text-anchor="middle">WebUI</text>
-<text class="s" x="385.0" y="341.0" text-anchor="middle">GQL subscription</text>
+<text class="s" x="385.0" y="341.0" text-anchor="middle">query polling</text>
 <path class="ac" d="M230 68 L260 68 L260 158"/>
 <path class="ac" d="M230 158 L260 158 L260 203 L290 203"/>
 <polygon class="ah" points="284,197 284,209 290,203"/>
@@ -35,8 +35,8 @@
 <path class="ac" d="M480 203 L510 203 L510 128"/>
 <path class="ln" d="M385 231 L385 300"/>
 <polygon class="al" points="379,294 391,294 385,300"/>
-<text class="s" x="395" y="270" text-anchor="start">이벤트</text>
+<text class="s" x="395" y="270" text-anchor="start">query 응답</text>
 <text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
 <text class="s" x="30" y="395" text-anchor="start">desired_state 는 api, state 는 worker 와 요청 안에서 끝나는 전이의 api, 관측은 api 의 보고 수신 경로가 씀</text>
-<text class="s" x="30" y="415" text-anchor="start">worker 깨우기: 커밋 후 NOTIFY 와 주기적 확인, 구독: api 의 주기적 조회</text>
+<text class="s" x="30" y="415" text-anchor="start">worker 깨우기: 커밋 후 NOTIFY 와 주기적 확인, 화면: client 의 query polling</text>
 </svg>
