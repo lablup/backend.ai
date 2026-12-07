@@ -12,7 +12,7 @@
 <rect class="box" x="360" y="20" width="290" height="70" rx="10"/>
 <text class="t" x="505.0" y="41.0" text-anchor="middle">Postgres</text>
 <text class="s" x="505.0" y="59.0" text-anchor="middle">엔티티 row 의 상태 column</text>
-<text class="s" x="505.0" y="77.0" text-anchor="middle">primary</text>
+<text class="s" x="505.0" y="77.0" text-anchor="middle">primary 에 기록, 조회는 standby</text>
 <path class="ac" d="M320 55 L360 55"/>
 <polygon class="ah" points="354,49 354,61 360,55"/>
 <path class="ac" d="M505 90 L505 124"/>
