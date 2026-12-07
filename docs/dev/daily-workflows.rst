@@ -485,26 +485,19 @@ Here are considerations for writing Pants-friendly tests:
 Writing documentation
 ---------------------
 
-* Create a new pyenv virtualenv based on Python 3.10.
+* Build ``dist/docs-venv`` with uv, using the Python version in ``pants.toml``
+  and ``docs/requirements.txt``:
 
   .. code-block:: console
 
-     $ pyenv virtualenv 3.10.9 venv-bai-docs
-
-* Activate the virtualenv and run:
-
-  .. code-block:: console
-
-     $ pyenv activate venv-bai-docs
-     $ pip install -U pip setuptools wheel
-     $ pip install -U -r docs/requirements.txt
+     $ scripts/setup-docs-venv.sh
 
 * You can build the docs as follows:
 
   .. code-block:: console
 
+     $ source dist/docs-venv/bin/activate
      $ cd docs
-     $ pyenv activate venv-bai-docs
      $ make html
 
 * To locally serve the docs:
@@ -644,11 +637,14 @@ serially.
 Changing or updating the Python runtime for Pants
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-When you run ``scripts/install-dev.sh``, it automatically creates ``.pants.bootstrap``
-to explicitly set a specific pyenv Python version to run Pants.
+When you run ``scripts/install-dev.sh``, it installs the Python version in ``pants.toml``
+with ``uv python install`` and sets ``[python-bootstrap].search_path`` in ``.pants.rc``
+to the directory of that uv-managed Python.
 
-If you have removed/upgraded this specific Python version from pyenv, you also need to
-update ``.pants.bootstrap`` accordingly.
+When ``pants.toml`` changes the Python version, or you have removed or upgraded this Python version
+with uv, you also need to update ``.pants.rc`` accordingly. The commands are in
+`Changing the Python version <https://github.com/lablup/backend.ai/blob/main/BUILDING.md#changing-the-python-version>`_
+of ``BUILDING.md``.
 
 .. _debugging-tests:
 
@@ -706,8 +702,8 @@ In this case, we recommend to do it as follows:
    to the ``docker create`` or ``docker run`` commands for all the component
    directories found in the previous step.
 
-   If it is a local checkout with a pyenv-based virtualenv, you could replace
-   ``$(pyenv prefix)/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
+   If it is a local checkout with a virtualenv, you could replace
+   ``{VIRTUALENV_PATH}/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
    with symbolic links to the mono-repo's component source directories.
 
 Boosting the performance of Pants commands

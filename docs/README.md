@@ -5,24 +5,18 @@ Developer guide for Backend.AI documentation
 
 ## Setting up the build environment for docs
 
-### Installing pyenv and pyenv-virtualenv
-
-* Please refer to the official docs:
-  - https://github.com/pyenv/pyenv#installation
-  - https://github.com/pyenv/pyenv-virtualenv#installation
-
-### Setting up the documenting environment
-
-Then, follow the instructions below:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then build `dist/docs-venv`
+with the Python version in `pants.toml` and `docs/requirements.txt`:
 
 ```console
-$ pyenv virtualenv $(pyenv latest 3.12) bai-docs
 $ git clone https://github.com/lablup/backend.ai bai-dev
-$ cd ./bai-dev/docs
-$ pyenv local bai-docs
-$ pip install -U pip setuptools wheel
-$ pip install -U -r requirements.txt
+$ cd ./bai-dev
+$ scripts/setup-docs-venv.sh
+$ source dist/docs-venv/bin/activate
+$ cd docs
 ```
+
+Run `scripts/setup-docs-venv.sh` again after `docs/requirements.txt` or `requirements.txt` changes.
 
 
 ## Building API Reference JSON file
