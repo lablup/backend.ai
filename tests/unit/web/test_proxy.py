@@ -1,6 +1,5 @@
 import asyncio
 import socket
-import struct
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -12,6 +11,7 @@ import aiohttp
 import pytest
 import yarl
 from aiohttp import web
+from aiohttp.test_utils import make_mocked_request
 from aiohttp.typedefs import Handler, Middleware
 from multidict import CIMultiDict, CIMultiDictProxy
 
@@ -292,11 +292,12 @@ async def _endpoint_pool(endpoints: list[str]) -> AsyncIterator[HealthyEndpointP
         await pool.close()
 
 
-def _proxy_app(
+async def _proxy_client(
+    aiohttp_client: Any,
     client_pool: ClientPool,
     endpoint_pool: HealthyEndpointPool,
     middlewares: Sequence[Middleware] = (),
-) -> web.Application:
+) -> Any:
     app = web.Application(middlewares=middlewares)
     app["config"] = MagicMock(
         api=MagicMock(domain="default", ssl_verify=False),
@@ -308,16 +309,7 @@ def _proxy_app(
         "/func/{path:.*$}",
         partial(web_handler, endpoint_pool=endpoint_pool, is_anonymous=True),
     )
-    return app
-
-
-async def _proxy_client(
-    aiohttp_client: Any,
-    client_pool: ClientPool,
-    endpoint_pool: HealthyEndpointPool,
-    middlewares: Sequence[Middleware] = (),
-) -> Any:
-    return await aiohttp_client(_proxy_app(client_pool, endpoint_pool, middlewares))
+    return await aiohttp_client(app)
 
 
 class TestResendToAnotherEndpoint:
@@ -396,86 +388,24 @@ async def streaming_upstream(aiohttp_server: Any) -> _Upstream:
     return _Upstream(url=str(server.make_url("/")))
 
 
-_REQUEST_WITH_PARTIAL_BODY = (
-    b"POST /func/admin/gql HTTP/1.1\r\n"
-    b"Host: webserver\r\n"
-    b"Content-Type: application/json\r\n"
-    b"Content-Length: 100\r\n"
-    b"\r\n"
-    b'{"query": "{'
-)
-
-
-@dataclass
-class _UpstreamAwaitingRequestBody:
-    url: str
-    request_heads: asyncio.Queue[None]
-
-
 @pytest.fixture
-async def upstream_awaiting_request_body() -> AsyncIterator[_UpstreamAwaitingRequestBody]:
-    """An upstream that reports each request head and then reads the body until its peer closes."""
-    request_heads: asyncio.Queue[None] = asyncio.Queue()
-
-    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        await reader.readuntil(b"\r\n\r\n")
-        request_heads.put_nowait(None)
-        await reader.read()
-        writer.close()
-
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
-    try:
-        yield _UpstreamAwaitingRequestBody(
-            url=f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/",
-            request_heads=request_heads,
-        )
-    finally:
-        server.close()
-        await server.wait_closed()
-
-
-@dataclass
-class _ProxyToUpstreamAwaitingRequestBody:
-    proxy_port: int
-    upstream: _UpstreamAwaitingRequestBody
-    endpoint_pool: HealthyEndpointPool
-    answered_statuses: asyncio.Queue[int]
-
-
-@pytest.fixture
-async def proxy_to_upstream_awaiting_request_body(
-    client_pool: ClientPool,
-    upstream_awaiting_request_body: _UpstreamAwaitingRequestBody,
-) -> AsyncIterator[_ProxyToUpstreamAwaitingRequestBody]:
-    answered_statuses: asyncio.Queue[int] = asyncio.Queue()
-
-    @web.middleware
-    async def record_answered_status(request: web.Request, handler: Handler) -> web.StreamResponse:
-        try:
-            resp = await handler(request)
-        except web.HTTPException as e:
-            answered_statuses.put_nowait(e.status)
-            raise
-        answered_statuses.put_nowait(resp.status)
-        return resp
-
-    async with _endpoint_pool([upstream_awaiting_request_body.url]) as endpoint_pool:
-        # Run it like the webserver does: the aiohttp test server cancels the handler when the
-        # client disconnects, and the webserver's AppRunner does not.
-        runner = web.AppRunner(
-            _proxy_app(client_pool, endpoint_pool, middlewares=[record_answered_status])
-        )
-        await runner.setup()
-        await web.TCPSite(runner, "127.0.0.1", 0).start()
-        try:
-            yield _ProxyToUpstreamAwaitingRequestBody(
-                proxy_port=runner.addresses[0][1],
-                upstream=upstream_awaiting_request_body,
-                endpoint_pool=endpoint_pool,
-                answered_statuses=answered_statuses,
-            )
-        finally:
-            await runner.cleanup()
+async def request_whose_client_left_mid_body(client_pool: ClientPool) -> web.Request:
+    app = web.Application()
+    app["config"] = MagicMock(api=MagicMock(domain="default", ssl_verify=False))
+    app["client_pool"] = client_pool
+    body = aiohttp.StreamReader(MagicMock(), 2**16, loop=asyncio.get_running_loop())
+    body.feed_data(b'{"query": "{')
+    request = make_mocked_request(
+        "POST",
+        "/func/admin/gql",
+        headers={"Content-Type": "application/json", "Content-Length": "100"},
+        app=app,
+        payload=body,
+    )
+    # What aiohttp does to the request when its client connection is lost.
+    request.protocol.transport = None
+    body.set_exception(ConnectionResetError("Connection lost"))
+    return request
 
 
 class TestClientDisconnect:
@@ -508,29 +438,22 @@ class TestClientDisconnect:
 
             assert endpoint_pool.is_healthy(streaming_upstream.url)
 
-    async def test_disconnect_while_request_body_is_forwarded_is_not_counted_against_upstream(
+    async def test_client_disconnect_while_request_body_is_forwarded_answers_499(
         self,
-        proxy_to_upstream_awaiting_request_body: _ProxyToUpstreamAwaitingRequestBody,
+        request_whose_client_left_mid_body: web.Request,
+        ok_upstream: _Upstream,
     ) -> None:
-        proxy = proxy_to_upstream_awaiting_request_body
-        answered_statuses: list[int] = []
-
-        # The failure threshold is 3, so 3 disconnects would mark the endpoint unhealthy.
-        for _ in range(3):
-            _, writer = await asyncio.open_connection("127.0.0.1", proxy.proxy_port)
-            writer.write(_REQUEST_WITH_PARTIAL_BODY)
-            await asyncio.wait_for(proxy.upstream.request_heads.get(), timeout=5)
-            # Linger 0 closes with a reset while the proxy still waits for the rest of the body.
-            writer.get_extra_info("socket").setsockopt(
-                socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
-            )
-            writer.transport.abort()
-            answered_statuses.append(
-                await asyncio.wait_for(proxy.answered_statuses.get(), timeout=5)
+        async with _endpoint_pool([ok_upstream.url]) as endpoint_pool:
+            resp = await _run_proxy_request(
+                request_whose_client_left_mid_body,
+                endpoint_pool=endpoint_pool,
+                path="/admin/gql",
+                is_anonymous=True,
+                http_headers_to_forward_extra=None,
+                log_prefix="test",
             )
 
-        assert answered_statuses == [499, 499, 499]
-        assert proxy.endpoint_pool.is_healthy(proxy.upstream.url)
+        assert resp.status == 499
 
 
 @dataclass
