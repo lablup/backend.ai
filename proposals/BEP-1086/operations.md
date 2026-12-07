@@ -37,7 +37,7 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | offset arguments | The arguments are spread out: `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!`. With no arguments it is limit 10, offset 0 |
 | Order | `<X>OrderBy` is one per entity and is `@oneOf`. The requested order applies and a nullable order column puts NULL last |
 | Response and total count | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. The total count is read in the same SQL statement as the page. GQL does not count when `totalCount` is not selected and does not read rows when `items` is not selected. REST always counts |
-| Filter types | The top level is `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search). `AND`, `OR` and `NOT` (upper case) sit only at the top level. `<X>Filter` holds only the entity's own fields, spread out and not wrapped in `own`, and is reused by nested and relation fields |
+| Filter types | `<X>Filter` holds only the entity's own fields (the common `desiredState` included) and is reused by the `filter` argument of a nested list and by `<Y>RelationFilter`. The top-level `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search) add only `AND`, `OR`, `NOT` (upper case) and relation filters to the fields of `<X>Filter`. REST refers to `<X>Filter` with `allOf`, GQL spreads the fields out (not wrapped in `own`), and `apischema check` checks that the fields match and that no other field is present |
 | soft delete | A list selects by `desiredState` of the filter and returns only `ready` without it. get returns a soft deleted row as well |
 
 cursor search is provided as an operation separate from offset search only for the entities that need it, an entity that provides cursor also provides offset, and one field never mixes the arguments of the two modes. cursor search is not implemented.
@@ -81,14 +81,14 @@ The api changes only `desired_state`, and the worker transitions `state` after i
 
 ![Requested field read and nested filter](read-shape.svg)
 
-As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<X>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and `search.Exists` is one level).
+As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<Y>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and `search.Exists` is one level).
 
 | Item | Rule |
 |---|---|
 | Read fields | The id always, the others as selected |
 | DataLoader | A batch read reads every field and returns the gate result per id |
 | Filter name | The plural to-many relation name (`replicas`, `aliases`) |
-| Filter type | One `<X>RelationFilter { some, every, none, exists }` per target entity. nested is one level |
+| Filter type | One `<Y>RelationFilter { some, every, none, exists }` per target entity `<Y>`. `some`, `every` and `none` are `<Y>Filter`. nested is one level |
 | `every` | A parent with no children is true as well. Existence is `exists` |
 | soft delete | The default exclusion of rows applies only to the top-level search |
 

@@ -76,7 +76,7 @@ api 는 `api/graphql/`, `api/openapi/` 의 스키마 원본에서 생성하고, 
 
 | 엔티티를 옮길 때 맞추는 항목 | 규칙 |
 |---|---|
-| 필드 | `modifiedAt` 은 `updatedAt`, 동작의 시각은 `<동작>At`. 사용하지 않는 필드는 새 타입에서 빼고 남길 필드는 스키마 PR 에서 하나씩 확인. 새 GQL 항목의 설명은 `Added in 27.01.0` |
+| 필드 | `modifiedAt` 은 `updatedAt`, 동작의 시각은 `<동작>At`. 사용하지 않는 필드는 새 타입에서 빼고 남길 필드는 스키마 PR 에서 하나씩 확인. 새 GQL 항목의 설명은 `Added in 27.01.0`. 같은 이름의 GQL 타입과 REST schema 는 필드, 타입, 필수 여부, enum 값이 같고(GQL camelCase 와 대문자 enum, REST snake_case 와 소문자 enum) `apischema check` 가 검사. 예외는 GQL `entityId` 가 REST `id`(uuid)와 짝이 되고, `Node` 를 구현한 GQL 타입의 `id`(Relay ID)는 비교하지 않는 것. 공개용 합친 스키마에서는 코드 생성 지시어(`@goTag`, `@goField`)와 생성기 확장 키(`x-oapi-codegen-*`)를 지움 |
 | 상태 이름 | 새 API 의 필드는 `desiredState`(조회 전용)와 `state`, enum 은 `<X>DesiredState`, `<X>State`. 기존 API 의 `status` 는 유지하고 값은 변환해 제공 |
 | 기존 비활성 row | `is_active = false` 인 domain 은 `desired_state`, `state` 가 `deleted`, `deleted_at` 은 migration 시각. 자동 purge 없음 |
 | 커널 id | 다시 실행할 때 새 커널 id 를 만듦(Python 은 같은 row 를 `pending` 으로 되돌림). session 의 커널 목록은 기본으로 현재 커널만 반환 |
