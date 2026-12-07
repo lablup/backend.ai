@@ -80,6 +80,12 @@ sql:
         <<: *go
         out: internal/store/postgres/rbac/internal/sqlgen
   - <<: *store
+    queries: internal/store/postgres/audit/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/audit/internal/sqlgen
+  - <<: *store
     queries: internal/store/postgres/history/queries.sql
     gen:
       go:
