@@ -1,0 +1,56 @@
+#! /bin/bash
+
+# Make it interruptible.
+PGID="$(ps -o pgid= $$ | tr -d ' ')"
+cleanup() {
+  local sig="$1"
+  trap - SIGINT SIGTERM
+  echo -e "Pre-push hook is interrupted ($sig)." >&2
+  kill -s "${sig}" -- "-${PGID}"
+}
+trap 'cleanup INT' SIGINT
+trap 'cleanup TERM' SIGTERM
+
+# --- Hook Body ---
+set -Eeuo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+BASE="origin/v2"
+ZERO="0000000000000000000000000000000000000000"
+HEAD_SHA="$(git rev-parse HEAD)"
+
+# git passes one line per pushed ref: <local ref> <local sha> <remote ref> <remote sha>.
+CHECK=0
+while read -r local_ref local_sha _remote_ref _remote_sha; do
+  case "$local_ref" in
+    refs/heads/*) ;;
+    *) continue ;;
+  esac
+  [ "$local_sha" = "$ZERO" ] && continue
+  if [ "$local_sha" != "$HEAD_SHA" ]; then
+    echo "Pushing $local_ref, which is not checked out; skipping the document check." >&2
+    continue
+  fi
+  CHECK=1
+done
+
+if [ "$CHECK" -eq 0 ]; then
+  exit 0
+fi
+
+EXIT=0
+
+echo "✓ Checking documents changed since $BASE..."
+if ! go run ./tools/doclint check --base "$BASE" --allow-one-side="${ALLOW_ONE_SIDE:-false}"; then
+  echo "❌ Document check failed: write the English and the Korean document of each pair and commit both before you push"
+  EXIT=1
+fi
+
+echo "✓ Checking the merged API schemas..."
+if ! go run ./tools/apischema check; then
+  echo "❌ API schema check failed"
+  EXIT=1
+fi
+
+exit "$EXIT"

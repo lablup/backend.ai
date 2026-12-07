@@ -8,14 +8,14 @@ runs it automatically.
 in the same tables. For the rules on keeping this index current, see `AGENTS.md` in
 this directory.
 
-## Installing the git hook
+## Installing the git hooks
 
 Run one of these once per clone, from the repository root.
 
 | Method | Command | Effect |
 |---|---|---|
-| Hooks path | `git config core.hooksPath scripts` | git runs the hooks in `scripts/` in place of the ones in `.git/hooks/` |
-| Symlink | `ln -s "$PWD/scripts/pre-commit" "$(git rev-parse --git-path hooks)/pre-commit"` | The other hooks in `.git/hooks/` keep running |
+| Hooks path | `git config core.hooksPath scripts` | git runs the hooks in `scripts/` (`pre-commit` and `pre-push`) in place of the ones in `.git/hooks/` |
+| Symlink | `ln -s "$PWD/scripts/pre-commit" "$(git rev-parse --git-path hooks)/pre-commit"`, and the same for `pre-push` | The other hooks in `.git/hooks/` keep running |
 
 ## Commit
 
@@ -25,6 +25,13 @@ Run one of these once per clone, from the repository root.
 | `pre-commit.sh` | Runs `go tool lint fmt` and `run --fast-only --new-from-rev HEAD` when a `.go` file is staged, `go run ./tools/changelog check` when a file in `changes/unreleased/` is staged, and `go run ./tools/doclint check --staged` when a `.md` file, a file in `glossary/registry/` or `doclint.yaml` is staged | auto: `pre-commit` |
 
 On a merge commit `pre-commit.sh` skips the document check: the pull request CI of each parent checks its documents.
+
+## Push
+
+| Script | What it does | Called by |
+|---|---|---|
+| `pre-push` | The git hook: calls `pre-push.sh` | auto: git, once installed |
+| `pre-push.sh` | When the pushed branch is the checked-out one, runs `go run ./tools/doclint check --base origin/v2` (the check of the `build` job of `ci.yml`) and `go run ./tools/apischema check`. Skips a branch deletion and a tag. `ALLOW_ONE_SIDE=true` stands for the `allow:one-side-doc` label | auto: `pre-push` |
 
 ## Schema PR
 
