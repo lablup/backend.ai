@@ -175,7 +175,7 @@ func TestRequestErrors(t *testing.T) {
 			e.setDesired(t, d.ID, r.from)
 			before := e.stored(t, d.ID)
 			_, err := r.call(e)(e.user, d.ID)
-			wantCode(t, err, "domain_"+hardOrSoft(r.code)+"_forbidden")
+			wantCode(t, err, "domain_"+r.code+"_forbidden")
 			if st := e.stored(t, d.ID); st != before {
 				t.Errorf("a refused request changed the row: %+v", st)
 			}
@@ -185,15 +185,6 @@ func TestRequestErrors(t *testing.T) {
 			}
 		})
 	}
-}
-
-// hardOrSoft is the errcode operation of the permission bit the request needs: a restore
-// needs the bit of the soft delete.
-func hardOrSoft(code string) string {
-	if code == "restore" {
-		return "soft-delete"
-	}
-	return code
 }
 
 func TestRequestWithoutAPrincipal(t *testing.T) {

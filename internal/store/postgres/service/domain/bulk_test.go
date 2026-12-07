@@ -228,6 +228,8 @@ func TestPartialBulkRefusedByTheGate(t *testing.T) {
 			return e.store.PartialBulkPurge(e.user, []entity.DomainID{a.ID, b.ID})
 		},
 	}
+	// A denied item carries the errcode operation of the single operation.
+	wantOp := map[string]string{"update": "update", "soft delete": "soft-delete", "restore": "restore", "purge": "purge"}
 	n := 0
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -242,6 +244,9 @@ func TestPartialBulkRefusedByTheGate(t *testing.T) {
 				var ec *errcode.Error
 				if !errors.As(f.Err, &ec) || ec.Kind != errcode.Forbidden || f.ID != []entity.DomainID{a.ID, b.ID}[i] {
 					t.Errorf("failure %d = %+v", i, f)
+				}
+				if want := "domain_" + wantOp[name] + "_forbidden"; ec.Code() != want {
+					t.Errorf("failure %d code = %s, want %s", i, ec.Code(), want)
 				}
 			}
 			n += 2

@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -164,23 +165,36 @@ func TestOperations(t *testing.T) {
 		op    rbac.Operation
 		shape rbac.Shape
 		perm  rbac.Permission
+		verb  string
+		code  errcode.Operation
 	}{
-		{domain.CreateOperation(), rbac.Global, rbac.PermissionCreate},
-		{domain.GetOperation(), rbac.SingleEntity, rbac.PermissionRead},
-		{domain.SearchOperation(), rbac.Global, rbac.PermissionRead},
-		{domain.UpdateOperation(), rbac.SingleEntity, rbac.PermissionUpdate},
-		{domain.SoftDeleteOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete},
-		{domain.RestoreOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete},
-		{domain.PurgeOperation(), rbac.SingleEntity, rbac.PermissionHardDelete},
-		{domain.PartialBulkUpdateOperation(), rbac.Bulk, rbac.PermissionUpdate},
-		{domain.PartialBulkSoftDeleteOperation(), rbac.Bulk, rbac.PermissionSoftDelete},
-		{domain.PartialBulkRestoreOperation(), rbac.Bulk, rbac.PermissionSoftDelete},
-		{domain.PartialBulkPurgeOperation(), rbac.Bulk, rbac.PermissionHardDelete},
+		{domain.CreateOperation(), rbac.Global, rbac.PermissionCreate, "create_", errcode.Create},
+		{domain.GetOperation(), rbac.SingleEntity, rbac.PermissionRead, "get_", errcode.Read},
+		{domain.SearchOperation(), rbac.Global, rbac.PermissionRead, "search_", errcode.Search},
+		{domain.UpdateOperation(), rbac.SingleEntity, rbac.PermissionUpdate, "update_", errcode.Update},
+		{domain.SoftDeleteOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete, "delete_", errcode.SoftDelete},
+		{domain.RestoreOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete, "restore_", errcode.Restore},
+		{domain.PurgeOperation(), rbac.SingleEntity, rbac.PermissionHardDelete, "purge_", errcode.Purge},
+		{domain.PartialBulkUpdateOperation(), rbac.Bulk, rbac.PermissionUpdate, "partial_bulk_update_", errcode.Update},
+		{domain.PartialBulkSoftDeleteOperation(), rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
+		{domain.PartialBulkRestoreOperation(), rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
+		{domain.PartialBulkPurgeOperation(), rbac.Bulk, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
 	}
+	format := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]bool{}
 	for _, c := range cases {
 		if c.op.EntityType != "domain" || c.op.Shape != c.shape || c.op.Permission != c.perm {
 			t.Errorf("%s = %+v", c.op.ActionName, c.op)
+		}
+		name := c.op.ActionName
+		if !format.MatchString(name) || strings.HasPrefix(name, "global_") || strings.HasPrefix(name, "admin_") || strings.HasPrefix(name, "scoped_") {
+			t.Errorf("action name %q has a wrong format", name)
+		}
+		if !strings.HasPrefix(name, c.verb) {
+			t.Errorf("action name %q does not start with %q", name, c.verb)
+		}
+		if c.op.ErrOperation != c.code {
+			t.Errorf("%s ErrOperation = %q, want %q", name, c.op.ErrOperation, c.code)
 		}
 		if seen[c.op.ActionName] || c.op.ActionName == "" {
 			t.Errorf("action name %q is empty or repeated", c.op.ActionName)
