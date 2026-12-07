@@ -123,10 +123,15 @@ func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bo
 	if err != nil {
 		return domain.Domain{}, false, postgres.TranslateError(err, domain.Type(), l.op)
 	}
-	if d := toDomain(cur); found && l.already(d) {
+	if !found {
+		return domain.Domain{}, false, nil
+	}
+	if d := toDomain(cur); l.already(d) {
 		return d, true, nil
 	}
-	return domain.Domain{}, false, nil
+	// The row exists in a state the statement does not accept, as when another request
+	// committed first: the conflict of the guard, not a miss.
+	return domain.Domain{}, false, l.guard.Err
 }
 
 func (l *lifetimeSpec) Guards() []ops.Guard { return []ops.Guard{l.guard} }
