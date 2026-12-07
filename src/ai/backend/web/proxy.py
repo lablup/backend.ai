@@ -239,12 +239,6 @@ def _reject_disabled_signup(request: web.Request, path: str | None) -> None:
         raise SignupDisabledError()
 
 
-def _innermost_cause(error: BaseException) -> BaseException:
-    while error.__cause__ is not None:
-        error = error.__cause__
-    return error
-
-
 async def _send_upstream(
     send: Callable[[AcquiredEndpoint], Awaitable[web.StreamResponse]],
     *,
@@ -372,10 +366,10 @@ async def _run_proxy_request(
                             return client_closed_response()
                         raise
                     return frontend_resp
-            except BackendClientError as e:
+            except BackendClientError:
                 # The client left while its request body was being forwarded. Not raised, so the
                 # endpoint pool does not count it.
-                if is_client_disconnect(frontend_rqst, _innermost_cause(e)):
+                if isinstance(frontend_rqst.content.exception(), ConnectionResetError):
                     return client_closed_response()
                 raise
 
@@ -614,10 +608,10 @@ async def web_plugin_handler(
                             return client_closed_response()
                         raise
                     return frontend_resp
-            except BackendClientError as e:
+            except BackendClientError:
                 # The client left while its request body was being forwarded. Not raised, so the
                 # endpoint pool does not count it.
-                if is_client_disconnect(frontend_rqst, _innermost_cause(e)):
+                if isinstance(frontend_rqst.content.exception(), ConnectionResetError):
                     return client_closed_response()
                 raise
 
