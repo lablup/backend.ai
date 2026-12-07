@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 )
@@ -18,9 +19,21 @@ const unreachableURL = "postgres://u:p@127.0.0.1:1/db"
 
 func completed(t *testing.T) app.Completed {
 	t.Helper()
+	return completedAt(t, unreachableURL)
+}
+
+// databaseURL returns the URL of a migrated database. A server that starts reads the
+// global entity, so a test that calls Start needs it; it is skipped under -short.
+func databaseURL(t *testing.T) string {
+	t.Helper()
+	return dbtest.URL(t, dbtest.New(t))
+}
+
+func completedAt(t *testing.T, url string) app.Completed {
+	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres:   postgres.Options{URL: unreachableURL},
+		Postgres:   postgres.Options{URL: url},
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +69,7 @@ func TestOptionsCompleteDefaults(t *testing.T) {
 
 func TestServerStartStop(t *testing.T) {
 	ctx := t.Context()
-	s, err := app.New(ctx, completed(t))
+	s, err := app.New(ctx, completedAt(t, databaseURL(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +107,7 @@ func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
 		Postgres: postgres.Options{
-			URL:                    unreachableURL,
+			URL:                    databaseURL(t),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",
 			StandbyProbeInterval:   10 * time.Millisecond,
@@ -149,7 +162,8 @@ func TestServerHandler(t *testing.T) {
 }
 
 func TestServerStartListenError(t *testing.T) {
-	first, err := app.New(t.Context(), completed(t))
+	url := databaseURL(t)
+	first, err := app.New(t.Context(), completedAt(t, url))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +174,7 @@ func TestServerStartListenError(t *testing.T) {
 
 	c, err := app.Options{
 		ListenAddr: first.Addr().String(),
-		Postgres:   postgres.Options{URL: unreachableURL},
+		Postgres:   postgres.Options{URL: url},
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -178,9 +192,9 @@ func TestServerStartListenError(t *testing.T) {
 // TestMainReturnsOnContextCancel runs until the deadline of the context ends and
 // checks that Run returns with exit code 0.
 func TestMainReturnsOnContextCancel(t *testing.T) {
+	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", unreachableURL}
 	var stderr bytes.Buffer
 	done := make(chan int, 1)
 	go func() { done <- app.Run(ctx, args, func(string) string { return "" }, &stderr) }()
@@ -196,12 +210,12 @@ func TestMainReturnsOnContextCancel(t *testing.T) {
 }
 
 func TestMainReadsEnvironment(t *testing.T) {
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
-	defer cancel()
 	env := map[string]string{
 		"BACKEND_AI_MANAGER_LISTEN_ADDR": "127.0.0.1:0",
-		"BACKEND_AI_POSTGRES_URL":        unreachableURL,
+		"BACKEND_AI_POSTGRES_URL":        databaseURL(t),
 	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
 	var stderr bytes.Buffer
 	if code := app.Run(ctx, nil, func(k string) string { return env[k] }, &stderr); code != 0 {
 		t.Errorf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
@@ -228,5 +242,20 @@ func TestMainBadInput(t *testing.T) {
 				t.Error("nothing was written to stderr")
 			}
 		})
+	}
+}
+
+func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
+	pool := dbtest.New(t)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global'`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	if err := s.Start(t.Context()); err == nil {
+		t.Fatal("Start() without the global node error = nil, want an error")
 	}
 }

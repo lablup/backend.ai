@@ -29,10 +29,10 @@ func captureLogs(t *testing.T) (*bytes.Buffer, *slog.Logger) {
 func TestLogsGoToTheProcessLogger(t *testing.T) {
 	logs, log := captureLogs(t)
 
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
+	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", databaseURL(t)}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
 	var stderr bytes.Buffer
-	args := []string{"-listen", "127.0.0.1:0", "-postgres-url", unreachableURL}
 	if code := app.RunWithLogger(ctx, args, &stderr, log); code != 0 {
 		t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 	}

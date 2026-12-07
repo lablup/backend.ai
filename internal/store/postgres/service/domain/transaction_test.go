@@ -72,7 +72,7 @@ func TestCreateIsAtomicWithTheGraphWrites(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM domains`); n != 0 {
 		t.Errorf("domains = %d: the row of a failed create stays", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM virtual_entities`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type <> 'global'`); n != 0 {
 		t.Errorf("graph nodes = %d: the node of a failed create stays", n)
 	}
 	rows := e.audits(t)

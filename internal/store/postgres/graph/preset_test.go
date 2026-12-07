@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
@@ -81,7 +80,7 @@ func provisionWithRoles(t *testing.T, pool *pgxpool.Pool, id entity.RuntimeID, n
 }
 
 func TestProvisionPresetRolesWritesRoleNodeOwnGovernAndPermissions(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := domainID()
 	presetID := addPreset(t, pool, presetSpec{name: "admin", scopeType: "domain", autoAssign: true, perms: map[string][]int16{
 		"domain":  {1, 2},
@@ -147,7 +146,7 @@ func TestProvisionPresetRolesWritesRoleNodeOwnGovernAndPermissions(t *testing.T)
 }
 
 func TestProvisionPresetRolesSelectsPresets(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id, otherScope := domainID(), uuid.Must(uuid.NewV7())
 	addPreset(t, pool, presetSpec{name: "all", scopeType: "domain", perms: map[string][]int16{"domain": {1}}})
 	addPreset(t, pool, presetSpec{name: "this", scopeType: "domain", scopeID: &id.UUID, perms: map[string][]int16{"domain": {1}}})
@@ -171,7 +170,7 @@ func TestProvisionPresetRolesSelectsPresets(t *testing.T) {
 }
 
 func TestProvisionPresetRolesSkipsZeroBitAndNoPreset(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	empty := domainID()
 	if err := provisionWithRoles(t, pool, empty, "d"); err != nil {
 		t.Fatal(err)
@@ -209,7 +208,7 @@ func TestProvisionPresetRolesNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pool := dbtest.New(t)
+			pool := newPool(t)
 			id := domainID()
 			presetName := "p"
 			if tt.template == nil {
@@ -231,7 +230,7 @@ func TestProvisionPresetRolesNames(t *testing.T) {
 }
 
 func TestProvisionPresetRolesTwiceIsConflict(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := domainID()
 	addPreset(t, pool, presetSpec{name: "admin", scopeType: "domain"})
 	if err := provisionWithRoles(t, pool, id, "d"); err != nil {
