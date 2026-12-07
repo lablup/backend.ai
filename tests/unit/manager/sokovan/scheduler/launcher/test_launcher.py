@@ -10,17 +10,23 @@ Test Scenarios:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import dataclass
+from enum import StrEnum
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
 from callosum.rpc import RPCUserError
 
-from ai.backend.common.types import AutoPullBehavior
+from ai.backend.common.types import AgentId, AutoPullBehavior
+from ai.backend.manager.errors.agent import AgentConnectionUnavailable
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
 from ai.backend.manager.sokovan.recorder.types import StepStatus
 from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
+from ai.backend.manager.sokovan.scheduler.results import SessionStartResult
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
     SessionDataForPull,
@@ -433,6 +439,114 @@ class TestSessionLauncherKernelCreation:
         environ = kernel_configs[0]["environ"]
         assert environ["A"] == "test-session"
         assert environ["U"] == "mine"
+
+
+class _StartFailureCause(StrEnum):
+    AGENT_UNREACHABLE = "agent-unreachable"
+    SESSION_WITHOUT_KERNELS = "session-without-kernels"
+    START_TIMEOUT = "start-timeout"
+
+
+@dataclass(frozen=True)
+class _StartFailureCase:
+    cause: _StartFailureCause
+    expected_error_type: type[BaseException]
+
+
+@dataclass(frozen=True)
+class _SessionFailingToStart:
+    session: SessionDataForStart
+    expected_error_type: type[BaseException]
+
+
+class TestSessionLauncherStartResult:
+    """start_sessions_for_handler reports the sessions that started and the ones that did not."""
+
+    @staticmethod
+    async def _answer_after_the_start_timeout(*args: object, **kwargs: object) -> None:
+        await asyncio.sleep(1)
+
+    @pytest.fixture
+    def session_failing_to_start(
+        self,
+        request: pytest.FixtureRequest,
+        monkeypatch: pytest.MonkeyPatch,
+        mock_agent_client_pool: MagicMock,
+        session_for_start_single_kernel: SessionDataForStart,
+        session_for_start_no_kernels: SessionDataForStart,
+    ) -> _SessionFailingToStart:
+        case: _StartFailureCase = request.param
+        session = session_for_start_single_kernel
+        match case.cause:
+            case _StartFailureCause.AGENT_UNREACHABLE:
+                mock_agent_client_pool.acquire.side_effect = AgentConnectionUnavailable(
+                    AgentId("agent-1"), "connection unhealthy"
+                )
+            case _StartFailureCause.SESSION_WITHOUT_KERNELS:
+                session = session_for_start_no_kernels
+            case _StartFailureCause.START_TIMEOUT:
+                monkeypatch.setattr(
+                    "ai.backend.manager.sokovan.scheduler.launcher.launcher.START_SESSION_TIMEOUT_SEC",
+                    0.01,
+                )
+                mock_agent_client_pool._mock_client.create_kernels.side_effect = (
+                    self._answer_after_the_start_timeout
+                )
+        return _SessionFailingToStart(session=session, expected_error_type=case.expected_error_type)
+
+    async def test_reports_a_session_that_started(
+        self,
+        launcher: SessionLauncher,
+        session_for_start_single_kernel: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+    ) -> None:
+        session_ids = [session_for_start_single_kernel.session_id]
+        with RecorderContext.scope("test", entity_ids=session_ids):
+            start_result = await launcher.start_sessions_for_handler(
+                [session_for_start_single_kernel],
+                image_config_default,
+            )
+
+        assert start_result == SessionStartResult(
+            started_session_ids=[session_for_start_single_kernel.session_id], failures=[]
+        )
+
+    @pytest.mark.parametrize(
+        "session_failing_to_start",
+        [
+            _StartFailureCase(
+                cause=_StartFailureCause.AGENT_UNREACHABLE,
+                expected_error_type=KernelCreationFailedOnAgents,
+            ),
+            _StartFailureCase(
+                cause=_StartFailureCause.SESSION_WITHOUT_KERNELS,
+                expected_error_type=ValueError,
+            ),
+            _StartFailureCase(
+                cause=_StartFailureCause.START_TIMEOUT,
+                expected_error_type=SessionStartTimeout,
+            ),
+        ],
+        indirect=True,
+        ids=lambda case: case.cause.value,
+    )
+    async def test_reports_a_session_that_did_not_start_with_its_error(
+        self,
+        launcher: SessionLauncher,
+        session_failing_to_start: _SessionFailingToStart,
+        image_config_default: dict[UUID, ImageConfigData],
+    ) -> None:
+        session = session_failing_to_start.session
+        with RecorderContext.scope("test", entity_ids=[session.session_id]):
+            start_result = await launcher.start_sessions_for_handler(
+                [session],
+                image_config_default,
+            )
+
+        assert start_result.started_session_ids == []
+        assert [(f.session_id, type(f.error)) for f in start_result.failures] == [
+            (session.session_id, session_failing_to_start.expected_error_type)
+        ]
 
 
 # =============================================================================
