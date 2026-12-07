@@ -7,5 +7,11 @@
 // It rejects a scoped search without a scope, a page over the maximum, a negative limit or
 // offset and an empty or duplicated order. A nullable order column sorts NULL last. It
 // reads the total in the same query. search.New[T] binds a Spec and a scan function.
+//
+// A Spec with WithKey describes a row that is not an entity: a key of one or more columns
+// replaces the id and created_at, and orders every search by it. AdminCursor and ScopedCursor
+// read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows
+// inside the settle window of WithSettle.
+//
 // internal/AGENTS.md ("Search frame") holds the rules a store follows.
 package search

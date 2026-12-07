@@ -3,6 +3,8 @@ package search
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -59,7 +61,9 @@ type Spec struct {
 	entity    entity.Type
 	id        schema.AnyCol
 	createdAt schema.AnyCol
+	key       []schema.AnyCol
 	maxLimit  int
+	settle    time.Duration
 	scopes    map[entity.Type]schema.AnyCol
 	joins     []Join
 	exclude   Cond
@@ -76,6 +80,17 @@ func WithID(c schema.AnyCol) SpecOption { return func(s *Spec) { s.id = c } }
 
 // WithCreatedAt sets the column of the default order (created_at DESC). Required.
 func WithCreatedAt(c schema.AnyCol) SpecOption { return func(s *Spec) { s.createdAt = c } }
+
+// WithKey makes the Spec the one of a row that is not an entity: the columns that identify
+// a row, together unique (a composite key is allowed). It replaces WithID and WithCreatedAt,
+// which it excludes. The default order is the key ascending and the key follows every other
+// order key; the Spec has no cursor search.
+func WithKey(cols ...schema.AnyCol) SpecOption { return func(s *Spec) { s.key = cols } }
+
+// WithSettle sets the settle window of the cursor search: a row created within the window
+// before the reference time is left out, because the commit order of such rows is not final.
+// The default is 0, which leaves out nothing.
+func WithSettle(d time.Duration) SpecOption { return func(s *Spec) { s.settle = d } }
 
 // WithMaxLimit sets the page size limit. The default is DefaultMaxLimit.
 func WithMaxLimit(n int) SpecOption { return func(s *Spec) { s.maxLimit = n } }
@@ -96,7 +111,8 @@ func WithJoin(j Join) SpecOption { return func(s *Spec) { s.joins = append(s.joi
 // WithExclude sets a condition every search applies, such as the exclusion of a soft-deleted row.
 func WithExclude(c Cond) SpecOption { return func(s *Spec) { s.exclude = c } }
 
-// NewSpec returns the Spec of a table. WithEntity, WithID and WithCreatedAt are required.
+// NewSpec returns the Spec of a table. WithEntity is required, and so are WithID and
+// WithCreatedAt, or WithKey for a row that is not an entity.
 func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 	s := &Spec{table: table, maxLimit: DefaultMaxLimit}
 	for _, o := range opts {
@@ -107,14 +123,23 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		return nil, errors.New("search spec: table is required")
 	case s.entity == "":
 		return nil, errors.New("search spec: WithEntity is required")
-	case s.id == nil:
+	case s.key != nil && (s.id != nil || s.createdAt != nil):
+		return nil, errors.New("search spec: WithKey excludes WithID and WithCreatedAt")
+	case s.key != nil && len(s.key) == 0:
+		return nil, errors.New("search spec: WithKey needs a column")
+	case s.key == nil && s.id == nil:
 		return nil, errors.New("search spec: WithID is required")
-	case s.createdAt == nil:
+	case s.key == nil && s.createdAt == nil:
 		return nil, errors.New("search spec: WithCreatedAt is required")
 	case s.maxLimit < 1:
 		return nil, fmt.Errorf("search spec: max limit must be positive: %d", s.maxLimit)
+	case s.settle < 0:
+		return nil, fmt.Errorf("search spec: settle window must not be negative: %s", s.settle)
 	}
-	own := []schema.AnyCol{s.id, s.createdAt}
+	own := slices.Clone(s.key)
+	if s.key == nil {
+		own = []schema.AnyCol{s.id, s.createdAt}
+	}
 	for _, c := range s.scopes {
 		own = append(own, c)
 	}
@@ -143,8 +168,25 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 // Table returns the table of the Spec.
 func (s *Spec) Table() schema.Table { return s.table }
 
-// IDColumn returns the id column.
-func (s *Spec) IDColumn() schema.AnyCol { return s.id }
+// IDColumn returns the id column, or the first key column of a Spec with WithKey.
+func (s *Spec) IDColumn() schema.AnyCol {
+	if s.key != nil {
+		return s.key[0]
+	}
+	return s.id
+}
+
+// rootKey is the column an Exists joins to: the id, or the only key column. It is empty
+// for a composite key.
+func (s *Spec) rootKey() schema.Column {
+	switch {
+	case s.key == nil:
+		return s.id.Name()
+	case len(s.key) == 1:
+		return s.key[0].Name()
+	}
+	return ""
+}
 
 func (s *Spec) invalid(format string, args ...any) error {
 	return errcode.NewEntity(s.entity, errcode.Search, errcode.InvalidInput).WithMsg(fmt.Sprintf(format, args...))

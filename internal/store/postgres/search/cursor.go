@@ -1,0 +1,177 @@
+package search
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/postgres/schema"
+)
+
+// ErrCursorUnsupported is returned by a cursor search of a Spec without WithID and
+// WithCreatedAt. It is not caused by a request.
+var ErrCursorUnsupported = errors.New("cursor search needs a Spec with WithID and WithCreatedAt")
+
+const cursorVersion = 1
+
+// Cursor is the position of a row in the order (created_at DESC, id DESC).
+type Cursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
+type cursorJSON struct {
+	V  int       `json:"v"`
+	T  time.Time `json:"t"`
+	ID uuid.UUID `json:"id"`
+}
+
+// String returns the cursor as base64url JSON {v, t, id}.
+func (c Cursor) String() string {
+	raw, err := json.Marshal(cursorJSON{V: cursorVersion, T: c.CreatedAt, ID: c.ID})
+	if err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// ParseCursor reads the string of Cursor.String. A malformed string is a bad request.
+func (s *Spec) ParseCursor(raw string) (Cursor, error) {
+	b, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return Cursor{}, s.invalid("malformed cursor")
+	}
+	var j cursorJSON
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&j); err != nil || j.V != cursorVersion || j.T.IsZero() || j.ID == uuid.Nil {
+		return Cursor{}, s.invalid("malformed cursor")
+	}
+	return Cursor{CreatedAt: j.T, ID: j.ID}, nil
+}
+
+// CursorQuery is one cursor search. The order is fixed to created_at DESC, id DESC.
+type CursorQuery struct {
+	Where   Cond
+	After   *Cursor // the rows after this position; nil starts from the newest
+	Limit   *int    // nil gives query.DefaultLimit
+	Now     time.Time
+	Columns []schema.AnyCol
+}
+
+// CursorResult is one page of a cursor search. Next is the cursor of the last item, nil for an
+// empty page: the caller keeps the cursor it sent. HasNext tells that a row follows the page.
+type CursorResult[T any] struct {
+	Items   []T
+	Next    *Cursor
+	HasNext bool
+}
+
+// AdminCursor reads the rows of the whole table after a cursor. The Spec needs WithID and
+// WithCreatedAt. A row created within the settle window of WithSettle before Now is left out;
+// a zero Now is the time of the call.
+func (r *Searcher[T]) AdminCursor(ctx context.Context, db DB, q CursorQuery) (CursorResult[T], error) {
+	st, err := r.spec.buildCursor(q, nil, false)
+	if err != nil {
+		return CursorResult[T]{}, err
+	}
+	return r.fetchCursor(ctx, db, st)
+}
+
+// ScopedCursor reads the rows that belong to at least one of the scopes, as AdminCursor does.
+func (r *Searcher[T]) ScopedCursor(ctx context.Context, db DB, scopes []entity.RuntimeID, q CursorQuery) (CursorResult[T], error) {
+	st, err := r.spec.buildCursor(q, scopes, true)
+	if err != nil {
+		return CursorResult[T]{}, err
+	}
+	return r.fetchCursor(ctx, db, st)
+}
+
+func (r *Searcher[T]) fetchCursor(ctx context.Context, db DB, st statement) (CursorResult[T], error) {
+	var res CursorResult[T]
+	rows, err := db.Query(ctx, st.sql, st.args...)
+	if err != nil {
+		return res, r.spec.translate(err)
+	}
+	var cursors []Cursor
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
+		scanned := false
+		var cur Cursor
+		item, err := r.scan(Row{rows: row, tail: []any{&cur.CreatedAt, &cur.ID}, scanned: &scanned})
+		if err != nil {
+			return item, err
+		}
+		if !scanned {
+			return item, errors.New("search: the scan function did not call Row.Scan")
+		}
+		cursors = append(cursors, cur)
+		return item, nil
+	})
+	if err != nil {
+		return res, r.spec.translate(err)
+	}
+	if len(items) > st.limit {
+		res.HasNext = true
+		items = items[:st.limit]
+		cursors = cursors[:st.limit]
+	}
+	res.Items = items
+	if len(cursors) > 0 {
+		res.Next = &cursors[len(cursors)-1]
+	}
+	return res, nil
+}
+
+func (s *Spec) buildCursor(q CursorQuery, scopes []entity.RuntimeID, scoped bool) (statement, error) {
+	var st statement
+	if s.id == nil || s.createdAt == nil {
+		return st, ErrCursorUnsupported
+	}
+	if len(q.Columns) == 0 {
+		return st, ErrColumnsMissing
+	}
+	if err := s.checkColumns(q.Columns); err != nil {
+		return st, err
+	}
+	if err := s.checkPage(query.Page{Limit: q.Limit}, &st); err != nil {
+		return st, err
+	}
+	b := &builder{}
+	where, err := s.whereParts(b, q.Where, scopes, scoped)
+	if err != nil {
+		return st, err
+	}
+	created, id := ident(s.table, s.createdAt.Name()), ident(s.table, s.id.Name())
+	if s.settle > 0 {
+		now := q.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		where = append(where, created+" <= "+b.arg(now.Add(-s.settle)))
+	}
+	if q.After != nil {
+		where = append(where, "("+created+", "+id+") < ("+b.arg(q.After.CreatedAt)+", "+b.arg(q.After.ID)+")")
+	}
+	sel := make([]string, 0, len(q.Columns)+2)
+	for _, c := range q.Columns {
+		sel = append(sel, ident(s.table, c.Name()))
+	}
+	sel = append(sel, created, id)
+	sqlText := "SELECT " + strings.Join(sel, ", ") + " FROM " + tableIdent(s.table)
+	if len(where) > 0 {
+		sqlText += " WHERE " + strings.Join(where, " AND ")
+	}
+	// Row limit + 1 tells whether another row follows.
+	sqlText += " ORDER BY " + created + " DESC, " + id + " DESC LIMIT " + b.arg(st.limit+1)
+	st.sql = sqlText
+	st.args = b.args
+	return st, nil
+}
