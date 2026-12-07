@@ -118,12 +118,10 @@ async def query_reachable_vfolders(
     user_scope: UserScope,
     conditions: sa.ColumnElement[bool],
     held_permissions: HeldPermissions,
-    *,
-    session_project_counts_as_joined: bool = False,
 ) -> list[dict[str, Any]]:
     """The vfolders matching ``conditions`` that the user's personal project or a joined
-    project holds and the user may read, the session's project first. With
-    ``session_project_counts_as_joined``, a superadmin's session project counts as joined.
+    project holds and the user may read, the session's project first. A superadmin's session
+    project counts as joined.
 
     Each row carries the mount level the user gets on it: the folder's default, the
     user's own policy row over it, and read-write for the owner. ``none`` is kept on
@@ -134,8 +132,7 @@ async def query_reachable_vfolders(
     scopes: list[OperationScope] = [UserVFolderTarget(user_id=user_id)]
     scopes.extend(ProjectVFolderTarget(project_id=pid) for pid in project_ids)
     if (
-        session_project_counts_as_joined
-        and user_scope.user_role == UserRole.SUPERADMIN
+        user_scope.user_role == UserRole.SUPERADMIN
         and user_scope.group_id != uuid.UUID(int=0)
         and user_scope.group_id not in project_ids
     ):
@@ -299,11 +296,7 @@ async def prepare_vfolder_mounts(
         extra_vf_conds, VFolderRow.status.not_in(VFolderOperationStatus.dead())
     )
     accessible_vfolders = await query_reachable_vfolders(
-        conn,
-        user_scope,
-        extra_vf_conds,
-        held_permissions,
-        session_project_counts_as_joined=True,
+        conn, user_scope, extra_vf_conds, held_permissions
     )
 
     # Fast-path for empty requested mounts
