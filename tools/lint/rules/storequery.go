@@ -13,11 +13,8 @@ import (
 
 const storeRoot = "internal/store/postgres/"
 
-// StoreQuery checks the sqlc query a store calls against its name. In an entity store
-// (`service/<entity>`, `reconcile/<entity>`) the query is one of the names of the entity
-// vocabulary. In every other store the query name is the name of the function that calls it
-// with the first letter in upper case. The `graph` store, test files and generated files are
-// not checked.
+// StoreQuery checks the name of each sqlc query a store calls against the rules of
+// `internal/store/postgres/AGENTS.md`. The `graph` store, test files and generated files are skipped.
 func StoreQuery() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "storequery",
@@ -94,7 +91,7 @@ func sqlgenQuery(pass *analysis.Pass, call *ast.CallExpr) (string, bool) {
 // entityQueries lists the query names of an entity store.
 func entityQueries(entity string) []string {
 	var name strings.Builder
-	for _, word := range strings.Split(entity, "_") {
+	for word := range strings.SplitSeq(entity, "_") {
 		name.WriteString(upperFirst(word))
 	}
 	e := name.String()
