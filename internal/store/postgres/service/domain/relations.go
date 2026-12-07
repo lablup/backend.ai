@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/ops"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
@@ -58,15 +59,19 @@ func (s *Store) updateRegistryRelations(ctx context.Context, tx pgx.Tx, in domai
 
 // checkRelationEnds locks the row of the domain, so the updates of one domain run one after
 // another and the last one decides the list, and returns NotFound for a domain or a
-// registry that does not exist. A foreign key would refuse them as well, without saying
+// registry that does not exist. A domain whose purge is requested or under way is a
+// conflict, as for an update; a soft deleted domain is updated. A foreign key would refuse them as well, without saying
 // which.
 func (s *Store) checkRelationEnds(ctx context.Context, tx pgx.Tx, in domain.RegistryRelationsInput) error {
-	_, found, err := postgres.Optional(s.q.LockDomain(ctx, tx, in.DomainID))
+	cur, found, err := postgres.Optional(s.q.LockDomain(ctx, tx, in.DomainID))
 	if err != nil {
 		return postgres.TranslateError(err, domain.Type(), errcode.Update)
 	}
 	if !found {
 		return errcode.NewEntity(domain.Type(), errcode.Update, errcode.NotFound)
+	}
+	if err := domain.CheckUpdatable(lifecycle.State(cur.State), lifecycle.DesiredState(cur.DesiredState.String)); err != nil {
+		return err
 	}
 	if len(in.RegistryIDs) == 0 {
 		return nil
