@@ -15,6 +15,7 @@ func TestGoTypeOf(t *testing.T) {
 		"varchar":     "string",
 		"bpchar":      "string",
 		"enum":        "string",
+		"pg_lsn":      "string",
 		"bool":        "bool",
 		"uuid":        "uuid.UUID",
 		"int2":        "int16",

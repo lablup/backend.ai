@@ -62,6 +62,7 @@ sql:
           - {column: ssh_keypairs.user_id, go_type: *user_id}
           - {column: user_default_bootstrap_scripts.user_id, go_type: *user_id}
           - {column: user_roles.user_id, go_type: *user_id}
+          - {column: user_write_positions.user_id, go_type: *user_id}
           - {column: users.domain_id, go_type: *domain_id}
           - {column: users.domain_name, go_type: *domain_name}
           - {column: users.uuid, go_type: *user_id}
@@ -78,6 +79,12 @@ sql:
       go:
         <<: *go
         out: internal/store/postgres/history/internal/sqlgen
+  - <<: *store
+    queries: internal/store/postgres/writepos/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/writepos/internal/sqlgen
   - <<: *store
     queries: internal/store/postgres/service/domain/queries.sql
     gen:
