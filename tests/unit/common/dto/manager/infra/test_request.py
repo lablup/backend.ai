@@ -99,14 +99,15 @@ class TestListScalingGroupsRequest:
         req = ListScalingGroupsRequest(group="my-group")
         assert req.group == "my-group"
 
-    def test_with_uuid_group(self) -> None:
+    def test_with_group_id(self) -> None:
         gid = uuid.uuid4()
-        req = ListScalingGroupsRequest(group=gid)
-        assert req.group == gid
+        req = ListScalingGroupsRequest(group_id=gid)
+        assert req.group is None
+        assert req.group_id == gid
 
-    def test_alias_group_id(self) -> None:
-        req = ListScalingGroupsRequest.model_validate({"group_id": "alias-test"})
-        assert req.group == "alias-test"
+    def test_group_and_group_id_together_raise(self) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            ListScalingGroupsRequest(group="my-group", group_id=uuid.uuid4())
 
     def test_alias_group_name(self) -> None:
         req = ListScalingGroupsRequest.model_validate({"group_name": "alias-test2"})
@@ -114,7 +115,7 @@ class TestListScalingGroupsRequest:
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ListScalingGroupsRequest()  # type: ignore[call-arg]
+            ListScalingGroupsRequest()
 
 
 class TestGetWSProxyVersionRequest:
@@ -126,9 +127,15 @@ class TestGetWSProxyVersionRequest:
         req = GetWSProxyVersionRequest(group="my-group")
         assert req.group == "my-group"
 
-    def test_alias_group_id(self) -> None:
-        req = GetWSProxyVersionRequest.model_validate({"group_id": "g1"})
-        assert req.group == "g1"
+    def test_with_group_id(self) -> None:
+        gid = uuid.uuid4()
+        req = GetWSProxyVersionRequest(group_id=gid)
+        assert req.group is None
+        assert req.group_id == gid
+
+    def test_group_and_group_id_together_raise(self) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            GetWSProxyVersionRequest(group="g1", group_id=uuid.uuid4())
 
 
 # --- resource requests ---

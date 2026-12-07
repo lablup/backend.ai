@@ -318,5 +318,5 @@ class TestScalingGroupsViaInfra:
     ) -> None:
         """InfraClient.list_scaling_groups lists scaling groups for the given group."""
         await admin_registry.infra.list_scaling_groups(
-            ListScalingGroupsRequest(group=str(group_fixture))
+            ListScalingGroupsRequest(group_id=group_fixture)
         )

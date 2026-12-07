@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from pydantic import AliasChoices, Field
+import uuid
+from typing import Self
+
+from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "ListScalingGroupsRequest",
@@ -16,10 +20,21 @@ __all__ = (
 class ListScalingGroupsRequest(BaseRequestModel):
     """Query parameters for listing available scaling groups."""
 
-    group: str = Field(
-        description="Group ID or name",
-        validation_alias=AliasChoices("group", "group_id", "group_name"),
+    group: str | None = Field(
+        default=None,
+        description="Project name in the caller's domain",
+        validation_alias=AliasChoices("group", "group_name"),
     )
+    group_id: uuid.UUID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_exactly_one_project_ref(self) -> Self:
+        if (self.group is None) == (self.group_id is None):
+            raise ValueError("Give exactly one of group and group_id.")
+        return self
 
 
 class WsproxyVersionPathParam(BaseRequestModel):
@@ -33,6 +48,16 @@ class WsproxyVersionQueryParam(BaseRequestModel):
 
     group: str | None = Field(
         default=None,
-        description="Group ID or name",
-        validation_alias=AliasChoices("group", "group_id", "group_name"),
+        description="Project name in the caller's domain",
+        validation_alias=AliasChoices("group", "group_name"),
     )
+    group_id: uuid.UUID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_at_most_one_project_ref(self) -> Self:
+        if self.group is not None and self.group_id is not None:
+            raise ValueError("Give only one of group and group_id.")
+        return self
