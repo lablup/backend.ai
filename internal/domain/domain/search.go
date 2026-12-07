@@ -11,14 +11,30 @@ type Filter struct {
 	Name         *query.StringFilter
 	Description  *query.StringFilter
 	EntityID     *query.UUIDFilter
-	State        []lifecycle.State
-	DesiredState []lifecycle.DesiredState
+	State        *query.EnumFilter[lifecycle.State]
+	DesiredState *query.EnumFilter[lifecycle.DesiredState]
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
+}
+
+// HasState reports whether the filter or a filter nested in it names State. A search with
+// no such condition returns the ready domains only.
+func (f Filter) HasState() bool {
+	if f.State != nil {
+		return true
+	}
+	for _, list := range [][]Filter{f.And, f.Or, f.Not} {
+		for _, n := range list {
+			if n.HasState() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // OrderField is a field the domain search sorts by.

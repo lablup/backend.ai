@@ -21,6 +21,7 @@ const (
 
 	suffixFilter   = "Filter"
 	suffixRelation = "RelationFilter"
+	suffixEnum     = "EnumFilter"
 )
 
 // shape is one field. Type is the GraphQL spelling with the inner non-null left out:
@@ -280,6 +281,8 @@ func isOperator(name string) bool {
 //     same name, type, default and tag; REST: the `allOf` reference) and, besides them,
 //     `AND`, `OR`, `NOT` of their own type and fields of a `<Y>RelationFilter`.
 //   - `<Y>RelationFilter` has `some`, `every`, `none` of `<Y>Filter` and `exists`.
+//   - A field of `<X>Filter` that is a list of an enum is a problem: the field takes the
+//     `<Enum>EnumFilter` (`equals`, `in`, `notEquals`, `notIn`).
 func filterProblems(lang string, types map[string]*shapeType) []string {
 	var out []string
 	filterKind := kindInput
@@ -298,6 +301,7 @@ func filterProblems(lang string, types map[string]*shapeType) []string {
 			out = append(out, derivedProblems(lang, name, base, types)...)
 		default:
 			out = append(out, baseProblems(lang, name, t)...)
+			out = append(out, enumListProblems(lang, name, t, types)...)
 		}
 	}
 	return out
@@ -308,6 +312,25 @@ func baseProblems(lang, name string, t *shapeType) []string {
 	for _, f := range t.Fields {
 		if isOperator(f.Name) || strings.HasSuffix(strings.Trim(f.Type, "[]"), suffixRelation) {
 			out = append(out, fmt.Sprintf("%s: %s.%s: a %s holds no AND, OR, NOT or relation filter field: they belong to the Admin and Scoped filters", lang, name, f.Name, suffixFilter))
+		}
+	}
+	return out
+}
+
+// enumListProblems reports a field that is a list of an enum. The fields of an
+// `<Enum>EnumFilter` are the operators of the filter and are not checked.
+func enumListProblems(lang, name string, t *shapeType, types map[string]*shapeType) []string {
+	if strings.HasSuffix(name, suffixEnum) {
+		return nil
+	}
+	var out []string
+	for _, f := range t.Fields {
+		inner, list := strings.CutPrefix(f.Type, "[")
+		if !list {
+			continue
+		}
+		if e := types[strings.TrimSuffix(inner, "]")]; e != nil && e.Kind == kindEnum {
+			out = append(out, fmt.Sprintf("%s: %s.%s: a list of the enum %s is not a filter: take the %s%s (equals, in, notEquals, notIn)", lang, name, f.Name, strings.TrimSuffix(inner, "]"), strings.TrimSuffix(inner, "]"), suffixEnum))
 		}
 	}
 	return out

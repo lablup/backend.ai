@@ -8,7 +8,7 @@
 //   - Get, BulkGet and AdminSearch read after the gate and record no audit entry. Each
 //     declares its read target (BEP-1094): AdminSearch is ReadStandby, and Get and BulkGet
 //     read the primary.
-//     AdminSearch adds no condition: the filter names the state it wants.
+//     AdminSearch returns the ready domains when the filter, or a filter nested in it, names no `state`.
 //   - Update is an ops.Update spec with a guard that names a domain whose purge is
 //     requested or under way a conflict.
 //   - SoftDelete and Restore are an ops.Update spec that changes state (and deleted_at), and
