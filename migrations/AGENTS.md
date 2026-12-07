@@ -18,6 +18,11 @@
 - `internal/store/postgres/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
+## Seed rows
+
+- `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.
+- A test that counts graph rows deletes the `global` nodes first (the edges go by FK), or counts rows of other types.
+
 ## Links between entities
 
 - Keep a value that points to another entity in an FK column or a relation table. Do not put the id or the name of another entity in an array column or in JSONB.
