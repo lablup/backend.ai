@@ -1,3 +1,5 @@
 internal/api/**/gen/** linguist-generated=true
 api/schema.graphql linguist-generated=true
 api/openapi.yaml linguist-generated=true
+internal/store/postgres/**/sqlgen/** linguist-generated=true
+internal/store/postgres/schema/tables.go linguist-generated=true
