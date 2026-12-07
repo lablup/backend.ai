@@ -58,10 +58,12 @@ func (w *Writer) ProvisionIn(ctx context.Context, tx pgx.Tx, id entity.RuntimeID
 	if err := w.ProvisionGlobal(ctx, tx, id); err != nil {
 		return err
 	}
-	return w.createdInScopes(ctx, tx, id, createdIn)
+	return w.CreatedIn(ctx, tx, id, createdIn)
 }
 
-func (w *Writer) createdInScopes(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes []entity.RuntimeID) error {
+// CreatedIn makes each scope own and govern the entity, as ProvisionIn does after the
+// node. The entity and the scopes need a node.
+func (w *Writer) CreatedIn(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes []entity.RuntimeID) error {
 	scopes = uniqueIDs(scopes)
 	if len(scopes) == 0 {
 		return nil
@@ -175,6 +177,9 @@ func (w *Writer) nodeIDs(ctx context.Context, tx pgx.Tx, keys []entity.RuntimeID
 }
 
 func translate(err error, id entity.RuntimeID, op errcode.Operation, what string) error {
+	if err == nil {
+		return nil
+	}
 	return postgres.TranslateError(fmt.Errorf("%s of %s %s: %w", what, id.Type, id.UUID, err), id.Type, op)
 }
 

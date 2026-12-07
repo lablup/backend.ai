@@ -72,3 +72,67 @@ SELECT @role_id::uuid, entity_type, permission
 FROM role_permission_presets
 WHERE role_preset_id = @role_preset_id AND permission <> 0
 ORDER BY entity_type, permission;
+
+-- name: DeleteGraphOwn :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @scope_type AND v.entity_id = @scope_id)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id);
+
+-- name: DeleteGraphGovern :exec
+DELETE FROM scope_bindings
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id)
+  AND scope_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @scope_type AND v.entity_id = @scope_id);
+
+-- name: InsertGraphGovern :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+VALUES (@entity_node_id, @scope_node_id, @permission_cap::smallint)
+ON CONFLICT DO NOTHING;
+
+-- name: UpsertGraphShare :one
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+VALUES (@scope_node_id, @entity_node_id, true)
+ON CONFLICT (virtual_entity_id, member_entity_id) DO UPDATE SET capped = entity_memberships.capped
+RETURNING id, capped;
+
+-- name: UpsertShareCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT @membership_id::uuid, b, true FROM unnest(@bits::smallint[]) AS b
+ON CONFLICT (membership_id, permission) DO UPDATE SET all_fields = true;
+
+-- name: DeleteShareCapFields :exec
+DELETE FROM entity_membership_fields
+WHERE cap_id IN (
+    SELECT id FROM entity_membership_caps
+    WHERE membership_id = @membership_id AND permission = ANY(@bits::smallint[]));
+
+-- name: DeleteShareCaps :exec
+DELETE FROM entity_membership_caps
+WHERE membership_id IN (
+        SELECT m.id FROM entity_memberships m
+        WHERE m.virtual_entity_id = (
+                SELECT v.id FROM virtual_entities v WHERE v.entity_type = @scope_type AND v.entity_id = @scope_id)
+          AND m.member_entity_id = (
+                SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id)
+          AND m.capped)
+  AND permission = ANY(@bits::smallint[]);
+
+-- name: DeleteGraphShare :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @scope_type AND v.entity_id = @scope_id)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id)
+  AND capped;
+
+-- name: DeleteEmptyGraphShare :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @scope_type AND v.entity_id = @scope_id)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = @entity_type AND v.entity_id = @entity_id)
+  AND capped
+  AND NOT EXISTS (SELECT 1 FROM entity_membership_caps c WHERE c.membership_id = entity_memberships.id);

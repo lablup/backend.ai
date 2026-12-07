@@ -12,6 +12,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteEmptyGraphShare = `-- name: DeleteEmptyGraphShare :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $1 AND v.entity_id = $2)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $3 AND v.entity_id = $4)
+  AND capped
+  AND NOT EXISTS (SELECT 1 FROM entity_membership_caps c WHERE c.membership_id = entity_memberships.id)
+`
+
+type DeleteEmptyGraphShareParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) DeleteEmptyGraphShare(ctx context.Context, db DBTX, arg DeleteEmptyGraphShareParams) error {
+	_, err := db.Exec(ctx, deleteEmptyGraphShare,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.EntityType,
+		arg.EntityID,
+	)
+	return err
+}
+
+const deleteGraphGovern = `-- name: DeleteGraphGovern :exec
+DELETE FROM scope_bindings
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $1 AND v.entity_id = $2)
+  AND scope_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $3 AND v.entity_id = $4)
+`
+
+type DeleteGraphGovernParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+	ScopeType  string
+	ScopeID    uuid.UUID
+}
+
+func (q *Queries) DeleteGraphGovern(ctx context.Context, db DBTX, arg DeleteGraphGovernParams) error {
+	_, err := db.Exec(ctx, deleteGraphGovern,
+		arg.EntityType,
+		arg.EntityID,
+		arg.ScopeType,
+		arg.ScopeID,
+	)
+	return err
+}
+
 const deleteGraphLabels = `-- name: DeleteGraphLabels :exec
 DELETE FROM entity_labels
 WHERE entity_type = $1 AND entity_id = $2
@@ -42,6 +94,57 @@ func (q *Queries) DeleteGraphNode(ctx context.Context, db DBTX, arg DeleteGraphN
 	return err
 }
 
+const deleteGraphOwn = `-- name: DeleteGraphOwn :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $1 AND v.entity_id = $2)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $3 AND v.entity_id = $4)
+`
+
+type DeleteGraphOwnParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) DeleteGraphOwn(ctx context.Context, db DBTX, arg DeleteGraphOwnParams) error {
+	_, err := db.Exec(ctx, deleteGraphOwn,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.EntityType,
+		arg.EntityID,
+	)
+	return err
+}
+
+const deleteGraphShare = `-- name: DeleteGraphShare :exec
+DELETE FROM entity_memberships
+WHERE virtual_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $1 AND v.entity_id = $2)
+  AND member_entity_id = (
+        SELECT v.id FROM virtual_entities v WHERE v.entity_type = $3 AND v.entity_id = $4)
+  AND capped
+`
+
+type DeleteGraphShareParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) DeleteGraphShare(ctx context.Context, db DBTX, arg DeleteGraphShareParams) error {
+	_, err := db.Exec(ctx, deleteGraphShare,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.EntityType,
+		arg.EntityID,
+	)
+	return err
+}
+
 const deleteMembershipCaps = `-- name: DeleteMembershipCaps :exec
 DELETE FROM entity_membership_caps
 WHERE membership_id = ANY($1::uuid[])
@@ -49,6 +152,71 @@ WHERE membership_id = ANY($1::uuid[])
 
 func (q *Queries) DeleteMembershipCaps(ctx context.Context, db DBTX, membershipIds []uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteMembershipCaps, membershipIds)
+	return err
+}
+
+const deleteShareCapFields = `-- name: DeleteShareCapFields :exec
+DELETE FROM entity_membership_fields
+WHERE cap_id IN (
+    SELECT id FROM entity_membership_caps
+    WHERE membership_id = $1 AND permission = ANY($2::smallint[]))
+`
+
+type DeleteShareCapFieldsParams struct {
+	MembershipID uuid.UUID
+	Bits         []int16
+}
+
+func (q *Queries) DeleteShareCapFields(ctx context.Context, db DBTX, arg DeleteShareCapFieldsParams) error {
+	_, err := db.Exec(ctx, deleteShareCapFields, arg.MembershipID, arg.Bits)
+	return err
+}
+
+const deleteShareCaps = `-- name: DeleteShareCaps :exec
+DELETE FROM entity_membership_caps
+WHERE membership_id IN (
+        SELECT m.id FROM entity_memberships m
+        WHERE m.virtual_entity_id = (
+                SELECT v.id FROM virtual_entities v WHERE v.entity_type = $1 AND v.entity_id = $2)
+          AND m.member_entity_id = (
+                SELECT v.id FROM virtual_entities v WHERE v.entity_type = $3 AND v.entity_id = $4)
+          AND m.capped)
+  AND permission = ANY($5::smallint[])
+`
+
+type DeleteShareCapsParams struct {
+	ScopeType  string
+	ScopeID    uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+	Bits       []int16
+}
+
+func (q *Queries) DeleteShareCaps(ctx context.Context, db DBTX, arg DeleteShareCapsParams) error {
+	_, err := db.Exec(ctx, deleteShareCaps,
+		arg.ScopeType,
+		arg.ScopeID,
+		arg.EntityType,
+		arg.EntityID,
+		arg.Bits,
+	)
+	return err
+}
+
+const insertGraphGovern = `-- name: InsertGraphGovern :exec
+INSERT INTO scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
+VALUES ($1, $2, $3::smallint)
+ON CONFLICT DO NOTHING
+`
+
+type InsertGraphGovernParams struct {
+	EntityNodeID  uuid.UUID
+	ScopeNodeID   uuid.UUID
+	PermissionCap int16
+}
+
+func (q *Queries) InsertGraphGovern(ctx context.Context, db DBTX, arg InsertGraphGovernParams) error {
+	_, err := db.Exec(ctx, insertGraphGovern, arg.EntityNodeID, arg.ScopeNodeID, arg.PermissionCap)
 	return err
 }
 
@@ -281,6 +449,30 @@ func (q *Queries) SelectScopedRoleIDs(ctx context.Context, db DBTX, arg SelectSc
 	return items, nil
 }
 
+const upsertGraphShare = `-- name: UpsertGraphShare :one
+INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
+VALUES ($1, $2, true)
+ON CONFLICT (virtual_entity_id, member_entity_id) DO UPDATE SET capped = entity_memberships.capped
+RETURNING id, capped
+`
+
+type UpsertGraphShareParams struct {
+	ScopeNodeID  uuid.UUID
+	EntityNodeID uuid.UUID
+}
+
+type UpsertGraphShareRow struct {
+	ID     uuid.UUID
+	Capped bool
+}
+
+func (q *Queries) UpsertGraphShare(ctx context.Context, db DBTX, arg UpsertGraphShareParams) (UpsertGraphShareRow, error) {
+	row := db.QueryRow(ctx, upsertGraphShare, arg.ScopeNodeID, arg.EntityNodeID)
+	var i UpsertGraphShareRow
+	err := row.Scan(&i.ID, &i.Capped)
+	return i, err
+}
+
 const upsertScopeMemberships = `-- name: UpsertScopeMemberships :many
 INSERT INTO entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT s, $1::uuid, false FROM unnest($2::uuid[]) AS s
@@ -311,4 +503,20 @@ func (q *Queries) UpsertScopeMemberships(ctx context.Context, db DBTX, arg Upser
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertShareCaps = `-- name: UpsertShareCaps :exec
+INSERT INTO entity_membership_caps (membership_id, permission, all_fields)
+SELECT $1::uuid, b, true FROM unnest($2::smallint[]) AS b
+ON CONFLICT (membership_id, permission) DO UPDATE SET all_fields = true
+`
+
+type UpsertShareCapsParams struct {
+	MembershipID uuid.UUID
+	Bits         []int16
+}
+
+func (q *Queries) UpsertShareCaps(ctx context.Context, db DBTX, arg UpsertShareCapsParams) error {
+	_, err := db.Exec(ctx, upsertShareCaps, arg.MembershipID, arg.Bits)
+	return err
 }

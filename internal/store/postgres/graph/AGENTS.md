@@ -9,6 +9,21 @@ The graph rows have the shape the Python write ops write (`graph_write.py`, `ent
 | `Writer.ProvisionPresetRoles(ctx, tx, id, t)` | `_create_preset_roles` | a `roles` row per active preset of the entity type (`system`, `active`), the role provisioned and created in the entity, `permissions` rows (bit 0 skipped). Call it after `ProvisionGlobal` or `ProvisionIn` |
 | `Writer.Teardown(ctx, tx, id)` | `_teardown` | the node (relations go by foreign key), the labels, and the nodes of the roles and shares the cascade takes. No-op without a node |
 
+The relation and share functions (`relation.go`) are the scope-edge primitives of `ops`:
+
+| Function | Python | Rows |
+|---|---|---|
+| `Writer.CreatedIn(ctx, tx, id, scopes)` | `_created_in` | the scope rows of `ProvisionIn` without the node. Every node must exist |
+| `Writer.RemovedFrom(ctx, tx, id, scopes)` | `_removed_from` | each scope's own and govern row of the entity go. Silent where there is none |
+| `Writer.Transfer(ctx, tx, id, move)` | `transfer` | `RemovedFrom(from)`, then `CreatedIn(to)` |
+| `Writer.AddMembership`, `RemoveMembership` | `add_membership`, `remove_membership` | `CreatedIn`, `RemovedFrom` for each entity |
+| `Writer.Govern(ctx, tx, link, cap)` | `_govern` | a govern row with `cap`. An existing row keeps its cap |
+| `Writer.Ungovern(ctx, tx, link)` | `_ungovern` | the govern row goes |
+| `Writer.WidenShare(ctx, tx, link, cap)` | `_widen_share` | a capped own row when none, a cap row per bit on every field (field paths of the bit go). An uncapped own row stays |
+| `Writer.NarrowShare(ctx, tx, link, cap)` | `_narrow_share` | the cap rows of the bits go, not the share |
+| `Writer.Unshare`, `UnshareIfEmpty` | `_unshare`, `_unshare_if_empty` | the capped own row goes (always, or only with no cap row) |
+
+- `Link{Scope, Entity}` names the pair of the govern and share functions, and `Move{From, To}` the scopes of `Transfer`. The cap is `rbac.Permission` and the share caps are on every field.
 - `graph.New()` builds the `Writer` once (it holds the sqlc `Queries`). An entity store calls its methods in its own transaction and passes the `pgx.Tx`. A create calls `ProvisionIn`, then `ProvisionPresetRoles` for a role-managed entity; a purge calls `Teardown`.
 - `graph` calls the sqlc queries of `queries.sql` (`internal/sqlgen`) with the transaction.
 - A role name template accepts `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}`. Another expression, or an empty result, gives the fallback name `<type>-<id[:8]>-role` (Python falls back the same way on a template it cannot render).
