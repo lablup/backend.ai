@@ -4,19 +4,10 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 )
 
-// DesiredState is the lifetime of a domain the API requested. The API writes it.
-type DesiredState string
-
-// The desired states.
-const (
-	DesiredReady   DesiredState = "ready"
-	DesiredDeleted DesiredState = "deleted"
-	DesiredPurged  DesiredState = "purged"
-)
-
-// State is the progress of a domain the worker recorded, following DesiredState.
+// State is the progress of a domain the worker recorded, following the desired state.
 type State string
 
 // The states.
@@ -32,7 +23,7 @@ type Domain struct {
 	Name         entity.DomainName
 	Description  *string
 	IsDefault    bool
-	DesiredState DesiredState
+	DesiredState lifecycle.DesiredState
 	State        State
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

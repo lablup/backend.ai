@@ -6,6 +6,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
@@ -46,7 +47,7 @@ type NewRow struct {
 	AllowedVfolderHosts     []byte
 	AllowedDockerRegistries []string
 	Dotfiles                []byte
-	DesiredState            DesiredState
+	DesiredState            lifecycle.DesiredState
 	State                   State
 }
 
@@ -61,7 +62,7 @@ func (in CreateInput) Row() NewRow {
 		AllowedVfolderHosts:     []byte(emptyJSONObject),
 		AllowedDockerRegistries: []string{},
 		Dotfiles:                []byte{},
-		DesiredState:            DesiredReady,
+		DesiredState:            lifecycle.DesiredReady,
 		State:                   StateReady,
 	}
 }
@@ -105,67 +106,29 @@ func checkDescription(op errcode.Operation, d *string) error {
 }
 
 // CheckUpdatable returns a conflict for a purged domain, which no update changes.
-func CheckUpdatable(cur DesiredState) error {
-	if cur == DesiredPurged {
+func CheckUpdatable(cur lifecycle.DesiredState) error {
+	if cur == lifecycle.DesiredPurged {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the domain is purged")
 	}
 	return nil
 }
 
-// Request is a change of the lifetime the API accepts. It changes DesiredState only.
-type Request int
+// Lifecycle is the table of the lifetime transitions of a domain.
+func Lifecycle() lifecycle.Lifecycle { return lifecycle.New(Type()) }
 
-// The requests.
-const (
-	RequestSoftDelete Request = iota
-	RequestRestore
-	RequestPurge
-)
-
-// Operation is the errcode operation of the request.
-func (r Request) Operation() errcode.Operation {
-	switch r {
-	case RequestRestore:
-		return errcode.Restore
-	case RequestPurge:
-		return errcode.Purge
-	default:
-		return errcode.SoftDelete
-	}
+// SoftDeleteTransition is the transition of a soft delete.
+func SoftDeleteTransition() lifecycle.Transition {
+	return lifecycle.Transition{Operation: SoftDeleteOperation(), To: lifecycle.DesiredDeleted}
 }
 
-// Next returns the desired state the request leads to from cur. The result equals cur
-// when the request changes nothing: a repeated request returns the same domain. A
-// request the state does not allow is a conflict:
-//
-//   - soft delete: ready becomes deleted; a purged domain conflicts.
-//   - restore: deleted becomes ready; a purged domain conflicts.
-//   - purge: deleted becomes purged; a ready domain conflicts.
-//
-// The fixed queries of the store carry the same rule in their WHERE clause; Next
-// decides what a query that matched no row means.
-func (r Request) Next(cur DesiredState) (DesiredState, error) {
-	conflict := func(msg string) error {
-		return errcode.NewEntity(Type(), r.Operation(), errcode.Conflict).WithMsg(msg)
-	}
-	switch r {
-	case RequestSoftDelete:
-		if cur == DesiredPurged {
-			return cur, conflict("the domain is purged")
-		}
-		return DesiredDeleted, nil
-	case RequestRestore:
-		if cur == DesiredPurged {
-			return cur, conflict("the domain is purged")
-		}
-		return DesiredReady, nil
-	case RequestPurge:
-		if cur == DesiredReady {
-			return cur, conflict("the domain is not soft deleted")
-		}
-		return DesiredPurged, nil
-	}
-	return cur, errcode.NewEntity(Type(), errcode.Update, errcode.Internal).WithMsg("unknown request")
+// RestoreTransition is the transition of a restore.
+func RestoreTransition() lifecycle.Transition {
+	return lifecycle.Transition{Operation: RestoreOperation(), To: lifecycle.DesiredReady}
+}
+
+// PurgeTransition is the transition of a purge request.
+func PurgeTransition() lifecycle.Transition {
+	return lifecycle.Transition{Operation: PurgeOperation(), To: lifecycle.DesiredPurged}
 }
 
 // Failure is a domain a partial bulk operation did not process and the reason.

@@ -1,6 +1,9 @@
 package domain
 
-import "github.com/lablup/backend.ai/internal/domain/query"
+import (
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
 
 // Filter is the filter of the domain search. The conditions that are set apply together,
 // and And, Or and Not nest filters.
@@ -8,7 +11,7 @@ type Filter struct {
 	Name         *query.StringFilter
 	Description  *query.StringFilter
 	EntityID     *query.UUIDFilter
-	DesiredState []DesiredState
+	DesiredState []lifecycle.DesiredState
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
 

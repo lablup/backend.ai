@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -22,46 +23,37 @@ func wantCode(t *testing.T, err error, code string) {
 	}
 }
 
-func TestRequestNext(t *testing.T) {
+func TestTransitions(t *testing.T) {
 	cases := []struct {
 		name string
-		req  domain.Request
-		cur  domain.DesiredState
-		want domain.DesiredState
-		code string
+		got  lifecycle.Transition
+		to   lifecycle.DesiredState
+		op   rbac.Operation
 	}{
-		{"delete a ready domain", domain.RequestSoftDelete, domain.DesiredReady, domain.DesiredDeleted, ""},
-		{"delete a deleted domain changes nothing", domain.RequestSoftDelete, domain.DesiredDeleted, domain.DesiredDeleted, ""},
-		{"delete a purged domain", domain.RequestSoftDelete, domain.DesiredPurged, domain.DesiredPurged, "domain_soft-delete_conflict"},
-		{"restore a deleted domain", domain.RequestRestore, domain.DesiredDeleted, domain.DesiredReady, ""},
-		{"restore a ready domain changes nothing", domain.RequestRestore, domain.DesiredReady, domain.DesiredReady, ""},
-		{"restore a purged domain", domain.RequestRestore, domain.DesiredPurged, domain.DesiredPurged, "domain_restore_conflict"},
-		{"purge a deleted domain", domain.RequestPurge, domain.DesiredDeleted, domain.DesiredPurged, ""},
-		{"purge a purged domain changes nothing", domain.RequestPurge, domain.DesiredPurged, domain.DesiredPurged, ""},
-		{"purge a ready domain", domain.RequestPurge, domain.DesiredReady, domain.DesiredReady, "domain_purge_conflict"},
+		{"soft delete", domain.SoftDeleteTransition(), lifecycle.DesiredDeleted, domain.SoftDeleteOperation()},
+		{"restore", domain.RestoreTransition(), lifecycle.DesiredReady, domain.RestoreOperation()},
+		{"purge", domain.PurgeTransition(), lifecycle.DesiredPurged, domain.PurgeOperation()},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := c.req.Next(c.cur)
-			if c.code != "" {
-				wantCode(t, err, c.code)
-			} else if err != nil {
-				t.Fatal(err)
-			}
-			if got != c.want {
-				t.Errorf("Next = %s, want %s", got, c.want)
+			if c.got.To != c.to || c.got.Operation != c.op {
+				t.Errorf("transition = %+v, want to %s and operation %s", c.got, c.to, c.op.ActionName)
 			}
 		})
 	}
 }
 
+func TestLifecycleNamesTheDomain(t *testing.T) {
+	wantCode(t, domain.Lifecycle().Move(lifecycle.DesiredPurged, lifecycle.DesiredReady), "domain_restore_conflict")
+}
+
 func TestCheckUpdatable(t *testing.T) {
-	for _, s := range []domain.DesiredState{domain.DesiredReady, domain.DesiredDeleted} {
+	for _, s := range []lifecycle.DesiredState{lifecycle.DesiredReady, lifecycle.DesiredDeleted} {
 		if err := domain.CheckUpdatable(s); err != nil {
 			t.Errorf("%s: %v", s, err)
 		}
 	}
-	wantCode(t, domain.CheckUpdatable(domain.DesiredPurged), "domain_update_conflict")
+	wantCode(t, domain.CheckUpdatable(lifecycle.DesiredPurged), "domain_update_conflict")
 }
 
 func TestCreateInput(t *testing.T) {
@@ -95,7 +87,7 @@ func TestCreateRowFillsTheColumnsTheAPIDoesNotTake(t *testing.T) {
 	if row.Name != "team" || row.Description == nil || *row.Description != "d" {
 		t.Errorf("row = %+v", row)
 	}
-	if row.DesiredState != domain.DesiredReady || row.State != domain.StateReady {
+	if row.DesiredState != lifecycle.DesiredReady || row.State != domain.StateReady {
 		t.Errorf("a new domain is %s and %s", row.DesiredState, row.State)
 	}
 	if !row.IsActive || row.Status != "active" {
