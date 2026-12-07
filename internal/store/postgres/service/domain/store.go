@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -27,9 +28,7 @@ type Deps struct {
 
 // Store runs the operations of the domain entity. Build it with New.
 type Store struct {
-	pool     *pgxpool.Pool
-	gate     *rbacstore.Gate
-	audit    audit.Recorder
+	env      operate.Env
 	graph    *graph.Writer
 	history  *history.Writer
 	q        *sqlgen.Queries
@@ -61,9 +60,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		pool:     d.Pool,
-		gate:     d.Gate,
-		audit:    d.Audit,
+		env:      operate.Env{Pool: d.Pool, Gate: d.Gate, Audit: d.Audit},
 		graph:    d.Graph,
 		history:  d.History,
 		q:        sqlgen.New(),

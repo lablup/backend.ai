@@ -111,20 +111,6 @@ func PurgeTransition() lifecycle.Transition {
 	return lifecycle.Transition{Operation: PurgeOperation(), To: lifecycle.DesiredPurged}
 }
 
-// Failure is a domain a partial bulk operation did not process and the reason.
-type Failure struct {
-	ID  entity.DomainID
-	Err error
-}
-
-// PartialBulkResult is the answer of a partial bulk operation: the domains processed, as
-// they stand after it, and the ones that were not, each with its reason. A failed item is
-// not an error of the operation.
-type PartialBulkResult struct {
-	Successes []Domain
-	Failed    []Failure
-}
-
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
 // MaxBulkItems, and each domain once.
 func ValidateBulkIDs(op errcode.Operation, ids []entity.DomainID) error {

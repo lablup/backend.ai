@@ -15,17 +15,17 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
 // Create makes a domain with its permission graph node and the preset roles of its entity
 // type. The gate is the superadmin decision.
 func (s *Store) Create(ctx context.Context, in domain.CreateInput) (domain.Domain, error) {
 	op := domain.CreateOperation()
-	return run(ctx, s, step[domain.Domain]{
-		op:        op,
-		targetsOf: func(d domain.Domain) []entity.RuntimeID { return []entity.RuntimeID{d.ID.Runtime()} },
-		gate:      func(ctx context.Context, _ pgx.Tx) error { return s.gate.Global(ctx, op) },
-		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
+	return operate.Global(ctx, s.env, operate.GlobalCall[domain.Domain]{
+		Op:        op,
+		TargetsOf: func(d domain.Domain) []entity.RuntimeID { return []entity.RuntimeID{d.ID.Runtime()} },
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
 			return s.create(ctx, tx, in)
 		},
 	})
@@ -59,9 +59,10 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 // Get returns a domain whatever its desired state is. A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
 	op := domain.GetOperation()
-	return read(ctx, s, step[domain.Domain]{
-		gate: func(ctx context.Context, tx pgx.Tx) error { return s.gate.Single(ctx, tx, op, id.Runtime()) },
-		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
+	return operate.ReadSingle(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
+		Op: op,
+		ID: id,
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
 			return s.get(ctx, tx, id, errcode.Read)
 		},
 	})
@@ -79,11 +80,10 @@ func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errco
 // is cleared. A purged domain is a conflict. It never changes the lifetime.
 func (s *Store) Update(ctx context.Context, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error) {
 	op := domain.UpdateOperation()
-	return run(ctx, s, step[domain.Domain]{
-		op:      op,
-		targets: []entity.RuntimeID{id.Runtime()},
-		gate:    func(ctx context.Context, tx pgx.Tx) error { return s.gate.Single(ctx, tx, op, id.Runtime()) },
-		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
+	return operate.Single(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
+		Op: op,
+		ID: id,
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
 			return s.update(ctx, tx, id, in)
 		},
 	})
@@ -147,11 +147,10 @@ func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, e
 
 func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
 	op := t.Operation
-	return run(ctx, s, step[domain.Domain]{
-		op:      op,
-		targets: []entity.RuntimeID{id.Runtime()},
-		gate:    func(ctx context.Context, tx pgx.Tx) error { return s.gate.Single(ctx, tx, op, id.Runtime()) },
-		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
+	return operate.Single(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
+		Op: op,
+		ID: id,
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
 			return s.move(ctx, tx, id, t)
 		},
 	})
@@ -162,7 +161,7 @@ func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Tra
 // records the change. A request that finds the domain in the asked state writes nothing
 // and records nothing.
 func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
-	code := t.Operation.ErrOperation
+	code := t.Operation.CodeOperation
 	cur, err := s.q.LockDomainDesiredState(ctx, tx, id)
 	if err != nil {
 		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), code)

@@ -29,7 +29,7 @@ func TestTransitions(t *testing.T) {
 		name string
 		got  lifecycle.Transition
 		to   lifecycle.DesiredState
-		op   rbac.Operation
+		op   rbac.SingleOp
 	}{
 		{"soft delete", domain.SoftDeleteTransition(), lifecycle.DesiredDeleted, domain.SoftDeleteOperation()},
 		{"restore", domain.RestoreTransition(), lifecycle.DesiredReady, domain.RestoreOperation()},
@@ -162,28 +162,27 @@ func TestValidateBulkIDs(t *testing.T) {
 
 func TestOperations(t *testing.T) {
 	cases := []struct {
-		op    rbac.Operation
-		shape rbac.Shape
-		perm  rbac.Permission
-		verb  string
-		code  errcode.Operation
+		op   rbac.Operation
+		perm rbac.Permission
+		verb string
+		code errcode.Operation
 	}{
-		{domain.CreateOperation(), rbac.Global, rbac.PermissionCreate, "create_", errcode.Create},
-		{domain.GetOperation(), rbac.SingleEntity, rbac.PermissionRead, "get_", errcode.Read},
-		{domain.SearchOperation(), rbac.Global, rbac.PermissionRead, "search_", errcode.Search},
-		{domain.UpdateOperation(), rbac.SingleEntity, rbac.PermissionUpdate, "update_", errcode.Update},
-		{domain.SoftDeleteOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete, "delete_", errcode.SoftDelete},
-		{domain.RestoreOperation(), rbac.SingleEntity, rbac.PermissionSoftDelete, "restore_", errcode.Restore},
-		{domain.PurgeOperation(), rbac.SingleEntity, rbac.PermissionHardDelete, "purge_", errcode.Purge},
-		{domain.PartialBulkUpdateOperation(), rbac.Bulk, rbac.PermissionUpdate, "partial_bulk_update_", errcode.Update},
-		{domain.PartialBulkSoftDeleteOperation(), rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
-		{domain.PartialBulkRestoreOperation(), rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
-		{domain.PartialBulkPurgeOperation(), rbac.Bulk, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
+		{domain.CreateOperation().Operation, rbac.PermissionCreate, "create_", errcode.Create},
+		{domain.GetOperation().Operation, rbac.PermissionRead, "get_", errcode.Read},
+		{domain.SearchOperation().Operation, rbac.PermissionRead, "search_", errcode.Search},
+		{domain.UpdateOperation().Operation, rbac.PermissionUpdate, "update_", errcode.Update},
+		{domain.SoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "delete_", errcode.SoftDelete},
+		{domain.RestoreOperation().Operation, rbac.PermissionSoftDelete, "restore_", errcode.Restore},
+		{domain.PurgeOperation().Operation, rbac.PermissionHardDelete, "purge_", errcode.Purge},
+		{domain.PartialBulkUpdateOperation().Operation, rbac.PermissionUpdate, "partial_bulk_update_", errcode.Update},
+		{domain.PartialBulkSoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
+		{domain.PartialBulkRestoreOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
+		{domain.PartialBulkPurgeOperation().Operation, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
 	}
 	format := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]bool{}
 	for _, c := range cases {
-		if c.op.EntityType != "domain" || c.op.Shape != c.shape || c.op.Permission != c.perm {
+		if c.op.EntityType != "domain" || c.op.Permission != c.perm {
 			t.Errorf("%s = %+v", c.op.ActionName, c.op)
 		}
 		name := c.op.ActionName
@@ -193,8 +192,8 @@ func TestOperations(t *testing.T) {
 		if !strings.HasPrefix(name, c.verb) {
 			t.Errorf("action name %q does not start with %q", name, c.verb)
 		}
-		if c.op.ErrOperation != c.code {
-			t.Errorf("%s ErrOperation = %q, want %q", name, c.op.ErrOperation, c.code)
+		if c.op.CodeOperation != c.code {
+			t.Errorf("%s CodeOperation = %q, want %q", name, c.op.CodeOperation, c.code)
 		}
 		if seen[c.op.ActionName] || c.op.ActionName == "" {
 			t.Errorf("action name %q is empty or repeated", c.op.ActionName)

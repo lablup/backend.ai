@@ -21,7 +21,7 @@ const (
 // Transition is a change of the lifetime a request asks for: the state it leads to and the
 // permission operation the gate decides.
 type Transition struct {
-	Operation rbac.Operation
+	Operation rbac.SingleOp
 	To        DesiredState
 }
 

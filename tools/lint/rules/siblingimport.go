@@ -10,7 +10,7 @@ import (
 // SiblingImport rejects an import of the package of another entity. The packages under
 // `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/` and under
 // `internal/domain/` (the shared `entity`, `query`, `patch`, `errcode` and `rbac` excepted)
-// are siblings.
+// are siblings. `internal/store/postgres/service/operate` is shared too.
 func SiblingImport() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "siblingimport",
@@ -47,6 +47,11 @@ func sharedDomain() []string {
 	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle"}
 }
 
+// sharedService lists the subdirectories of internal/store/postgres/service every entity may import.
+func sharedService() []string {
+	return []string{"operate"}
+}
+
 // entityRef names the entity package a path is in: the group directory and the entity name.
 type entityRef struct{ group, name string }
 
@@ -60,6 +65,9 @@ func entityOf(p string) (entityRef, bool) {
 		}
 		name, _, _ := strings.Cut(rest, "/")
 		if g == "internal/domain" && slices.Contains(sharedDomain(), name) {
+			return entityRef{}, false
+		}
+		if g == "internal/store/postgres/service" && slices.Contains(sharedService(), name) {
 			return entityRef{}, false
 		}
 		return entityRef{g, name}, name != ""

@@ -45,15 +45,15 @@ type Gate struct {
 func NewGate(r PermissionReader) *Gate { return &Gate{reader: r} }
 
 // Single decides an operation on one entity.
-func (g *Gate) Single(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ entity.RuntimeID) error {
-	return g.require(ctx, op)
+func (g *Gate) Single(ctx context.Context, _ pgx.Tx, op rbac.SingleOp, _ entity.RuntimeID) error {
+	return g.require(ctx, op.Operation)
 }
 
 // Bulk decides an operation on each of the entities. A refusal is not an error: the
 // entities are split into Allowed and Denied, each in input order. A repeated id keeps
 // every position and gets the same decision. A context without a principal is an error.
-func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.Operation, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
-	allowed, err := g.allowedIDs(ctx, tx, op, ids)
+func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
+	allowed, err := g.allowedIDs(ctx, tx, op.Operation, ids)
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
@@ -90,23 +90,23 @@ func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rb
 }
 
 // Scope decides an operation within the scopes. One refused scope refuses all.
-func (g *Gate) Scope(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ []entity.RuntimeID) error {
-	return g.require(ctx, op)
+func (g *Gate) Scope(ctx context.Context, _ pgx.Tx, op rbac.ScopeOp, _ []entity.RuntimeID) error {
+	return g.require(ctx, op.Operation)
 }
 
 // Relation decides an operation that relates two entities.
-func (g *Gate) Relation(ctx context.Context, _ pgx.Tx, op rbac.Operation, _ Pair) error {
-	return g.require(ctx, op)
+func (g *Gate) Relation(ctx context.Context, _ pgx.Tx, op rbac.RelationOp, _ Pair) error {
+	return g.require(ctx, op.Operation)
 }
 
 // Global decides an operation outside the permission graph.
-func (g *Gate) Global(ctx context.Context, op rbac.Operation) error {
-	return g.require(ctx, op)
+func (g *Gate) Global(ctx context.Context, op rbac.GlobalOp) error {
+	return g.require(ctx, op.Operation)
 }
 
 // Public decides an operation open to every authenticated user.
-func (g *Gate) Public(ctx context.Context, op rbac.Operation) error {
-	return g.require(ctx, op)
+func (g *Gate) Public(ctx context.Context, op rbac.PublicOp) error {
+	return g.require(ctx, op.Operation)
 }
 
 // require turns a refusal into the Forbidden error.
@@ -116,7 +116,7 @@ func (g *Gate) require(ctx context.Context, op rbac.Operation) error {
 		return err
 	}
 	if !allowed {
-		return errcode.NewEntity(op.EntityType, op.ErrOperation, errcode.Forbidden)
+		return errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Forbidden)
 	}
 	return nil
 }
@@ -126,7 +126,7 @@ func (g *Gate) require(ctx context.Context, op rbac.Operation) error {
 func (g *Gate) decide(ctx context.Context, op rbac.Operation) (bool, error) {
 	p, ok := rbac.PrincipalFrom(ctx)
 	if !ok || p.Role == rbac.RoleUnknown {
-		return false, errcode.NewEntity(op.EntityType, op.ErrOperation, errcode.Unauthorized)
+		return false, errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Unauthorized)
 	}
 	return p.Role == rbac.Superadmin, nil
 }

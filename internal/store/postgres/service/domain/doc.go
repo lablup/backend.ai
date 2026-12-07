@@ -1,5 +1,5 @@
 // Package domainstore is the store of the domain entity that the API server uses. A
-// method runs one operation as one transaction: the gate decides, the body reads, calls the
+// method runs one operation as one transaction through internal/store/postgres/service/operate: the gate decides, the body reads, calls the
 // rule functions of internal/domain/domain and writes, and the audit record of the
 // operation commits with it (a read has none). There is no service layer.
 //
