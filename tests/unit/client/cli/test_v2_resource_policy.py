@@ -12,8 +12,8 @@ from ai.backend.client.cli.v2.admin.resource_policy import (
     user_create,
     user_update,
 )
+from ai.backend.common.api_handlers import SENTINEL
 from ai.backend.common.dto.manager.v2.common import BinarySizeInput
-from ai.backend.common.tristate.unset import UNSET
 
 _MODULE = "ai.backend.client.cli.v2.admin.resource_policy"
 _USER_CREATE_ARGS = [
@@ -91,7 +91,7 @@ class TestUserResourcePolicy:
 
         assert result.exit_code == 0, result.output
         _, dto = resource_policy_client.admin_update_user_resource_policy.await_args.args
-        assert dto.max_quota_scope_size is UNSET
+        assert dto.max_quota_scope_size is SENTINEL
 
 
 class TestProjectResourcePolicy:
