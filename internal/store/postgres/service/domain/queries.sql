@@ -36,3 +36,26 @@ UPDATE domains
 SET desired_state = 'purged', updated_at = now()
 WHERE id = @id AND state = 'deleted' AND desired_state IS NULL
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at;
+
+-- name: ListDomainRegistryRelations :many
+SELECT container_registry_id
+FROM domain_container_registry_relations
+WHERE domain_id = @domain_id
+ORDER BY container_registry_id;
+
+-- name: InsertDomainRegistryRelation :execrows
+INSERT INTO domain_container_registry_relations (domain_id, container_registry_id)
+VALUES (@domain_id, @container_registry_id)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteDomainRegistryRelation :execrows
+DELETE FROM domain_container_registry_relations
+WHERE domain_id = @domain_id AND container_registry_id = @container_registry_id;
+
+-- name: ListExistingRegistries :many
+SELECT id
+FROM container_registries
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: DomainExists :one
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id);

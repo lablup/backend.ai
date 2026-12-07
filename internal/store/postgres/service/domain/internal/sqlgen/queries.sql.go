@@ -8,6 +8,7 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
@@ -51,6 +52,35 @@ func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainPar
 	return i, err
 }
 
+const deleteDomainRegistryRelation = `-- name: DeleteDomainRegistryRelation :execrows
+DELETE FROM domain_container_registry_relations
+WHERE domain_id = $1 AND container_registry_id = $2
+`
+
+type DeleteDomainRegistryRelationParams struct {
+	DomainID            entity.DomainID
+	ContainerRegistryID entity.ContainerRegistryID
+}
+
+func (q *Queries) DeleteDomainRegistryRelation(ctx context.Context, db DBTX, arg DeleteDomainRegistryRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteDomainRegistryRelation, arg.DomainID, arg.ContainerRegistryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const domainExists = `-- name: DomainExists :one
+SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1)
+`
+
+func (q *Queries) DomainExists(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
+	row := db.QueryRow(ctx, domainExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getDomain = `-- name: GetDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains
@@ -82,6 +112,78 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertDomainRegistryRelation = `-- name: InsertDomainRegistryRelation :execrows
+INSERT INTO domain_container_registry_relations (domain_id, container_registry_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertDomainRegistryRelationParams struct {
+	DomainID            entity.DomainID
+	ContainerRegistryID entity.ContainerRegistryID
+}
+
+func (q *Queries) InsertDomainRegistryRelation(ctx context.Context, db DBTX, arg InsertDomainRegistryRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, insertDomainRegistryRelation, arg.DomainID, arg.ContainerRegistryID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listDomainRegistryRelations = `-- name: ListDomainRegistryRelations :many
+SELECT container_registry_id
+FROM domain_container_registry_relations
+WHERE domain_id = $1
+ORDER BY container_registry_id
+`
+
+func (q *Queries) ListDomainRegistryRelations(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.ContainerRegistryID, error) {
+	rows, err := db.Query(ctx, listDomainRegistryRelations, domainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryID{}
+	for rows.Next() {
+		var container_registry_id entity.ContainerRegistryID
+		if err := rows.Scan(&container_registry_id); err != nil {
+			return nil, err
+		}
+		items = append(items, container_registry_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExistingRegistries = `-- name: ListExistingRegistries :many
+SELECT id
+FROM container_registries
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.ContainerRegistryID, error) {
+	rows, err := db.Query(ctx, listExistingRegistries, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryID{}
+	for rows.Next() {
+		var id entity.ContainerRegistryID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestPurgeDomain = `-- name: RequestPurgeDomain :one

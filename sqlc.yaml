@@ -31,6 +31,8 @@ sql:
           - {column: association_groups_users.user_id, go_type: &user_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
           - {column: auto_generated_file_revisions.creator_id, go_type: &user_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
           - {column: bootstrap_script_revisions.creator_id, go_type: *user_id_ptr}
+          - {column: container_registries.id, go_type: &container_registry_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ContainerRegistryID}}
+          - {column: domain_container_registry_relations.container_registry_id, go_type: *container_registry_id}
           - {column: domain_container_registry_relations.domain_id, go_type: &domain_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
           - {column: domains.id, go_type: *domain_id}
           - {column: domains.name, go_type: &domain_name {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainName}}

@@ -585,6 +585,39 @@ components:
           title: Not In
       title: UUIDFilter
       type: object
+    UpdateDomainContainerRegistryRelationsInput:
+      properties:
+        registry_ids:
+          description: UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: max=100,unique
+      required:
+        - registry_ids
+      type: object
+    UpdateDomainContainerRegistryRelationsPayload:
+      description: The container registries the update related and unrelated. A registry that was related before and stays is in neither list.
+      properties:
+        linked:
+          description: UUIDs of the registries the update related.
+          items:
+            format: uuid
+            type: string
+          type: array
+        unlinked:
+          description: UUIDs of the registries the update unrelated.
+          items:
+            format: uuid
+            type: string
+          type: array
+      required:
+        - linked
+        - unlinked
+      type: object
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
@@ -724,6 +757,50 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The name is taken, or the purge of the domain is requested or under way.
       summary: Update a domain. A field left out stays as it is.
+      tags:
+        - domains
+  /v2/domains/{domain_id}/container-registries:
+    put:
+      operationId: updateDomainContainerRegistryRelations
+      parameters:
+        - in: path
+          name: domain_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsPayload'
+          description: The registries related and unrelated.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A registry is named twice or the list is over the limit.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the domain or one of the registries named.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain, or a registry named does not exist.
+      summary: Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated.
       tags:
         - domains
   /v2/domains/{domain_id}/delete:

@@ -102,7 +102,10 @@ components:
           nullable: true
           type: string
         desired_state:
-          $ref: '#/components/schemas/DomainDesiredState'
+          allOf:
+            - $ref: '#/components/schemas/DomainDesiredState'
+          description: The purge request the worker handles. Absent while there is none.
+          nullable: true
         id:
           description: UUID of the domain.
           format: uuid
@@ -123,27 +126,24 @@ components:
         - id
         - name
         - is_default
-        - desired_state
         - state
         - created_at
         - updated_at
       type: object
     DomainDesiredState:
-      description: 'The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested, finished by the worker).'
+      description: 'The request the worker handles: purged (permanent deletion requested, finished by the worker).'
       enum:
-        - ready
-        - deleted
         - purged
       type: string
     DomainFilter:
-      description: Filter on the fields of a domain. The conditions that are set apply together. Without desired_state only ready domains match.
+      description: Filter on the fields of a domain. The conditions that are set apply together. A search adds no condition on state of its own.
       properties:
         created_at:
           $ref: '#/components/schemas/DateTimeFilter'
         description:
           $ref: '#/components/schemas/StringFilter'
         desired_state:
-          description: Desired states to include, at least one. Without it only ready domains match.
+          description: Desired states to include, at least one.
           items:
             $ref: '#/components/schemas/DomainDesiredState'
           minItems: 1
@@ -152,6 +152,12 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
+        state:
+          description: States to include, at least one.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
         updated_at:
           $ref: '#/components/schemas/DateTimeFilter'
       type: object
@@ -182,7 +188,7 @@ components:
         - total_count
       type: object
     DomainState:
-      description: 'The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when node returns nothing).'
+      description: 'The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.'
       enum:
         - ready
         - deleted
@@ -245,7 +251,7 @@ components:
             $ref: '#/components/schemas/PartialBulkFailure'
           type: array
         successes:
-          description: The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
+          description: The domains processed, as they stand after the request. After a soft delete state is deleted, and after a purge request desired_state is purged and state is purging while the cleanup runs.
           items:
             $ref: '#/components/schemas/Domain'
           type: array
@@ -550,6 +556,37 @@ components:
           title: Not In
       title: UUIDFilter
       type: object
+    UpdateDomainContainerRegistryRelationsInput:
+      properties:
+        registry_ids:
+          description: UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - registry_ids
+      type: object
+    UpdateDomainContainerRegistryRelationsPayload:
+      description: The container registries the update related and unrelated. A registry that was related before and stays is in neither list.
+      properties:
+        linked:
+          description: UUIDs of the registries the update related.
+          items:
+            format: uuid
+            type: string
+          type: array
+        unlinked:
+          description: UUIDs of the registries the update unrelated.
+          items:
+            format: uuid
+            type: string
+          type: array
+      required:
+        - linked
+        - unlinked
+      type: object
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
@@ -683,8 +720,52 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is taken, or the desired_state of the domain is purged.
+          description: The name is taken, or the purge of the domain is requested or under way.
       summary: Update a domain. A field left out stays as it is.
+      tags:
+        - domains
+  /v2/domains/{domain_id}/container-registries:
+    put:
+      operationId: updateDomainContainerRegistryRelations
+      parameters:
+        - in: path
+          name: domain_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateDomainContainerRegistryRelationsPayload'
+          description: The registries related and unrelated.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A registry is named twice or the list is over the limit.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the domain or one of the registries named.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain, or a registry named does not exist.
+      summary: Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated.
       tags:
         - domains
   /v2/domains/{domain_id}/delete:
@@ -703,7 +784,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state deleted.
+          description: The domain with state deleted.
         "403":
           content:
             application/problem+json:
@@ -721,8 +802,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is purged.
-      summary: Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+          description: The purge of the domain is requested or under way.
+      summary: Soft delete a domain. The request sets state to deleted.
       tags:
         - domains
   /v2/domains/{domain_id}/purge:
@@ -759,7 +840,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is ready.
+          description: The state of the domain is not deleted.
       summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags:
         - domains
@@ -779,7 +860,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state ready.
+          description: The domain with state ready.
         "403":
           content:
             application/problem+json:
@@ -797,8 +878,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is purged.
-      summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
+          description: The purge of the domain is requested or under way.
+      summary: Restore a soft deleted domain. The request sets state to ready.
       tags:
         - domains
   /v2/domains/partial-bulk-delete:
@@ -841,7 +922,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PartialBulkDomainPayload'
-          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is ready is in failed. The status is 202 even when some or all failed, so check failed.
+          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose state is ready is in failed. The status is 202 even when some or all failed, so check failed.
         "400":
           content:
             application/problem+json:
@@ -854,7 +935,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is not a superadmin.
-      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose state is ready is in failed with a conflict.
       tags:
         - domains
   /v2/domains/partial-bulk-restore:

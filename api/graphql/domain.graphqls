@@ -144,6 +144,30 @@ input CreateDomainInput {
 }
 
 """
+Added in 27.01.0. Input for setting the container registries of a domain.
+"""
+input UpdateDomainContainerRegistryRelationsInput {
+  """
+  UUIDs of all the container registries the domain is related to afterwards. A registry not in the list is unrelated, and an empty list unrelates every registry. At most 100, and a registry at most once.
+  """
+  registryIds: [UUID!]! @goTag(key: "validate", value: "max=100,unique")
+}
+
+"""
+Added in 27.01.0. The container registries an update related and unrelated. A registry that was related before and stays is in neither list.
+"""
+type UpdateDomainContainerRegistryRelationsPayload {
+  """
+  UUIDs of the registries the update related.
+  """
+  linked: [UUID!]!
+  """
+  UUIDs of the registries the update unrelated.
+  """
+  unlinked: [UUID!]!
+}
+
+"""
 Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
 """
 input UpdateDomainInput {
@@ -245,6 +269,10 @@ type Mutation {
   Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose purge is requested or under way answers a conflict.
   """
   updateDomain(id: UUID!, input: UpdateDomainInput!): Domain!
+  """
+  Added in 27.01.0. Set the container registries of a domain to the list sent, in one transaction. A registry not in the list is unrelated. The permission is asked of the domain and of each registry named.
+  """
+  updateDomainContainerRegistryRelations(domainId: UUID!, input: UpdateDomainContainerRegistryRelationsInput!): UpdateDomainContainerRegistryRelationsPayload!
   """
   Added in 27.01.0. Soft delete a domain. The request sets `state` to `DELETED`. A domain whose purge is requested or under way answers a conflict.
   """
