@@ -73652,38 +73652,11 @@
           {
             "name": "group",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Project name in the caller's domain",
-              "title": "Group"
-            }
-          },
-          {
-            "name": "group_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Added in 26.10.0. Project ID, in any domain.",
-              "title": "Group Id"
+              "description": "Group ID or name",
+              "title": "Group",
+              "type": "string"
             }
           }
         ],
@@ -73729,27 +73702,8 @@
                 }
               ],
               "default": null,
-              "description": "Project name in the caller's domain",
+              "description": "Group ID or name",
               "title": "Group"
-            }
-          },
-          {
-            "name": "group_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Added in 26.10.0. Project ID, in any domain.",
-              "title": "Group Id"
             }
           }
         ],

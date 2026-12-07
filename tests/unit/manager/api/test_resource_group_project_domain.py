@@ -63,10 +63,10 @@ def _domain_ids(targets: Any) -> list[DomainID]:
 
 
 class TestListAvailableResourceGroups:
-    async def test_group_id_reads_in_the_project_domain(self) -> None:
+    async def test_project_id_reads_in_the_project_domain(self) -> None:
         handler, resource_group, domain, project = _handler(project_domain="frontend")
         await handler.list_available_sgroups(
-            MagicMock(parsed=MagicMock(group=None, group_id=PROJECT_ID)),
+            MagicMock(parsed=MagicMock(group=None, project_id=PROJECT_ID)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.scoped_search_resource_groups.run.call_args.args[0]
@@ -77,7 +77,7 @@ class TestListAvailableResourceGroups:
     async def test_group_name_reads_in_the_caller_domain(self) -> None:
         handler, resource_group, _, project = _handler(project_domain="frontend")
         await handler.list_available_sgroups(
-            MagicMock(parsed=MagicMock(group="proj", group_id=None)),
+            MagicMock(parsed=MagicMock(group="proj", project_id=None)),
             _context(domain="default", is_admin=False),
         )
         action = resource_group.scoped_search_resource_groups.run.call_args.args[0]
@@ -86,11 +86,11 @@ class TestListAvailableResourceGroups:
 
 
 class TestWsproxyVersion:
-    async def test_group_id_decides_the_domain_target(self) -> None:
+    async def test_project_id_decides_the_domain_target(self) -> None:
         handler, resource_group, _, _ = _handler(project_domain="frontend")
         await handler.get_wsproxy_version(
             MagicMock(parsed=MagicMock(scaling_group="rg")),
-            MagicMock(parsed=MagicMock(group=None, group_id=PROJECT_ID)),
+            MagicMock(parsed=MagicMock(group=None, project_id=PROJECT_ID)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
@@ -100,7 +100,7 @@ class TestWsproxyVersion:
         handler, resource_group, _, project = _handler(project_domain="frontend")
         await handler.get_wsproxy_version(
             MagicMock(parsed=MagicMock(scaling_group="rg")),
-            MagicMock(parsed=MagicMock(group=None, group_id=None)),
+            MagicMock(parsed=MagicMock(group=None, project_id=None)),
             _context(domain="default", is_admin=True),
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
@@ -111,20 +111,22 @@ class TestWsproxyVersion:
 class TestProjectReferenceInput:
     @pytest.mark.parametrize(
         "payload",
-        [{}, {"group": "proj", "group_id": str(PROJECT_ID)}],
+        [{}, {"group": "proj", "project_id": str(PROJECT_ID)}],
     )
-    def test_list_requires_exactly_one_of_group_and_group_id(self, payload: dict[str, str]) -> None:
+    def test_list_requires_exactly_one_of_group_and_project_id(
+        self, payload: dict[str, str]
+    ) -> None:
         with pytest.raises(BackendAISchemaValidationFailed):
             ListScalingGroupsRequest.model_validate(payload)
 
-    def test_wsproxy_rejects_both_of_group_and_group_id(self) -> None:
+    def test_wsproxy_rejects_both_of_group_and_project_id(self) -> None:
         with pytest.raises(BackendAISchemaValidationFailed):
             WsproxyVersionQueryParam.model_validate({
                 "group": "proj",
-                "group_id": str(PROJECT_ID),
+                "project_id": str(PROJECT_ID),
             })
 
     def test_wsproxy_allows_neither(self) -> None:
         params = WsproxyVersionQueryParam.model_validate({})
         assert params.group is None
-        assert params.group_id is None
+        assert params.project_id is None

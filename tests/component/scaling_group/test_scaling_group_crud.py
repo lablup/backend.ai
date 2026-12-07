@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 
 from ai.backend.client.v2.exceptions import NotFoundError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.dto.manager.scaling_group import ListScalingGroupsResponse
 from ai.backend.manager.models.resource_group.row import (
@@ -115,7 +116,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """Multiple scaling groups created via fixtures are all visible in the list."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group_id=group_fixture,
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -130,7 +131,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """A scaling group associated with the test domain is visible via group filter."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group_id=group_fixture,
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         assert any(sg.name == resource_group_name for sg in result.scaling_groups)
@@ -149,7 +150,7 @@ class TestScalingGroupCRUDLifecycle:
         it should NOT appear for a regular user.
         """
         result = await user_registry.scaling_group.list_scaling_groups(
-            group_id=group_fixture,
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -164,7 +165,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """Admin can see private scaling groups."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group_id=group_fixture,
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -181,12 +182,12 @@ class TestScalingGroupCRUDLifecycle:
                 scaling_group=extra_scaling_group_fixture,
             )
 
-    async def test_list_with_unknown_group_id_is_not_found(
+    async def test_list_with_unknown_project_id_is_not_found(
         self,
         admin_registry: BackendAIClientRegistry,
     ) -> None:
-        """A `group_id` of no project is rejected, since its domain cannot be read."""
+        """A `project_id` of no project is rejected, since its domain cannot be read."""
         with pytest.raises(NotFoundError):
             await admin_registry.scaling_group.list_scaling_groups(
-                group_id=uuid.uuid4(),
+                project_id=ProjectID(uuid.uuid4()),
             )

@@ -99,15 +99,15 @@ class TestListScalingGroupsRequest:
         req = ListScalingGroupsRequest(group="my-group")
         assert req.group == "my-group"
 
-    def test_with_group_id(self) -> None:
-        gid = uuid.uuid4()
-        req = ListScalingGroupsRequest(group_id=gid)
+    def test_with_project_id(self) -> None:
+        gid = ProjectID(uuid.uuid4())
+        req = ListScalingGroupsRequest(project_id=gid)
         assert req.group is None
-        assert req.group_id == gid
+        assert req.project_id == gid
 
-    def test_group_and_group_id_together_raise(self) -> None:
+    def test_group_and_project_id_together_raise(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ListScalingGroupsRequest(group="my-group", group_id=uuid.uuid4())
+            ListScalingGroupsRequest(group="my-group", project_id=ProjectID(uuid.uuid4()))
 
     def test_alias_group_name(self) -> None:
         req = ListScalingGroupsRequest.model_validate({"group_name": "alias-test2"})
@@ -127,15 +127,15 @@ class TestGetWSProxyVersionRequest:
         req = GetWSProxyVersionRequest(group="my-group")
         assert req.group == "my-group"
 
-    def test_with_group_id(self) -> None:
-        gid = uuid.uuid4()
-        req = GetWSProxyVersionRequest(group_id=gid)
+    def test_with_project_id(self) -> None:
+        gid = ProjectID(uuid.uuid4())
+        req = GetWSProxyVersionRequest(project_id=gid)
         assert req.group is None
-        assert req.group_id == gid
+        assert req.project_id == gid
 
-    def test_group_and_group_id_together_raise(self) -> None:
+    def test_group_and_project_id_together_raise(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            GetWSProxyVersionRequest(group="g1", group_id=uuid.uuid4())
+            GetWSProxyVersionRequest(group="g1", project_id=ProjectID(uuid.uuid4()))
 
 
 # --- resource requests ---
@@ -182,7 +182,7 @@ class TestUsagePerMonthRequest:
         assert req.month == "202006"
         assert req.group_ids is None
 
-    def test_with_group_ids(self) -> None:
+    def test_with_project_ids(self) -> None:
         req = UsagePerMonthRequest(group_ids=["g1", "g2"], month="202106")
         assert req.group_ids == ["g1", "g2"]
 

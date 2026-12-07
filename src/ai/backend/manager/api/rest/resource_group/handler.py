@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from http import HTTPStatus
 from typing import Final
-from uuid import UUID
 
 from ai.backend.common.api_handlers import APIResponse, PathParam, QueryParam
 from ai.backend.common.data.entity.domain import DomainName
@@ -67,20 +66,18 @@ class ResourceGroupHandler:
         self._project = project
 
     async def _project_scope(
-        self, user_domain: str, group: str | None, group_id: UUID | None
+        self, user_domain: str, group: str | None, project_id: ProjectID | None
     ) -> tuple[ProjectID, DomainName]:
         """The project the query names and the domain its resource groups are read in.
 
-        A `group_id` may be in any domain, so its domain comes from the project.
+        A `project_id` may be in any domain, so its domain comes from the project.
         A `group` name is looked up in the caller's domain.
         """
-        if group_id is not None:
-            project = await self._project.get_project.run(
-                GetProjectAction(project_id=ProjectID(group_id))
-            )
-            return ProjectID(group_id), DomainName(project.data.domain_name)
+        if project_id is not None:
+            project = await self._project.get_project.run(GetProjectAction(project_id=project_id))
+            return project_id, DomainName(project.data.domain_name)
         if group is None:
-            raise InvalidAPIParameters("Give exactly one of group and group_id.")
+            raise InvalidAPIParameters("Give exactly one of group and project_id.")
         result = await self._project.lookup.run(
             LookupProjectAction(domain_name=DomainName(user_domain), project_name=group)
         )
@@ -93,7 +90,7 @@ class ResourceGroupHandler:
     ) -> APIResponse:
         params = query.parsed
         project_id, domain_name = await self._project_scope(
-            ctx.user_domain, params.group, params.group_id
+            ctx.user_domain, params.group, params.project_id
         )
         domain_lookup = await self._domain.lookup_name.run(LookupDomainAction(name=domain_name))
         targets: list[ResourceGroupTarget] = [
@@ -133,9 +130,9 @@ class ResourceGroupHandler:
         query_params = query.parsed
         project_id: ProjectID | None = None
         domain_name = DomainName(ctx.user_domain)
-        if query_params.group or query_params.group_id:
+        if query_params.group or query_params.project_id:
             project_id, domain_name = await self._project_scope(
-                ctx.user_domain, query_params.group, query_params.group_id
+                ctx.user_domain, query_params.group, query_params.project_id
             )
         domain_lookup = await self._domain.lookup_name.run(LookupDomainAction(name=domain_name))
         targets: list[ResourceGroupTarget] = [
