@@ -8,6 +8,7 @@ from typing import override
 
 from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.logging.types import LogLevel
+from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.dependencies.agents.composer import (
     AgentsComposer,
     AgentsInput,
@@ -57,6 +58,9 @@ from ai.backend.manager.dependencies.system.composer import (
 from ai.backend.manager.plugin.monitor import ManagerErrorPluginContext, ManagerStatsPluginContext
 from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
     PostTransitionHookRegistry,
+)
+from ai.backend.manager.sokovan.scheduler.hooks.session_notification import (
+    SessionNotificationHook,
 )
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.pool import (
     create_agent_selector,
@@ -265,6 +269,12 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
         )
         agent_selector = create_agent_selector(resource_priority)
         post_transition_hooks = PostTransitionHookRegistry()
+        post_transition_hooks.register(
+            SessionNotificationHook(
+                domain.repositories.scheduler.repository, messaging.event_producer
+            ),
+            [SessionStatus.RUNNING, SessionStatus.TERMINATED],
+        )
 
         # Stage 8: Agents (controllers, client pools, agent registry)
         agents = await stack.enter_composer(
