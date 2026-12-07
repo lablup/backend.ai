@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
+	"github.com/99designs/gqlgen/codegen/templates"
 	"github.com/go-playground/validator/v10"
+	"github.com/oapi-codegen/oapi-codegen/v2/pkg/codegen"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -103,8 +106,33 @@ func tagSyntaxProblem(tag string, sample any) (problem string) {
 	return ""
 }
 
-// restSample is a value of the Go type oapi-codegen makes of a property type.
-func restSample(typ string) any {
+// structSlice is a list of one struct whose fields carry the given Go names, so a rule
+// that names an element field (`unique=ID`) can be tried.
+func structSlice(names []string) any {
+	fields := make([]reflect.StructField, 0, len(names))
+	for _, n := range names {
+		fields = append(fields, reflect.StructField{Name: n, Type: reflect.TypeOf("")})
+	}
+	st := reflect.StructOf(fields)
+	return reflect.Append(reflect.MakeSlice(reflect.SliceOf(st), 0, 1), reflect.New(st).Elem()).Interface()
+}
+
+// restSample is a value of the Go type oapi-codegen makes of a property. A list of objects
+// has the fields of the object, named as oapi-codegen names them.
+func restSample(schemas object, p object) any {
+	typ := fmt.Sprint(p["type"])
+	if typ == "array" && itemsAreObjects(schemas, p) {
+		items, _ := p["items"].(object)
+		if ref, ok := items["$ref"].(string); ok {
+			items, _ = schemas[strings.TrimPrefix(ref, schemaRefPfx)].(object)
+		}
+		props, _ := items["properties"].(object)
+		names := make([]string, 0, len(props))
+		for _, n := range sortedKeys(props) {
+			names = append(names, codegen.SchemaNameToTypeName(n))
+		}
+		return structSlice(names)
+	}
 	switch typ {
 	case "string":
 		return "a"
@@ -123,6 +151,13 @@ func restSample(typ string) any {
 // gqlSample is a value of the Go type gqlgen makes of an input field type.
 func gqlSample(doc *ast.SchemaDocument, t *ast.Type) any {
 	if t.Elem != nil {
+		if d := doc.Definitions.ForName(t.Elem.NamedType); d != nil && d.Kind == ast.InputObject {
+			names := make([]string, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				names = append(names, templates.ToGo(f.Name))
+			}
+			return structSlice(names)
+		}
 		return []string{"a"}
 	}
 	switch t.NamedType {
@@ -161,16 +196,19 @@ func inputTagProblems(doc object) []string {
 		return []string{"openapi: request body: " + err.Error()}
 	}
 	exempt := tagExempt()
-	var out []string
+	out := topLevelListProblems(paths, schemas)
 	for _, sn := range sortedKeys(schemas) {
 		s, _ := schemas[sn].(object)
-		props, _ := s["properties"].(object)
+		props := inlineProps(s)
 		_, skip := exempt[sn]
+		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
+			out = append(out, restOneOfProblems(sn, s, props)...)
+		}
 		for _, pn := range sortedKeys(props) {
 			p, _ := props[pn].(object)
 			extra, _ := p["x-oapi-codegen-extra-tags"].(object)
 			if tag, ok := extra[tagKey].(string); ok {
-				if msg := tagSyntaxProblem(tag, restSample(fmt.Sprint(p["type"]))); msg != "" {
+				if msg := tagSyntaxProblem(tag, restSample(schemas, p)); msg != "" {
 					out = append(out, fmt.Sprintf("openapi: %s.%s: the %s tag %q is not usable: %s", sn, pn, tagKey, tag, msg))
 				}
 			}
@@ -180,6 +218,23 @@ func inputTagProblems(doc object) []string {
 		}
 	}
 	return out
+}
+
+// restOneOfProblems checks a request schema with `maxProperties: 1`: it states
+// `minProperties: 1` too, and each property carries the tags of an exactly-one input.
+func restOneOfProblems(name string, s, props object) []string {
+	var out []string
+	if fmt.Sprint(s["minProperties"]) != "1" {
+		out = append(out, fmt.Sprintf("openapi: %s: an exactly-one schema (maxProperties: 1) needs minProperties: 1", name))
+	}
+	fields := make([]oneOfField, 0, len(props))
+	for _, pn := range sortedKeys(props) {
+		p, _ := props[pn].(object)
+		extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+		tag, _ := extra[tagKey].(string)
+		fields = append(fields, oneOfField{name: pn, tag: tag})
+	}
+	return append(out, oneOfProblems("openapi", name, fields)...)
 }
 
 func propertyTagProblems(schemas object, where string, p object) []string {
@@ -224,6 +279,14 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 	for _, d := range doc.Definitions {
 		if d.Kind != ast.InputObject {
 			continue
+		}
+		if d.Directives.ForName("oneOf") != nil {
+			fields := make([]oneOfField, 0, len(d.Fields))
+			for _, f := range d.Fields {
+				tag, _ := gqlValidateTag(f)
+				fields = append(fields, oneOfField{name: f.Name, tag: tag})
+			}
+			out = append(out, oneOfProblems("graphql", d.Name, fields)...)
 		}
 		for _, f := range d.Fields {
 			if tag, ok := gqlValidateTag(f); ok {

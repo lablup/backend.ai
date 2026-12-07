@@ -89,7 +89,7 @@ func TestRESTSearchPages(t *testing.T) {
 	h := frameAPI()
 	nodes := func(m map[string]any) []string {
 		var names []string
-		for _, it := range m["nodes"].([]any) {
+		for _, it := range m["items"].([]any) {
 			names = append(names, it.(map[string]any)["name"].(string))
 		}
 		return names
@@ -105,19 +105,19 @@ func TestRESTSearchPages(t *testing.T) {
 
 	t.Run("no arguments is limit 10 offset 0", func(t *testing.T) {
 		got := search(`{}`)
-		if n := len(nodes(got)); n != 5 || got["totalCount"] != float64(5) {
+		if n := len(nodes(got)); n != 5 || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset form", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":1}`)
-		if names := nodes(got); strings.Join(names, ",") != "frame-2,frame-3" || got["totalCount"] != float64(5) {
+		if names := nodes(got); strings.Join(names, ",") != "frame-2,frame-3" || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
 	t.Run("offset past the page continues", func(t *testing.T) {
 		got := search(`{"limit":2,"offset":3}`)
-		if names := nodes(got); strings.Join(names, ",") != "frame-4,frame-5" || got["totalCount"] != float64(5) {
+		if names := nodes(got); strings.Join(names, ",") != "frame-4,frame-5" || got["total_count"] != float64(5) {
 			t.Fatalf("result = %v", got)
 		}
 	})
@@ -197,9 +197,9 @@ func TestGraphQLOperationResponds(t *testing.T) {
 		t.Fatalf("response = %v", got)
 	}
 
-	page := gql(t, h, `{ frames(limit: 2) { totalCount nodes { name } } }`)
+	page := gql(t, h, `{ frames(limit: 2) { totalCount items { name } } }`)
 	frames := page["data"].(map[string]any)["frames"].(map[string]any)
-	nodes := frames["nodes"].([]any)
+	nodes := frames["items"].([]any)
 	if frames["totalCount"] != float64(5) || len(nodes) != 2 {
 		t.Fatalf("response = %v", page)
 	}

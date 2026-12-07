@@ -362,13 +362,9 @@ type ModelDeploymentMetadata {
   """
   projectV2: ProjectV2
   """
-  The domain of this entity.
-  """
-  domain: DomainNode @deprecated(reason: "Use domain_v2 instead.")
-  """
   Added in 26.4.3. The domain this deployment belongs to.
   """
-  domainV2: DomainV2
+  domainV2: Domain
   projectId: ID!
   domainName: String!
   name: String!

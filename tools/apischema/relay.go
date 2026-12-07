@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/99designs/gqlgen/codegen/config"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -23,10 +24,16 @@ func isFederationDirective(name string) bool {
 	return false
 }
 
-// isServerDirective reports a directive only the server reads (code generation). The
-// WebUI does not need it, so the relay schema leaves it out.
+// isServerDirective reports a directive only the server reads (gqlgen code
+// generation): the directives gqlgen defines for the schema (`config.DirGo*`
+// of gqlgen, and `goEmbedInterface` of its modelgen plugin). Clients do not
+// need it, so the relay schema and the merged schema leave it out.
 func isServerDirective(name string) bool {
-	return name == "goTag"
+	switch name {
+	case config.DirGoModel, config.DirGoExtraField, config.DirGoField, config.DirGoTag, config.DirGoEnum, "goEmbedInterface":
+		return true
+	}
+	return false
 }
 
 // isFederationName reports a type or field that only federation uses.

@@ -415,16 +415,6 @@ Date with time (isoformat)
 scalar DateTime
 
 """
-Added in 24.09.0. Filter for datetime fields supporting range and equality operations.
-"""
-input DateTimeFilter {
-  before: DateTime = null
-  after: DateTime = null
-  equals: DateTime = null
-  notEquals: DateTime = null
-}
-
-"""
 Decimal (fixed-point)
 """
 scalar Decimal
@@ -600,7 +590,7 @@ input EntityFilter {
   NOT: [EntityFilter!] = null
 }
 
-union EntityNode = UserV2 | ProjectV2 | DomainV2 | VirtualFolderNode | ImageV2 | ComputeSessionNode | SessionV2 | Artifact | ArtifactRegistry | NotificationChannel | NotificationRule | ModelDeployment | ResourceGroup | ContainerRegistryV2 | ArtifactRevision | Role | AgentV2 | AppConfigAllowList | AppConfigDefinition | AppConfigFragment | IdleChecker | ObjectStorage | RuntimeVariant | RuntimeVariantPreset | StorageNamespace | VFolder | VFSStorage
+union EntityNode = UserV2 | ProjectV2 | Domain | VirtualFolderNode | ImageV2 | ComputeSessionNode | SessionV2 | Artifact | ArtifactRegistry | NotificationChannel | NotificationRule | ModelDeployment | ResourceGroup | ContainerRegistryV2 | ArtifactRevision | Role | AgentV2 | AppConfigAllowList | AppConfigDefinition | AppConfigFragment | IdleChecker | ObjectStorage | RuntimeVariant | RuntimeVariantPreset | StorageNamespace | VFolder | VFSStorage
 
 """
 Added in 26.4.2. Valid entity-operation combination for RBAC actions.
@@ -1317,20 +1307,6 @@ type PageInfo {
 }
 
 """
-Added in 26.10.0. One entity a partial bulk operation named and did not process.
-"""
-type PartialBulkFailure {
-  """
-  ID of the entity the failed item named.
-  """
-  id: UUID!
-  """
-  Reason the item failed.
-  """
-  message: String!
-}
-
-"""
 Added in 26.10.0. Input for purging several query preset categories, each answered for separately.
 """
 input PartialBulkPurgeQueryPresetCategoriesInput {
@@ -1489,6 +1465,10 @@ type Query {
   Added in 26.4.2. Get effective resource allocation for a specific user (admin only).
   """
   adminEffectiveResourceAllocationV2(input: AdminEffectiveResourceAllocationV2Input!): EffectiveResourceAllocationV2
+  """
+  Added in 26.4.2. Get domain resource allocation (admin only).
+  """
+  adminDomainResourceAllocationV2(domainName: String!): DomainResourceAllocationV2
   """
   Added in 26.4.2. Check which resource presets are available for session creation.
   """
@@ -1921,6 +1901,16 @@ type ScopeEntityCombination {
 }
 
 """
+Added in 26.4.2. Payload for domain resource allocation query.
+"""
+type DomainResourceAllocationV2 {
+  """
+  Domain resource usage.
+  """
+  domain: ScopeResourceUsageV2!
+}
+
+"""
 Added in 26.4.2. Resource usage for a single scope (keypair, project, domain).
 """
 type ScopeResourceUsageV2 {
@@ -1958,68 +1948,6 @@ type SecretKeyCount {
   How many stored secrets that key holds.
   """
   count: Int!
-}
-
-"""
-Added in 24.09.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
-"""
-input StringFilter {
-  contains: String = null
-  startsWith: String = null
-  endsWith: String = null
-  equals: String = null
-  notContains: String = null
-  notStartsWith: String = null
-  notEndsWith: String = null
-  notEquals: String = null
-  """
-  The i contains field.
-  """
-  iContains: String = null
-  """
-  The i starts with field.
-  """
-  iStartsWith: String = null
-  """
-  The i ends with field.
-  """
-  iEndsWith: String = null
-  """
-  The i equals field.
-  """
-  iEquals: String = null
-  """
-  The i not contains field.
-  """
-  iNotContains: String = null
-  """
-  The i not starts with field.
-  """
-  iNotStartsWith: String = null
-  """
-  The i not ends with field.
-  """
-  iNotEndsWith: String = null
-  """
-  The i not equals field.
-  """
-  iNotEquals: String = null
-  """
-  Value is in the provided list (case-sensitive).
-  """
-  in: [String!] = null
-  """
-  Value is not in the provided list (case-sensitive).
-  """
-  notIn: [String!] = null
-  """
-  Value is in the provided list (case-insensitive).
-  """
-  iIn: [String!] = null
-  """
-  Value is not in the provided list (case-insensitive).
-  """
-  iNotIn: [String!] = null
 }
 
 """
@@ -2116,19 +2044,6 @@ input TrafficStatusFilter {
 scalar UUID
 
 """
-Added in 26.1.0. Filter for UUID fields.
-"""
-input UUIDFilter {
-  equals: UUID = null
-  """
-  The in  field.
-  """
-  in: [UUID!] = null
-  notEquals: UUID = null
-  notIn: [UUID!] = null
-}
-
-"""
 Added in 26.4.4. Single-UUID scope item wrapper.
 """
 input UUIDScope {
@@ -2197,7 +2112,7 @@ enum UsageBucketOrderField {
 
 scalar _Any
 
-union _Entity = AgentNode | ComputeSessionNode | ContainerRegistryNode | DomainNode | DomainV2 | GroupNode | ImageNode | ModelCard | NetworkNode | ProjectV2 | ScalingGroupNode | UserNode | UserV2 | VirtualFolderNode
+union _Entity = AgentNode | ComputeSessionNode | ContainerRegistryNode | Domain | GroupNode | ImageNode | ModelCard | NetworkNode | ProjectV2 | ScalingGroupNode | UserNode | UserV2 | VirtualFolderNode
 
 type _Service {
   sdl: String!

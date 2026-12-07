@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 // An object with a Globally Unique ID
@@ -25,6 +28,14 @@ type CreateFrameInput struct {
 	Target *FrameTargetInput `json:"target,omitempty"`
 }
 
+// Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	Before    *time.Time `json:"before,omitempty"`
+	After     *time.Time `json:"after,omitempty"`
+	Equals    *time.Time `json:"equals,omitempty"`
+	NotEquals *time.Time `json:"notEquals,omitempty"`
+}
+
 // A test entity of the API frame.
 type Frame struct {
 	ID   string `json:"id"`
@@ -41,7 +52,7 @@ type FrameOwnerInput struct {
 }
 
 type FramePage struct {
-	Nodes      []*Frame `json:"nodes"`
+	Items      []*Frame `json:"items"`
 	TotalCount int      `json:"totalCount"`
 }
 
@@ -57,10 +68,63 @@ type FrameTargetInput struct {
 type Mutation struct {
 }
 
+// Added in 27.01.0. One entity a partial bulk operation named and did not process.
+type PartialBulkFailure struct {
+	// ID of the entity the failed item named.
+	ID uuid.UUID `json:"id"`
+	// Reason the item failed.
+	Message string `json:"message"`
+}
+
 type Query struct {
 }
 
-// Added in 24.09.0. Sort direction for ordering
+// Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
+type StringFilter struct {
+	Contains      *string `json:"contains,omitempty"`
+	StartsWith    *string `json:"startsWith,omitempty"`
+	EndsWith      *string `json:"endsWith,omitempty"`
+	Equals        *string `json:"equals,omitempty"`
+	NotContains   *string `json:"notContains,omitempty"`
+	NotStartsWith *string `json:"notStartsWith,omitempty"`
+	NotEndsWith   *string `json:"notEndsWith,omitempty"`
+	NotEquals     *string `json:"notEquals,omitempty"`
+	// Contains (case-insensitive).
+	IContains *string `json:"iContains,omitempty"`
+	// Starts with (case-insensitive).
+	IStartsWith *string `json:"iStartsWith,omitempty"`
+	// Ends with (case-insensitive).
+	IEndsWith *string `json:"iEndsWith,omitempty"`
+	// Exact match (case-insensitive).
+	IEquals *string `json:"iEquals,omitempty"`
+	// Does not contain (case-insensitive).
+	INotContains *string `json:"iNotContains,omitempty"`
+	// Does not start with (case-insensitive).
+	INotStartsWith *string `json:"iNotStartsWith,omitempty"`
+	// Does not end with (case-insensitive).
+	INotEndsWith *string `json:"iNotEndsWith,omitempty"`
+	// Not an exact match (case-insensitive).
+	INotEquals *string `json:"iNotEquals,omitempty"`
+	// Value is in the provided list (case-sensitive).
+	In []string `json:"in,omitempty"`
+	// Value is not in the provided list (case-sensitive).
+	NotIn []string `json:"notIn,omitempty"`
+	// Value is in the provided list (case-insensitive).
+	IIn []string `json:"iIn,omitempty"`
+	// Value is not in the provided list (case-insensitive).
+	INotIn []string `json:"iNotIn,omitempty"`
+}
+
+// Added in 27.01.0. Filter for UUID fields.
+type UUIDFilter struct {
+	Equals *uuid.UUID `json:"equals,omitempty"`
+	// Value is in the provided list.
+	In        []uuid.UUID `json:"in,omitempty"`
+	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
+	NotIn     []uuid.UUID `json:"notIn,omitempty"`
+}
+
+// Added in 27.01.0. Sort direction for ordering
 type OrderDirection string
 
 const (

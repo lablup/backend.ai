@@ -63,6 +63,9 @@ func TestCheckRESTInputTags(t *testing.T) {
 		{"list of objects without dive", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3\n          maxItems: 3\n", "a list of objects needs `dive`"},
 		{"unknown rule name", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: mn=1\n", "is not usable"},
 		{"parameter that is not a number", "          type: string\n          x-oapi-codegen-extra-tags:\n            validate: min=1,max=abc\n", "is not usable"},
+		{"unique names an element field", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,unique=Label,dive\n", ""},
+		{"unique names a field the element lacks", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,unique=Missing,dive\n", "is not usable"},
+		{"unique after dive", "          type: array\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,dive,unique=Label\n", "is not usable"},
 		{"list of objects with dive", "          type: array\n          maxItems: 3\n          items:\n            $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,max=3,dive\n", ""},
 	}
 	for _, tt := range tests {
@@ -131,6 +134,31 @@ func TestCheckGQLTagSyntax(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			root := setup(t)
 			writeNewGQL(t, root, "thing.graphqls", "directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION\n\ninput CreateThing {\n  name: String! @goTag(key: \"validate\", value: \""+tt.tag+"\")\n}\n")
+			err := run([]string{"check", "--root", root})
+			switch {
+			case tt.ok && err != nil:
+				t.Fatalf("check failed: %v", err)
+			case !tt.ok && (err == nil || !strings.Contains(err.Error(), "is not usable")):
+				t.Fatalf("check = %v, want a tag problem", err)
+			}
+		})
+	}
+}
+
+func TestCheckGQLUniqueNamesElementField(t *testing.T) {
+	tests := []struct {
+		name string
+		tag  string
+		ok   bool
+	}{
+		{"unique by a field", "min=1,unique=ID,dive", true},
+		{"field the element lacks", "min=1,unique=Missing,dive", false},
+		{"unique after dive", "min=1,dive,unique=ID", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := setup(t)
+			writeNewGQL(t, root, "thing.graphqls", "directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION\n\ninput Thing {\n  id: String!\n}\n\ninput CreateThing {\n  things: [Thing!]! @goTag(key: \"validate\", value: \""+tt.tag+"\")\n}\n")
 			err := run([]string{"check", "--root", root})
 			switch {
 			case tt.ok && err != nil:

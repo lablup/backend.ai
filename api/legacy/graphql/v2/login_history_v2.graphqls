@@ -108,7 +108,7 @@ type LoginHistoryV2 implements Node {
   """
   Added in 26.4.3. The domain at the time of the login attempt.
   """
-  domain: DomainV2
+  domain: Domain
 }
 
 """
