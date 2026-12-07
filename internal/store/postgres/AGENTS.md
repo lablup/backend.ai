@@ -5,6 +5,7 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 | Package | Content |
 |---|---|
 | `service/AGENTS.md` | The store of the API server: the order of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
+| `ops/AGENTS.md` | The spec families an entity declares and the write functions that run them (create, update, purge, relation) |
 | `search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
 
 ## Store generation
