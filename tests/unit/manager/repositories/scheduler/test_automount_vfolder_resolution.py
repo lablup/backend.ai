@@ -45,6 +45,7 @@ from ai.backend.manager.data.session.draft import (
 )
 from ai.backend.manager.data.vfolder.types import VFolderMountPermission, VFolderOwnershipType
 from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.errors.storage import VFolderNotFound
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
@@ -116,6 +117,7 @@ class _Project(enum.Enum):
     PERSONAL = enum.auto()
     OF_THE_SESSION = enum.auto()
     ANOTHER_JOINED = enum.auto()
+    NOT_JOINED = enum.auto()
 
 
 @dataclass(frozen=True)
@@ -157,6 +159,8 @@ class _SessionMountsCase:
     auto_mounts: list[_AutoMount] = field(default_factory=list)
     requested_mounts: list[_RequestedMount] = field(default_factory=list)
     expected_mounts: list[_ResolvedMount] = field(default_factory=list)
+    owner_role: UserRole = UserRole.USER
+    session_project: _Project = _Project.OF_THE_SESSION
 
 
 @dataclass(frozen=True)
@@ -219,7 +223,9 @@ class TestAutoMountVFolderResolution:
             yield database_connection
 
     @pytest.fixture
-    async def session_owner(self, db_with_cleanup: ExtendedAsyncSAEngine) -> _SessionOwner:
+    async def session_owner(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, case: _SessionMountsCase
+    ) -> _SessionOwner:
         domain_id = DomainID(uuid.uuid4())
         domain_name = DomainName(f"test-domain-{uuid4().hex[:8]}")
         user_id = UserID(uuid.uuid4())
@@ -263,7 +269,7 @@ class TestAutoMountVFolderResolution:
                     need_password_change=False,
                     full_name="Test User",
                     domain_name=domain_name,
-                    role=UserRole.USER,
+                    role=case.owner_role,
                     status=UserStatus.ACTIVE,
                     status_info="active",
                     resource_policy="default",
@@ -292,8 +298,9 @@ class TestAutoMountVFolderResolution:
                 )
             await db_sess.flush()
             seeder = VirtualEntitySeeder()
-            for project_id in project_ids.values():
-                await seeder.enroll_user_in_project(db_sess, project_id, user_id)
+            for project, project_id in project_ids.items():
+                if project is not _Project.NOT_JOINED:
+                    await seeder.enroll_user_in_project(db_sess, project_id, user_id)
         return _SessionOwner(user_id=user_id, domain_name=domain_name, project_ids=project_ids)
 
     @pytest.fixture
@@ -434,7 +441,7 @@ class TestAutoMountVFolderResolution:
                 ),
                 scope=SessionScopeDraft(
                     domain_name=session_owner.domain_name,
-                    project_id=session_owner.project_ids[_Project.OF_THE_SESSION],
+                    project_id=session_owner.project_ids[case.session_project],
                     resource_group_name=None,
                 ),
             ),
@@ -675,6 +682,55 @@ class TestAutoMountVFolderResolution:
                     _ResolvedMount("of-project", "/home/work/.local"),
                 ],
             ),
+            _SessionMountsCase(
+                name="superadmin-requests-a-folder-of-the-session-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                requested_mounts=[_RequestedMount("data", "/home/work/data")],
+                expected_mounts=[_ResolvedMount("data", "/home/work/data")],
+                owner_role=UserRole.SUPERADMIN,
+                session_project=_Project.NOT_JOINED,
+            ),
+            _SessionMountsCase(
+                name="superadmin-auto-mount-of-the-session-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                auto_mounts=[
+                    _AutoMount(
+                        "data",
+                        VFolderAutoMountScopeType.PROJECT,
+                        "/home/work/data",
+                        scope_project=_Project.NOT_JOINED,
+                    )
+                ],
+                expected_mounts=[_ResolvedMount("data", "/home/work/data")],
+                owner_role=UserRole.SUPERADMIN,
+                session_project=_Project.NOT_JOINED,
+            ),
+            _SessionMountsCase(
+                name="user-auto-mount-of-the-session-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                auto_mounts=[
+                    _AutoMount(
+                        "data",
+                        VFolderAutoMountScopeType.PROJECT,
+                        "/home/work/data",
+                        scope_project=_Project.NOT_JOINED,
+                    )
+                ],
+                session_project=_Project.NOT_JOINED,
+            ),
+            _SessionMountsCase(
+                name="superadmin-auto-mount-of-another-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                auto_mounts=[
+                    _AutoMount(
+                        "data",
+                        VFolderAutoMountScopeType.PROJECT,
+                        "/home/work/data",
+                        scope_project=_Project.NOT_JOINED,
+                    )
+                ],
+                owner_role=UserRole.SUPERADMIN,
+            ),
         ],
         ids=lambda case: case.name,
     )
@@ -718,6 +774,32 @@ class TestAutoMountVFolderResolution:
         (project_local_mount,) = mounts_by_role["main"]
         assert project_local_mount.kernel_path == PurePosixPath("/home/work/.local")
         assert project_local_mount.vfsubpath == PurePosixPath(resolving.owner_id.hex)
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _SessionMountsCase(
+                name="superadmin-requests-a-folder-of-another-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                requested_mounts=[_RequestedMount("data", "/home/work/data")],
+                owner_role=UserRole.SUPERADMIN,
+            ),
+            _SessionMountsCase(
+                name="user-requests-a-folder-of-the-session-project-it-has-not-joined",
+                folders=[_Folder("data", _Project.NOT_JOINED, VFolderOwnershipType.GROUP)],
+                requested_mounts=[_RequestedMount("data", "/home/work/data")],
+                session_project=_Project.NOT_JOINED,
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_rejects_a_requested_folder_of_a_project_the_owner_cannot_reach(
+        self, resolving_session_mounts: _ResolvingSessionMounts
+    ) -> None:
+        resolving = resolving_session_mounts
+
+        with pytest.raises(VFolderNotFound):
+            await resolving.repository._resolve_vfolder_mounts_by_role(resolving.draft, None)
 
     @pytest.mark.parametrize(
         "case",
