@@ -1,4 +1,22 @@
 # store/postgres/audit: Guardrails
 
-- `audit.Recorder.Record(ctx, tx, entry)` takes an `audit.Entry` (the `rbac.Operation`, the target ids, the result, the error) and writes in the transaction of the operation.
-- The value of `audit_logs.action_name` is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
+`audit.Store` (`audit.New()`) is the `audit.Recorder`. `Record(ctx, tx, entry)` takes everything from the `audit.Entry` and writes `audit_logs` and `audit_log_scopes` in the transaction of the operation. `service/operate` builds the entry (`service/AGENTS.md`).
+
+- The entry carries the operation, the `ActionKind`, the action id (a uuid v7, one per run; the entries of a bulk run share it), the start time, the duration, the actor, the request id, the client address, the targets, the scopes, the result and the description. A missing kind, action id, actor, request id or client address is an error.
+- One row per target. With no target, one row with no entity: `entity_type` is the entity type of the operation, and none for a relation. Every row of the entry gets a row in `audit_log_scopes` for each distinct scope.
+- `audit_logs.action_name` is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
+- `audit_logs.operation` is the `ActionOperationType` value of the Python manager, from `rbac.Operation.CodeOperation`:
+
+| `CodeOperation` | `operation` |
+|---|---|
+| create | `create` |
+| read | `get` |
+| search | `search` |
+| update | `update` |
+| soft-delete | `delete` |
+| restore | `restore` |
+| purge | `purge` |
+
+- `audit_logs.status` is `success` (`Succeeded`), `denied` (`Refused`) or `error` (`Failed`), the `OperationStatus` of the Python manager. `triggered_by` and `acted_as` are the user of the principal.
+- `description` is `Success`, or the error code and message of an errcode error, or the Go type of any other error, which can carry SQL. The row of a field row ends with ` (<field type>:<id>)`.
+- A read records no row.
