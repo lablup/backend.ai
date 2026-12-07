@@ -15,7 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Get PR's fetch depth
-      run: echo "PR_FETCH_DEPTH=$(( ${{ github.event.pull_request.commits }} + 1 ))" >> "${GITHUB_ENV}"
+      # The PR commits, the merge commit and one more level: in a stacked PR the merge
+      # ref's base parent is GitHub's merge of the base PR, whose parents hold the base tip.
+      env:
+        PR_COMMITS: ${{ github.event.pull_request.commits }}
+      run: echo "PR_FETCH_DEPTH=$(( PR_COMMITS + 2 ))" >> "${GITHUB_ENV}"
     - name: Checkout the revision
       uses: actions/checkout@v6
       with:
