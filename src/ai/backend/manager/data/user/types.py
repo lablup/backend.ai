@@ -7,9 +7,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self, override
 from uuid import UUID
 
+<<<<<<< HEAD
 from sqlalchemy.engine import Row
 
 from ai.backend.common.data.permission.types import RBACElementType
+=======
+from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.types import EntityData
+from ai.backend.common.data.entity.user import UserID
+>>>>>>> 023808b21 (fix(BAI-2005): let a superadmin create their own session in any project (#17577))
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import AccessKey
 from ai.backend.manager.data.keypair.types import KeyPairData
@@ -71,6 +77,8 @@ class SessionOwnerContext:
     group_id: UUID
     resource_policy: dict[str, Any]
     owner_role: UserRole
+    session_domain: DomainName
+    """The domain the session lands in: the domain of the project ``group_id``."""
 
 
 @dataclass

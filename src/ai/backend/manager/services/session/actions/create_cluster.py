@@ -26,7 +26,6 @@ class CreateClusterAction(SessionScopeAction):
     sudo_session_enabled: bool
     template_id: uuid.UUID
     session_type: SessionTypes
-    group_name: str
     domain_name: str
     scaling_group_name: str
     requester_access_key: AccessKey
