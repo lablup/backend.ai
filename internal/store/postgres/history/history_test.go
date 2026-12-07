@@ -41,14 +41,14 @@ func rowsOf(t *testing.T, pool interface {
 	return out
 }
 
-func TestRequestRecordsTheChangeAndTheUser(t *testing.T) {
+func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
 	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
 
 	err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
-		return history.New().Request(ctx, tx, history.Request{Target: target, From: "ready", To: "deleted"})
+		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: "ready", To: "deleted"})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,11 +64,11 @@ func TestRequestRecordsTheChangeAndTheUser(t *testing.T) {
 	}
 }
 
-func TestRequestWithoutAPrincipalHasNoActor(t *testing.T) {
+func TestRecordDesiredStateWithoutAPrincipalHasNoActor(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		return history.New().Request(t.Context(), tx, history.Request{Target: target, From: "deleted", To: "purged"})
+		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: "deleted", To: "purged"})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,12 +80,12 @@ func TestRequestWithoutAPrincipalHasNoActor(t *testing.T) {
 }
 
 // The row commits with the transaction of the caller and goes with it on a rollback.
-func TestRequestFollowsTheTransaction(t *testing.T) {
+func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	errStop := context.Canceled
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		if err := history.New().Request(t.Context(), tx, history.Request{Target: target, From: "ready", To: "deleted"}); err != nil {
+		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: "ready", To: "deleted"}); err != nil {
 			return err
 		}
 		return errStop
