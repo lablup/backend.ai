@@ -15,6 +15,7 @@ from aiohttp import web
 from aiohttp_sse import EventSourceResponse
 
 from ai.backend.common.api_handlers import QueryParam
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.events.request import (
     PushBackgroundTaskEventsRequest,
     PushSessionEventsRequest,
@@ -172,7 +173,7 @@ class TestPushSessionEventsProject:
         monkeypatch: pytest.MonkeyPatch,
         project_processors: MagicMock,
         group_name: str = "*",
-        group_id: uuid.UUID | None = None,
+        project_id: ProjectID | None = None,
     ) -> MagicMock:
         events_service = MagicMock()
         events_service.create_session_propagator.return_value.close = AsyncMock()
@@ -193,7 +194,7 @@ class TestPushSessionEventsProject:
         query.parsed.session_name = "*"
         query.parsed.scope = "session"
         query.parsed.group_name = group_name
-        query.parsed.group_id = group_id
+        query.parsed.project_id = project_id
         ctx = MagicMock(spec=RequestCtx)
         ctx.request = {"user": {"role": "user", "domain_name": "default"}}
         user_ctx = MagicMock(spec=UserContext)
@@ -206,11 +207,11 @@ class TestPushSessionEventsProject:
         )
         return events_service
 
-    async def test_group_id_is_the_project_id(
+    async def test_project_id_is_the_project(
         self, monkeypatch: pytest.MonkeyPatch, project_processors: MagicMock
     ) -> None:
-        project_id = uuid.uuid4()
-        events_service = await self._push(monkeypatch, project_processors, group_id=project_id)
+        project_id = ProjectID(uuid.uuid4())
+        events_service = await self._push(monkeypatch, project_processors, project_id=project_id)
         project_processors.lookup.run.assert_not_awaited()
         filters = events_service.create_session_propagator.call_args.args[1]
         assert filters["group_id"] == project_id

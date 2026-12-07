@@ -432,14 +432,14 @@ class SessionHandler:
         self._config_provider = config_provider
 
     async def _resolve_project_id(
-        self, domain_name: str, group_name: str, group_id: UUID | None
+        self, domain_name: str, group_name: str, project_id: ProjectID | None
     ) -> ProjectID:
-        """The project a session is created in: `group_id`, or `group_name` in `domain_name`.
+        """The project a session is created in: `project_id`, or `group_name` in `domain_name`.
 
-        The service checks that a `group_id` exists.
+        The service checks that a `project_id` exists.
         """
-        if group_id is not None:
-            return ProjectID(group_id)
+        if project_id is not None:
+            return project_id
         result = await self._project.lookup.run(
             LookupProjectAction(domain_name=DomainName(domain_name), project_name=group_name)
         )
@@ -627,7 +627,7 @@ class SessionHandler:
         result = await self._session.create_from_template.run(
             CreateFromTemplateAction(
                 project_id=await self._resolve_project_id(
-                    domain_name, str(params.group), params.group_id
+                    domain_name, str(params.group), params.project_id
                 ),
                 params=CreateFromTemplateActionParams(
                     template_id=params.template_id or UUID(int=0),
@@ -652,7 +652,7 @@ class SessionHandler:
                     group_name=(
                         params.group if "group" in _set and params.group is not None else undefined
                     ),
-                    group_id=params.group_id,
+                    project_id=params.project_id,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -730,15 +730,13 @@ class SessionHandler:
         result = await self._session.create_from_params.run(
             CreateFromParamsAction(
                 project_id=await self._resolve_project_id(
-                    domain_name, params.group, params.group_id
+                    domain_name, params.group, params.project_id
                 ),
                 params=CreateFromParamsActionParams(
                     session_name=params.session_name,
                     image=params.image,
                     architecture=architecture,
                     session_type=params.session_type,
-                    group_name=params.group,
-                    group_id=params.group_id,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -794,14 +792,12 @@ class SessionHandler:
         result = await self._session.create_cluster.run(
             CreateClusterAction(
                 project_id=await self._resolve_project_id(
-                    domain_name, params.group, params.group_id
+                    domain_name, params.group, params.project_id
                 ),
                 session_name=params.session_name,
                 user_id=request["user"]["uuid"],
                 user_role=request["user"]["role"],
                 domain_name=domain_name,
-                group_name=params.group,
-                group_id=params.group_id,
                 requester_access_key=requester_access_key,
                 owner_access_key=owner_access_key,
                 resource_group_name=params.scaling_group or "",

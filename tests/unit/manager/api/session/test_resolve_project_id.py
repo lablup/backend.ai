@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.session.request import CreateClusterRequest
 from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.manager.api.rest.session.handler import SessionHandler
@@ -35,10 +36,10 @@ def handler(project_processors: MagicMock) -> SessionHandler:
 
 
 class TestResolveProjectId:
-    async def test_group_id_is_the_project_id(
+    async def test_project_id_is_the_project(
         self, handler: SessionHandler, project_processors: MagicMock
     ) -> None:
-        project_id = uuid.uuid4()
+        project_id = ProjectID(uuid.uuid4())
 
         resolved = await handler._resolve_project_id("default", "my-project", project_id)
 
@@ -64,22 +65,22 @@ class TestResolveProjectId:
 
 
 class TestProjectReferenceInput:
-    def test_group_and_group_id_together_are_rejected(self) -> None:
+    def test_group_and_project_id_together_are_rejected(self) -> None:
         with pytest.raises(BackendAISchemaValidationFailed):
             CreateClusterRequest.model_validate({
                 "session_name": "s1",
                 "template_id": str(uuid.uuid4()),
                 "group": "my-project",
-                "group_id": str(uuid.uuid4()),
+                "project_id": str(uuid.uuid4()),
             })
 
-    def test_group_id_alone_is_accepted(self) -> None:
-        project_id = uuid.uuid4()
+    def test_project_id_alone_is_accepted(self) -> None:
+        project_id = ProjectID(uuid.uuid4())
 
         request = CreateClusterRequest.model_validate({
             "session_name": "s1",
             "template_id": str(uuid.uuid4()),
-            "group_id": str(project_id),
+            "project_id": str(project_id),
         })
 
-        assert request.group_id == project_id
+        assert request.project_id == project_id

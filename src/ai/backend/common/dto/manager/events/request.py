@@ -6,6 +6,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
@@ -28,17 +29,17 @@ class PushSessionEventsRequest(BaseRequestModel):
         default="*",
         validation_alias="groupName",
     )
-    group_id: uuid.UUID | None = Field(
+    project_id: ProjectID | None = Field(
         default=None,
-        validation_alias="groupId",
+        validation_alias="projectId",
         description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
     scope: str = Field(default="*")
 
     @model_validator(mode="after")
-    def _check_not_both_group_name_and_group_id(self) -> Self:
-        if self.group_id is not None and "group_name" in self.model_fields_set:
-            raise ValueError("Give only one of groupName and groupId.")
+    def _check_not_both_group_name_and_project_id(self) -> Self:
+        if self.project_id is not None and "group_name" in self.model_fields_set:
+            raise ValueError("Give only one of groupName and projectId.")
         return self
 
 

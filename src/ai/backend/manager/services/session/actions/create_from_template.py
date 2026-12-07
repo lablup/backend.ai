@@ -49,8 +49,8 @@ class CreateFromTemplateActionParams:
     callback_url: yarl.URL | None
     # Scope-local preemption priority (ranks the requester's own sessions).
     job_priority: int = JOB_PRIORITY_DEFAULT
-    # The project named by id, in any domain. When set, `group_name` is not used to find it.
-    group_id: uuid.UUID | None = None
+    # The project named by id, in any domain. When set, it replaces the template's group.
+    project_id: ProjectID | None = None
 
 
 @dataclass

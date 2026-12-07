@@ -108,8 +108,8 @@ class EventsHandler:
 
         # Resolve group name to group ID
         group_id: Any
-        if params.group_id is not None:
-            group_id = params.group_id
+        if params.project_id is not None:
+            group_id = params.project_id
         elif group_name == "*":
             group_id = WILDCARD
         else:

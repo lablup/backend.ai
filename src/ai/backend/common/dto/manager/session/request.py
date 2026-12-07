@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.session.types import CustomizedImageVisibilityScope
 from ai.backend.common.defs.session import (
     JOB_PRIORITY_DEFAULT,
@@ -57,17 +58,17 @@ __all__ = (
 
 
 class _ProjectRefRequest(BaseRequestModel):
-    """A session request names its project by `group` (a name in `domain`) or by `group_id`."""
+    """A session request names its project by `group` (a name in `domain`) or by `project_id`."""
 
-    group_id: UUID | None = Field(
+    project_id: ProjectID | None = Field(
         default=None,
         description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
 
     @model_validator(mode="after")
-    def _check_not_both_group_and_group_id(self) -> Self:
-        if self.group_id is not None and "group" in self.model_fields_set:
-            raise ValueError("Give only one of group and group_id.")
+    def _check_not_both_group_and_project_id(self) -> Self:
+        if self.project_id is not None and "group" in self.model_fields_set:
+            raise ValueError("Give only one of group and project_id.")
         return self
 
 
