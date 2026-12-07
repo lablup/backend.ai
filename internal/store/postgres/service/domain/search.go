@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
+	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
 // AdminSearch searches the domains of the whole table (superadmin). It adds no condition
@@ -18,15 +19,12 @@ import (
 // A read records no audit entry.
 func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
 	op := domain.SearchOperation()
-	return read(ctx, s, step[query.Result[domain.Domain]]{
-		gate: func(ctx context.Context, _ pgx.Tx) error { return s.gate.Global(ctx, op) },
-		body: func(ctx context.Context, tx pgx.Tx) (query.Result[domain.Domain], error) {
-			order, err := search.Resolve(s.spec, s.orders, in.Order)
-			if err != nil {
-				return query.Result[domain.Domain]{}, err
-			}
-			return s.searcher.Admin(ctx, tx, search.Query{Where: s.filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
-		},
+	return operate.ReadGlobal(ctx, s.env, op, func(ctx context.Context, tx pgx.Tx) (query.Result[domain.Domain], error) {
+		order, err := search.Resolve(s.spec, s.orders, in.Order)
+		if err != nil {
+			return query.Result[domain.Domain]{}, err
+		}
+		return s.searcher.Admin(ctx, tx, search.Query{Where: s.filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
 	})
 }
 
