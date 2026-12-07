@@ -107,7 +107,7 @@ def processors(ops_db: ExtendedAsyncSAEngine) -> BootstrapScriptProcessors:
         key_provider_pool=KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
     )
     service = UserService(
-        MagicMock(), MagicMock(), MagicMock(), repository, MagicMock(), MagicMock()
+        MagicMock(), MagicMock(), MagicMock(), repository, MagicMock(), MagicMock(), MagicMock()
     )
     return BootstrapScriptProcessors(
         harness.group(UserEntityType()),

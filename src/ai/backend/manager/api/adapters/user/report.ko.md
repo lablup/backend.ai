@@ -39,7 +39,7 @@
   - admin_delete_keypair: 성공 있음 1 · 거부 있음 3 (single_field)
   - admin_delete_ssh_keypair: 성공 있음 1 · 거부 있음 2 (single_entity)
   - admin_get_ssh_keypair: 성공 있음 1 · 거부 있음 1 (single_entity)
-  - admin_register_ssh_keypair: 성공 있음 1 · 거부 있음 2 (single_entity)
+  - admin_register_ssh_keypair: 성공 있음 1 · 거부 있음 3 (single_entity)
   - bulk_delete_users: 성공 있음 1 · 거부 있음 2 (global_scope)
   - bulk_purge_users: 성공 있음 2 · 거부 있음 1 (global_scope)
   - purge_user_by_id: 성공 있음 1 · 거부 있음 2 (single_entity)
@@ -305,7 +305,8 @@
 
 | 시나리오 | 판정 |
 |---|---|
-| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 형식 검사 없이 공개키를 덮어쓰고 access key 가 응답으로 옵니다](#managing_keypairs-a-granted-user-registering-another-users-ssh-key-gets-the-access-key) | 성공 |
+| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 공개키를 덮어쓰고 access key 가 응답으로 옵니다](#managing_keypairs-a-granted-user-registering-another-users-ssh-key-gets-the-access-key) | 성공 |
+| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, 공개키 형식 검사가 막습니다](#managing_keypairs-a-malformed-ssh-public-key-may-not-be-registered) | 거부 |
 | [역할 없이 등록하려 하면, 소유자 조회 단계가 막습니다](#managing_keypairs-a-user-granted-nothing-may-not-register-another-users-ssh-key) | 거부 |
 | [READ 만 받고 등록하려 하면, 엔티티 권한 문이 막습니다](#managing_keypairs-a-user-granted-only-read-may-not-register-another-users-ssh-key) | 거부 |
 
@@ -4073,7 +4074,7 @@ Then
 
 #### [a-granted-user-registering-another-users-ssh-key-gets-the-access-key](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py): pass
 
-대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 형식 검사 없이 공개키를 덮어쓰고 access key 가 응답으로 옵니다
+대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 공개키를 덮어쓰고 access key 가 응답으로 옵니다
 
 Given
 
@@ -4105,7 +4106,44 @@ Then
 
 - 대상의 기본 키가 오고, 뒤이은 읽기에서 공개키가 변경되어 있습니다
   - access_key: 대상의 기본 키와 같다
-  - the ssh_public_key of the read that follows = 'ssh-rsa scenario-public-key'
+  - the ssh_public_key of the read that follows = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuqqTj6Ee2CFRyYHeq1INgqKdEoYvyazZPR69RTWOJI'
+
+<a id="managing_keypairs-a-malformed-ssh-public-key-may-not-be-registered"></a>
+
+#### [a-malformed-ssh-public-key-may-not-be-registered](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py): pass
+
+대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, 공개키 형식 검사가 막습니다
+
+Given
+
+- 도메인 하나와 대상 사용자, 호출자는 대상에 대한 사용자 READ, UPDATE 권한을 받았습니다
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-3: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-3: 동시 세션 5개까지
+    - superadmin user-3: 자기 키페어와 개인 프로젝트를 갖습니다
+  - 키페어 정책 granted-policy-1: 동시 세션 5개까지
+  - 사용자 READ, UPDATE 권한을 부여한 역할 배정
+    - 역할 user-role-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 user-role-1: user 전체에 READ 허용
+    - 역할 user-role-1: user 전체에 UPDATE 허용
+    - 일반 사용자 user-2: 역할 user-role-1 보유
+
+When
+
+- UserAdapter.admin_register_ssh_keypair: user-2이 user-1의 기본 키에 SSH 키를 등록하고 읽습니다
+
+Then
+
+- 거부됩니다
+  - 거부: InvalidSSHPublicKey
 
 <a id="managing_keypairs-a-user-granted-nothing-may-not-register-another-users-ssh-key"></a>
 

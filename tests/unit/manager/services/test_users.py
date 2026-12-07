@@ -68,6 +68,7 @@ class TestCreateUser:
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
             auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     @pytest.fixture
@@ -244,6 +245,7 @@ class TestModifyUser:
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
             auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     @pytest.fixture
@@ -340,6 +342,7 @@ class TestDeleteUser:
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
             auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     async def test_delete_existing_user_returns_success(
@@ -401,6 +404,7 @@ class TestPurgeUser:
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
             auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     @pytest.fixture
@@ -651,6 +655,7 @@ class TestBulkPurgeUsers:
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
             auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     @pytest.fixture
