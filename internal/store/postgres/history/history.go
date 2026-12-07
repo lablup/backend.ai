@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/history/internal/sqlgen"
@@ -29,8 +30,8 @@ func New() *Writer { return &Writer{q: sqlgen.New()} }
 // DesiredStateChange is a change of the desired_state of an entity.
 type DesiredStateChange struct {
 	Target entity.RuntimeID
-	From   string
-	To     string
+	From   lifecycle.DesiredState
+	To     lifecycle.DesiredState
 }
 
 // RecordDesiredState records a change of the desired_state with the user of the context as the
@@ -40,8 +41,8 @@ func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredSta
 	p := sqlgen.InsertDesiredStateChangeParams{
 		TargetType: string(r.Target.Type),
 		TargetID:   r.Target.UUID,
-		FromState:  pgtype.Text{String: r.From, Valid: true},
-		ToState:    r.To,
+		FromState:  pgtype.Text{String: string(r.From), Valid: true},
+		ToState:    string(r.To),
 	}
 	if principal, ok := rbac.PrincipalFrom(ctx); ok {
 		p.ActorType = pgtype.Text{String: actorUser, Valid: true}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
@@ -48,7 +49,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
 
 	err := postgres.InTx(ctx, pool, func(tx pgx.Tx) error {
-		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: "ready", To: "deleted"})
+		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredReady, To: lifecycle.DesiredDeleted})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +69,7 @@ func TestRecordDesiredStateWithoutAPrincipalHasNoActor(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: "deleted", To: "purged"})
+		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredDeleted, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	errStop := context.Canceled
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: "ready", To: "deleted"}); err != nil {
+		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.DesiredReady, To: lifecycle.DesiredDeleted}); err != nil {
 			return err
 		}
 		return errStop
