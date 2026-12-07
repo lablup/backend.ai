@@ -248,12 +248,12 @@ class MetricLabelEntry(BaseRequestModel):
 class ExecuteQueryDefinitionOptionsInput(BaseRequestModel):
     """Execution options for a prometheus query definition."""
 
-    filter_labels: list[MetricLabelEntry] = Field(
-        default_factory=list,
+    filter_labels: list[MetricLabelEntry] | None = Field(
+        default=None,
         description="Filter labels as key-value pairs",
     )
-    group_labels: list[str] = Field(
-        default_factory=list,
+    group_labels: list[str] | None = Field(
+        default=None,
         description="Group-by labels",
     )
 
