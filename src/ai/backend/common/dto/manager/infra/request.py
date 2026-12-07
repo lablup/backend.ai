@@ -6,11 +6,13 @@ Shared between Client SDK and Manager API.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Self
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     # etcd requests
@@ -112,7 +114,24 @@ class CheckPresetsRequest(BaseRequestModel):
         default=None,
         description="Scaling group name to check presets for.",
     )
-    group: str = Field(description="User group name to check resource limits against.")
+    group: str | None = Field(
+        default=None,
+        deprecated=True,
+        description=(
+            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. "
+            "Project name in the caller's domain to check resource limits against."
+        ),
+    )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_exactly_one_project_ref(self) -> Self:
+        if (self.group is None) == (self.project_id is None):
+            raise ValueError("Give exactly one of group and project_id.")
+        return self
 
 
 class UsagePerMonthRequest(BaseRequestModel):

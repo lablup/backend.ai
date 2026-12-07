@@ -23,12 +23,14 @@ import pytest
 from aiohttp import web
 
 from ai.backend.common.api_handlers import BodyParam, QueryParam
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.dto.manager.resource.request import (
     CheckPresetsRequest,
     UsagePerPeriodQuery,
     WatcherAgentRequest,
 )
+from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.common.types import LegacyResourceSlotState as ResourceSlotState
 from ai.backend.common.types import SlotQuantity
 from ai.backend.manager.actions.v2.ops.result import LookupOpsResult
@@ -297,14 +299,20 @@ class TestCheckPresets:
         )
         mock_result, _ = self._create_mock_result()
         mock_processors.resource_preset.check_presets.run = AsyncMock(return_value=mock_result)
+        project_id = ProjectID(uuid.uuid4())
+        mock_processors.project.lookup.run = AsyncMock(
+            return_value=MagicMock(entity_id=MagicMock(return_value=project_id))
+        )
 
         response = await handler.check_presets(body, user_context)
 
+        lookup = mock_processors.project.lookup.run.call_args[0][0]
+        assert (lookup.domain_name, lookup.project_name) == ("default", "test-group")
         call_args = mock_processors.resource_preset.check_presets.run.call_args
         action = call_args[0][0]
-        assert action.domain_name == "default"
         assert action.user_id == user_uuid
-        assert action.group == "test-group"
+        assert action.project_id == project_id
+        assert action.is_superadmin is False
         assert action.resource_group == "sg-test"
         assert response.status_code == HTTPStatus.OK
         response_body = response.to_json
@@ -320,6 +328,44 @@ class TestCheckPresets:
         assert response_body["group_remaining"] == expected_dict
         assert response_body["scaling_group_remaining"] == expected_dict
 
+    async def test_passes_project_id_to_action_for_a_superadmin(
+        self,
+        handler: ResourceHandler,
+        mock_processors: MagicMock,
+    ) -> None:
+        project_id = ProjectID(uuid.uuid4())
+        body: BodyParam[CheckPresetsRequest] = BodyParam(CheckPresetsRequest)
+        body.from_body({"scaling_group": "sg-test", "project_id": str(project_id)})
+        user_context = UserContext(
+            user_uuid=uuid.uuid4(),
+            user_email="admin@example.com",
+            user_domain="default",
+            user_role=UserRole.SUPERADMIN,
+            access_key="AKTEST",
+            is_admin=True,
+            is_superadmin=True,
+        )
+        mock_result, _ = self._create_mock_result()
+        mock_processors.resource_preset.check_presets.run = AsyncMock(return_value=mock_result)
+
+        await handler.check_presets(body, user_context)
+
+        mock_processors.project.lookup.run.assert_not_called()
+        action = mock_processors.resource_preset.check_presets.run.call_args[0][0]
+        assert action.project_id == project_id
+        assert action.is_superadmin is True
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"scaling_group": "sg-test"},
+            {"group": "test-group", "project_id": "00000000-0000-0000-0000-000000000001"},
+        ],
+    )
+    def test_rejects_neither_or_both_of_group_and_project_id(self, payload: dict[str, str]) -> None:
+        with pytest.raises(BackendAISchemaValidationFailed):
+            CheckPresetsRequest.model_validate(payload)
+
     async def test_converts_resource_slots_to_dict(
         self,
         handler: ResourceHandler,
@@ -328,7 +374,7 @@ class TestCheckPresets:
         """Verify list[SlotQuantity] is converted to dict in response."""
         user_uuid = uuid.uuid4()
         body: BodyParam[CheckPresetsRequest] = BodyParam(CheckPresetsRequest)
-        body.from_body({"scaling_group": "sg-test", "group": "default"})
+        body.from_body({"scaling_group": "sg-test", "project_id": str(uuid.uuid4())})
         user_context = UserContext(
             user_uuid=user_uuid,
             user_email="test@example.com",
