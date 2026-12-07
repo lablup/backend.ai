@@ -27,7 +27,7 @@ from ai.backend.common.data.user.types import UserRole
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import GroupMeta
 from ai.backend.manager.data.common.types import SearchResult
-from ai.backend.manager.data.permission.project_access import ProjectAccess
+from ai.backend.manager.data.permission.project_access import ProjectAccess, ProjectAccessRequest
 from ai.backend.manager.data.permission.role import (
     AssignedUserData,
     RoleData,
@@ -172,11 +172,13 @@ class TestGetProjectAccess:
     @pytest.fixture
     def action(self) -> PublicGetProjectAccessAction:
         return PublicGetProjectAccessAction(
-            user_id=UserID(uuid.uuid4()),
-            user_role=UserRole.USER,
-            project_id=ProjectID(uuid.uuid4()),
-            required_entity_type=SessionEntityType(),
-            required_permission=Permission.CREATE,
+            request=ProjectAccessRequest(
+                user_id=UserID(uuid.uuid4()),
+                user_role=UserRole.USER,
+                project_id=ProjectID(uuid.uuid4()),
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
     async def test_returns_the_access_the_repository_found(
@@ -186,7 +188,7 @@ class TestGetProjectAccess:
         action: PublicGetProjectAccessAction,
     ) -> None:
         access = ProjectAccess(
-            project_id=action.project_id,
+            project_id=action.request.project_id,
             domain_id=DomainID(uuid.uuid4()),
             domain_name=DomainName("frontend"),
         )
@@ -195,13 +197,7 @@ class TestGetProjectAccess:
         result = await service.get_project_access(action)
 
         assert result.access == access
-        permission_check.project_access.assert_awaited_once_with(
-            action.user_id,
-            UserRole.USER,
-            action.project_id,
-            SessionEntityType(),
-            Permission.CREATE,
-        )
+        permission_check.project_access.assert_awaited_once_with(action.request)
 
     async def test_a_refused_access_is_a_project_not_found(
         self,

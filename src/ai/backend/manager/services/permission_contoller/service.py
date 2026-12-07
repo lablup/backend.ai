@@ -114,15 +114,9 @@ class PermissionControllerService:
     ) -> PublicGetProjectAccessActionResult:
         """The project's domain for a user who may act in it. A project the user may not act
         in is reported as not found."""
-        access = await self._permission_check.project_access(
-            action.user_id,
-            action.user_role,
-            action.project_id,
-            action.required_entity_type,
-            action.required_permission,
-        )
+        access = await self._permission_check.project_access(action.request)
         if access is None:
-            raise ProjectNotFound(f"Project not found (id: {action.project_id})")
+            raise ProjectNotFound(f"Project not found (id: {action.request.project_id})")
         return PublicGetProjectAccessActionResult(access=access)
 
     async def get_scope_types(

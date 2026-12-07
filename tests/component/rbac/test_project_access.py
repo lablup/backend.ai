@@ -16,6 +16,7 @@ from ai.backend.common.data.entity.vfolder import VFolderEntityType
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.manager.config.provider import ManagerConfigProvider
+from ai.backend.manager.data.permission.project_access import ProjectAccessRequest
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -47,11 +48,13 @@ class TestProjectAccess:
         user = await provision_user()
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.USER,
-            user.personal_project_id,
-            SessionEntityType(),
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.USER,
+                project_id=user.personal_project_id,
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is not None
@@ -70,11 +73,13 @@ class TestProjectAccess:
         user = await provision_user()
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.USER,
-            ProjectID(group_fixture),
-            entity_type,
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.USER,
+                project_id=ProjectID(group_fixture),
+                entity_type=entity_type,
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is None
@@ -89,11 +94,13 @@ class TestProjectAccess:
         user = await provision_user()
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.SUPERADMIN,
-            ProjectID(group_fixture),
-            SessionEntityType(),
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.SUPERADMIN,
+                project_id=ProjectID(group_fixture),
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is not None
@@ -107,11 +114,13 @@ class TestProjectAccess:
         user = await provision_user()
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.SUPERADMIN,
-            ProjectID(uuid.uuid4()),
-            SessionEntityType(),
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.SUPERADMIN,
+                project_id=ProjectID(uuid.uuid4()),
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is None
@@ -132,11 +141,13 @@ class TestProjectAccess:
             )
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.SUPERADMIN,
-            ProjectID(group_fixture),
-            SessionEntityType(),
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.SUPERADMIN,
+                project_id=ProjectID(group_fixture),
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is None
@@ -158,11 +169,13 @@ class TestProjectAccess:
             )
 
         access = await permission_check.project_access(
-            user.user_id,
-            UserRole.SUPERADMIN,
-            ProjectID(group_fixture),
-            SessionEntityType(),
-            Permission.CREATE,
+            ProjectAccessRequest(
+                user_id=user.user_id,
+                user_role=UserRole.SUPERADMIN,
+                project_id=ProjectID(group_fixture),
+                entity_type=SessionEntityType(),
+                permission=Permission.CREATE,
+            )
         )
 
         assert access is None
