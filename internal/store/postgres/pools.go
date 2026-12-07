@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,6 +44,8 @@ type Pools struct {
 	replay   *Replay
 	appName  string
 	interval time.Duration
+
+	monitorOK atomic.Bool
 }
 
 // NewPools returns Pools over open pools. standby and replay are nil without a standby.
@@ -113,32 +116,41 @@ func (p *Pools) Close() {
 	}
 }
 
-// CheckPrimaryRole fails when a standby is configured and the role of the primary pool
-// is not a member of pg_monitor: without it PostgreSQL reports no replay lag, which reads
-// as no lag. An unreachable primary is logged and not an error, since the server starts
-// without a database too.
-func (p *Pools) CheckPrimaryRole(ctx context.Context) error {
-	if p.standby == nil {
+// ErrMonitorRole is the error of a probe when the role of the primary pool is not a member
+// of pg_monitor.
+var ErrMonitorRole = errors.New("the primary role is not a member of pg_monitor, which the standby replay lag needs")
+
+// checkMonitorRole confirms once that the role of the primary pool is a member of
+// pg_monitor. Without it PostgreSQL reports a NULL replay lag, which reads as no lag. A
+// confirmed membership is not asked again; a missing one is asked again by the next probe.
+func (p *Pools) checkMonitorRole(ctx context.Context) error {
+	if p.monitorOK.Load() {
 		return nil
 	}
 	var member bool
 	if err := p.primary.QueryRow(ctx, monitorRoleQuery).Scan(&member); err != nil {
-		slog.WarnContext(ctx, "check the pg_monitor membership failed", "error", err)
-		return nil
+		p.replay.Invalidate()
+		return fmt.Errorf("check the pg_monitor membership: %w", err)
 	}
 	if !member {
-		return errors.New("the primary role is not a member of pg_monitor, which the standby replay lag needs")
+		p.replay.Invalidate()
+		return ErrMonitorRole
 	}
+	p.monitorOK.Store(true)
 	return nil
 }
 
-// Probe reads the replay lag of the standby from the primary and then the replay
-// position of the standby, and records them. When the standby is not connected to the
+// Probe confirms the pg_monitor membership of the primary role, reads the replay lag of
+// the standby from the primary and then the replay position of the standby, and records
+// them. Without the membership the standby is not used. When the standby is not connected to the
 // primary, cannot be read, or is not in recovery (it was promoted), the record is
 // discarded and the error is returned. It does nothing without a standby.
 func (p *Pools) Probe(ctx context.Context) error {
 	if p.standby == nil {
 		return nil
+	}
+	if err := p.checkMonitorRole(ctx); err != nil {
+		return err
 	}
 	var connections int64
 	var lag pgtype.Interval

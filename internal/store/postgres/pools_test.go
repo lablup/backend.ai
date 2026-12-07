@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -316,7 +317,7 @@ func TestProbeDiscardsAStandbyNotConnectedToThePrimary(t *testing.T) {
 	}
 }
 
-func TestCheckPrimaryRole(t *testing.T) {
+func TestProbeChecksThePrimaryRoleOnce(t *testing.T) {
 	admin := dbtest.New(t)
 	ctx := t.Context()
 	standby := lazyPool(t, unreachable)
@@ -328,40 +329,53 @@ func TestCheckPrimaryRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.User = url.UserPassword(role, "pw")
-	asRole := func() *pgxpool.Pool { return lazyPool(t, u.String()) }
-
 	if _, err := admin.Exec(ctx, "CREATE ROLE "+role+" LOGIN PASSWORD 'pw'"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = admin.Exec(context.WithoutCancel(ctx), "DROP ROLE "+role) })
 
-	without := postgres.NewPools(asRole(), standby, postgres.NewReplay(maxLag, nil), appName)
-	if err := without.CheckPrimaryRole(ctx); err == nil {
-		t.Error("CheckPrimaryRole() without pg_monitor = nil, want an error")
+	c := &clock{now: time.Unix(1000, 0)}
+	replay := postgres.NewReplay(maxLag, c.Now)
+	replay.Observe(300, 0)
+	pools := postgres.NewPools(lazyPool(t, u.String()), standby, replay, appName)
+
+	if err := pools.Probe(ctx); !errors.Is(err, postgres.ErrMonitorRole) {
+		t.Fatalf("Probe() without pg_monitor = %v, want ErrMonitorRole", err)
+	}
+	if got := pools.Pick(postgres.ReadStandby, postgres.Positions{}); got == standby {
+		t.Error("the standby must not be used without pg_monitor")
 	}
 
 	if _, err := admin.Exec(ctx, "GRANT pg_monitor TO "+role); err != nil {
 		t.Fatal(err)
 	}
-	with := postgres.NewPools(asRole(), standby, postgres.NewReplay(maxLag, nil), appName)
-	if err := with.CheckPrimaryRole(ctx); err != nil {
-		t.Errorf("CheckPrimaryRole() with pg_monitor = %v, want nil", err)
+	err = pools.Probe(ctx)
+	if err == nil || errors.Is(err, postgres.ErrMonitorRole) {
+		t.Fatalf("Probe() after the grant = %v, want the error of a standby that is not connected", err)
+	}
+
+	if _, err := admin.Exec(ctx, "REVOKE pg_monitor FROM "+role); err != nil {
+		t.Fatal(err)
+	}
+	err = pools.Probe(ctx)
+	if err == nil || errors.Is(err, postgres.ErrMonitorRole) {
+		t.Errorf("Probe() after the revoke = %v, want no new check of the role", err)
 	}
 }
 
-func TestCheckPrimaryRoleWithoutAStandby(t *testing.T) {
-	primary := lazyPool(t, unreachable)
-	if err := postgres.NewPools(primary, nil, nil, "").CheckPrimaryRole(t.Context()); err != nil {
-		t.Errorf("CheckPrimaryRole() without a standby = %v, want nil", err)
-	}
-}
-
-func TestCheckPrimaryRoleUnreachablePrimaryIsNotAnError(t *testing.T) {
+func TestProbeRoleCheckFailureDiscardsTheRecord(t *testing.T) {
 	primary := lazyPool(t, unreachable)
 	standby := lazyPool(t, unreachable)
-	pools := postgres.NewPools(primary, standby, postgres.NewReplay(maxLag, nil), appName)
-	if err := pools.CheckPrimaryRole(t.Context()); err != nil {
-		t.Errorf("CheckPrimaryRole() = %v, want nil for an unreachable primary", err)
+	c := &clock{now: time.Unix(1000, 0)}
+	replay := postgres.NewReplay(maxLag, c.Now)
+	replay.Observe(300, 0)
+	pools := postgres.NewPools(primary, standby, replay, appName)
+
+	if err := pools.Probe(t.Context()); err == nil {
+		t.Fatal("Probe() error = nil, want an error")
+	}
+	if got := pools.Pick(postgres.ReadStandby, postgres.Positions{}); got == standby {
+		t.Error("the standby must not be used when the role is not checked")
 	}
 }
 
