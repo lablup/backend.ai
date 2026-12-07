@@ -1,132 +1,103 @@
 package domainstore
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/ops"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
-// CreateContainerRegistryRelations relates each domain and container registry pair named, in
-// one transaction, and returns the pairs it related in the order named. A pair that is
-// related already is skipped. The permission is asked of every domain and every registry
-// named, and one end refused refuses all. A pair named twice, a domain or a registry that
-// does not exist, or a domain whose purge is requested or under way is an error and
-// changes nothing.
-func (s *Store) CreateContainerRegistryRelations(ctx context.Context, in domain.RegistryRelationsInput) ([]domain.RegistryRelation, error) {
-	op := domain.CreateRegistryRelationsOperation()
-	return operate.Relation(ctx, s.env, operate.RelationCall[[]domain.RegistryRelation]{
-		Op:   op,
-		Ends: in.Ends(),
-		Body: func(ctx context.Context, tx pgx.Tx) ([]domain.RegistryRelation, error) {
-			if err := s.checkRelationEnds(ctx, tx, op.CodeOperation, in); err != nil {
-				return nil, err
-			}
-			var created []domain.RegistryRelation
-			for _, item := range in.Items {
-				inserted, err := ops.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item})
-				if err != nil {
-					return nil, err
-				}
-				if inserted {
-					created = append(created, item)
-				}
-			}
-			return created, nil
-		},
-	})
-}
+// RegistryRelations is the answer of a partial bulk link or unlink: the pairs it changed, in
+// the order named, and the pairs it did not, each with the reason.
+type RegistryRelations = query.Partial[domain.RegistryRelation, domain.RegistryRelation]
 
-// PurgeContainerRegistryRelations unrelates each domain and container registry pair named, in
-// one transaction, and returns the pairs it unrelated in the order named. A pair that is not
-// related is skipped. The permission and the errors are those of
-// CreateContainerRegistryRelations.
-func (s *Store) PurgeContainerRegistryRelations(ctx context.Context, in domain.RegistryRelationsInput) ([]domain.RegistryRelation, error) {
-	op := domain.PurgeRegistryRelationsOperation()
-	return operate.Relation(ctx, s.env, operate.RelationCall[[]domain.RegistryRelation]{
-		Op:   op,
-		Ends: in.Ends(),
-		Body: func(ctx context.Context, tx pgx.Tx) ([]domain.RegistryRelation, error) {
-			if err := s.checkRelationEnds(ctx, tx, op.CodeOperation, in); err != nil {
-				return nil, err
-			}
-			var purged []domain.RegistryRelation
-			for _, item := range in.Items {
-				deleted, err := ops.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: op.CodeOperation, item: item})
-				if err != nil {
-					return nil, err
-				}
-				if deleted {
-					purged = append(purged, item)
-				}
-			}
-			return purged, nil
-		},
-	})
-}
-
-// checkRelationEnds validates the input and returns NotFound for a domain or a registry that
-// does not exist. A domain whose purge is requested or under way is a conflict, as for an
-// update; a soft deleted domain is accepted. The domains are locked in the order of their
-// ids, so a purge request waits for the run and two runs do not wait for each other. A
-// foreign key would refuse a missing end as well, without saying which.
-func (s *Store) checkRelationEnds(ctx context.Context, tx pgx.Tx, code errcode.Operation, in domain.RegistryRelationsInput) error {
-	if err := in.Validate(code); err != nil {
-		return err
-	}
-	domains := make([]entity.DomainID, 0, len(in.Items))
-	registries := make([]entity.ContainerRegistryID, 0, len(in.Items))
-	for _, item := range in.Items {
-		domains = append(domains, item.DomainID)
-		registries = append(registries, item.RegistryID)
-	}
-	domains = slices.CompactFunc(slices.SortedFunc(slices.Values(domains), func(a, b entity.DomainID) int {
-		return cmp.Compare(a.UUID().String(), b.UUID().String())
-	}), func(a, b entity.DomainID) bool { return a == b })
-	for _, id := range domains {
-		cur, found, err := postgres.Optional(s.q.LockDomain(ctx, tx, id))
+// PartialBulkLinkRegistries relates each domain and container registry pair named and
+// answers for each pair. The permission is asked of the domain and of the registry of each
+// pair, and a pair with a refused end is in Failed with Forbidden. A pair that is related
+// already is a conflict, a domain or a registry that does not exist is not found, and a
+// domain whose purge is requested or under way is a conflict, as for an update; each is in
+// Failed and the other pairs are processed. At least one pair and at most MaxBulkItems,
+// each pair once.
+func (s *Store) PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	op := domain.PartialBulkLinkRegistriesOperation()
+	return s.relationBulk(ctx, op, items, func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+		if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
+			return item, err
+		}
+		inserted, err := ops.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item})
 		if err != nil {
-			return postgres.TranslateError(err, domain.Type(), code)
+			return item, err
 		}
-		if !found {
-			return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg(fmt.Sprintf("domain %s does not exist", id))
+		if !inserted {
+			return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.Conflict).WithMsg("the container registry is related to the domain already")
 		}
-		if err := domain.CheckUpdatable(lifecycle.State(cur.State), lifecycle.DesiredState(cur.DesiredState.String)); err != nil {
-			return err
-		}
-	}
-	return s.checkRegistries(ctx, tx, code, registries)
+		return item, nil
+	})
 }
 
-func (s *Store) checkRegistries(ctx context.Context, tx pgx.Tx, code errcode.Operation, registries []entity.ContainerRegistryID) error {
-	ids := make([]uuid.UUID, len(registries))
-	for i, id := range registries {
-		ids[i] = id.UUID()
+// PartialBulkUnlinkRegistries unrelates each domain and container registry pair named and
+// answers for each pair. The permission and the failures are those of
+// PartialBulkLinkRegistries, and a pair that is not related is not found.
+func (s *Store) PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	op := domain.PartialBulkUnlinkRegistriesOperation()
+	return s.relationBulk(ctx, op, items, func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+		if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
+			return item, err
+		}
+		deleted, err := ops.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: op.CodeOperation, item: item})
+		if err != nil {
+			return item, err
+		}
+		if !deleted {
+			return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
+		}
+		return item, nil
+	})
+}
+
+func (s *Store) relationBulk(ctx context.Context, op rbac.BulkOp, items []domain.RegistryRelation, apply func(context.Context, pgx.Tx, domain.RegistryRelation) (domain.RegistryRelation, error)) (RegistryRelations, error) {
+	if err := domain.ValidateRegistryRelations(op.CodeOperation, items); err != nil {
+		return RegistryRelations{}, err
 	}
-	existing, err := s.q.ListExistingRegistries(ctx, tx, ids)
+	return operate.RelationBulk(ctx, s.env, operate.RelationBulkCall[domain.RegistryRelation, domain.RegistryRelation]{
+		Op:    op,
+		Items: items,
+		Ends:  domain.RegistryRelation.Ends,
+		Apply: apply,
+	})
+}
+
+// checkRelation returns NotFound for a domain or a registry that does not exist. A domain
+// whose purge is requested or under way is a conflict, as for an update; a soft deleted
+// domain is accepted. A foreign key would refuse a missing end as well, without saying which.
+func (s *Store) checkRelation(ctx context.Context, tx pgx.Tx, code errcode.Operation, item domain.RegistryRelation) error {
+	cur, found, err := postgres.Optional(s.q.GetDomain(ctx, tx, item.DomainID))
 	if err != nil {
 		return postgres.TranslateError(err, domain.Type(), code)
 	}
-	have := make(map[entity.ContainerRegistryID]struct{}, len(existing))
-	for _, id := range existing {
-		have[id] = struct{}{}
+	if !found {
+		return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg(fmt.Sprintf("domain %s does not exist", item.DomainID))
 	}
-	for _, id := range registries {
-		if _, ok := have[id]; !ok {
-			return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg(fmt.Sprintf("container registry %s does not exist", id))
-		}
+	if err := domain.CheckUpdatable(lifecycle.State(cur.State), lifecycle.DesiredState(cur.DesiredState.String)); err != nil {
+		return err
+	}
+	existing, err := s.q.ListExistingRegistries(ctx, tx, []uuid.UUID{item.RegistryID.UUID()})
+	if err != nil {
+		return postgres.TranslateError(err, domain.Type(), code)
+	}
+	if len(existing) == 0 {
+		return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg(fmt.Sprintf("container registry %s does not exist", item.RegistryID))
 	}
 	return nil
 }

@@ -126,7 +126,7 @@ func TestUpdateInput(t *testing.T) {
 	}
 }
 
-func TestRegistryRelationsInputValidate(t *testing.T) {
+func TestValidateRegistryRelations(t *testing.T) {
 	pair := func() domain.RegistryRelation {
 		return domain.RegistryRelation{
 			DomainID:   entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())),
@@ -156,7 +156,7 @@ func TestRegistryRelationsInputValidate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := domain.RegistryRelationsInput{Items: c.items}.Validate(errcode.Create)
+			err := domain.ValidateRegistryRelations(errcode.Create, c.items)
 			if !c.bad {
 				if err != nil {
 					t.Fatal(err)
@@ -222,8 +222,8 @@ func TestOperations(t *testing.T) {
 		{domain.PartialBulkSoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
 		{domain.PartialBulkRestoreOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
 		{domain.PartialBulkPurgeOperation().Operation, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
-		{domain.CreateRegistryRelationsOperation().Operation, rbac.PermissionCreate, "create_", errcode.Create},
-		{domain.PurgeRegistryRelationsOperation().Operation, rbac.PermissionSoftDelete, "purge_", errcode.SoftDelete},
+		{domain.PartialBulkLinkRegistriesOperation().Operation, rbac.PermissionCreate, "partial_bulk_link_", errcode.Create},
+		{domain.PartialBulkUnlinkRegistriesOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_unlink_", errcode.Purge},
 	}
 	format := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]bool{}

@@ -10,9 +10,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
+	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
 )
 
 // registry makes a container registry row.
@@ -41,10 +42,6 @@ func (e *env) registry(t *testing.T, name string) entity.ContainerRegistryID {
 
 func rel(d domain.Domain, r entity.ContainerRegistryID) domain.RegistryRelation {
 	return domain.RegistryRelation{DomainID: d.ID, RegistryID: r}
-}
-
-func in(items ...domain.RegistryRelation) domain.RegistryRelationsInput {
-	return domain.RegistryRelationsInput{Items: items}
 }
 
 // stored reads every relation row, sorted.
@@ -90,194 +87,182 @@ func (e *env) wantRows(t *testing.T, want ...domain.RegistryRelation) {
 	wantPairs(t, "rows", e.allRelations(t), sortedPairs(slices.Clone(want))...)
 }
 
-// relationOps are the two relation operations, run the same way.
+// relationOp is one of the two partial bulk operations, run the same way.
 type relationOp struct {
 	name   string
-	run    func(e *env, ctx context.Context, items domain.RegistryRelationsInput) ([]domain.RegistryRelation, error)
+	run    func(e *env, ctx context.Context, items []domain.RegistryRelation) (domainstore.RegistryRelations, error)
 	action string
 	code   string
 }
 
 func relationOps() []relationOp {
 	return []relationOp{
-		{"create", func(e *env, ctx context.Context, items domain.RegistryRelationsInput) ([]domain.RegistryRelation, error) {
-			return e.store.CreateContainerRegistryRelations(ctx, items)
-		}, "create_relation", "create"},
-		{"purge", func(e *env, ctx context.Context, items domain.RegistryRelationsInput) ([]domain.RegistryRelation, error) {
-			return e.store.PurgeContainerRegistryRelations(ctx, items)
-		}, "purge_relation", "soft-delete"},
+		{"link", func(e *env, ctx context.Context, items []domain.RegistryRelation) (domainstore.RegistryRelations, error) {
+			return e.store.PartialBulkLinkRegistries(ctx, items)
+		}, "partial_bulk_link_domain_container_registries", "create"},
+		{"unlink", func(e *env, ctx context.Context, items []domain.RegistryRelation) (domainstore.RegistryRelations, error) {
+			return e.store.PartialBulkUnlinkRegistries(ctx, items)
+		}, "partial_bulk_unlink_domain_container_registries", "purge"},
 	}
 }
 
-// seed relates the pairs as the superadmin, for a purge to remove.
+// seed relates the pairs as the superadmin, for an unlink to remove.
 func (e *env) seed(t *testing.T, items ...domain.RegistryRelation) {
 	t.Helper()
-	if _, err := e.store.CreateContainerRegistryRelations(e.admin, in(items...)); err != nil {
-		t.Fatal(err)
+	res, err := e.store.PartialBulkLinkRegistries(e.admin, items)
+	if err != nil || len(res.Failed) != 0 {
+		t.Fatalf("seed: %+v, %v", res, err)
 	}
 }
 
-func TestCreateContainerRegistryRelations(t *testing.T) {
-	t.Run("relates the pairs named and answers them in the order named", func(t *testing.T) {
-		e := newEnv(t)
-		d1, d2 := e.create(t, "d1"), e.create(t, "d2")
-		a, b, c := e.registry(t, "a"), e.registry(t, "b"), e.registry(t, "c")
-		items := []domain.RegistryRelation{rel(d2, c), rel(d1, b), rel(d1, a)}
-		got, err := e.store.CreateContainerRegistryRelations(e.admin, in(items...))
-		if err != nil {
-			t.Fatal(err)
+// wantFailed compares the failed pairs and their error codes, in the order named.
+func wantFailed(t *testing.T, got []query.Failure[domain.RegistryRelation], want ...failure) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("failed = %+v, want %d failures", got, len(want))
+	}
+	for i, f := range got {
+		if f.ID != want[i].pair {
+			t.Fatalf("failure %d is %v, want %v", i, f.ID, want[i].pair)
 		}
-		wantPairs(t, "created", got, items...)
-		e.wantRows(t, items...)
-	})
-	t.Run("a pair related already is skipped and left out of the answer", func(t *testing.T) {
-		e := newEnv(t)
-		d := e.create(t, "d")
-		a, b := e.registry(t, "a"), e.registry(t, "b")
-		e.seed(t, rel(d, a))
-		got, err := e.store.CreateContainerRegistryRelations(e.admin, in(rel(d, a), rel(d, b)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantPairs(t, "created", got, rel(d, b))
-		e.wantRows(t, rel(d, a), rel(d, b))
-		got, err = e.store.CreateContainerRegistryRelations(e.admin, in(rel(d, a), rel(d, b)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantPairs(t, "created", got)
-	})
-	t.Run("another domain keeps its registries", func(t *testing.T) {
-		e := newEnv(t)
-		d1, d2 := e.create(t, "d1"), e.create(t, "d2")
-		a, b := e.registry(t, "a"), e.registry(t, "b")
-		e.seed(t, rel(d2, a))
-		if _, err := e.store.CreateContainerRegistryRelations(e.admin, in(rel(d1, b))); err != nil {
-			t.Fatal(err)
-		}
-		e.wantRows(t, rel(d2, a), rel(d1, b))
-	})
-	t.Run("a domain whose purge is requested is a conflict and a deleted one takes the relation", func(t *testing.T) {
-		e := newEnv(t)
-		ready, purged, deleted := e.create(t, "ready"), e.create(t, "purged"), e.create(t, "deleted")
-		a := e.registry(t, "a")
-		e.setLife(t, purged.ID, lifePurged)
-		e.setLife(t, deleted.ID, lifeDeleted)
-		_, err := e.store.CreateContainerRegistryRelations(e.admin, in(rel(ready, a), rel(purged, a)))
-		wantCode(t, err, "domain_update_conflict")
-		e.wantRows(t)
-		if _, err := e.store.CreateContainerRegistryRelations(e.admin, in(rel(ready, a), rel(deleted, a))); err != nil {
-			t.Fatal(err)
-		}
-		e.wantRows(t, rel(ready, a), rel(deleted, a))
-	})
+		wantCode(t, f.Err, want[i].code)
+	}
 }
 
-func TestPurgeContainerRegistryRelations(t *testing.T) {
-	t.Run("unrelates the pairs named, answers them in the order named and keeps the others", func(t *testing.T) {
-		e := newEnv(t)
-		d1, d2 := e.create(t, "d1"), e.create(t, "d2")
-		a, b, c := e.registry(t, "a"), e.registry(t, "b"), e.registry(t, "c")
-		e.seed(t, rel(d1, a), rel(d1, b), rel(d2, c), rel(d2, a))
-		got, err := e.store.PurgeContainerRegistryRelations(e.admin, in(rel(d2, c), rel(d1, a)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantPairs(t, "purged", got, rel(d2, c), rel(d1, a))
-		e.wantRows(t, rel(d1, b), rel(d2, a))
-	})
-	t.Run("a pair that is not related is skipped and left out of the answer", func(t *testing.T) {
-		e := newEnv(t)
-		d := e.create(t, "d")
-		a, b := e.registry(t, "a"), e.registry(t, "b")
-		e.seed(t, rel(d, a))
-		got, err := e.store.PurgeContainerRegistryRelations(e.admin, in(rel(d, b), rel(d, a)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantPairs(t, "purged", got, rel(d, a))
-		e.wantRows(t)
-		got, err = e.store.PurgeContainerRegistryRelations(e.admin, in(rel(d, a), rel(d, b)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantPairs(t, "purged", got)
-	})
-	t.Run("a domain whose purge is requested is a conflict and nothing is unrelated", func(t *testing.T) {
-		e := newEnv(t)
-		ready, purged := e.create(t, "ready"), e.create(t, "purged")
-		a := e.registry(t, "a")
-		e.seed(t, rel(ready, a), rel(purged, a))
-		e.setLife(t, purged.ID, lifePurged)
-		_, err := e.store.PurgeContainerRegistryRelations(e.admin, in(rel(ready, a), rel(purged, a)))
-		wantCode(t, err, "domain_update_conflict")
-		e.wantRows(t, rel(ready, a), rel(purged, a))
-	})
+type failure struct {
+	pair domain.RegistryRelation
+	code string
 }
 
-// Both operations take the same input rules, refuse a caller without the permission as a
-// whole and write one audit row.
-func TestRegistryRelationOperations(t *testing.T) {
+func TestPartialBulkLinkRegistries(t *testing.T) {
+	e := newEnv(t)
+	ready, other, deleted, purged := e.create(t, "ready"), e.create(t, "other"), e.create(t, "deleted"), e.create(t, "purged")
+	a, b, c := e.registry(t, "a"), e.registry(t, "b"), e.registry(t, "c")
+	e.setLife(t, deleted.ID, lifeDeleted)
+	e.setLife(t, purged.ID, lifePurged)
+	e.seed(t, rel(ready, a))
+	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
+	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
+
+	res, err := e.store.PartialBulkLinkRegistries(e.admin, []domain.RegistryRelation{
+		rel(ready, b), // linked
+		rel(ready, a), // linked already
+		rel(other, c), // linked
+		rel(ready, missingRegistry),
+		rel(missingDomain, a),
+		rel(purged, a),  // the purge is requested
+		rel(deleted, a), // a soft deleted domain takes it
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPairs(t, "successes", res.Successes, rel(ready, b), rel(other, c), rel(deleted, a))
+	wantFailed(t, res.Failed,
+		failure{rel(ready, a), "domain_create_conflict"},
+		failure{rel(ready, missingRegistry), "domain_create_not-found"},
+		failure{rel(missingDomain, a), "domain_create_not-found"},
+		failure{rel(purged, a), "domain_update_conflict"})
+	e.wantRows(t, rel(ready, a), rel(ready, b), rel(other, c), rel(deleted, a))
+}
+
+func TestPartialBulkUnlinkRegistries(t *testing.T) {
+	e := newEnv(t)
+	ready, other, purged := e.create(t, "ready"), e.create(t, "other"), e.create(t, "purged")
+	a, b := e.registry(t, "a"), e.registry(t, "b")
+	e.seed(t, rel(ready, a), rel(ready, b), rel(other, a), rel(purged, a))
+	e.setLife(t, purged.ID, lifePurged)
+	missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
+	missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
+
+	res, err := e.store.PartialBulkUnlinkRegistries(e.admin, []domain.RegistryRelation{
+		rel(other, a), // unlinked
+		rel(other, b), // not related
+		rel(ready, a), // unlinked
+		rel(ready, missingRegistry),
+		rel(missingDomain, a),
+		rel(purged, a), // the purge is requested
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPairs(t, "successes", res.Successes, rel(other, a), rel(ready, a))
+	wantFailed(t, res.Failed,
+		failure{rel(other, b), "domain_purge_not-found"},
+		failure{rel(ready, missingRegistry), "domain_purge_not-found"},
+		failure{rel(missingDomain, a), "domain_purge_not-found"},
+		failure{rel(purged, a), "domain_update_conflict"})
+	e.wantRows(t, rel(ready, b), rel(purged, a))
+}
+
+// Both operations take the same input rules, fail a pair with a refused end and write one
+// audit row per pair.
+func TestPartialBulkRegistryRelations(t *testing.T) {
 	for _, op := range relationOps() {
 		t.Run(op.name+": a pair named twice, no pair and too many pairs are bad requests", func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "d")
 			a, b := e.registry(t, "a"), e.registry(t, "b")
 			e.seed(t, rel(d, a), rel(d, b))
-			_, err := op.run(e, e.admin, in(rel(d, a), rel(d, b), rel(d, a)))
+			before := len(e.audits(t))
+			_, err := op.run(e, e.admin, []domain.RegistryRelation{rel(d, a), rel(d, b), rel(d, a)})
 			wantCode(t, err, "domain_"+op.code+"_bad-request")
-			_, err = op.run(e, e.admin, in())
+			_, err = op.run(e, e.admin, nil)
 			wantCode(t, err, "domain_"+op.code+"_bad-request")
 			many := make([]domain.RegistryRelation, domain.MaxBulkItems+1)
 			for i := range many {
 				many[i] = rel(d, a)
 			}
-			_, err = op.run(e, e.admin, in(many...))
+			_, err = op.run(e, e.admin, many)
 			wantCode(t, err, "domain_"+op.code+"_bad-request")
 			e.wantRows(t, rel(d, a), rel(d, b))
+			if got := len(e.audits(t)); got != before {
+				t.Fatalf("audit rows = %d, want %d", got, before)
+			}
 		})
-		t.Run(op.name+": a domain or a registry that does not exist is not found and changes nothing", func(t *testing.T) {
-			e := newEnv(t)
-			d := e.create(t, "d")
-			a, b := e.registry(t, "a"), e.registry(t, "b")
-			e.seed(t, rel(d, a))
-			missingRegistry := entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7()))
-			missingDomain := domain.Domain{ID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))}
-			_, err := op.run(e, e.admin, in(rel(d, a), rel(d, b), rel(d, missingRegistry)))
-			wantCode(t, err, "domain_"+op.code+"_not-found")
-			_, err = op.run(e, e.admin, in(rel(d, b), rel(missingDomain, a)))
-			wantCode(t, err, "domain_"+op.code+"_not-found")
-			e.wantRows(t, rel(d, a))
-		})
-		t.Run(op.name+": a user without the permission is refused as a whole and changes nothing", func(t *testing.T) {
+		t.Run(op.name+": a user without the permission has every pair in failed and changes nothing", func(t *testing.T) {
 			e := newEnv(t)
 			d1, d2 := e.create(t, "d1"), e.create(t, "d2")
 			a, b := e.registry(t, "a"), e.registry(t, "b")
 			e.seed(t, rel(d1, a))
-			_, err := op.run(e, e.user, in(rel(d1, a), rel(d2, b)))
-			if k, ok := errcode.KindOf(err); !ok || k != errcode.Forbidden {
-				t.Fatalf("err = %v, want Forbidden", err)
+			res, err := op.run(e, e.user, []domain.RegistryRelation{rel(d1, a), rel(d2, b)})
+			if err != nil {
+				t.Fatal(err)
 			}
+			if len(res.Successes) != 0 {
+				t.Fatalf("successes = %v", res.Successes)
+			}
+			wantFailed(t, res.Failed,
+				failure{rel(d1, a), "domain_" + op.code + "_forbidden"},
+				failure{rel(d2, b), "domain_" + op.code + "_forbidden"})
 			e.wantRows(t, rel(d1, a))
 		})
-		t.Run(op.name+": one audit row of the relation shape and one denied row for a refusal", func(t *testing.T) {
+		t.Run(op.name+": one audit row of the relation shape per pair, and a refusal is a denied row", func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "d")
-			a := e.registry(t, "a")
+			a, b := e.registry(t, "a"), e.registry(t, "b")
 			e.seed(t, rel(d, a))
 			before := len(e.audits(t))
-			if _, err := op.run(e, e.admin, in(rel(d, a))); err != nil {
+			// A pair that succeeds for the unlink and fails for the link, and the other way round.
+			if _, err := op.run(e, e.admin, []domain.RegistryRelation{rel(d, a), rel(d, b)}); err != nil {
 				t.Fatal(err)
 			}
 			rows := e.audits(t)[before:]
-			if len(rows) != 1 {
-				t.Fatalf("audit rows = %d, want 1", len(rows))
+			if len(rows) != 2 {
+				t.Fatalf("audit rows = %d, want 2", len(rows))
 			}
-			if r := rows[0]; r.action != op.action || r.kind != "relation" || r.result != audit.Succeeded || len(r.targets) != 0 {
-				t.Fatalf("audit row = %+v", r)
+			wantResults := []audit.Result{audit.Succeeded, audit.Failed}
+			if op.name == "link" {
+				wantResults = []audit.Result{audit.Failed, audit.Succeeded}
+			}
+			for i, r := range rows {
+				if r.action != op.action || r.kind != "relation" || r.result != wantResults[i] || len(r.targets) != 0 {
+					t.Fatalf("audit row %d = %+v, want result %v", i, r, wantResults[i])
+				}
 			}
 			before = len(e.audits(t))
-			_, _ = op.run(e, e.user, in(rel(d, a)))
+			if _, err := op.run(e, e.user, []domain.RegistryRelation{rel(d, a)}); err != nil {
+				t.Fatal(err)
+			}
 			rows = e.audits(t)[before:]
 			if len(rows) != 1 || rows[0].result != audit.Refused || rows[0].kind != "relation" || rows[0].action != op.action {
 				t.Fatalf("audit rows = %+v, want one denied relation row", rows)
