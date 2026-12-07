@@ -7,12 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const defaultMaxConns int32 = 10
+const (
+	defaultMaxConns      int32 = 10
+	defaultStandbyMaxLag       = 5 * time.Second
+	defaultProbeInterval       = time.Second
+)
 
 // Options is the input of a connection. Complete fills the defaults and checks it.
 type Options struct {
@@ -23,12 +28,25 @@ type Options struct {
 	// ListenURL is the direct connection URL for LISTEN, one that does not go through
 	// a connection pooler. Empty means URL.
 	ListenURL string
+	// StandbyURL is the connection URL of the standby that serves the reads declared
+	// ReadStandby. Empty means no standby: every read runs on the primary.
+	StandbyURL string
+	// StandbyMaxLag is how long the standby may take to replay a position of the
+	// primary, and how old a replay position may be, before reads go to the primary.
+	// Zero means the default (5s).
+	StandbyMaxLag time.Duration
+	// StandbyProbeInterval is how often the server reads the replay position of the
+	// standby. Zero means the default (1s). It must not exceed StandbyMaxLag.
+	StandbyProbeInterval time.Duration
 }
 
 // Config is the completed form of Options. Build it with Options.Complete.
 type Config struct {
-	pool   *pgxpool.Config
-	listen *pgx.ConnConfig
+	pool          *pgxpool.Config
+	listen        *pgx.ConnConfig
+	standby       *pgxpool.Config
+	standbyMaxLag time.Duration
+	probeInterval time.Duration
 }
 
 // Complete fills the defaults and validates the URLs.
@@ -54,7 +72,31 @@ func (o Options) Complete() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("parse postgres listen url: %w", err)
 	}
-	return Config{pool: pool, listen: listen}, nil
+	c := Config{pool: pool, listen: listen}
+	if o.StandbyURL == "" {
+		return c, nil
+	}
+	if o.StandbyMaxLag < 0 || o.StandbyProbeInterval < 0 {
+		return Config{}, errors.New("postgres standby max lag and probe interval must not be negative")
+	}
+	if o.StandbyMaxLag == 0 {
+		o.StandbyMaxLag = defaultStandbyMaxLag
+	}
+	if o.StandbyProbeInterval == 0 {
+		o.StandbyProbeInterval = min(defaultProbeInterval, o.StandbyMaxLag)
+	}
+	if o.StandbyProbeInterval > o.StandbyMaxLag {
+		return Config{}, fmt.Errorf("postgres standby probe interval %s exceeds the max lag %s", o.StandbyProbeInterval, o.StandbyMaxLag)
+	}
+	standby, err := pgxpool.ParseConfig(o.StandbyURL)
+	if err != nil {
+		return Config{}, fmt.Errorf("parse postgres standby url: %w", err)
+	}
+	standby.MaxConns = o.MaxConns
+	c.standby = standby
+	c.standbyMaxLag = o.StandbyMaxLag
+	c.probeInterval = o.StandbyProbeInterval
+	return c, nil
 }
 
 // Open opens the connection pool. It does not connect until the first use, so an

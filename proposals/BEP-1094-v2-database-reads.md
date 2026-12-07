@@ -15,11 +15,11 @@ v2 api runs the reads that tolerate a delay on a standby, and users see their ow
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Standby connection | Only one pool (`internal/store/postgres/postgres.go`) | Every operation answers with or without a standby configured | (issue TBD) |
-| Read location per operation | No read location declaration (`internal/store/postgres`) | An operation without a declaration runs on the primary | (issue TBD) |
-| Read after write | No record of the write position (`migrations/0001_initial_schema.sql`) | A list right after a write shows the change | (issue TBD) |
-| Permission decision on a standby | No standby read (`internal/store/postgres/rbac`) | A standby that has not replayed the permission LSN is not used | (issue TBD) |
-| Standby failure | No standby connection (`internal/store/postgres/postgres.go`) | Ordinary reads answer when the standby stops | (issue TBD) |
+| Standby connection | Only one pool (`internal/store/postgres/postgres.go`) | Every operation answers with or without a standby configured | BAI-2110 |
+| Read location per operation | No read location declaration (`internal/store/postgres`) | An operation without a declaration runs on the primary | BAI-2110 |
+| Read after write | No record of the write position (`migrations/0001_initial_schema.sql`) | A list right after a write shows the change | BAI-2110 |
+| Permission decision on a standby | No standby read (`internal/store/postgres/rbac`) | A standby that has not replayed the permission LSN is not used | BAI-2110 |
+| Standby failure | No standby connection (`internal/store/postgres/postgres.go`) | Ordinary reads answer when the standby stops | BAI-2110 |
 
 ## Non-goals
 

@@ -6,11 +6,11 @@ v2 api 가 지연을 허용하는 조회를 standby 에서 실행하고, 사용�
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| standby 연결 | pool 하나만 있음(`internal/store/postgres/postgres.go`) | standby 설정 유무와 관계없이 모든 동작이 응답 | (이슈 미정) |
-| 동작별 읽기 위치 | 읽기 위치 선언이 없음(`internal/store/postgres`) | 선언하지 않은 동작은 primary 에서 실행 | (이슈 미정) |
-| 쓰기 후 읽기 | 쓰기 위치 기록이 없음(`migrations/0001_initial_schema.sql`) | 쓰기 직후의 목록에 변경이 보임 | (이슈 미정) |
-| standby 의 권한 판정 | standby 조회가 없음(`internal/store/postgres/rbac`) | 권한 LSN 을 재생하지 않은 standby 를 사용하지 않음 | (이슈 미정) |
-| standby 장애 | standby 연결이 없음(`internal/store/postgres/postgres.go`) | standby 가 멈춰도 일반 조회가 응답 | (이슈 미정) |
+| standby 연결 | pool 하나만 있음(`internal/store/postgres/postgres.go`) | standby 설정 유무와 관계없이 모든 동작이 응답 | BAI-2110 |
+| 동작별 읽기 위치 | 읽기 위치 선언이 없음(`internal/store/postgres`) | 선언하지 않은 동작은 primary 에서 실행 | BAI-2110 |
+| 쓰기 후 읽기 | 쓰기 위치 기록이 없음(`migrations/0001_initial_schema.sql`) | 쓰기 직후의 목록에 변경이 보임 | BAI-2110 |
+| standby 의 권한 판정 | standby 조회가 없음(`internal/store/postgres/rbac`) | 권한 LSN 을 재생하지 않은 standby 를 사용하지 않음 | BAI-2110 |
+| standby 장애 | standby 연결이 없음(`internal/store/postgres/postgres.go`) | standby 가 멈춰도 일반 조회가 응답 | BAI-2110 |
 
 ## 목표가 아닌 것
 

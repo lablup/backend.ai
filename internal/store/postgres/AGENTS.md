@@ -6,6 +6,17 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 |---|---|
 | `service/AGENTS.md` | The store of the API server: the order of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
 | `search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
+| `writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
+
+## Read targets
+
+BEP-1094. `Options.StandbyURL` is optional: without it `OpenPools` returns the primary pool alone and every read runs on it. The manager opens `Pools` and runs `Pools.Watch` in its routine group; the worker uses `Open` and never reads a standby.
+
+- An operation declares a `ReadTarget`. The zero value `ReadPrimary` is the default; an operation that declares nothing, and every write, read in a write, authentication, single-row read, `node(s)` and subscription read, reads from the primary. Declare `ReadStandby` only for an operation BEP-1094 lists as a standby read.
+- `Pools.Pick(target, Positions)` returns the standby only for `ReadStandby` when `Replay.Covers` holds: the replay position is fresh (not older than `StandbyMaxLag`), the standby does not lag, and it replayed both `Positions.User` and `Positions.Permission`. Every other case, a lost connection included, is the primary.
+- `Pools.Probe` reads `pg_current_wal_lsn()` on the primary and then the replay position of the standby, and calls `Replay.Observe`. A standby that cannot be read, or is not in recovery (promoted), discards the position through `Replay.Invalidate`, so reads stay on the primary until the next successful probe. The standby lags when it has not replayed a position the primary had `StandbyMaxLag` ago.
+- A read on the standby runs in a `REPEATABLE READ READ ONLY` transaction, with the permission decision in it. The operation that wires a target (BAI-1703) owns that transaction.
+- Not here yet: waiting for the replay and the error response of a period statistic or an export, and the one retry on the primary after the standby cancels a query.
 
 ## Store generation
 

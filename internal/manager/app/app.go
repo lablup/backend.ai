@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -79,9 +77,9 @@ func (o Options) Complete() (Completed, error) {
 	}, nil
 }
 
-// Server is the manager: a connection pool and an HTTP server.
+// Server is the manager: the connection pools and an HTTP server.
 type Server struct {
-	pool    *pgxpool.Pool
+	pools   *postgres.Pools
 	handler http.Handler
 	http    *http.Server
 	addr    string
@@ -89,15 +87,16 @@ type Server struct {
 	mu      sync.Mutex
 	ln      net.Listener
 	group   *routine.Group
+	cancel  context.CancelFunc
 	started bool
 	stopped bool
 }
 
-// New opens the connection pool and builds the handler. The REST tags and the GraphQL
+// New opens the connection pools and builds the handler. The REST tags and the GraphQL
 // endpoint are registered under /api (routes.go); the entity assemblies are called
 // there.
 func New(ctx context.Context, c Completed) (*Server, error) {
-	pool, err := postgres.Open(ctx, c.postgres)
+	pools, err := postgres.OpenPools(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +105,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return &Server{
-		pool:    pool,
+		pools:   pools,
 		handler: mux,
 		http:    &http.Server{Handler: mux, ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:    c.listenAddr,
@@ -138,12 +137,15 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	group, groupCtx := routine.NewGroup(context.WithoutCancel(ctx))
+	groupBase, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	group, groupCtx := routine.NewGroup(groupBase)
 	s.http.BaseContext = func(net.Listener) context.Context { return groupCtx }
 	s.ln = ln
 	s.group = group
+	s.cancel = cancel
 	s.started = true
 	group.Go("http-server", s.serve)
+	group.Go("standby-probe", s.pools.Watch)
 	return nil
 }
 
@@ -156,7 +158,7 @@ func (s *Server) serve(context.Context) error {
 }
 
 // Stop stops accepting requests, waits for the running ones until ctx ends, and
-// closes the pool. A request still running when ctx ends is cut off.
+// closes the pools. A request still running when ctx ends is cut off.
 func (s *Server) Stop(ctx context.Context) error {
 	group, already := s.markStopped()
 	if already {
@@ -171,11 +173,12 @@ func (s *Server) Stop(ctx context.Context) error {
 				errs = append(errs, fmt.Errorf("close http server: %w", err))
 			}
 		}
+		s.cancel()
 		if err := group.Wait(); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	s.pool.Close()
+	s.pools.Close()
 	return errors.Join(errs...)
 }
 
