@@ -34,13 +34,18 @@ type writeShape struct {
 	run  func(h *harness, ctx context.Context, body operate.Body[string], id entity.DomainID) (string, error)
 	// targets is what an entry of a succeeded run names.
 	targets func(id entity.DomainID, v string) []entity.RuntimeID
+	// readFirst is true for a shape that reads the owner before it decides the operation:
+	// a user who cannot read the owner gets InvalidInput with no entry.
+	readFirst bool
 	// grant makes the user hold the bit the operation needs on the id.
 	grant func(h *harness, id entity.DomainID)
 }
 
 func writeShapes() []writeShape {
 	created := func(_ entity.DomainID, v string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(v)} }
-	own := func(h *harness, id entity.DomainID) { h.grants.owned[id.Runtime()] = rbac.PermissionUpdate }
+	own := func(h *harness, id entity.DomainID) {
+		h.grants.owned[id.Runtime()] = rbac.PermissionRead | rbac.PermissionUpdate
+	}
 	return []writeShape{
 		{
 			name: "Single", kind: "single_entity",
@@ -107,8 +112,9 @@ func writeShapes() []writeShape {
 					Body: func(ctx context.Context, tx pgx.Tx, _ entity.RuntimeID) (string, error) { return body(ctx, tx) },
 				})
 			},
-			targets: func(id entity.DomainID, _ string) []entity.RuntimeID { return []entity.RuntimeID{id.Runtime()} },
-			grant:   own,
+			targets:   func(id entity.DomainID, _ string) []entity.RuntimeID { return []entity.RuntimeID{id.Runtime()} },
+			readFirst: true,
+			grant:     own,
 		},
 	}
 }
@@ -139,6 +145,13 @@ func TestWriteShapes(t *testing.T) {
 		})
 		t.Run(shape.name+"/gate refused", func(t *testing.T) {
 			h, id := newHarness(t), newID()
+			if shape.readFirst {
+				_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
+				wantCode(t, err, "domain_read_bad-request")
+				wantWrites(t, h)
+				wantLogCount(t, h, 0)
+				return
+			}
 			_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
 			wantCode(t, err, "domain_update_forbidden")
 			wantWrites(t, h)
@@ -155,6 +168,10 @@ func TestWriteShapes(t *testing.T) {
 				t.Fatalf("got %v, want the error of the decision", err)
 			}
 			wantWrites(t, h)
+			if shape.readFirst {
+				wantLogCount(t, h, 0)
+				return
+			}
 			wantResults(t, h, audit.Failed)
 			wantRow(t, h.logs(t)[0], shape.kind, "error")
 		})
