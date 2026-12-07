@@ -192,7 +192,6 @@ class TestListHostsAction:
         )
         action = SearchHostsAction(
             user_uuid=user_uuid,
-            domain_name="default",
             project_id=None,
             resource_policy={"max_vfolder_count": 10},
         )
@@ -216,7 +215,6 @@ class TestListHostsAction:
         )
         action = SearchHostsAction(
             user_uuid=user_uuid,
-            domain_name="default",
             project_id=None,
             resource_policy={},
         )
@@ -245,7 +243,6 @@ class TestListHostsAction:
         )
         action = SearchHostsAction(
             user_uuid=user_uuid,
-            domain_name="default",
             project_id=None,
             resource_policy={},
         )
@@ -273,7 +270,6 @@ class TestListHostsAction:
         )
         action = SearchHostsAction(
             user_uuid=user_uuid,
-            domain_name="default",
             project_id=None,
             resource_policy={},
         )
@@ -303,7 +299,6 @@ class TestListHostsAction:
         )
         action = SearchHostsAction(
             user_uuid=user_uuid,
-            domain_name="default",
             project_id=None,
             resource_policy={},
         )

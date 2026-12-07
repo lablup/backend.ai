@@ -102,6 +102,7 @@ from ai.backend.manager.models.keypair.row import KeyPairRow, keypairs
 from ai.backend.manager.models.model_card.purgers import ModelCardPurger
 from ai.backend.manager.models.model_card.row import ModelCardRow
 from ai.backend.manager.models.project.lookups import PersonalProjectOfUserLookup
+from ai.backend.manager.models.project.queriers import ProjectQuerier
 from ai.backend.manager.models.project.row import ProjectRow, ProjectType
 from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
@@ -2113,28 +2114,31 @@ class VfolderRepository:
     async def get_allowed_hosts_for_listing(
         self,
         user_uuid: uuid.UUID,
-        domain_name: str,
         project_id: ProjectID | None,
         resource_policy: Mapping[str, Any],
         allowed_vfolder_types: Sequence[str],
-        *,
-        is_superadmin: bool = False,
     ) -> VFolderHostPermissionMap:
         """
         Get the combined allowed vfolder hosts for user and group.
 
-        A superadmin's `project_id` may be in any domain, so its hosts are read in the
-        project's domain instead of `domain_name`.
+        The hosts are read in the domain of `project_id`, or in the user's domain without one.
         """
+        domain_name: str
+        if project_id is not None:
+            async with self._v2_ops.read_ops() as r:
+                project = await r.query_data(ProjectQuerier(project_id=project_id))
+            if project is None:
+                raise ProjectNotFound(f"Project with {project_id} not found.")
+            domain_name = project.domain_name
         async with self._db.begin_readonly_session_read_committed() as session:
             conn = await session.connection()
-            if is_superadmin and project_id is not None:
-                project_domain = await conn.scalar(
-                    sa.select(ProjectRow.domain_name).where(ProjectRow.id == project_id)
+            if project_id is None:
+                user_domain_name = await conn.scalar(
+                    sa.select(UserRow.domain_name).where(UserRow.uuid == user_uuid)
                 )
-                if project_domain is None:
-                    raise ProjectNotFound(f"Project with {project_id} not found.")
-                domain_name = str(project_domain)
+                if user_domain_name is None:
+                    raise UserNotFound(f"User with UUID {user_uuid} not found.")
+                domain_name = user_domain_name
             allowed_hosts = VFolderHostPermissionMap()
             if "user" in allowed_vfolder_types:
                 allowed_hosts_by_user = await get_allowed_vfolder_hosts_by_user(

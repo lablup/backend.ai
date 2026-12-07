@@ -360,7 +360,7 @@ class TestGetAllowedVFolderHostsByUserMembership:
 
         assert HOST_A not in result
 
-    async def test_a_superadmin_lists_a_project_in_the_project_domain(
+    async def test_listing_a_project_reads_the_hosts_in_the_project_domain(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         regular_user: UUID,
@@ -370,32 +370,12 @@ class TestGetAllowedVFolderHostsByUserMembership:
 
         result = await repository.get_allowed_hosts_for_listing(
             user_uuid=regular_user,
-            domain_name="another-domain",
             project_id=ProjectID(group_a),
             resource_policy={},
             allowed_vfolder_types=["group"],
-            is_superadmin=True,
         )
 
         assert HOST_A in result
-
-    async def test_a_regular_user_lists_a_project_in_their_own_domain(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        regular_user: UUID,
-        group_a: UUID,
-    ) -> None:
-        repository = VfolderRepository(db_with_cleanup, ShareOpsProvider(db_with_cleanup))
-
-        result = await repository.get_allowed_hosts_for_listing(
-            user_uuid=regular_user,
-            domain_name="another-domain",
-            project_id=ProjectID(group_a),
-            resource_policy={},
-            allowed_vfolder_types=["group"],
-        )
-
-        assert HOST_A not in result
 
     async def test_resource_policy_hosts_merge_independent_of_membership(
         self,

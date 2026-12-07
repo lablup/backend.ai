@@ -147,10 +147,8 @@ class SearchHostsAction(VFolderScopeAction):
     """List allowed storage hosts with permission filtering and volume info."""
 
     user_uuid: uuid.UUID
-    domain_name: str
     project_id: ProjectID | None
     resource_policy: Mapping[str, Any]
-    is_superadmin: bool = False
 
     @override
     def scope_targets(self) -> Sequence[EntityIdentifier]:

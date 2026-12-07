@@ -719,11 +719,9 @@ class VFolderService:
         )
         allowed_hosts = await self._vfolder_repository.get_allowed_hosts_for_listing(
             user_uuid=action.user_uuid,
-            domain_name=action.domain_name,
             project_id=action.project_id,
             resource_policy=action.resource_policy,
             allowed_vfolder_types=list(allowed_vfolder_types),
-            is_superadmin=action.is_superadmin,
         )
         all_volumes = await self._storage_manager.get_all_volumes()
         all_hosts = {
