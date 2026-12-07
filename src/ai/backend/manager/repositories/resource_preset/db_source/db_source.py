@@ -44,6 +44,7 @@ from ai.backend.manager.models.domain.lookups import DomainNameLookup
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.queriers import ProjectQuerier
 from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.resource_group.lookups import ResourceGroupNameLookup
 from ai.backend.manager.models.resource_group.searchers import AllowedResourceGroupsSearch
@@ -267,7 +268,7 @@ class ResourcePresetDBSource:
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
         *,
-        membership_of: UserID | None = None,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for checking presets from database.
@@ -276,14 +277,11 @@ class ResourcePresetDBSource:
         The project may be in any domain. Its domain is the one the limits and occupancy
         are read against.
         """
-        # Read before `read_ops` takes its connection, so one request holds one at a time.
-        async with self._db.begin_readonly_session() as conn:
-            domain_name = await conn.scalar(
-                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
-            )
-        if domain_name is None:
-            raise ProjectNotFound(f"Project not found (id: {project_id})")
         async with self._v2_ops.read_ops() as r:
+            project = await r.query_data(ProjectQuerier(project_id=project_id))
+            if project is None:
+                raise ProjectNotFound(f"Project not found (id: {project_id})")
+            domain_name = project.domain_name
             domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
             if domain_id is None:
                 raise DomainNotFound(f"Domain not found (name: {domain_name})")
@@ -301,7 +299,7 @@ class ResourcePresetDBSource:
                 domain_name,
                 known_slot_types,
                 resource_group,
-                membership_of=membership_of,
+                is_superadmin=is_superadmin,
             )
 
     async def _get_group_info(
@@ -310,20 +308,20 @@ class ResourcePresetDBSource:
         user_id: UUID,
         project_id: UUID,
         *,
-        membership_of: UserID | None,
+        is_superadmin: bool,
     ) -> tuple[UUID, Mapping[str, str]]:
         """
         Get group ID and resource slots for a project.
 
-        :raises ProjectNotFound: If the project does not exist, or `membership_of` is set and
-            that user is not a member
+        :raises ProjectNotFound: If the project does not exist, or the user is neither a
+            member nor a superadmin
         """
         query = sa.select(groups.c.id, groups.c.total_resource_slots).where(
             groups.c.id == project_id
         )
-        if membership_of is not None:
+        if not is_superadmin:
             query = query.where(
-                user_scope_membership_exists(ProjectEntityType(), groups.c.id, membership_of)
+                user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
             )
         result = await db_sess.execute(query)
         row = result.first()
@@ -662,7 +660,7 @@ class ResourcePresetDBSource:
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
         *,
-        membership_of: UserID | None = None,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for check_presets in a single method.
@@ -671,7 +669,7 @@ class ResourcePresetDBSource:
 
         # Get group info and resource usage
         group_id, group_resource_slots = await self._get_group_info(
-            conn, user_id, project_id, membership_of=membership_of
+            conn, user_id, project_id, is_superadmin=is_superadmin
         )
         group_usage = await self._get_group_resource_usage(
             conn, group_id, group_resource_slots, known_slot_types

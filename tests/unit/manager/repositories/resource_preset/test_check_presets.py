@@ -23,7 +23,6 @@ from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
-from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
     AccessKey,
@@ -671,7 +670,6 @@ class TestCheckPresetsOccupiedSlots:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -777,7 +775,6 @@ class TestCheckPresetsOccupiedSlots:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -875,7 +872,6 @@ class TestCheckPresetsOccupiedSlots:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1013,7 +1009,6 @@ class TestCheckPresetsOccupiedSlots:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1043,7 +1038,6 @@ class TestCheckPresetsOccupiedSlots:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1238,7 +1232,6 @@ class TestCheckPresetsOccupiedSlots:
         result = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1266,7 +1259,6 @@ class TestCheckPresetsOccupiedSlots:
         result = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1286,7 +1278,6 @@ class TestCheckPresetsOccupiedSlots:
         result = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 
@@ -1333,6 +1324,7 @@ class TestCheckPresetsOccupiedSlots:
             user_id=foreign_user,
             project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
+            is_superadmin=True,
         )
 
         assert _qty(result.group_limits, "cpu") == Decimal("500")
@@ -1350,7 +1342,6 @@ class TestCheckPresetsOccupiedSlots:
             await repository.check_presets(
                 user_id=foreign_user,
                 project_id=ProjectID(test_group_id),
-                membership_of=UserID(foreign_user),
                 resource_group=test_scaling_group_name,
             )
 
@@ -1753,7 +1744,6 @@ class TestCheckPresetsZeroValues:
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
             project_id=ProjectID(test_group_id),
-            membership_of=UserID(test_user_uuid),
             resource_group=test_scaling_group_name,
         )
 

@@ -9,7 +9,6 @@ import trafaret as t
 
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
-from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
@@ -153,7 +152,7 @@ class ResourcePresetRepository:
         project_id: ProjectID,
         resource_group: str | None = None,
         *,
-        membership_of: UserID | None = None,
+        is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
         Check resource presets availability and resource limits.
@@ -170,7 +169,7 @@ class ResourcePresetRepository:
             project_id,
             known_slot_types,
             resource_group,
-            membership_of=membership_of,
+            is_superadmin=is_superadmin,
         )
 
         # Process the data and build response

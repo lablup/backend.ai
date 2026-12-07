@@ -153,7 +153,7 @@ class ResourceHandler:
                 targets=await self._preset_targets(params.scaling_group),
                 user_id=ctx.user_uuid,
                 project_id=project_id,
-                membership_of=None if ctx.is_superadmin else UserID(ctx.user_uuid),
+                is_superadmin=ctx.is_superadmin,
                 resource_group=params.scaling_group,
             )
         )

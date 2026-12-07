@@ -5,7 +5,6 @@ from typing import Any, override
 
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.types import EntityIdentifier
-from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import (
     LegacyResourceSlotState as ResourceSlotState,
 )
@@ -22,13 +21,13 @@ class CheckResourcePresetsAction(ResourcePresetScopeAction):
     """List the presets the named scopes offer, against the caller's own limits.
 
     The user occupancy is the caller's own; the group and domain are those of `project_id`.
-    `membership_of` is the user who must be a member of the project, or None for none.
+    A superadmin needs no membership in the project.
     """
 
     user_id: uuid.UUID
     project_id: ProjectID
-    membership_of: UserID | None
     resource_group: str | None
+    is_superadmin: bool = False
 
     @override
     @classmethod

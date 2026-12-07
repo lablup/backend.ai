@@ -381,7 +381,6 @@ class TestResourcePresetServiceCompatibility:
             targets=[PublicResourcePresetTarget()],
             user_id=uuid.uuid4(),
             project_id=ProjectID(uuid.uuid4()),
-            membership_of=None,
             resource_group=None,
         )
 
@@ -676,7 +675,6 @@ class TestResourcePresetServiceCompatibility:
             targets=[PublicResourcePresetTarget()],
             user_id=uuid.uuid4(),
             project_id=ProjectID(uuid.uuid4()),
-            membership_of=None,
             resource_group=None,
         )
 

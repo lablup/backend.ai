@@ -312,7 +312,7 @@ class TestCheckPresets:
         action = call_args[0][0]
         assert action.user_id == user_uuid
         assert action.project_id == project_id
-        assert action.membership_of == user_uuid
+        assert action.is_superadmin is False
         assert action.resource_group == "sg-test"
         assert response.status_code == HTTPStatus.OK
         response_body = response.to_json
@@ -353,7 +353,7 @@ class TestCheckPresets:
         mock_processors.project.lookup.run.assert_not_called()
         action = mock_processors.resource_preset.check_presets.run.call_args[0][0]
         assert action.project_id == project_id
-        assert action.membership_of is None
+        assert action.is_superadmin is True
 
     @pytest.mark.parametrize(
         "payload",
