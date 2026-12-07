@@ -29,6 +29,7 @@ from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.data.resource_group.types import ResourceGroupData
 from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.errors.agent import AgentNotFound
+from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
@@ -116,9 +117,20 @@ class APlaceAndSomeone(Given[Any, LaidPlaceAndCaller]):
     """자원 그룹을 프로젝트에 연결해 둔 자리와, 세션을 만들 권한이 있는지 여부."""
 
     granted: bool = True
+    registry_allowed: bool = True
 
     @override
     def describe(self) -> str:
+        if not self.registry_allowed:
+            return Says(
+                "요구할 슬롯을 감당하는 에이전트가 있는 자원 그룹과, 도메인이 허용하지 않은 "
+                "레지스트리의 이미지, 그리고 그 프로젝트에서 세션을 만들 수 있는 사용자 한 명",
+                english=(
+                    "a resource group whose agent holds the slots a session asks for, an image "
+                    "of a registry the domain does not allow, and one user who may create "
+                    "sessions in that project"
+                ),
+            )
         laid_ko = "요구할 슬롯을 감당하는 에이전트가 있는 자원 그룹과 이미지"
         laid_en = "a resource group whose agent holds the slots a session asks for"
         if self.granted:
@@ -133,7 +145,7 @@ class APlaceAndSomeone(Given[Any, LaidPlaceAndCaller]):
 
     @override
     async def lay(self, seeding: Any) -> LaidPlaceAndCaller:
-        place = await lay_a_place(seeding, slots=0)
+        place = await lay_a_place(seeding, slots=0, registry_allowed=self.registry_allowed)
         await seeding.linking(LinkToProject(), place.project, place.group)
         for intrinsic in IntrinsicSlotNames:
             await seeding.creating(TestSeedSlotType(intrinsic))
@@ -352,9 +364,12 @@ class TheSessionIsCreated(Then[LaidPlaceAndCaller, Enqueued]):
 class CreatingASession(Scenario[TestSeedingSession, LaidPlaceAndCaller, SessionAdapter, Enqueued]):
     granted: bool = True
     designates_unknown_agent: bool = False
+    registry_allowed: bool = True
 
     @override
     def summary(self) -> str:
+        if not self.registry_allowed:
+            return "creating-a-session-with-an-image-the-domain-does-not-allow"
         if self.designates_unknown_agent:
             return "creating-a-session-designating-an-unknown-agent"
         who = "granted" if self.granted else "granted-nothing"
@@ -362,6 +377,16 @@ class CreatingASession(Scenario[TestSeedingSession, LaidPlaceAndCaller, SessionA
 
     @override
     def describe(self) -> str:
+        if not self.registry_allowed:
+            return Says(
+                "그 프로젝트에서 세션을 만들 수 있는 사용자가 도메인이 허용하지 않은 레지스트리의 "
+                "이미지로 세션을 만들면, 이미지를 찾을 수 없다며 거부됩니다",
+                english=(
+                    "when a user who may create sessions in the project creates one with an image "
+                    "of a registry the domain does not allow, the call is rejected as the image "
+                    "not being found"
+                ),
+            )
         if self.designates_unknown_agent:
             return Says(
                 "그 프로젝트에서 세션을 만들 수 있는 사용자가 등록되지 않은 에이전트를 지정해 "
@@ -391,7 +416,7 @@ class CreatingASession(Scenario[TestSeedingSession, LaidPlaceAndCaller, SessionA
 
     @override
     def given(self) -> Given[TestSeedingSession, LaidPlaceAndCaller]:
-        return APlaceAndSomeone(granted=self.granted)
+        return APlaceAndSomeone(granted=self.granted, registry_allowed=self.registry_allowed)
 
     @override
     def when(self) -> When[LaidPlaceAndCaller, SessionAdapter, Enqueued]:
@@ -399,6 +424,8 @@ class CreatingASession(Scenario[TestSeedingSession, LaidPlaceAndCaller, SessionA
 
     @override
     def then(self) -> Then[LaidPlaceAndCaller, Enqueued]:
+        if not self.registry_allowed:
+            return TheCallIsRefused(ImageNotFound)
         if self.designates_unknown_agent:
             return TheCallIsRefused(AgentNotFound)
         if not self.granted:
@@ -410,6 +437,7 @@ SCENARIOS: list[Scenario[Any, Any, Any, Any]] = [
     CreatingASession(),
     CreatingASession(granted=False),
     CreatingASession(designates_unknown_agent=True),
+    CreatingASession(registry_allowed=False),
 ]
 
 

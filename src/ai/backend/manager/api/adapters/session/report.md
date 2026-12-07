@@ -27,7 +27,7 @@ Scenario: incomplete 2 / 30
   - batch_resource_allocation_by_kernel: success present 1 · rejection present 1 (atomic_bulk_field)
   - batch_resource_allocation_by_session: success present 1 · rejection present 1 (partial_bulk)
   - compute_schedule: success present 1 · rejection present 2 (single_entity)
-  - enqueue: success present 1 · rejection present 2 (partial_bulk, scope)
+  - enqueue: success present 1 · rejection present 3 (partial_bulk, scope)
   - exclude_idle_checks: success present 2 · rejection present 1 (legacy_partial_bulk)
   - get: success present 1 · rejection present 1 (partial_bulk, single_entity)
   - get_logs: success present 1 · rejection present 2 (single_entity)
@@ -188,6 +188,7 @@ Scenario: incomplete 2 / 30
 | [when a user who may create sessions in the project creates one, the whole pending session comes back](#enqueueing-creating-a-session-granted) | answered |
 | [when a user who may create sessions in the project creates one designating an agent that is not registered, the call is rejected](#enqueueing-creating-a-session-designating-an-unknown-agent) | rejected |
 | [when a user granted nothing creates a session in a project, the call is rejected for lack of permission](#enqueueing-creating-a-session-granted-nothing) | rejected |
+| [when a user who may create sessions in the project creates one with an image of a registry the domain does not allow, the call is rejected as the image not being found](#enqueueing-creating-a-session-with-an-image-the-domain-does-not-allow) | rejected |
 
 **exclude_idle_checks**
 
@@ -279,6 +280,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -328,6 +330,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -368,6 +371,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -417,6 +421,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -457,6 +462,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -506,6 +512,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -546,6 +553,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -595,6 +603,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -634,6 +643,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -696,6 +706,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -735,6 +746,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -797,6 +809,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -836,6 +849,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -898,6 +912,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -968,6 +983,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session group session-group-1: places the sessions on different agents when possible
   - Agent agent-1: alive, and has not reported any slot yet
@@ -1011,6 +1027,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
 
@@ -1076,6 +1093,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1130,6 +1148,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1169,6 +1188,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1218,6 +1238,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1258,6 +1279,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1307,6 +1329,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1347,6 +1370,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1409,6 +1433,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1448,6 +1473,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1510,6 +1536,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1549,6 +1576,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1611,6 +1639,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1653,6 +1682,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1693,6 +1723,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1740,6 +1771,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1802,6 +1834,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1844,6 +1877,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1884,6 +1918,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1931,6 +1966,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -1980,6 +2016,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2019,6 +2056,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2068,6 +2106,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2111,6 +2150,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type cpu: a revision may leave it unfilled
   - Resource slot type mem: a revision may leave it unfilled
@@ -2158,6 +2198,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type cpu: a revision may leave it unfilled
   - Resource slot type mem: a revision may leave it unfilled
@@ -2197,6 +2238,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type cpu: a revision may leave it unfilled
   - Resource slot type mem: a revision may leave it unfilled
@@ -2239,6 +2281,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Project team-1 whose sessions can use Resource group resource-group-1
   - Resource slot type cpu: a revision may leave it unfilled
@@ -2319,6 +2362,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Project team-1 whose sessions can use Resource group resource-group-1
   - Resource slot type cpu: a revision may leave it unfilled
@@ -2364,6 +2408,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Project team-1 whose sessions can use Resource group resource-group-1
   - Resource slot type cpu: a revision may leave it unfilled
@@ -2380,6 +2425,51 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="enqueueing-creating-a-session-with-an-image-the-domain-does-not-allow"></a>
+
+#### [creating-a-session-with-an-image-the-domain-does-not-allow](/tests/scenario/bai_scenario/manager/session/test_enqueueing.py): pass
+
+when a user who may create sessions in the project creates one with an image of a registry the domain does not allow, the call is rejected as the image not being found
+
+Given
+
+- a resource group whose agent holds the slots a session asks for, an image of a registry the domain does not allow, and one user who may create sessions in that project
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Image image-1: x86_64 image
+  - Project team-1 whose sessions can use Resource group resource-group-1
+  - Resource slot type cpu: a revision may leave it unfilled
+  - Resource slot type mem: a revision may leave it unfilled
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: cpu slot capacity 8 reported, 0 in use
+  - Agent agent-1: mem slot capacity 34359738368 reported, 0 in use
+  - Prepare a user who may create and read sessions in the project
+    - Role session-owner-1: applies only within the scope it is granted in
+    - Role session-owner-1: CREATE allowed on every session
+    - Role session-owner-1: READ allowed on every session
+    - regular user user-2: holds Role session-owner-1
+
+When
+
+- SessionAdapter.enqueue: user-2 creates the session created-session in that project
+
+Then
+
+- the call is rejected
+  - rejected: ImageNotFound
 
 ### exclude_idle_checks
 
@@ -2403,6 +2493,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2448,6 +2539,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2495,6 +2587,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2530,6 +2623,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2578,6 +2672,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2617,6 +2712,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2662,6 +2758,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2710,6 +2807,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -2749,6 +2847,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2794,6 +2893,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2841,6 +2941,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Idle checker idle-checker-1: ends interactive sessions after 3600 seconds
@@ -2879,6 +2980,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
 
@@ -2914,6 +3016,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Prepare a user granted the session soft delete permission in the project scope
@@ -2960,6 +3063,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
 
@@ -2999,6 +3103,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3047,6 +3152,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3086,6 +3192,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3134,6 +3241,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3176,6 +3284,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
 
@@ -3215,6 +3324,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
 
@@ -3249,6 +3359,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3297,6 +3408,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled
@@ -3334,6 +3446,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Resource slot type slot-1: count type
   - Session session-1: waiting to be scheduled

@@ -1042,6 +1042,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 세션 session-1: 스케줄링을 기다립니다
@@ -1772,6 +1773,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 세션 session-1: 스케줄링을 기다립니다
@@ -1816,6 +1818,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -1858,6 +1861,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -1901,6 +1905,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -1952,6 +1957,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -1994,6 +2000,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2033,6 +2040,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2456,6 +2464,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2504,6 +2513,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2544,6 +2554,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2584,6 +2595,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2620,6 +2632,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2667,6 +2680,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2705,6 +2719,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2756,6 +2771,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2799,6 +2815,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2842,6 +2859,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2881,6 +2899,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2920,6 +2939,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2959,6 +2979,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -2997,6 +3018,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -3042,6 +3064,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -3090,6 +3113,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -3130,6 +3154,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -3170,6 +3195,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
@@ -3210,6 +3236,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 자원 슬롯 유형 slot-1: count 유형
   - 자원 슬롯 유형 slot-2: count 유형
