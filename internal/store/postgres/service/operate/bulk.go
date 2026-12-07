@@ -15,7 +15,7 @@ import (
 )
 
 // BulkCall is a partial bulk operation: the ids in request order and the body of one id.
-// The ids are validated before the call: at least one and each once.
+// The ids are in request order.
 type BulkCall[I ID, T any] struct {
 	Op    rbac.BulkOp
 	IDs   []I
@@ -32,7 +32,7 @@ type BulkReadCall[I ID, T any] struct {
 }
 
 // AtomicBulkCall is an operation on every entity of a list that stands or falls as one.
-// The ids are validated before the call: at least one and each once.
+// The ids are in request order.
 type AtomicBulkCall[I ID, T any] struct {
 	Op   rbac.BulkOp
 	IDs  []I
@@ -44,7 +44,8 @@ type AtomicBulkCall[I ID, T any] struct {
 // other item runs in its own savepoint, so its failure undoes only its own writes. Every
 // item gets an audit entry of how it ended, and the entries share the action id. A failure
 // of an item is not an error of the call; a context without a principal or a failure of
-// the transaction is. No id is an error.
+// the transaction is. No id is an empty result with no entry; an id named twice is
+// InvalidInput with no entry.
 func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Partial[I, T], error) {
 	var res query.Partial[I, T]
 	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)
@@ -52,7 +53,10 @@ func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Pa
 		return res, err
 	}
 	if len(c.IDs) == 0 {
-		return res, invalidInput(c.Op.Operation, "no entity is named")
+		return res, nil
+	}
+	if hasDuplicate(c.IDs) {
+		return res, invalidInput(c.Op.Operation, "an entity is named twice")
 	}
 	var changed bool
 	res, err = postgres.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (query.Partial[I, T], error) {
@@ -95,8 +99,8 @@ func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Pa
 // AtomicBulk runs an operation on every entity of the list as one: Gate.Bulk decides
 // every id and one denied id refuses all, so the body does not run. The body runs once in
 // the savepoint. Every id gets an audit entry that ends the same way, and the entries are
-// one run. The error of the gate or the body is returned after the commit. No id is an
-// error.
+// one run. The error of the gate or the body is returned after the commit. No id is an empty result with no entry; an id named twice is
+// InvalidInput with no entry.
 func AtomicBulk[I ID, T any](ctx context.Context, env Env, c AtomicBulkCall[I, T]) (T, error) {
 	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)
 	if err != nil {
@@ -105,7 +109,11 @@ func AtomicBulk[I ID, T any](ctx context.Context, env Env, c AtomicBulkCall[I, T
 	}
 	if len(c.IDs) == 0 {
 		var zero T
-		return zero, invalidInput(c.Op.Operation, "no entity is named")
+		return zero, nil
+	}
+	if hasDuplicate(c.IDs) {
+		var zero T
+		return zero, invalidInput(c.Op.Operation, "an entity is named twice")
 	}
 	keys := make([]entity.RuntimeID, len(c.IDs))
 	for i, id := range c.IDs {
@@ -130,13 +138,16 @@ func AtomicBulk[I ID, T any](ctx context.Context, env Env, c AtomicBulkCall[I, T
 // ReadBulk runs a partial bulk read as one transaction on the pool of c.Read. Gate.Bulk
 // decides every item first; a denied item is a failure with a Forbidden error. Each other
 // item is read in its own savepoint, so a failed read does not abort the others. It
-// records no audit entry. No id is an error.
+// records no audit entry. No id and an id named twice are InvalidInput.
 func ReadBulk[I ID, T any](ctx context.Context, env Env, c BulkReadCall[I, T]) (query.Partial[I, T], error) {
 	if _, err := principal(ctx, c.Op.Operation); err != nil {
 		return query.Partial[I, T]{}, err
 	}
 	if len(c.IDs) == 0 {
 		return query.Partial[I, T]{}, invalidInput(c.Op.Operation, "no entity is named")
+	}
+	if hasDuplicate(c.IDs) {
+		return query.Partial[I, T]{}, invalidInput(c.Op.Operation, "an entity is named twice")
 	}
 	return postgres.InReadTxValue(ctx, env.readPool(ctx, c.Read), func(tx pgx.Tx) (query.Partial[I, T], error) {
 		var out query.Partial[I, T]
@@ -162,4 +173,16 @@ func ReadBulk[I ID, T any](ctx context.Context, env Env, c BulkReadCall[I, T]) (
 		}
 		return out, nil
 	})
+}
+
+// hasDuplicate reports whether an id is in the list twice.
+func hasDuplicate[K comparable](ids []K) bool {
+	seen := make(map[K]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			return true
+		}
+		seen[id] = struct{}{}
+	}
+	return false
 }
