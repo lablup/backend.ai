@@ -78,7 +78,7 @@ func Global[T any](ctx context.Context, env Env, c GlobalCall[T]) (T, error) {
 	return write(ctx, env, step[T]{
 		op:        c.Op.Operation,
 		targetsOf: c.TargetsOf,
-		gate:      func(ctx context.Context, _ pgx.Tx) error { return env.Gate.Global(ctx, c.Op) },
+		gate:      func(ctx context.Context, tx pgx.Tx) error { return env.Gate.Global(ctx, tx, c.Op) },
 		body:      c.Body,
 	})
 }
@@ -92,7 +92,7 @@ func ReadSingle[I ID, T any](ctx context.Context, env Env, c SingleCall[I, T]) (
 
 // ReadGlobal runs a read of the entity as a whole, like ReadSingle.
 func ReadGlobal[T any](ctx context.Context, env Env, op rbac.GlobalOp, body Body[T]) (T, error) {
-	return read(ctx, env, func(ctx context.Context, _ pgx.Tx) error { return env.Gate.Global(ctx, op) }, body)
+	return read(ctx, env, func(ctx context.Context, tx pgx.Tx) error { return env.Gate.Global(ctx, tx, op) }, body)
 }
 
 // write runs the step as one transaction: the gate, the body, then the audit entry of how

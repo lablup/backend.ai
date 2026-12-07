@@ -139,7 +139,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load the global entity: %w", err)
 	}
-	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID, s.pools.Primary())
+	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.addr)
 	if err != nil {

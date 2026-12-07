@@ -58,7 +58,7 @@ func shapesOf(g *rbacstore.Gate, op rbac.Operation, id entity.RuntimeID) map[str
 		"Relation": func(ctx context.Context) error {
 			return g.Relation(ctx, nil, rbac.RelationOp{Operation: op}, rbacstore.Pair{From: id, To: id})
 		},
-		"Global": func(ctx context.Context) error { return g.Global(ctx, rbac.GlobalOp{Operation: op}) },
+		"Global": func(ctx context.Context) error { return g.Global(ctx, nil, rbac.GlobalOp{Operation: op}) },
 		"Public": func(ctx context.Context) error { return g.Public(ctx, rbac.PublicOp{Operation: op}) },
 		"Bulk": func(ctx context.Context) error {
 			d, err := g.Bulk(ctx, nil, rbac.BulkOp{Operation: op}, []entity.RuntimeID{id})
@@ -74,7 +74,7 @@ func shapesOf(g *rbacstore.Gate, op rbac.Operation, id entity.RuntimeID) map[str
 }
 
 func TestSuperadminPassesEveryShapeWithoutReading(t *testing.T) {
-	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionUpdate, CodeOperation: errcode.Update}
 	for name, call := range shapesOf(g, op, newID()) {
 		t.Run(name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestSuperadminPassesEveryShapeWithoutReading(t *testing.T) {
 }
 
 func TestNoPrincipalIsUnauthorized(t *testing.T) {
-	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead, CodeOperation: errcode.Read}
 	for name, call := range shapesOf(g, op, newID()) {
 		t.Run(name+"/no principal", func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestNoPrincipalIsUnauthorized(t *testing.T) {
 }
 
 func TestPublicPassesEveryAuthenticatedRole(t *testing.T) {
-	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	op := rbac.PublicOp{Operation: rbac.Operation{EntityType: "domain", Permission: rbac.PermissionCreate}}
 	for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor, rbac.User} {
 		if err := g.Public(ctxOf(role), op); err != nil {
@@ -113,9 +113,9 @@ func TestPublicPassesEveryAuthenticatedRole(t *testing.T) {
 }
 
 func TestMonitorPassesAGlobalReadOnly(t *testing.T) {
-	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	read := rbac.GlobalOp{Operation: rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead, CodeOperation: errcode.Search}}
-	if err := g.Global(ctxOf(rbac.Monitor), read); err != nil {
+	if err := g.Global(ctxOf(rbac.Monitor), nil, read); err != nil {
 		t.Fatalf("monitor read refused: %v", err)
 	}
 }
@@ -153,7 +153,7 @@ func TestShapesDecideByTheBitsRead(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			g := rbacstore.NewGate(mapReader{owned: tt.bits, governed: tt.bits}, entity.RuntimeID{}, nil)
+			g := rbacstore.NewGate(mapReader{owned: tt.bits, governed: tt.bits}, entity.RuntimeID{})
 			err := tt.call(g)
 			if tt.want && err != nil {
 				t.Fatalf("refused: %v", err)
@@ -172,7 +172,7 @@ func TestBulkSplitsByTheBitsRead(t *testing.T) {
 	g := rbacstore.NewGate(mapReader{owned: map[entity.RuntimeID]rbac.Permission{
 		a: rbac.PermissionUpdate,
 		b: rbac.PermissionRead,
-	}}, entity.RuntimeID{}, nil)
+	}}, entity.RuntimeID{})
 
 	d, err := g.Bulk(ctxOf(rbac.User), nil, op, ids)
 	if err != nil {
@@ -187,7 +187,7 @@ func TestBulkSplitsByTheBitsRead(t *testing.T) {
 }
 
 func TestBulkOfASuperadminKeepsOrderAndDuplicates(t *testing.T) {
-	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	a, b := newID(), newID()
 	ids := []entity.RuntimeID{b, a, b}
 	op := rbac.BulkOp{Operation: rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}}
@@ -216,7 +216,7 @@ func TestPartitionSplitsMixed(t *testing.T) {
 }
 
 func TestRefusalCodeFollowsOperation(t *testing.T) {
-	g := rbacstore.NewGate(mapReader{}, entity.RuntimeID{}, nil)
+	g := rbacstore.NewGate(mapReader{}, entity.RuntimeID{})
 	tests := []struct {
 		code errcode.Operation
 		perm rbac.Permission

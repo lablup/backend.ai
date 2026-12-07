@@ -83,7 +83,7 @@ func newEnv(t *testing.T) *env {
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pool:    pool,
-		Gate:    rbacstore.NewGate(rbacstore.NewReader(), globalID, pool),
+		Gate:    rbacstore.NewGate(rbacstore.NewReader(), globalID),
 		Audit:   rec,
 		Graph:   graph.New(),
 		History: history.New(),

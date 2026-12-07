@@ -41,8 +41,8 @@ func scope(perm rbac.Permission, scopes ...entity.RuntimeID) call {
 }
 
 func global(perm rbac.Permission) call {
-	return func(g *rbacstore.Gate, ctx context.Context, _ pgx.Tx) error {
-		return g.Global(ctx, rbac.GlobalOp{Operation: opOf(perm)})
+	return func(g *rbacstore.Gate, ctx context.Context, tx pgx.Tx) error {
+		return g.Global(ctx, tx, rbac.GlobalOp{Operation: opOf(perm)})
 	}
 }
 
@@ -288,7 +288,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := rbacstore.NewGate(rbacstore.NewReader(), globalID, pool)
+	g := rbacstore.NewGate(rbacstore.NewReader(), globalID)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, pool)

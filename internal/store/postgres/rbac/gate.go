@@ -2,8 +2,6 @@ package rbacstore
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -34,12 +32,6 @@ type PermissionReader interface {
 	Governed(ctx context.Context, tx pgx.Tx, p rbac.Principal, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error)
 }
 
-// TxBeginner starts the transaction of a decision that has none of its own. A
-// *pgxpool.Pool is one.
-type TxBeginner interface {
-	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
-}
-
 // Gate decides whether the principal of a context may run an operation. It has one
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
@@ -55,14 +47,12 @@ type TxBeginner interface {
 type Gate struct {
 	reader   PermissionReader
 	globalID entity.RuntimeID
-	db       TxBeginner
 }
 
 // NewGate returns a Gate that reads permissions through r. globalID is the id of the
-// global singleton (LoadGlobalID). Global has no transaction, so it reads in one that
-// db begins.
-func NewGate(r PermissionReader, globalID entity.RuntimeID, db TxBeginner) *Gate {
-	return &Gate{reader: r, globalID: globalID, db: db}
+// global singleton (LoadGlobalID).
+func NewGate(r PermissionReader, globalID entity.RuntimeID) *Gate {
+	return &Gate{reader: r, globalID: globalID}
 }
 
 // Single decides an operation on one entity.
@@ -155,7 +145,7 @@ func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, pair
 // Global decides an operation outside the permission graph: a superadmin passes, a
 // monitor passes a read, and any other role needs the bit on the global singleton for
 // the entity type.
-func (g *Gate) Global(ctx context.Context, op rbac.GlobalOp) error {
+func (g *Gate) Global(ctx context.Context, tx pgx.Tx, op rbac.GlobalOp) error {
 	p, err := g.principal(ctx, op.Operation)
 	if err != nil {
 		return err
@@ -166,14 +156,6 @@ func (g *Gate) Global(ctx context.Context, op rbac.GlobalOp) error {
 	if p.Role == rbac.Monitor && op.Permission == rbac.PermissionRead {
 		return nil
 	}
-	if g.db == nil {
-		return errors.New("the gate has no transaction source for a global decision")
-	}
-	tx, err := g.db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("begin the global decision: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: []entity.RuntimeID{g.globalID}})
 }
 

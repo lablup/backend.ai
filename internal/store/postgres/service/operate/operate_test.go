@@ -63,7 +63,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
-	return &harness{pool: pool, rec: rec, env: operate.Env{Pool: pool, Gate: rbacstore.NewGate(noReader{}, entity.RuntimeID{}, pool), Audit: rec}}
+	return &harness{pool: pool, rec: rec, env: operate.Env{Pool: pool, Gate: rbacstore.NewGate(noReader{}, entity.RuntimeID{}), Audit: rec}}
 }
 
 // writes returns the values the bodies left in the table, sorted.

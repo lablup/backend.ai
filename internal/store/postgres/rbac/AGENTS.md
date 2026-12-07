@@ -5,9 +5,10 @@
 | Method | Arguments |
 |---|---|
 | `Single`, `Bulk`, `Scope`, `Relation` | the transaction: `Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `Relation(ctx, tx, op, Pair)` |
-| `Global`, `Public` | `(ctx, op)` |
+| `Global` | `(ctx, tx, op)` |
+| `Public` | `(ctx, op)` |
 
-- `NewGate(reader, globalID, db)`: `globalID` comes from `LoadGlobalID`, which reads the `global` row of `global_entities` that has a node and fails when there is none (`app.Server.Start` calls it, so the manager does not start without it). `db` (a `*pgxpool.Pool`) begins the read-only transaction of `Global`, which has no transaction of its own.
+- `NewGate(reader, globalID)`: `globalID` comes from `LoadGlobalID`, which reads the `global` row of `global_entities` that has a node and fails when there is none (`app.Server.Start` calls it, so the manager does not start without it). Every decision reads in the transaction of the operation, `Global` included.
 - A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A context without a principal is Unauthorized. A refusal is errcode Forbidden.
 - The other roles are decided by the bits the `PermissionReader` reads, in the transaction of the operation:
 
