@@ -234,7 +234,7 @@ type Mutation {
   """
   Added in 27.01.0. Create a domain (superadmin only).
   """
-  createDomain(input: CreateDomainInput!): Domain!
+  adminCreateDomain(input: CreateDomainInput!): Domain!
   """
   Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose `desiredState` is `PURGED` answers a conflict.
   """

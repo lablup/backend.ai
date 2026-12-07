@@ -282,7 +282,7 @@ components:
 paths:
   /v2/domains:
     post:
-      operationId: createDomain
+      operationId: adminCreateDomain
       requestBody:
         content:
           application/json:

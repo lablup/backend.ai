@@ -7,16 +7,20 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
-// A name with the `admin` prefix is for an operation that takes other input than the scoped
-// operation of the same entity (BEP-1086 operations): a search over every row, which has no
-// scope. An operation that differs only by who may call it is one operation and the gate
-// checks the permission, so the check rejects every other `admin` operation: a GraphQL
-// mutation, a GraphQL query that is not a search, and a REST operationId that does not
-// start with `adminSearch`.
+// The `admin` prefix marks the form without a scope of an operation that takes a scope
+// (BEP-1086 operations): a search over every row, and the create of an entity no scope
+// owns. An operation that names its target by `id`, `ids` or `items` (get, update, delete,
+// restore, purge and their bulk forms) differs from the scoped one only by who may call it,
+// so it is one operation and the gate checks the permission. The check rejects an `admin`
+// operation that is neither a search nor a create: a GraphQL query that is not a
+// `<X>Page` or `<X>Connection`, a GraphQL mutation whose name does not start with
+// `adminCreate`, and a REST operationId that starts with neither `adminSearch` nor
+// `adminCreate`.
 
 const (
 	adminPrefix      = "admin"
 	adminSearchPfx   = "adminSearch"
+	adminCreatePfx   = "adminCreate"
 	suffixPage       = "Page"
 	suffixConnection = "Connection"
 )
@@ -29,11 +33,11 @@ func hasAdminPrefix(name string) bool {
 }
 
 // adminGQLProblems reports the root fields of the document with the `admin` prefix that
-// are not a search: a mutation, or a query whose result is not a `<X>Page` or
-// `<X>Connection`.
+// are neither a search (a query whose result is a `<X>Page` or `<X>Connection`) nor a
+// create (a mutation named `adminCreate<X>`).
 func adminGQLProblems(doc *ast.SchemaDocument) []string {
 	roots := gqlRoots(doc)
-	query := gqlRootNames()["query"]
+	query, mutation := gqlRootNames()["query"], gqlRootNames()["mutation"]
 	var out []string
 	for _, list := range []ast.DefinitionList{doc.Definitions, doc.Extensions} {
 		for _, d := range list {
@@ -47,8 +51,9 @@ func adminGQLProblems(doc *ast.SchemaDocument) []string {
 				res := f.Type.NamedType
 				search := d.Name == query &&
 					(strings.HasSuffix(res, suffixPage) || strings.HasSuffix(res, suffixConnection))
-				if !search {
-					out = append(out, fmt.Sprintf("graphql: %s.%s: the `admin` prefix is only for a search; an operation that differs from the scoped one only by who may call it is one operation without the prefix", d.Name, f.Name))
+				create := d.Name == mutation && strings.HasPrefix(f.Name, adminCreatePfx)
+				if !search && !create {
+					out = append(out, fmt.Sprintf("graphql: %s.%s: the `admin` prefix is only for a search and a create; an operation that names its target by id differs from the scoped one only by who may call it, so it takes no prefix", d.Name, f.Name))
 				}
 			}
 		}
@@ -57,7 +62,7 @@ func adminGQLProblems(doc *ast.SchemaDocument) []string {
 }
 
 // adminRESTProblems reports the operations of the paths whose operationId has the `admin`
-// prefix and does not start with `adminSearch`.
+// prefix and starts with neither `adminSearch` nor `adminCreate`.
 func adminRESTProblems(paths object) []string {
 	var out []string
 	for _, path := range sortedKeys(paths) {
@@ -68,8 +73,8 @@ func adminRESTProblems(paths object) []string {
 			}
 			operation, _ := item[m].(object)
 			id, _ := operation["operationId"].(string)
-			if hasAdminPrefix(id) && !strings.HasPrefix(id, adminSearchPfx) {
-				out = append(out, fmt.Sprintf("openapi: %s %s: operationId %s has the `admin` prefix, which is only for a search (adminSearch<X>); an operation that differs from the scoped one only by who may call it is one operation without the prefix", strings.ToUpper(m), path, id))
+			if hasAdminPrefix(id) && !strings.HasPrefix(id, adminSearchPfx) && !strings.HasPrefix(id, adminCreatePfx) {
+				out = append(out, fmt.Sprintf("openapi: %s %s: operationId %s has the `admin` prefix, which is only for a search (adminSearch<X>) and a create (adminCreate<X>); an operation that names its target by id takes no prefix", strings.ToUpper(m), path, id))
 			}
 		}
 	}

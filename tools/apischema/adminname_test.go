@@ -15,8 +15,10 @@ func TestAdminGQLNames(t *testing.T) {
 		{"a connection search", "extend type Query { adminDomains: DomainConnection! }", ""},
 		{"a scoped name", "type Mutation { purgeDomain(id: String!): Domain! }", ""},
 		{"a name that only starts with admin", "type Query { administrators: Domain }", ""},
-		{"a mutation", "type Mutation { adminPurgeDomain(id: String!): Domain! }", "Mutation.adminPurgeDomain"},
-		{"a mutation in an extension", "extend type Mutation { adminCreateDomain: Domain! }", "Mutation.adminCreateDomain"},
+		{"a create", "type Mutation { adminCreateDomain(input: String!): Domain! }", ""},
+		{"a mutation by id", "type Mutation { adminPurgeDomain(id: String!): Domain! }", "Mutation.adminPurgeDomain"},
+		{"a bulk mutation in an extension", "extend type Mutation { adminPartialBulkPurgeDomain(input: String!): Domain! }", "Mutation.adminPartialBulkPurgeDomain"},
+		{"a create as a query", "type Query { adminCreateDomain: Domain }", "Query.adminCreateDomain"},
 		{"a query that is not a search", "type Query { adminDomain(id: String!): Domain }", "Query.adminDomain"},
 	}
 	for _, c := range cases {
@@ -35,9 +37,10 @@ func TestAdminRESTNames(t *testing.T) {
 		name, id, want string
 	}{
 		{"a search", "adminSearchDomains", ""},
+		{"a create", "adminCreateDomain", ""},
 		{"a scoped name", "purgeDomain", ""},
 		{"a name that only starts with admin", "administrators", ""},
-		{"a write", "adminPurgeDomain", "operationId adminPurgeDomain"},
+		{"a purge by id", "adminPurgeDomain", "operationId adminPurgeDomain"},
 		{"a read", "adminGetDomain", "operationId adminGetDomain"},
 	}
 	for _, c := range cases {

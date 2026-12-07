@@ -431,8 +431,8 @@ type UpdateDomainInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
 
-// CreateDomainJSONRequestBody defines body for CreateDomain for application/json ContentType.
-type CreateDomainJSONRequestBody = CreateDomainInput
+// AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
+type AdminCreateDomainJSONRequestBody = CreateDomainInput
 
 // PartialBulkDeleteDomainJSONRequestBody defines body for PartialBulkDeleteDomain for application/json ContentType.
 type PartialBulkDeleteDomainJSONRequestBody = PartialBulkDeleteDomainInput
@@ -454,9 +454,9 @@ type UpdateDomainJSONRequestBody = UpdateDomainInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// CreateDomain Create a domain (superadmin only).
+	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
-	CreateDomain(w http.ResponseWriter, r *http.Request)
+	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
@@ -498,11 +498,11 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
-// CreateDomain operation middleware
-func (siw *ServerInterfaceWrapper) CreateDomain(w http.ResponseWriter, r *http.Request) {
+// AdminCreateDomain operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateDomain(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateDomain(w, r)
+		siw.Handler.AdminCreateDomain(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -832,7 +832,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.CreateDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.AdminCreateDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.UpdateDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/delete", wrapper.DeleteDomain)
@@ -847,17 +847,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	return m
 }
 
-type CreateDomainRequestObject struct {
-	Body *CreateDomainJSONRequestBody
+type AdminCreateDomainRequestObject struct {
+	Body *AdminCreateDomainJSONRequestBody
 }
 
-type CreateDomainResponseObject interface {
-	VisitCreateDomainResponse(w http.ResponseWriter) error
+type AdminCreateDomainResponseObject interface {
+	VisitAdminCreateDomainResponse(w http.ResponseWriter) error
 }
 
-type CreateDomain201JSONResponse Domain
+type AdminCreateDomain201JSONResponse Domain
 
-func (response CreateDomain201JSONResponse) VisitCreateDomainResponse(w http.ResponseWriter) error {
+func (response AdminCreateDomain201JSONResponse) VisitAdminCreateDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -869,9 +869,9 @@ func (response CreateDomain201JSONResponse) VisitCreateDomainResponse(w http.Res
 	return err
 }
 
-type CreateDomain400ApplicationProblemPlusJSONResponse Problem
+type AdminCreateDomain400ApplicationProblemPlusJSONResponse Problem
 
-func (response CreateDomain400ApplicationProblemPlusJSONResponse) VisitCreateDomainResponse(w http.ResponseWriter) error {
+func (response AdminCreateDomain400ApplicationProblemPlusJSONResponse) VisitAdminCreateDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -883,9 +883,9 @@ func (response CreateDomain400ApplicationProblemPlusJSONResponse) VisitCreateDom
 	return err
 }
 
-type CreateDomain403ApplicationProblemPlusJSONResponse Problem
+type AdminCreateDomain403ApplicationProblemPlusJSONResponse Problem
 
-func (response CreateDomain403ApplicationProblemPlusJSONResponse) VisitCreateDomainResponse(w http.ResponseWriter) error {
+func (response AdminCreateDomain403ApplicationProblemPlusJSONResponse) VisitAdminCreateDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -897,9 +897,9 @@ func (response CreateDomain403ApplicationProblemPlusJSONResponse) VisitCreateDom
 	return err
 }
 
-type CreateDomain409ApplicationProblemPlusJSONResponse Problem
+type AdminCreateDomain409ApplicationProblemPlusJSONResponse Problem
 
-func (response CreateDomain409ApplicationProblemPlusJSONResponse) VisitCreateDomainResponse(w http.ResponseWriter) error {
+func (response AdminCreateDomain409ApplicationProblemPlusJSONResponse) VisitAdminCreateDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1442,9 +1442,9 @@ func (response RestoreDomain409ApplicationProblemPlusJSONResponse) VisitRestoreD
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// CreateDomain Create a domain (superadmin only).
+	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
-	CreateDomain(ctx context.Context, request CreateDomainRequestObject) (CreateDomainResponseObject, error)
+	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
@@ -1519,11 +1519,11 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
-// CreateDomain operation middleware
-func (sh *strictHandler) CreateDomain(w http.ResponseWriter, r *http.Request) {
-	var request CreateDomainRequestObject
+// AdminCreateDomain operation middleware
+func (sh *strictHandler) AdminCreateDomain(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateDomainRequestObject
 
-	var body CreateDomainJSONRequestBody
+	var body AdminCreateDomainJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -1531,18 +1531,18 @@ func (sh *strictHandler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.CreateDomain(ctx, request.(CreateDomainRequestObject))
+		return sh.ssi.AdminCreateDomain(ctx, request.(AdminCreateDomainRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreateDomain")
+		handler = middleware(handler, "AdminCreateDomain")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CreateDomainResponseObject); ok {
-		if err := validResponse.VisitCreateDomainResponse(w); err != nil {
+	} else if validResponse, ok := response.(AdminCreateDomainResponseObject); ok {
+		if err := validResponse.VisitAdminCreateDomainResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
