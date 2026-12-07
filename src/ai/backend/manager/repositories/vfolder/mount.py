@@ -61,7 +61,12 @@ from ai.backend.manager.types import UserScope
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
-__all__: Sequence[str] = ("HeldPermissions", "prepare_vfolder_mounts", "query_reachable_vfolders")
+__all__: Sequence[str] = (
+    "HeldPermissions",
+    "joined_project_ids",
+    "prepare_vfolder_mounts",
+    "query_reachable_vfolders",
+)
 
 type HeldPermissions = Callable[
     [Sequence[VFolderUUID]], Awaitable[Mapping[EntityIdentifier, Permission]]
@@ -113,33 +118,43 @@ def is_mount_duplicate(
     return False
 
 
+async def joined_project_ids(conn: SAConnection, user_id: UserID) -> Sequence[ProjectID]:
+    """The projects the user has joined."""
+    rows = await conn.scalars(joined_project_ids_query(user_id))
+    return [ProjectID(row) for row in rows]
+
+
+async def session_mount_project_ids(conn: SAConnection, user_scope: UserScope) -> list[ProjectID]:
+    """The projects a session mounts vfolders from: the owner's joined projects, and the
+    session's project when the owner is a superadmin."""
+    project_ids = list(await joined_project_ids(conn, UserID(user_scope.user_uuid)))
+    session_project_id = ProjectID(user_scope.group_id)
+    if (
+        user_scope.user_role == UserRole.SUPERADMIN
+        and user_scope.group_id != uuid.UUID(int=0)
+        and session_project_id not in project_ids
+    ):
+        project_ids.append(session_project_id)
+    return project_ids
+
+
 async def query_reachable_vfolders(
     conn: SAConnection,
     user_scope: UserScope,
+    project_ids: Sequence[ProjectID],
     conditions: sa.ColumnElement[bool],
     held_permissions: HeldPermissions,
-    *,
-    session_project_counts_as_joined: bool = False,
 ) -> list[dict[str, Any]]:
-    """The vfolders matching ``conditions`` that the user's personal project or a joined
-    project holds and the user may read, the session's project first. With
-    ``session_project_counts_as_joined``, a superadmin's session project counts as joined.
+    """The vfolders matching ``conditions`` that the user's personal project or one of
+    ``project_ids`` holds and the user may read, the session's project first.
 
     Each row carries the mount level the user gets on it: the folder's default, the
     user's own policy row over it, and read-write for the owner. ``none`` is kept on
     the row so a request naming the folder can be refused rather than not found.
     """
     user_id = UserID(user_scope.user_uuid)
-    project_ids = (await conn.scalars(joined_project_ids_query(user_id))).all()
     scopes: list[OperationScope] = [UserVFolderTarget(user_id=user_id)]
     scopes.extend(ProjectVFolderTarget(project_id=pid) for pid in project_ids)
-    if (
-        session_project_counts_as_joined
-        and user_scope.user_role == UserRole.SUPERADMIN
-        and user_scope.group_id != uuid.UUID(int=0)
-        and user_scope.group_id not in project_ids
-    ):
-        scopes.append(ProjectVFolderTarget(project_id=ProjectID(user_scope.group_id)))
     membership = VFolderSearchableFields.linked.membership
     project_id = ProjectID(user_scope.group_id)
     rows = (
@@ -301,9 +316,9 @@ async def prepare_vfolder_mounts(
     accessible_vfolders = await query_reachable_vfolders(
         conn,
         user_scope,
+        await session_mount_project_ids(conn, user_scope),
         extra_vf_conds,
         held_permissions,
-        session_project_counts_as_joined=True,
     )
 
     # Fast-path for empty requested mounts

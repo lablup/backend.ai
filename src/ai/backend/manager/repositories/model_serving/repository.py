@@ -108,7 +108,10 @@ from ai.backend.manager.repositories.ops.v2.read import V2ReadOps
 from ai.backend.manager.repositories.rbac.permission_check_repository import (
     RbacPermissionCheckRepository,
 )
-from ai.backend.manager.repositories.vfolder.mount import query_reachable_vfolders
+from ai.backend.manager.repositories.vfolder.mount import (
+    joined_project_ids,
+    query_reachable_vfolders,
+)
 from ai.backend.manager.types import MountOptionModel, UserScope
 from ai.backend.manager.utils import query_userinfo
 
@@ -1056,6 +1059,7 @@ class ModelServingRepository:
             matched_vfolders = await query_reachable_vfolders(
                 conn,
                 owner_scope,
+                await joined_project_ids(conn, UserID(owner_uuid)),
                 model_condition & vfolders.c.status.not_in(VFolderOperationStatus.dead()),
                 owner_held,
             )
