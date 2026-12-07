@@ -40,6 +40,7 @@ async def _negotiate_api_version(config: APIConfig) -> tuple[int, str]:
 
     client_version = parse_api_version(config.version)
     if config.is_anonymous:
+        # Recent managers return the API version only to authenticated callers.
         return client_version
     try:
         rqst = Request("GET", "/")
