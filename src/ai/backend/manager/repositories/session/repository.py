@@ -233,7 +233,7 @@ class SessionRepository:
         domain_name: str,
         keypair_resource_policy: dict[str, Any] | None,
         query_domain_name: str,
-        group_name: str | None,
+        requesting_project: str | uuid.UUID | None,
         query_on_behalf_of: AccessKey | None = None,
     ) -> SessionOwnerContext:
         return await self._db_source.query_userinfo(
@@ -243,7 +243,7 @@ class SessionRepository:
             domain_name,
             keypair_resource_policy,
             query_domain_name,
-            group_name,
+            requesting_project,
             query_on_behalf_of,
         )
 

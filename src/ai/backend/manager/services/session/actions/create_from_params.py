@@ -26,7 +26,6 @@ class CreateFromParamsActionParams:
     image: str
     architecture: str
     session_type: SessionTypes
-    group_name: str
     domain_name: str
     cluster_size: int
     cluster_mode: ClusterMode
