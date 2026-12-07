@@ -15,6 +15,21 @@ type Order[F comparable] struct {
 	Direction Direction
 }
 
+// Failure is an item a partial bulk operation did not process and the reason. I is the
+// id type of the entity.
+type Failure[I any] struct {
+	ID  I
+	Err error
+}
+
+// Partial is the answer of a partial bulk operation: the items processed, as they stand
+// after it, and the ones that were not, each with its reason. A failed item is not an
+// error of the operation.
+type Partial[I, T any] struct {
+	Successes []T
+	Failed    []Failure[I]
+}
+
 // Result is one page of a search.
 type Result[T any] struct {
 	Items       []T
