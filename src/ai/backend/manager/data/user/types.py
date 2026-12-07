@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Self, override
 from uuid import UUID
 
-from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.types import EntityData
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.user.types import UserRole
@@ -91,6 +91,8 @@ class SessionOwnerContext:
     group_id: UUID
     resource_policy: dict[str, Any]
     owner_role: UserRole
+    session_domain: DomainName
+    """The domain the session lands in: the domain of the project ``group_id``."""
 
 
 @dataclass

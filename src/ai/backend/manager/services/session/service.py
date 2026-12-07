@@ -468,7 +468,6 @@ class SessionService:
         requester_access_key = action.requester_access_key
         owner_access_key = action.owner_access_key
         domain_name = action.domain_name
-        group_name = action.group_name
         resource_group_name = action.resource_group_name
         session_name = action.session_name
         session_type = action.session_type
@@ -488,7 +487,7 @@ class SessionService:
                 domain_name,
                 keypair_resource_policy,
                 domain_name,
-                group_name,
+                action.project_id,
                 query_on_behalf_of=owner_access_key,
             )
         except ValueError as e:
@@ -499,7 +498,7 @@ class SessionService:
                 template,
                 session_name,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -535,7 +534,6 @@ class SessionService:
 
         owner_access_key = action.params.owner_access_key
         domain_name = action.params.domain_name
-        group_name = action.params.group_name
         config = action.params.config
         cluster_size = action.params.cluster_size
         cluster_mode = action.params.cluster_mode
@@ -564,7 +562,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            group_name,
+            action.project_id,
             query_on_behalf_of=owner_access_key,
         )
 
@@ -575,7 +573,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -751,7 +749,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            params["group_name"],
+            action.params.project_id or params["group_name"],
             query_on_behalf_of=(None if owner_access_key is undefined else owner_access_key),
         )
 
@@ -762,7 +760,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,

@@ -5,6 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.types import AccessKey
 from ai.backend.manager.models.domain.row import domains
@@ -117,7 +118,10 @@ async def query_userinfo(
             role_for_group_resolution = actual_owner_role
         elif owner_uuid == requester_uuid:
             # Another keypair of the requester is their own session, not a delegation.
-            role_for_group_resolution = UserRole.USER
+            # A superadmin may work in any project; anyone else must be a member.
+            role_for_group_resolution = (
+                UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
+            )
         else:
             check_if_requester_is_eligible_to_act_as_target_user(
                 requester_role,
@@ -140,9 +144,11 @@ async def query_userinfo(
         owner_domain = requester_domain
         owner_uuid = requester_uuid
         actual_owner_role = requester_role
-        # Own-session creation always goes through the USER path to enforce
-        # explicit project membership, regardless of the requester's actual role.
-        role_for_group_resolution = UserRole.USER
+        # Own-session creation: a superadmin may work in any project, anyone else goes
+        # through the USER path, which enforces explicit project membership.
+        role_for_group_resolution = (
+            UserRole.SUPERADMIN if requester_role == UserRole.SUPERADMIN else UserRole.USER
+        )
         resource_policy = keypair_resource_policy or {}
 
     query = (
@@ -161,19 +167,28 @@ async def query_userinfo(
         group_match_query = groups.c.name == requesting_group
     else:
         group_match_query = groups.c.id == requesting_group
+    project_domain = owner_domain
     if role_for_group_resolution == UserRole.SUPERADMIN:
-        # superadmin can spawn container in any designated domain/group.
+        # superadmin can spawn container in any designated group: by id in any domain,
+        # by name in the requesting domain.
         query = (
-            sa.select(groups.c.id)
-            .select_from(groups)
+            sa.select(groups.c.id, groups.c.domain_name)
+            .select_from(groups.join(domains, groups.c.domain_name == domains.c.name))
             .where(
-                (groups.c.domain_name == requesting_domain)
+                (
+                    sa.true()
+                    if isinstance(requesting_group, UUID)
+                    else groups.c.domain_name == requesting_domain
+                )
                 & (group_match_query)
-                & (groups.c.is_active),
+                & (groups.c.is_active)
+                & (domains.c.is_active),
             )
         )
-        qresult = await conn.execute(query)
-        group_id = qresult.scalar()
+        group_row = (await conn.execute(query)).first()
+        if group_row is not None:
+            group_id = group_row.id
+            project_domain = group_row.domain_name
     elif role_for_group_resolution == UserRole.ADMIN:
         # domain-admin can spawn container in any group in the same domain.
         if requesting_domain != owner_domain:
@@ -214,6 +229,7 @@ async def query_userinfo(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
+        session_domain=DomainName(project_domain),
     )
 
 
@@ -362,4 +378,5 @@ async def query_userinfo_from_session(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
+        session_domain=DomainName(owner_domain),
     )
