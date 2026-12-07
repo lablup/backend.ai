@@ -82,14 +82,14 @@ jobs:
         echo "version=$PYTHON_VERSION" >> "$GITHUB_OUTPUT"
 
     - name: Set up Python as Runtime
-      uses: actions/setup-python@v6
+      uses: ./.github/actions/uv-python
       with:
         python-version: ${{ steps.pyver.outputs.version }}
 
     - name: Resolve normalized package version
       id: pkgver
       run: |
-        pip install -U 'packaging>=21.3'
+        uv pip install -U 'packaging>=21.3'
         PKGVER=$(python3 scripts/normalize-version.py "$(cat VERSION)")
         echo "version=$PKGVER" >> "$GITHUB_OUTPUT"
 
