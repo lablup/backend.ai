@@ -2,7 +2,9 @@ package domainstore_test
 
 import (
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -212,4 +214,53 @@ func TestUpdateContainerRegistryRelations(t *testing.T) {
 			t.Fatalf("audit rows = %+v, want one denied relation row", rows)
 		}
 	})
+}
+
+// waitForLockWaiters waits until n statements wait for a lock.
+func (e *env) waitForLockWaiters(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if e.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) >= n {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("%d statements did not wait for a lock", n)
+}
+
+// Two updates of the same domain run one after another, so the list of the later one is the
+// result and not the union of both.
+func TestOverlappingRegistryUpdatesEndWithTheLastList(t *testing.T) {
+	e := newEnv(t)
+	d := e.create(t, "d")
+	a, b := e.registry(t, "a"), e.registry(t, "b")
+	holder, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(t.Context()) }()
+	if _, err := holder.Exec(t.Context(), `SELECT id FROM domains WHERE id = $1 FOR UPDATE`, d.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, list := range [][]entity.ContainerRegistryID{{a}, {b}} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.store.UpdateContainerRegistryRelations(e.admin, domain.RegistryRelationsInput{DomainID: d.ID, RegistryIDs: list})
+		}()
+		e.waitForLockWaiters(t, i+1)
+	}
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantRegistries(t, "rows", e.related(t, d.ID), b)
 }
