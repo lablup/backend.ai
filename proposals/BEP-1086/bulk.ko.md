@@ -21,7 +21,7 @@ partial bulk 는 항목마다 따로 답하는 쓰기입니다. update, soft del
 | soft delete | `POST /v2/<엔티티>/partial-bulk-delete` | `ids` |
 | restore | `POST /v2/<엔티티>/partial-bulk-restore` | `ids` |
 | purge | `POST /v2/<엔티티>/partial-bulk-purge` | `ids` |
-| GQL | `partialBulk<동작><엔티티>`, admin 전용이면 `admin` 접두사 | REST 와 같은 입력 |
+| GQL | `partialBulk<동작><엔티티>`. 권한은 gate 가 보고 `admin` 접두사를 붙이지 않음 | REST 와 같은 입력 |
 | 항목 수 | 최대 100개. 빈 목록과 중복 id 는 거부 | |
 | 응답 | `successes`(처리한 엔티티), `failed`(id 와 message) | 동기로 처리해 200, `desired_state` 를 `purged` 로 변경하는 purge 는 202 |
 
