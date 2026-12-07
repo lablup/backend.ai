@@ -70,17 +70,6 @@ func (q *Queries) DeleteDomainRegistryRelation(ctx context.Context, db DBTX, arg
 	return result.RowsAffected(), nil
 }
 
-const domainExists = `-- name: DomainExists :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = $1)
-`
-
-func (q *Queries) DomainExists(ctx context.Context, db DBTX, id entity.DomainID) (bool, error) {
-	row := db.QueryRow(ctx, domainExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const getDomain = `-- name: GetDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains
@@ -184,6 +173,20 @@ func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDomain = `-- name: LockDomain :one
+SELECT id
+FROM domains
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (entity.DomainID, error) {
+	row := db.QueryRow(ctx, lockDomain, id)
+	var id_2 entity.DomainID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const requestPurgeDomain = `-- name: RequestPurgeDomain :one

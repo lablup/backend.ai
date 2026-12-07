@@ -28,10 +28,11 @@ sql:
           # name and the columns that refer to it. A nullable column is a pointer.
           # `go generate` types the same columns in store/postgres/schema/tables.go.
           # `go test ./tools/dbschema` fails when a foreign key to one of them is missing.
+          - {column: association_container_registries_groups.registry_id, go_type: &container_registry_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ContainerRegistryID}}
           - {column: association_groups_users.user_id, go_type: &user_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID}}
           - {column: auto_generated_file_revisions.creator_id, go_type: &user_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: UserID, pointer: true}}
           - {column: bootstrap_script_revisions.creator_id, go_type: *user_id_ptr}
-          - {column: container_registries.id, go_type: &container_registry_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: ContainerRegistryID}}
+          - {column: container_registries.id, go_type: *container_registry_id}
           - {column: domain_container_registry_relations.container_registry_id, go_type: *container_registry_id}
           - {column: domain_container_registry_relations.domain_id, go_type: &domain_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: DomainID}}
           - {column: domains.id, go_type: *domain_id}
@@ -43,6 +44,7 @@ sql:
           - {column: groups.creator_id, go_type: *user_id_ptr}
           - {column: groups.domain_name, go_type: *domain_name}
           - {column: images.creator_id, go_type: *user_id_ptr}
+          - {column: images.registry_id, go_type: *container_registry_id}
           - {column: kernels.domain_name, go_type: *domain_name}
           - {column: kernels.user_uuid, go_type: *user_id_ptr}
           - {column: keypairs.user, go_type: *user_id}

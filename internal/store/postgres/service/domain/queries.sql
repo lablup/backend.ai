@@ -57,5 +57,8 @@ SELECT id
 FROM container_registries
 WHERE id = ANY(@ids::uuid[]);
 
--- name: DomainExists :one
-SELECT EXISTS (SELECT 1 FROM domains WHERE id = @id);
+-- name: LockDomain :one
+SELECT id
+FROM domains
+WHERE id = @id
+FOR UPDATE;

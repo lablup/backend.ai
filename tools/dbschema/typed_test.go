@@ -17,9 +17,10 @@ const entityImport = "github.com/lablup/backend.ai/internal/domain/entity"
 // internal/domain/entity, with that type. Add the entity here when its type is added.
 func typedRoots() typedColumns {
 	return typedColumns{
-		"domains.id":   {Import: entityImport, Type: "DomainID"},
-		"domains.name": {Import: entityImport, Type: "DomainName"},
-		"users.uuid":   {Import: entityImport, Type: "UserID"},
+		"container_registries.id": {Import: entityImport, Type: "ContainerRegistryID"},
+		"domains.id":              {Import: entityImport, Type: "DomainID"},
+		"domains.name":            {Import: entityImport, Type: "DomainName"},
+		"users.uuid":              {Import: entityImport, Type: "UserID"},
 	}
 }
 
