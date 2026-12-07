@@ -1231,22 +1231,42 @@ class VfolderRepository:
         self, group_id_or_name: str | uuid.UUID, domain_name: str
     ) -> ProjectResourceInfo | None:
         """Get group resource information by group ID or name."""
-        if isinstance(group_id_or_name, str):
-            project_cond = ProjectRow.name == group_id_or_name
-        else:  # UUID
-            project_cond = ProjectRow.id == group_id_or_name
-        return await self._project_resource_info(
-            ProjectRow.domain_name == domain_name, project_cond
-        )
+
+        async with self._db.begin_readonly_session_read_committed() as session:
+            if isinstance(group_id_or_name, str):
+                project_cond = ProjectRow.name == group_id_or_name
+            else:  # UUID
+                project_cond = ProjectRow.id == group_id_or_name
+            query = (
+                sa.select(
+                    ProjectRow.id,
+                    ProjectRow.type,
+                    ProjectResourcePolicyRow.max_vfolder_count,
+                    ProjectResourcePolicyRow.max_quota_scope_size,
+                )
+                .select_from(ProjectRow)
+                .join(
+                    ProjectResourcePolicyRow,
+                    ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
+                )
+                .where((ProjectRow.domain_name == domain_name) & project_cond)
+            )
+            row = (await session.execute(query)).first()
+
+            if row is None:
+                return None
+
+            return ProjectResourceInfo(
+                project_id=row.id,
+                max_vfolder_count=row.max_vfolder_count,
+                max_quota_scope_size=row.max_quota_scope_size,
+                project_type=row.type,
+            )
 
     @vfolder_repository_resilience.apply()
     async def get_project_resource_info(self, project_id: ProjectID) -> ProjectResourceInfo | None:
         """Get the resource information of a project of any domain."""
-        return await self._project_resource_info(ProjectRow.id == project_id)
 
-    async def _project_resource_info(
-        self, *conditions: sa.ColumnElement[bool]
-    ) -> ProjectResourceInfo | None:
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
                 sa.select(
@@ -1260,7 +1280,7 @@ class VfolderRepository:
                     ProjectResourcePolicyRow,
                     ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
                 )
-                .where(*conditions)
+                .where(ProjectRow.id == project_id)
             )
             row = (await session.execute(query)).first()
 
