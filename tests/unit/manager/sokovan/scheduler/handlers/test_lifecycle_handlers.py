@@ -13,18 +13,15 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-<<<<<<< HEAD
-from typing import TYPE_CHECKING
-=======
 from dataclasses import dataclass
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionStatus
-<<<<<<< HEAD
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
 from ai.backend.manager.repositories.scheduler.types.scheduling import SchedulingData
 from ai.backend.manager.repositories.scheduler.types.session import (
     PendingSessions,
@@ -36,9 +33,6 @@ from ai.backend.manager.sokovan.data import (
     SessionWithKernels,
 )
 from ai.backend.manager.sokovan.data.allocation import SchedulingFailure
-=======
-from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.check_precondition import (
     CheckPreconditionLifecycleHandler,
 )
@@ -51,30 +45,15 @@ from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.start_sessions impo
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.terminate_sessions import (
     TerminateSessionsLifecycleHandler,
 )
-<<<<<<< HEAD
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult
+from ai.backend.manager.sokovan.scheduler.results import (
+    ScheduleResult,
+    SessionStartFailure,
+    SessionStartResult,
+)
 
 if TYPE_CHECKING:
     pass
 
-=======
-from ai.backend.manager.sokovan.scheduler.results import (
-    ScheduleResult,
-    SchedulingSkip,
-    SessionStartFailure,
-    SessionStartResult,
-)
-from ai.backend.manager.views.sokovan.allocation import SchedulingFailure
-from ai.backend.manager.views.sokovan.lifecycle import (
-    SessionsForPullWithImages,
-    SessionsForStartWithImages,
-    SessionWithKernels,
-)
-from ai.backend.manager.views.sokovan.scheduling import SchedulingData
-from ai.backend.manager.views.sokovan.session import (
-    TerminatingSessionData,
-)
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 
 # =============================================================================
 # ScheduleSessionsLifecycleHandler Tests (SC-SS-001 ~ SC-SS-005)
@@ -691,7 +670,7 @@ class TestStartSessionsLifecycleHandler:
     ) -> None:
         situation = start_with_each_outcome
 
-        result = await handler.execute(ResourceGroupID(uuid.uuid4()), situation.sessions)
+        result = await handler.execute("default", situation.sessions)
 
         assert [s.session_id for s in result.successes] == [situation.started_session_id]
         (failure,) = result.failures

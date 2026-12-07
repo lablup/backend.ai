@@ -56,18 +56,12 @@ from ai.backend.manager.data.session.types import (
     SessionStatus,
 )
 from ai.backend.manager.defs import DEFAULT_ROLE
-<<<<<<< HEAD
 from ai.backend.manager.repositories.scheduler.types.session import (
     TerminatingKernelData,
     TerminatingSessionData,
 )
 from ai.backend.manager.sokovan.data import (
     ImageConfigData,
-=======
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult, SessionStartResult
-from ai.backend.manager.views.sokovan.image import ImageConfigData
-from ai.backend.manager.views.sokovan.lifecycle import (
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
     KernelBindingData,
     SessionDataForPull,
     SessionDataForStart,
@@ -75,7 +69,7 @@ from ai.backend.manager.views.sokovan.lifecycle import (
     SessionsForStartWithImages,
     SessionWithKernels,
 )
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult
+from ai.backend.manager.sokovan.scheduler.results import ScheduleResult, SessionStartResult
 
 # =============================================================================
 # Internal Helper Functions (not fixtures)

@@ -376,14 +376,13 @@ class KernelCreationFailedOnAgents(BackendAIError, web.HTTPInternalServerError):
         )
 
 
-class SessionStartTimeout(EntityError, web.HTTPGatewayTimeout):
+class SessionStartTimeout(BackendAIError, web.HTTPGatewayTimeout):
     error_type = "https://api.backend.ai/probs/session-start-timeout"
     error_title = "Session start timed out."
 
-    @override
-    def entity_error_code(self) -> EntityErrorCode:
-        return EntityErrorCode(
-            entity_type=SessionEntityType(),
-            operation=ActionOperationType.CREATE,
-            detail=ErrorDetail.TIMEOUT,
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.SESSION,
+            operation=ErrorOperation.CREATE,
+            error_detail=ErrorDetail.TIMEOUT,
         )

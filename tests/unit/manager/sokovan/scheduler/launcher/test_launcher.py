@@ -10,40 +10,27 @@ Test Scenarios:
 
 from __future__ import annotations
 
-<<<<<<< HEAD
-=======
 import asyncio
-import logging
 from dataclasses import dataclass
 from enum import StrEnum
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
 from callosum.rpc import RPCUserError
 
-<<<<<<< HEAD
-from ai.backend.common.types import AutoPullBehavior
-from ai.backend.manager.sokovan.data import (
-    ImageConfigData,
-=======
 from ai.backend.common.types import AgentId, AutoPullBehavior
 from ai.backend.manager.errors.agent import AgentConnectionUnavailable
 from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
-from ai.backend.manager.sokovan.recorder.context import RecorderContext
-from ai.backend.manager.sokovan.recorder.types import StepStatus
-from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
-from ai.backend.manager.sokovan.scheduler.results import SessionStartResult
-from ai.backend.manager.views.sokovan.image import ImageConfigData
-from ai.backend.manager.views.sokovan.lifecycle import (
->>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
+from ai.backend.manager.sokovan.data import (
+    ImageConfigData,
     SessionDataForPull,
     SessionDataForStart,
 )
 from ai.backend.manager.sokovan.recorder import RecorderContext
 from ai.backend.manager.sokovan.recorder.types import StepStatus
 from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
+from ai.backend.manager.sokovan.scheduler.results import SessionStartResult
 
 # =============================================================================
 # TestSessionLauncherImagePulling (SC-LA-001 ~ SC-LA-004)
