@@ -447,6 +447,7 @@ func shapeCheck(root string) ([]string, error) {
 	gql := gqlShapes(own.Doc)
 	out := filterProblems("graphql", gql)
 	out = append(out, nestedFilterProblems(merged.Doc, gql)...)
+	out = append(out, adminGQLProblems(own.Doc)...)
 	if files, _ := filepath.Glob(filepath.Join(root, restNewDir, "*.yaml")); len(files) == 0 {
 		return out, nil
 	}
@@ -456,6 +457,8 @@ func shapeCheck(root string) ([]string, error) {
 	}
 	comps, _ := restDoc.Doc["components"].(object)
 	schemas, _ := comps["schemas"].(object)
+	paths, _ := restDoc.Doc["paths"].(object)
+	out = append(out, adminRESTProblems(paths)...)
 	rest := restShapes(schemas)
 	out = append(out, filterProblems("openapi", rest)...)
 	for _, p := range pairProblems(gql, rest) {

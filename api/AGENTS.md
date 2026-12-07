@@ -33,10 +33,11 @@ scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against th
 
 A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
-`check` also applies two rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
+`check` also applies three rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
 
 - Filter rules: the filter rules of "Code generation" below, for every `<X>Filter`, `Admin<X>Filter`, `Scoped<X>Filter` and `<Y>RelationFilter`, in GraphQL and REST, and an argument of a field of a non-root type (a legacy field too) that takes an `Admin` or `Scoped` filter is a problem.
 - GraphQL and REST types: a GraphQL input, object or enum and the REST schema of the same name must have the same fields and enum values. A field is compared by name (`createdAt` and `created_at`; `AND`, `OR`, `NOT` stay as they are), type (`String`, `Int`, `Boolean`, `UUID` and `DateTime` against the REST type and format, a list, a referenced type name), required (non-null with no default against `required`) and an enum by its values (upper case against lower case). A REST `allOf` is compared as the merged fields. The two intended differences are fixed rules: the GraphQL `entityId` is the REST `id`, and the `id` of a `Node` (a Relay ID) has no REST field. A type that only one side defines is not compared.
+- Admin names: the `admin` prefix (`admin` and an upper case letter) marks the form without a scope of an operation that takes a scope (BEP-1086 operations): a search over every row (`adminDomains`, REST `adminSearchDomains`) and the create of an entity no scope owns (`adminCreateDomain`; the create of an entity under a scope takes the owning scope as input). An operation that names its target by `id`, `ids` or `items` (get, update, delete, restore, purge and their bulk forms) takes no prefix: it differs from the scoped one only by who may call it, so it is one operation and the gate checks the permission. `check` accepts a GraphQL `Query` field that answers `<X>Page` or `<X>Connection`, a `Mutation` field that starts with `adminCreate`, and a REST operationId that starts with `adminSearch` or `adminCreate`; every other `admin` name is a problem. It checks the name, not the input of the operation.
 
 ## Code generation
 

@@ -261,15 +261,6 @@ components:
       - id
       - input
       type: object
-    PurgeDomainInput:
-      properties:
-        id:
-          description: UUID of the domain to purge.
-          format: uuid
-          type: string
-      required:
-      - id
-      type: object
     UpdateDomainInput:
       description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
       properties:
@@ -353,7 +344,7 @@ paths:
       tags: *id001
   /v2/domains/partial-bulk-purge:
     post:
-      operationId: adminPartialBulkPurgeDomain
+      operationId: partialBulkPurgeDomain
       requestBody:
         content:
           application/json:
@@ -431,42 +422,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule, the list is empty, or a domain is named twice.
       summary: Update several domains. Each item is answered for separately.
-      tags: *id001
-  /v2/domains/purge:
-    post:
-      operationId: adminPurgeDomain
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PurgeDomainInput'
-        required: true
-      responses:
-        '202':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Domain'
-          description: The domain with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same domain.
-        '403':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The caller is not a superadmin.
-        '404':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: No such domain.
-        '409':
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The desired_state of the domain is ready.
-      summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags: *id001
   /v2/domains/search:
     post:
@@ -604,6 +559,38 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The desired_state of the domain is purged.
       summary: Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+      tags: *id001
+  /v2/domains/{domain_id}/purge:
+    post:
+      operationId: purgeDomain
+      parameters:
+      - *id002
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The domain with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same domain.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The desired_state of the domain is ready.
+      summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
       tags: *id001
   /v2/domains/{domain_id}/restore:
     post:
