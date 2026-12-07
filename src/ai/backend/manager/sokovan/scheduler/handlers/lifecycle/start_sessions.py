@@ -145,38 +145,58 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
 
         # Start kernels on agents via Launcher
         # Note: RecorderContext is handled inside Launcher
-        start_errors_by_session = await self._launcher.start_sessions_for_handler(
+        start_result = await self._launcher.start_sessions_for_handler(
             sessions_data.sessions,
             sessions_data.image_configs,
         )
+        started_session_ids = set(start_result.started_session_ids)
+        start_errors_by_session = {
+            failure.session_id: failure.error for failure in start_result.failures
+        }
 
         for session in sessions:
-            session_info = session.session_info
-            start_error = start_errors_by_session.get(session_info.identity.id)
-            if start_error is None:
+            session_id = session.session_info.identity.id
+            if session_id in started_session_ids:
                 result.successes.append(
-                    SessionTransitionInfo(
-                        session_id=session_info.identity.id,
-                        from_status=session_info.lifecycle.status,
-                        reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,
-                        creation_id=session_info.identity.creation_id,
-                        access_key=AccessKey(session_info.metadata.access_key),
+                    self._to_transition_info(
+                        session, reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER
                     )
                 )
-            else:
+            elif session_id in start_errors_by_session:
+                start_error = start_errors_by_session[session_id]
                 result.failures.append(
-                    SessionTransitionInfo(
-                        session_id=session_info.identity.id,
-                        from_status=session_info.lifecycle.status,
+                    self._to_transition_info(
+                        session,
                         message=str(start_error),
                         error_code=(
                             str(start_error.error_code())
                             if isinstance(start_error, BackendAIError)
                             else None
                         ),
-                        creation_id=session_info.identity.creation_id,
-                        access_key=AccessKey(session_info.metadata.access_key),
                     )
+                )
+            else:
+                result.skipped.append(
+                    self._to_transition_info(session, message="not-attempted-this-cycle")
                 )
 
         return result
+
+    @staticmethod
+    def _to_transition_info(
+        session: SessionWithKernels,
+        *,
+        reason: KernelLifecycleEventReason | None = None,
+        message: str | None = None,
+        error_code: str | None = None,
+    ) -> SessionTransitionInfo:
+        info = session.session_info
+        return SessionTransitionInfo(
+            session_id=info.identity.id,
+            from_status=info.lifecycle.status,
+            reason=reason,
+            message=message,
+            error_code=error_code,
+            creation_id=info.identity.creation_id,
+            access_key=AccessKey(info.metadata.access_key),
+        )

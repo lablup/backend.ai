@@ -56,6 +56,7 @@ from ai.backend.manager.repositories.system_session_environ.repository import (
     SystemSessionEnvironRepository,
 )
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
+from ai.backend.manager.sokovan.scheduler.results import SessionStartFailure, SessionStartResult
 from ai.backend.manager.views.sokovan.config import NetworkSetup
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
@@ -68,11 +69,6 @@ log = StructuredLogger(logging.getLogger(__spec__.name))
 
 # The agent rejects a kernel it is already creating with this error; the agent is not at fault.
 _KERNEL_CREATION_IN_PROGRESS_ERROR = "KernelCreationInProgress"
-
-
-@dataclass(frozen=True)
-class _SessionStartFailure:
-    error: Exception
 
 
 @dataclass
@@ -194,7 +190,7 @@ class SessionLauncher:
         self,
         sessions: list[SessionDataForStart],
         image_configs: dict[UUID, ImageConfigData],
-    ) -> Mapping[SessionId, BaseException]:
+    ) -> SessionStartResult:
         """
         Start sessions on agents for the given sessions.
 
@@ -206,7 +202,7 @@ class SessionLauncher:
 
         :param sessions: List of sessions with full data for starting
         :param image_configs: Image configurations indexed by image ID
-        :return: The error each session that did not start failed with
+        :return: The sessions that started and the ones that did not, with their errors
         """
         with RecorderContext[SessionId].shared_phase(
             "trigger_kernel_creation",
@@ -222,16 +218,16 @@ class SessionLauncher:
         self,
         sessions: list[SessionDataForStart],
         image_configs: dict[UUID, ImageConfigData],
-    ) -> dict[SessionId, BaseException]:
+    ) -> SessionStartResult:
         """
         Start multiple sessions concurrently with individual timeouts.
 
         :param sessions: List of sessions to start
         :param image_configs: Image configurations indexed by image ID
-        :return: The error each session that did not start failed with
+        :return: The sessions that started and the ones that did not, with their errors
         """
         if not sessions:
-            return {}
+            return SessionStartResult(started_session_ids=[], failures=[])
         system_session_environ_by_session = await self._system_session_environ_repository.resolve(
             sessions,
             SystemSessionEnvironSearcher(
@@ -240,7 +236,7 @@ class SessionLauncher:
             ),
         )
 
-        async def start_with_timeout(session: SessionDataForStart) -> _SessionStartFailure | None:
+        async def start_with_timeout(session: SessionDataForStart) -> SessionStartFailure | None:
             with with_log_context(session_id=session.session_id):
                 async with async_timeout.timeout(delay=START_SESSION_TIMEOUT_SEC):
                     return await self._start_single_session(
@@ -253,7 +249,8 @@ class SessionLauncher:
             *[start_with_timeout(session) for session in sessions],
             return_exceptions=True,
         )
-        start_errors_by_session: dict[SessionId, BaseException] = {}
+        started_session_ids: list[SessionId] = []
+        failures: list[SessionStartFailure] = []
         for session, result in zip(sessions, results, strict=True):
             if isinstance(result, BaseException):
                 log.warning(
@@ -261,17 +258,19 @@ class SessionLauncher:
                     session_id=session.session_id,
                     exc_info=result,
                 )
-                start_errors_by_session[session.session_id] = result
-            elif result is not None:
-                start_errors_by_session[session.session_id] = result.error
-        return start_errors_by_session
+                failures.append(SessionStartFailure(session_id=session.session_id, error=result))
+            elif result is None:
+                started_session_ids.append(session.session_id)
+            else:
+                failures.append(result)
+        return SessionStartResult(started_session_ids=started_session_ids, failures=failures)
 
     async def _start_single_session(
         self,
         session: SessionDataForStart,
         image_configs: dict[UUID, ImageConfigData],
         system_session_environ: Mapping[str, str],
-    ) -> _SessionStartFailure | None:
+    ) -> SessionStartFailure | None:
         """
         Start a single session by creating kernels on agents.
 
@@ -500,7 +499,7 @@ class SessionLauncher:
             await self._scheduler_repository.update_session_error_info(
                 session.session_id, error_info
             )
-            return _SessionStartFailure(error=e)
+            return SessionStartFailure(session_id=session.session_id, error=e)
         except Exception as e:
             # Convert exception to error status info
             error_info = convert_to_status_data(e, self._config_provider.config.debug.enabled)
@@ -510,7 +509,7 @@ class SessionLauncher:
             await self._scheduler_repository.update_session_error_info(
                 session.session_id, error_info
             )
-            return _SessionStartFailure(error=e)
+            return SessionStartFailure(session_id=session.session_id, error=e)
 
     async def _setup_network_configuration(
         self,

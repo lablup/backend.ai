@@ -26,6 +26,7 @@ from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
 from ai.backend.manager.sokovan.recorder.types import StepStatus
 from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
+from ai.backend.manager.sokovan.scheduler.results import SessionStartResult
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
     SessionDataForPull,
@@ -458,8 +459,8 @@ class _SessionFailingToStart:
     expected_error_type: type[BaseException]
 
 
-class TestSessionLauncherStartErrors:
-    """start_sessions_for_handler returns each session that did not start, with its error."""
+class TestSessionLauncherStartResult:
+    """start_sessions_for_handler reports the sessions that started and the ones that did not."""
 
     @staticmethod
     async def _answer_after_the_start_timeout(*args: object, **kwargs: object) -> None:
@@ -493,7 +494,7 @@ class TestSessionLauncherStartErrors:
                 )
         return _SessionFailingToStart(session=session, expected_error_type=case.expected_error_type)
 
-    async def test_does_not_return_a_session_that_started(
+    async def test_reports_a_session_that_started(
         self,
         launcher: SessionLauncher,
         session_for_start_single_kernel: SessionDataForStart,
@@ -501,12 +502,14 @@ class TestSessionLauncherStartErrors:
     ) -> None:
         session_ids = [session_for_start_single_kernel.session_id]
         with RecorderContext.scope("test", entity_ids=session_ids):
-            start_errors = await launcher.start_sessions_for_handler(
+            start_result = await launcher.start_sessions_for_handler(
                 [session_for_start_single_kernel],
                 image_config_default,
             )
 
-        assert start_errors == {}
+        assert start_result == SessionStartResult(
+            started_session_ids=[session_for_start_single_kernel.session_id], failures=[]
+        )
 
     @pytest.mark.parametrize(
         "session_failing_to_start",
@@ -527,7 +530,7 @@ class TestSessionLauncherStartErrors:
         indirect=True,
         ids=lambda case: case.cause.value,
     )
-    async def test_returns_a_session_that_did_not_start_with_its_error(
+    async def test_reports_a_session_that_did_not_start_with_its_error(
         self,
         launcher: SessionLauncher,
         session_failing_to_start: _SessionFailingToStart,
@@ -535,14 +538,15 @@ class TestSessionLauncherStartErrors:
     ) -> None:
         session = session_failing_to_start.session
         with RecorderContext.scope("test", entity_ids=[session.session_id]):
-            start_errors = await launcher.start_sessions_for_handler(
+            start_result = await launcher.start_sessions_for_handler(
                 [session],
                 image_config_default,
             )
 
-        assert {session_id: type(error) for session_id, error in start_errors.items()} == {
-            session.session_id: session_failing_to_start.expected_error_type
-        }
+        assert start_result.started_session_ids == []
+        assert [(f.session_id, type(f.error)) for f in start_result.failures] == [
+            (session.session_id, session_failing_to_start.expected_error_type)
+        ]
 
 
 # =============================================================================
