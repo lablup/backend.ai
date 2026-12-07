@@ -122,33 +122,6 @@ func (q *Queries) InsertDomainRegistryRelation(ctx context.Context, db DBTX, arg
 	return result.RowsAffected(), nil
 }
 
-const listDomainRegistryRelations = `-- name: ListDomainRegistryRelations :many
-SELECT container_registry_id
-FROM domain_container_registry_relations
-WHERE domain_id = $1
-ORDER BY container_registry_id
-`
-
-func (q *Queries) ListDomainRegistryRelations(ctx context.Context, db DBTX, domainID entity.DomainID) ([]entity.ContainerRegistryID, error) {
-	rows, err := db.Query(ctx, listDomainRegistryRelations, domainID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []entity.ContainerRegistryID{}
-	for rows.Next() {
-		var container_registry_id entity.ContainerRegistryID
-		if err := rows.Scan(&container_registry_id); err != nil {
-			return nil, err
-		}
-		items = append(items, container_registry_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExistingRegistries = `-- name: ListExistingRegistries :many
 SELECT id
 FROM container_registries

@@ -17,10 +17,13 @@
 //     transition_history (a lifecycle row for state, a request row for desired_state). A
 //     repeated request writes and records nothing. The worker sets state to purging and
 //     cleans up after a purge.
-//   - UpdateContainerRegistryRelations is an operate.Relation run: the permission is asked of
-//     the domain and of each registry named, and the body sets the rows of
-//     domain_container_registry_relations to the list given, unrelating first (ops.PurgeRelation)
-//     and then relating (ops.CreateRelation). One audit row names every end as a scope.
+//   - CreateContainerRegistryRelations and PurgeContainerRegistryRelations are an
+//     operate.Relation run each, on a list of domain and registry pairs: the permission is asked
+//     of every domain and every registry named, and one refusal refuses all. The body locks the
+//     domains in the order of their ids, names a domain whose purge is requested or under way a
+//     conflict, and relates (ops.CreateRelation) or unrelates (ops.PurgeRelation) each pair,
+//     skipping a pair that is related already or is not related. It returns the pairs it
+//     changed, in the order named. One audit row names every end as a scope.
 //   - The PartialBulk methods run one item at a time in a savepoint, decide each item
 //     with Gate.Bulk and record an audit entry per item.
 //

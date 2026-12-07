@@ -126,6 +126,48 @@ func TestUpdateInput(t *testing.T) {
 	}
 }
 
+func TestRegistryRelationsInputValidate(t *testing.T) {
+	pair := func() domain.RegistryRelation {
+		return domain.RegistryRelation{
+			DomainID:   entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())),
+			RegistryID: entity.NewID[entity.ContainerRegistryKind](uuid.Must(uuid.NewV7())),
+		}
+	}
+	pairs := func(n int) []domain.RegistryRelation {
+		out := make([]domain.RegistryRelation, n)
+		for i := range out {
+			out[i] = pair()
+		}
+		return out
+	}
+	first := pair()
+	sameDomain := domain.RegistryRelation{DomainID: first.DomainID, RegistryID: pair().RegistryID}
+	cases := []struct {
+		name  string
+		items []domain.RegistryRelation
+		bad   bool
+	}{
+		{"none", nil, true},
+		{"one", pairs(1), false},
+		{"the maximum", pairs(domain.MaxBulkItems), false},
+		{"over the maximum", pairs(domain.MaxBulkItems + 1), true},
+		{"a repeated pair", []domain.RegistryRelation{first, pair(), first}, true},
+		{"a domain with two registries", []domain.RegistryRelation{first, sameDomain}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := domain.RegistryRelationsInput{Items: c.items}.Validate(errcode.Create)
+			if !c.bad {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			wantCode(t, err, "domain_create_bad-request")
+		})
+	}
+}
+
 func TestValidateBulkIDs(t *testing.T) {
 	ids := func(n int) []entity.DomainID {
 		out := make([]entity.DomainID, n)
@@ -180,7 +222,8 @@ func TestOperations(t *testing.T) {
 		{domain.PartialBulkSoftDeleteOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_delete_", errcode.SoftDelete},
 		{domain.PartialBulkRestoreOperation().Operation, rbac.PermissionSoftDelete, "partial_bulk_restore_", errcode.Restore},
 		{domain.PartialBulkPurgeOperation().Operation, rbac.PermissionHardDelete, "partial_bulk_purge_", errcode.Purge},
-		{domain.UpdateRegistryRelationsOperation().Operation, rbac.PermissionUpdate, "update_", errcode.Update},
+		{domain.CreateRegistryRelationsOperation().Operation, rbac.PermissionCreate, "create_", errcode.Create},
+		{domain.PurgeRegistryRelationsOperation().Operation, rbac.PermissionSoftDelete, "purge_", errcode.SoftDelete},
 	}
 	format := regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 	seen := map[string]bool{}
