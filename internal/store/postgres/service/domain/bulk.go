@@ -22,7 +22,7 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem
 	for i, it := range items {
 		ids[i] = it.ID
 	}
-	if err := domain.ValidateBulkIDs(op.ErrOperation, ids); err != nil {
+	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
 		return domain.PartialBulkResult{}, err
 	}
 	calls := make([]bulkItem, len(items))
@@ -49,8 +49,8 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (do
 	return s.bulkMove(ctx, ids, domain.PurgeTransition(), domain.PartialBulkPurgeOperation())
 }
 
-func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.Operation) (domain.PartialBulkResult, error) {
-	if err := domain.ValidateBulkIDs(op.ErrOperation, ids); err != nil {
+func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.BulkOp) (domain.PartialBulkResult, error) {
+	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
 		return domain.PartialBulkResult{}, err
 	}
 	calls := make([]bulkItem, len(ids))
@@ -71,7 +71,7 @@ type bulkItem struct {
 // bulkCall is a partial bulk operation: the gate operation and the items in request
 // order.
 type bulkCall struct {
-	op    rbac.Operation
+	op    rbac.BulkOp
 	items []bulkItem
 }
 
@@ -99,11 +99,11 @@ func (s *Store) bulk(ctx context.Context, c bulkCall) (domain.PartialBulkResult,
 			key := it.id.Runtime()
 			done := attempted[domain.Domain]{result: audit.Refused}
 			if _, no := denied[key]; no {
-				done.err = errcode.NewEntity(domain.Type(), c.op.ErrOperation, errcode.Forbidden)
+				done.err = errcode.NewEntity(domain.Type(), c.op.CodeOperation, errcode.Forbidden)
 			} else {
 				done = attemptItem(ctx, tx, it)
 			}
-			entry := audit.Entry{Operation: c.op, Targets: []entity.RuntimeID{key}, Result: done.result, Err: done.err}
+			entry := audit.Entry{Operation: c.op.Operation, Targets: []entity.RuntimeID{key}, Result: done.result, Err: done.err}
 			if err := s.audit.Record(ctx, tx, entry); err != nil {
 				return domain.PartialBulkResult{}, err
 			}

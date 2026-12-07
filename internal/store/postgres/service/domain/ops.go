@@ -22,7 +22,7 @@ import (
 func (s *Store) Create(ctx context.Context, in domain.CreateInput) (domain.Domain, error) {
 	op := domain.CreateOperation()
 	return run(ctx, s, step[domain.Domain]{
-		op:        op,
+		op:        op.Operation,
 		targetsOf: func(d domain.Domain) []entity.RuntimeID { return []entity.RuntimeID{d.ID.Runtime()} },
 		gate:      func(ctx context.Context, _ pgx.Tx) error { return s.gate.Global(ctx, op) },
 		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
@@ -80,7 +80,7 @@ func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errco
 func (s *Store) Update(ctx context.Context, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error) {
 	op := domain.UpdateOperation()
 	return run(ctx, s, step[domain.Domain]{
-		op:      op,
+		op:      op.Operation,
 		targets: []entity.RuntimeID{id.Runtime()},
 		gate:    func(ctx context.Context, tx pgx.Tx) error { return s.gate.Single(ctx, tx, op, id.Runtime()) },
 		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
@@ -148,7 +148,7 @@ func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, e
 func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
 	op := t.Operation
 	return run(ctx, s, step[domain.Domain]{
-		op:      op,
+		op:      op.Operation,
 		targets: []entity.RuntimeID{id.Runtime()},
 		gate:    func(ctx context.Context, tx pgx.Tx) error { return s.gate.Single(ctx, tx, op, id.Runtime()) },
 		body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
@@ -162,7 +162,7 @@ func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Tra
 // records the change. A request that finds the domain in the asked state writes nothing
 // and records nothing.
 func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
-	code := t.Operation.ErrOperation
+	code := t.Operation.CodeOperation
 	cur, err := s.q.LockDomainDesiredState(ctx, tx, id)
 	if err != nil {
 		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), code)

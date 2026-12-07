@@ -62,30 +62,32 @@ func PermissionFull() Permission {
 // Covers reports whether p holds every bit of required.
 func (p Permission) Covers(required Permission) bool { return required&^p == PermissionNone }
 
-// Shape is the access form of an operation.
-type Shape int
-
-// The operation shapes.
-const (
-	SingleEntity Shape = iota
-	Bulk
-	Scope
-	Global
-	Lookup
-	Field
-	Relation
-	Public
-)
-
 // Operation names what a request does to an entity type and what it requires.
 type Operation struct {
 	EntityType entity.Type
-	Shape      Shape
 	Permission Permission
 	ActionName string
-	// ErrOperation is the errcode operation of an error that refuses or rejects the operation.
-	ErrOperation errcode.Operation
+	// CodeOperation is the operation segment of the error_code `{domain}_{operation}_{detail}`
+	// of an error that refuses or rejects the operation.
+	CodeOperation errcode.Operation
 }
+
+// The operation types name the access form of an operation. A Gate method takes the type
+// of its form, so an operation decided by the wrong method does not compile.
+type (
+	// SingleOp is an operation on one entity.
+	SingleOp struct{ Operation }
+	// BulkOp is an operation on each entity of a list.
+	BulkOp struct{ Operation }
+	// GlobalOp is an operation outside the permission graph.
+	GlobalOp struct{ Operation }
+	// ScopeOp is an operation within scopes.
+	ScopeOp struct{ Operation }
+	// RelationOp is an operation that relates two entities.
+	RelationOp struct{ Operation }
+	// PublicOp is an operation open to every authenticated user.
+	PublicOp struct{ Operation }
+)
 
 // BulkDecision splits the entities of a bulk operation into those the principal may
 // run it on and those it may not.

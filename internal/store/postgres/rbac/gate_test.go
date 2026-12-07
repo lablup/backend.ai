@@ -33,16 +33,18 @@ func TestGateDecisions(t *testing.T) {
 	g := rbacstore.NewGate(noReader{})
 	id := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	ids := []entity.RuntimeID{id}
-	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionUpdate, ActionName: "update"}
+	base := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionUpdate, ActionName: "update"}
 
 	shapes := map[string]func(ctx context.Context) error{
-		"Single":   func(ctx context.Context) error { return g.Single(ctx, nil, op, id) },
-		"Scope":    func(ctx context.Context) error { return g.Scope(ctx, nil, op, ids) },
-		"Relation": func(ctx context.Context) error { return g.Relation(ctx, nil, op, rbacstore.Pair{From: id, To: id}) },
-		"Global":   func(ctx context.Context) error { return g.Global(ctx, op) },
-		"Public":   func(ctx context.Context) error { return g.Public(ctx, op) },
+		"Single": func(ctx context.Context) error { return g.Single(ctx, nil, rbac.SingleOp{Operation: base}, id) },
+		"Scope":  func(ctx context.Context) error { return g.Scope(ctx, nil, rbac.ScopeOp{Operation: base}, ids) },
+		"Relation": func(ctx context.Context) error {
+			return g.Relation(ctx, nil, rbac.RelationOp{Operation: base}, rbacstore.Pair{From: id, To: id})
+		},
+		"Global": func(ctx context.Context) error { return g.Global(ctx, rbac.GlobalOp{Operation: base}) },
+		"Public": func(ctx context.Context) error { return g.Public(ctx, rbac.PublicOp{Operation: base}) },
 		"Bulk": func(ctx context.Context) error {
-			d, err := g.Bulk(ctx, nil, op, ids)
+			d, err := g.Bulk(ctx, nil, rbac.BulkOp{Operation: base}, ids)
 			if err != nil {
 				return err
 			}
@@ -81,7 +83,7 @@ func TestGateDecisions(t *testing.T) {
 func TestBulkSplitsByDecision(t *testing.T) {
 	g := rbacstore.NewGate(noReader{})
 	ids := []entity.RuntimeID{{Type: "domain", UUID: uuid.Must(uuid.NewV7())}, {Type: "domain", UUID: uuid.Must(uuid.NewV7())}}
-	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
+	op := rbac.BulkOp{Operation: rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}}
 
 	d, err := g.Bulk(ctxOf(rbac.User), nil, op, ids)
 	if err != nil || len(d.Allowed) != 0 || len(d.Denied) != 2 {
@@ -101,7 +103,7 @@ func TestBulkKeepsOrderAndDuplicates(t *testing.T) {
 	a := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	b := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	ids := []entity.RuntimeID{b, a, b}
-	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}
+	op := rbac.BulkOp{Operation: rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead}}
 
 	d, err := g.Bulk(ctxOf(rbac.Superadmin), nil, op, ids)
 	if err != nil || !slices.Equal(d.Allowed, ids) || len(d.Denied) != 0 {
@@ -145,7 +147,7 @@ func TestRefusalCodeFollowsOperation(t *testing.T) {
 		{errcode.Purge, rbac.PermissionHardDelete},
 	}
 	for _, tt := range tests {
-		op := rbac.Operation{EntityType: "domain", Permission: tt.perm, ErrOperation: tt.code}
+		op := rbac.GlobalOp{Operation: rbac.Operation{EntityType: "domain", Permission: tt.perm, CodeOperation: tt.code}}
 		for name, ctx := range map[string]context.Context{"forbidden": ctxOf(rbac.User), "unauthorized": context.Background()} {
 			err := g.Global(ctx, op)
 			var e *errcode.Error
