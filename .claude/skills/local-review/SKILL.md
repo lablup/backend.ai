@@ -24,7 +24,7 @@ Review the work.
 | Include | How |
 |---|---|
 | Work context | Issue body, task instruction file, decisions made during the work |
-| Changed code | `git diff $(git merge-base origin/main HEAD)` (shows committed and uncommitted changes together) |
+| Changed code | `git diff $(git merge-base origin/v2 HEAD)` (shows committed and uncommitted changes together) |
 | New files not added to git | For each file in `git ls-files --others --exclude-standard`, `git diff --no-index /dev/null <file>` |
 
 - Do not include secrets: env files, tokens, keys, passwords, local config holding credentials
@@ -116,7 +116,7 @@ Do not check what lint, the type checker or the formatter catches.
 
 Tell a problem that existed before the change by comparing with the code before the change.
 
-- Read the code before the change with `git show $(git merge-base origin/main HEAD):<path>`
+- Read the code before the change with `git show $(git merge-base origin/v2 HEAD):<path>`
 - If the same input gave the same result before the change, it is follow-up work. If this change caused it or made it worse, it is a finding on an earlier axis
 - If you cannot tell, write it as new and add that you could not check the code before the change
 
