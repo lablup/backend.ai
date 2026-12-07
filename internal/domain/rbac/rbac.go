@@ -83,7 +83,7 @@ type (
 	GlobalOp struct{ Operation }
 	// ScopeOp is an operation within scopes.
 	ScopeOp struct{ Operation }
-	// RelationOp is an operation that relates two entities.
+	// RelationOp is an operation that relates entities: every entity it touches needs the bit.
 	RelationOp struct{ Operation }
 	// PublicOp is an operation open to every authenticated user.
 	PublicOp struct{ Operation }
