@@ -80,7 +80,7 @@ store 의 동작이 읽기 위치를 선언하고 기본값은 primary 입니다
 
 ![standby 지연과 장애의 처리](BEP-1094/failure.ko.svg)
 
-standby URL 은 선택 설정이고, 없는 설치는 모든 동작을 primary 에서 실행합니다. 지연은 api 가 한도 시간 전에 primary 에서 읽은 LSN 을 standby 가 재생했는지로 판정합니다.
+standby URL 은 선택 설정이고, 없는 설치는 모든 동작을 primary 에서 실행합니다. 지연은 primary 의 `pg_stat_replication.replay_lag` 로 판정하고, 이를 읽는 계정에 `pg_monitor` 권한이 필요합니다.
 
 | 상황 | 일반 조회 | 기간 통계, export |
 |---|---|---|

@@ -31,9 +31,12 @@ type Options struct {
 	// StandbyURL is the connection URL of the standby that serves the reads declared
 	// ReadStandby. Empty means no standby: every read runs on the primary.
 	StandbyURL string
-	// StandbyMaxLag is how long the standby may take to replay a position of the
-	// primary, and how old a replay position may be, before reads go to the primary.
-	// Zero means the default (5s).
+	// StandbyApplicationName is the application_name the standby connects to the primary
+	// with. The primary reports the replay lag of that connection in
+	// pg_stat_replication. Required with StandbyURL.
+	StandbyApplicationName string
+	// StandbyMaxLag is the replay lag of the standby, and the age of its replay position,
+	// over which reads go to the primary. Zero means the default (5s).
 	StandbyMaxLag time.Duration
 	// StandbyProbeInterval is how often the server reads the replay position of the
 	// standby. Zero means the default (1s). It must not exceed StandbyMaxLag.
@@ -45,6 +48,7 @@ type Config struct {
 	pool          *pgxpool.Config
 	listen        *pgx.ConnConfig
 	standby       *pgxpool.Config
+	standbyApp    string
 	standbyMaxLag time.Duration
 	probeInterval time.Duration
 }
@@ -76,6 +80,9 @@ func (o Options) Complete() (Config, error) {
 	if o.StandbyURL == "" {
 		return c, nil
 	}
+	if o.StandbyApplicationName == "" {
+		return Config{}, errors.New("postgres standby application name is required with a standby url")
+	}
 	if o.StandbyMaxLag < 0 || o.StandbyProbeInterval < 0 {
 		return Config{}, errors.New("postgres standby max lag and probe interval must not be negative")
 	}
@@ -94,6 +101,7 @@ func (o Options) Complete() (Config, error) {
 	}
 	standby.MaxConns = o.MaxConns
 	c.standby = standby
+	c.standbyApp = o.StandbyApplicationName
 	c.standbyMaxLag = o.StandbyMaxLag
 	c.probeInterval = o.StandbyProbeInterval
 	return c, nil

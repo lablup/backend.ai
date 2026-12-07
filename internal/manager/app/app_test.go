@@ -94,9 +94,10 @@ func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
 		Postgres: postgres.Options{
-			URL:                  unreachableURL,
-			StandbyURL:           unreachableURL,
-			StandbyProbeInterval: 10 * time.Millisecond,
+			URL:                    unreachableURL,
+			StandbyURL:             unreachableURL,
+			StandbyApplicationName: "standby-1",
+			StandbyProbeInterval:   10 * time.Millisecond,
 		},
 	}.Complete()
 	if err != nil {

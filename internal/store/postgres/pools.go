@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,8 +28,12 @@ const (
 )
 
 const (
-	primaryPositionQuery = `SELECT pg_current_wal_lsn()::text`
-	standbyReplayQuery   = `SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn()::text`
+	// primaryLagQuery counts the connections of the standby and reports their replay lag.
+	// The lag is NULL for a standby that caught up when there is no write, and for a role
+	// without pg_monitor.
+	primaryLagQuery    = `SELECT count(*), max(replay_lag) FROM pg_stat_replication WHERE application_name = $1`
+	monitorRoleQuery   = `SELECT pg_has_role(current_user, 'pg_monitor', 'MEMBER')`
+	standbyReplayQuery = `SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn()::text`
 )
 
 // Pools is the primary pool and the optional standby pool. Build it with OpenPools.
@@ -36,12 +41,14 @@ type Pools struct {
 	primary  *pgxpool.Pool
 	standby  *pgxpool.Pool
 	replay   *Replay
+	appName  string
 	interval time.Duration
 }
 
 // NewPools returns Pools over open pools. standby and replay are nil without a standby.
-func NewPools(primary, standby *pgxpool.Pool, replay *Replay) *Pools {
-	return &Pools{primary: primary, standby: standby, replay: replay, interval: defaultProbeInterval}
+// applicationName is the application_name of the connection of the standby to the primary.
+func NewPools(primary, standby *pgxpool.Pool, replay *Replay, applicationName string) *Pools {
+	return &Pools{primary: primary, standby: standby, replay: replay, appName: applicationName, interval: defaultProbeInterval}
 }
 
 // OpenPools opens the primary pool and, when the config has a standby URL, the standby
@@ -57,13 +64,13 @@ func OpenPools(ctx context.Context, c Config) (_ *Pools, err error) {
 		}
 	}()
 	if c.standby == nil {
-		return NewPools(primary, nil, nil), nil
+		return NewPools(primary, nil, nil, ""), nil
 	}
 	standby, err := pgxpool.NewWithConfig(ctx, c.standby.Copy())
 	if err != nil {
 		return nil, fmt.Errorf("open postgres standby pool: %w", err)
 	}
-	p := NewPools(primary, standby, NewReplay(c.standbyMaxLag, nil))
+	p := NewPools(primary, standby, NewReplay(c.standbyMaxLag, nil), c.standbyApp)
 	p.interval = c.probeInterval
 	return p, nil
 }
@@ -106,17 +113,41 @@ func (p *Pools) Close() {
 	}
 }
 
-// Probe reads the write position of the primary and then the replay position of the
-// standby, and records them. When the standby cannot be read, or is not in recovery (it
-// was promoted), the recorded position is discarded and the error is returned. It does
-// nothing without a standby.
+// CheckPrimaryRole fails when a standby is configured and the role of the primary pool
+// is not a member of pg_monitor: without it PostgreSQL reports no replay lag, which reads
+// as no lag. An unreachable primary is logged and not an error, since the server starts
+// without a database too.
+func (p *Pools) CheckPrimaryRole(ctx context.Context) error {
+	if p.standby == nil {
+		return nil
+	}
+	var member bool
+	if err := p.primary.QueryRow(ctx, monitorRoleQuery).Scan(&member); err != nil {
+		slog.WarnContext(ctx, "check the pg_monitor membership failed", "error", err)
+		return nil
+	}
+	if !member {
+		return errors.New("the primary role is not a member of pg_monitor, which the standby replay lag needs")
+	}
+	return nil
+}
+
+// Probe reads the replay lag of the standby from the primary and then the replay
+// position of the standby, and records them. When the standby is not connected to the
+// primary, cannot be read, or is not in recovery (it was promoted), the record is
+// discarded and the error is returned. It does nothing without a standby.
 func (p *Pools) Probe(ctx context.Context) error {
 	if p.standby == nil {
 		return nil
 	}
-	var primaryText string
-	if err := p.primary.QueryRow(ctx, primaryPositionQuery).Scan(&primaryText); err != nil {
-		return fmt.Errorf("read the primary write position: %w", err)
+	var connections int64
+	var lag pgtype.Interval
+	if err := p.primary.QueryRow(ctx, primaryLagQuery, p.appName).Scan(&connections, &lag); err != nil {
+		return fmt.Errorf("read the standby replay lag: %w", err)
+	}
+	if connections == 0 {
+		p.replay.Invalidate()
+		return fmt.Errorf("the standby %q is not connected to the primary", p.appName)
 	}
 	var inRecovery bool
 	var replayText *string
@@ -128,17 +159,21 @@ func (p *Pools) Probe(ctx context.Context) error {
 		p.replay.Invalidate()
 		return errors.New("the standby is not in recovery")
 	}
-	primary, err := ParseLSN(primaryText)
-	if err != nil {
-		return err
-	}
 	replayed, err := ParseLSN(*replayText)
 	if err != nil {
 		p.replay.Invalidate()
 		return err
 	}
-	p.replay.Observe(primary, replayed)
+	p.replay.Observe(replayed, intervalDuration(lag))
 	return nil
+}
+
+// intervalDuration converts the replay lag, which has only microseconds. A NULL is zero.
+func intervalDuration(i pgtype.Interval) time.Duration {
+	if !i.Valid {
+		return 0
+	}
+	return time.Duration(i.Microseconds) * time.Microsecond
 }
 
 // Watch probes the standby every interval until ctx ends. It logs a failure once until

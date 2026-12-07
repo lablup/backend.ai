@@ -1,9 +1,14 @@
 package postgres_test
 
 import (
+	"context"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -13,6 +18,7 @@ import (
 const (
 	unreachable = "postgres://u:p@127.0.0.1:1/db"
 	maxLag      = 5 * time.Second
+	appName     = "standby-1"
 )
 
 type clock struct{ now time.Time }
@@ -44,12 +50,14 @@ func TestOptionsCompleteStandby(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "no standby", opts: postgres.Options{URL: url}},
-		{name: "standby with defaults", opts: postgres.Options{URL: url, StandbyURL: standby}},
-		{name: "standby with limits", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyMaxLag: 3 * time.Second, StandbyProbeInterval: 500 * time.Millisecond}},
-		{name: "invalid standby url", opts: postgres.Options{URL: url, StandbyURL: "postgres://u@localhost:notaport/db"}, wantErr: true},
-		{name: "negative max lag", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyMaxLag: -time.Second}, wantErr: true},
-		{name: "interval over max lag", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyMaxLag: time.Second, StandbyProbeInterval: 2 * time.Second}, wantErr: true},
-		{name: "short max lag lowers the default interval", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyMaxLag: 500 * time.Millisecond}},
+		{name: "standby with defaults", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyApplicationName: appName}},
+		{name: "standby with limits", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyApplicationName: appName, StandbyMaxLag: 3 * time.Second, StandbyProbeInterval: 500 * time.Millisecond}},
+		{name: "invalid standby url", opts: postgres.Options{URL: url, StandbyURL: "postgres://u@localhost:notaport/db", StandbyApplicationName: appName}, wantErr: true},
+		{name: "standby without an application name", opts: postgres.Options{URL: url, StandbyURL: standby}, wantErr: true},
+		{name: "application name without a standby", opts: postgres.Options{URL: url, StandbyApplicationName: appName}},
+		{name: "negative max lag", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyApplicationName: appName, StandbyMaxLag: -time.Second}, wantErr: true},
+		{name: "interval over max lag", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyApplicationName: appName, StandbyMaxLag: time.Second, StandbyProbeInterval: 2 * time.Second}, wantErr: true},
+		{name: "short max lag lowers the default interval", opts: postgres.Options{URL: url, StandbyURL: standby, StandbyApplicationName: appName, StandbyMaxLag: 500 * time.Millisecond}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,7 +94,7 @@ func TestOpenPoolsWithoutStandby(t *testing.T) {
 }
 
 func TestOpenPoolsWithStandbyIsLazy(t *testing.T) {
-	cfg, err := postgres.Options{URL: unreachable, StandbyURL: unreachable}.Complete()
+	cfg, err := postgres.Options{URL: unreachable, StandbyURL: unreachable, StandbyApplicationName: appName}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,37 +125,37 @@ func TestPick(t *testing.T) {
 		{
 			name:   "an undeclared target is the primary",
 			target: postgres.ReadTarget(0),
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 300) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 0) },
 			want:   primary,
 		},
 		{
 			name:   "primary declared",
 			target: postgres.ReadPrimary,
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 300) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 0) },
 			want:   primary,
 		},
 		{
 			name:   "both positions replayed",
 			target: postgres.ReadStandby,
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 300) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 0) },
 			want:   standby,
 		},
 		{
 			name:   "replayed exactly the positions",
 			target: postgres.ReadStandby,
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(200, 200) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(200, 0) },
 			want:   standby,
 		},
 		{
 			name:   "user position not replayed",
 			target: postgres.ReadStandby,
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 99) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(99, 0) },
 			want:   primary,
 		},
 		{
 			name:   "permission position not replayed",
 			target: postgres.ReadStandby,
-			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 199) },
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(199, 0) },
 			want:   primary,
 		},
 		{
@@ -160,7 +168,7 @@ func TestPick(t *testing.T) {
 			name:   "stale replay position",
 			target: postgres.ReadStandby,
 			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(300, 300)
+				r.Observe(300, 0)
 				c.advance(maxLag + time.Millisecond)
 			},
 			want: primary,
@@ -169,7 +177,7 @@ func TestPick(t *testing.T) {
 			name:   "replay position at the limit is fresh",
 			target: postgres.ReadStandby,
 			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(300, 300)
+				r.Observe(300, 0)
 				c.advance(maxLag)
 			},
 			want: standby,
@@ -178,42 +186,53 @@ func TestPick(t *testing.T) {
 			name:   "discarded replay position",
 			target: postgres.ReadStandby,
 			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(300, 300)
+				r.Observe(300, 0)
 				r.Invalidate()
 			},
 			want: primary,
 		},
 		{
-			name:   "lag over the limit",
+			name:   "no replay lag",
 			target: postgres.ReadStandby,
-			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(500, 300)
-				c.advance(maxLag + time.Millisecond)
-				r.Observe(600, 300)
-			},
-			want: primary,
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, 0) },
+			want:   standby,
 		},
 		{
-			name:   "lag within the limit",
+			name:   "replay lag under the limit",
 			target: postgres.ReadStandby,
-			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(500, 300)
-				c.advance(maxLag - time.Second)
-				r.Observe(600, 300)
-			},
-			want: standby,
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, maxLag-time.Millisecond) },
+			want:   standby,
+		},
+		{
+			name:   "replay lag at the limit",
+			target: postgres.ReadStandby,
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, maxLag) },
+			want:   standby,
+		},
+		{
+			name:   "replay lag over the limit",
+			target: postgres.ReadStandby,
+			setup:  func(r *postgres.Replay, c *clock) { r.Observe(300, maxLag+time.Millisecond) },
+			want:   primary,
 		},
 		{
 			name:   "caught up after a lag",
 			target: postgres.ReadStandby,
 			setup: func(r *postgres.Replay, c *clock) {
-				r.Observe(500, 300)
-				c.advance(maxLag + time.Millisecond)
-				r.Observe(600, 300)
+				r.Observe(300, 2*maxLag)
 				c.advance(time.Second)
-				r.Observe(700, 600)
+				r.Observe(400, 0)
 			},
 			want: standby,
+		},
+		{
+			name:   "discarded after a record",
+			target: postgres.ReadStandby,
+			setup: func(r *postgres.Replay, c *clock) {
+				r.Observe(300, 0)
+				r.Invalidate()
+			},
+			want: primary,
 		},
 	}
 	for _, tt := range tests {
@@ -221,7 +240,7 @@ func TestPick(t *testing.T) {
 			c := &clock{now: time.Unix(1000, 0)}
 			replay := postgres.NewReplay(maxLag, c.Now)
 			tt.setup(replay, c)
-			pools := postgres.NewPools(primary, standby, replay)
+			pools := postgres.NewPools(primary, standby, replay, appName)
 			if got := pools.Pick(tt.target, need); got != tt.want {
 				t.Errorf("Pick() chose the wrong pool, want primary=%v", tt.want == primary)
 			}
@@ -248,8 +267,8 @@ func TestPickPermissionOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &clock{now: time.Unix(1000, 0)}
 			replay := postgres.NewReplay(maxLag, c.Now)
-			replay.Observe(tt.replayed, tt.replayed)
-			pools := postgres.NewPools(primary, standby, replay)
+			replay.Observe(tt.replayed, 0)
+			pools := postgres.NewPools(primary, standby, replay, appName)
 			if got := pools.Pick(tt.target, need); got != tt.want {
 				t.Errorf("Pick() chose the wrong pool, want primary=%v", tt.want == primary)
 			}
@@ -259,7 +278,7 @@ func TestPickPermissionOnly(t *testing.T) {
 
 func TestPickPermissionOnlyWithoutAStandby(t *testing.T) {
 	primary := lazyPool(t, unreachable)
-	pools := postgres.NewPools(primary, nil, nil)
+	pools := postgres.NewPools(primary, nil, nil, "")
 	if got := pools.Pick(postgres.ReadStandbyPermissionOnly, postgres.Positions{}); got != primary {
 		t.Error("without a standby the primary is used")
 	}
@@ -270,8 +289,8 @@ func TestProbeStandbyUnreachable(t *testing.T) {
 	standby := lazyPool(t, unreachable)
 	c := &clock{now: time.Unix(1000, 0)}
 	replay := postgres.NewReplay(maxLag, c.Now)
-	replay.Observe(300, 300)
-	pools := postgres.NewPools(primary, standby, replay)
+	replay.Observe(300, 0)
+	pools := postgres.NewPools(primary, standby, replay, appName)
 
 	if err := pools.Probe(t.Context()); err == nil {
 		t.Fatal("Probe() error = nil, want an error")
@@ -281,19 +300,93 @@ func TestProbeStandbyUnreachable(t *testing.T) {
 	}
 }
 
-func TestProbeDiscardsAPromotedStandby(t *testing.T) {
+func TestProbeDiscardsAStandbyNotConnectedToThePrimary(t *testing.T) {
 	primary := dbtest.New(t)
 	c := &clock{now: time.Unix(1000, 0)}
 	replay := postgres.NewReplay(maxLag, c.Now)
-	replay.Observe(300, 300)
-	// A server that is not in recovery stands for a promoted standby.
-	pools := postgres.NewPools(primary, primary, replay)
+	replay.Observe(300, 0)
+	// pg_stat_replication of this server has no row of the application name.
+	pools := postgres.NewPools(primary, primary, replay, appName)
 
 	if err := pools.Probe(t.Context()); err == nil {
-		t.Fatal("Probe() error = nil, want an error for a server not in recovery")
+		t.Fatal("Probe() error = nil, want an error for a standby that is not connected")
 	}
 	if got := pools.Pick(postgres.ReadStandby, postgres.Positions{}); got != primary {
-		t.Error("a promoted standby must not be used until it is read again")
+		t.Error("a standby that is not connected must not be used")
+	}
+}
+
+func TestCheckPrimaryRole(t *testing.T) {
+	admin := dbtest.New(t)
+	ctx := t.Context()
+	standby := lazyPool(t, unreachable)
+	id := strings.ReplaceAll(uuid.Must(uuid.NewV7()).String(), "-", "")
+	role := "mon_" + id[len(id)-12:]
+
+	u, err := url.Parse(dbtest.URL(t, admin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "pw")
+	asRole := func() *pgxpool.Pool { return lazyPool(t, u.String()) }
+
+	if _, err := admin.Exec(ctx, "CREATE ROLE "+role+" LOGIN PASSWORD 'pw'"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = admin.Exec(context.WithoutCancel(ctx), "DROP ROLE "+role) })
+
+	without := postgres.NewPools(asRole(), standby, postgres.NewReplay(maxLag, nil), appName)
+	if err := without.CheckPrimaryRole(ctx); err == nil {
+		t.Error("CheckPrimaryRole() without pg_monitor = nil, want an error")
+	}
+
+	if _, err := admin.Exec(ctx, "GRANT pg_monitor TO "+role); err != nil {
+		t.Fatal(err)
+	}
+	with := postgres.NewPools(asRole(), standby, postgres.NewReplay(maxLag, nil), appName)
+	if err := with.CheckPrimaryRole(ctx); err != nil {
+		t.Errorf("CheckPrimaryRole() with pg_monitor = %v, want nil", err)
+	}
+}
+
+func TestCheckPrimaryRoleWithoutAStandby(t *testing.T) {
+	primary := lazyPool(t, unreachable)
+	if err := postgres.NewPools(primary, nil, nil, "").CheckPrimaryRole(t.Context()); err != nil {
+		t.Errorf("CheckPrimaryRole() without a standby = %v, want nil", err)
+	}
+}
+
+func TestCheckPrimaryRoleUnreachablePrimaryIsNotAnError(t *testing.T) {
+	primary := lazyPool(t, unreachable)
+	standby := lazyPool(t, unreachable)
+	pools := postgres.NewPools(primary, standby, postgres.NewReplay(maxLag, nil), appName)
+	if err := pools.CheckPrimaryRole(t.Context()); err != nil {
+		t.Errorf("CheckPrimaryRole() = %v, want nil for an unreachable primary", err)
+	}
+}
+
+func TestIntervalDuration(t *testing.T) {
+	ctx := t.Context()
+	pool := dbtest.New(t)
+	tests := []struct {
+		query string
+		want  time.Duration
+	}{
+		{`SELECT NULL::interval`, 0},
+		{`SELECT interval '0'`, 0},
+		{`SELECT interval '1.5 seconds'`, 1500 * time.Millisecond},
+		{`SELECT interval '00:00:07.000250'`, 7*time.Second + 250*time.Microsecond},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			var i pgtype.Interval
+			if err := pool.QueryRow(ctx, tt.query).Scan(&i); err != nil {
+				t.Fatal(err)
+			}
+			if got := postgres.IntervalDuration(i); got != tt.want {
+				t.Errorf("IntervalDuration() = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -302,7 +395,7 @@ func TestProbePrimaryUnreachable(t *testing.T) {
 	standby := lazyPool(t, unreachable)
 	c := &clock{now: time.Unix(1000, 0)}
 	replay := postgres.NewReplay(maxLag, c.Now)
-	pools := postgres.NewPools(primary, standby, replay)
+	pools := postgres.NewPools(primary, standby, replay, appName)
 	if err := pools.Probe(t.Context()); err == nil {
 		t.Fatal("Probe() error = nil, want an error")
 	}
