@@ -229,6 +229,42 @@ func TestPick(t *testing.T) {
 	}
 }
 
+func TestPickPermissionOnly(t *testing.T) {
+	primary := lazyPool(t, unreachable)
+	standby := lazyPool(t, unreachable)
+	need := postgres.Positions{User: 400, Permission: 200}
+	tests := []struct {
+		name     string
+		target   postgres.ReadTarget
+		replayed postgres.LSN
+		want     *pgxpool.Pool
+	}{
+		{"user position not replayed, permission replayed", postgres.ReadStandbyPermissionOnly, 250, standby},
+		{"permission position not replayed", postgres.ReadStandbyPermissionOnly, 199, primary},
+		{"both replayed", postgres.ReadStandbyPermissionOnly, 500, standby},
+		{"ReadStandby still needs the user position", postgres.ReadStandby, 250, primary},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &clock{now: time.Unix(1000, 0)}
+			replay := postgres.NewReplay(maxLag, c.Now)
+			replay.Observe(tt.replayed, tt.replayed)
+			pools := postgres.NewPools(primary, standby, replay)
+			if got := pools.Pick(tt.target, need); got != tt.want {
+				t.Errorf("Pick() chose the wrong pool, want primary=%v", tt.want == primary)
+			}
+		})
+	}
+}
+
+func TestPickPermissionOnlyWithoutAStandby(t *testing.T) {
+	primary := lazyPool(t, unreachable)
+	pools := postgres.NewPools(primary, nil, nil)
+	if got := pools.Pick(postgres.ReadStandbyPermissionOnly, postgres.Positions{}); got != primary {
+		t.Error("without a standby the primary is used")
+	}
+}
+
 func TestProbeStandbyUnreachable(t *testing.T) {
 	primary := dbtest.New(t)
 	standby := lazyPool(t, unreachable)

@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/writepos/internal/sqlgen"
 )
 
 func newUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
@@ -33,6 +34,23 @@ func newUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
 	return entity.NewID[entity.UserKind](id)
 }
 
+func readPositions(t *testing.T, pool *pgxpool.Pool, user entity.UserID) postgres.Positions {
+	t.Helper()
+	row, err := sqlgen.New().GetWritePositions(t.Context(), pool, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := postgres.ParseLSN(row.UserLsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := postgres.ParseLSN(row.PermissionLsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return postgres.Positions{User: u, Permission: p}
+}
+
 func TestRecordUserWritesOnlyAGreaterPosition(t *testing.T) {
 	pool := dbtest.New(t)
 	w := writepos.New()
@@ -54,10 +72,7 @@ func TestRecordUserWritesOnlyAGreaterPosition(t *testing.T) {
 		if err := w.RecordUser(ctx, pool, user, s.lsn); err != nil {
 			t.Fatalf("%s: %v", s.name, err)
 		}
-		got, err := w.Read(ctx, pool, user)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := readPositions(t, pool, user)
 		if got.User != s.want {
 			t.Errorf("%s: user position = %d, want %d", s.name, got.User, s.want)
 		}
@@ -84,29 +99,22 @@ func TestRecordPermissionWritesOnlyAGreaterPosition(t *testing.T) {
 		if err := w.RecordPermission(ctx, pool, s.lsn); err != nil {
 			t.Fatalf("%s: %v", s.name, err)
 		}
-		got, err := w.Read(ctx, pool, user)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := readPositions(t, pool, user)
 		if got.Permission != s.want {
 			t.Errorf("%s: permission position = %d, want %d", s.name, got.Permission, s.want)
 		}
 	}
 }
 
-func TestReadReturnsBothPositions(t *testing.T) {
+func TestPositionsPerUser(t *testing.T) {
 	pool := dbtest.New(t)
 	w := writepos.New()
 	alice := newUser(t, pool, "alice")
 	bob := newUser(t, pool, "bob")
 	ctx := t.Context()
 
-	got, err := w.Read(ctx, pool, alice)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != (postgres.Positions{}) {
-		t.Errorf("Read() of a user without a row = %+v, want both 0", got)
+	if got := readPositions(t, pool, alice); got != (postgres.Positions{}) {
+		t.Errorf("positions of a user without a row = %+v, want both 0", got)
 	}
 
 	if err := w.RecordUser(ctx, pool, alice, 111); err != nil {
@@ -122,17 +130,14 @@ func TestReadReturnsBothPositions(t *testing.T) {
 		alice: {User: 111, Permission: 333},
 		bob:   {User: 222, Permission: 333},
 	} {
-		got, err := w.Read(ctx, pool, user)
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := readPositions(t, pool, user)
 		if got != want {
-			t.Errorf("Read(%s) = %+v, want %+v", user, got, want)
+			t.Errorf("positions of %s = %+v, want %+v", user, got, want)
 		}
 	}
 }
 
-func TestAfterCommitRecordsTheCurrentPosition(t *testing.T) {
+func TestRecordRecordsTheCurrentPosition(t *testing.T) {
 	pool := dbtest.New(t)
 	w := writepos.New()
 	user := newUser(t, pool, "alice")
@@ -146,11 +151,8 @@ func TestAfterCommitRecordsTheCurrentPosition(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w.AfterCommit(ctx, pool, writepos.Written{User: user})
-	got, err := w.Read(ctx, pool, user)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w.Record(ctx, pool, writepos.Written{User: user})
+	got := readPositions(t, pool, user)
 	if got.User <= before {
 		t.Errorf("user position = %s, want a position after %s", got.User, before)
 	}
@@ -158,25 +160,22 @@ func TestAfterCommitRecordsTheCurrentPosition(t *testing.T) {
 		t.Errorf("permission position = %s, want 0 for a write that is not a permission change", got.Permission)
 	}
 
-	w.AfterCommit(ctx, pool, writepos.Written{Permission: true})
-	got, err = w.Read(ctx, pool, user)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w.Record(ctx, pool, writepos.Written{Permission: true})
+	got = readPositions(t, pool, user)
 	if got.Permission < before {
 		t.Errorf("permission position = %s, want at least %s", got.Permission, before)
 	}
 }
 
-func TestAfterCommitFailureDoesNotPanic(t *testing.T) {
+func TestRecordFailureDoesNotPanic(t *testing.T) {
 	pool := dbtest.New(t)
 	w := writepos.New()
 	missing := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	w.AfterCommit(t.Context(), pool, writepos.Written{User: missing, Permission: true})
-	w.AfterCommit(t.Context(), pool, writepos.Written{})
+	w.Record(t.Context(), pool, writepos.Written{User: missing, Permission: true})
+	w.Record(t.Context(), pool, writepos.Written{})
 
 	defer pool.Close()
-	w.AfterCommit(t.Context(), pool, writepos.Written{User: missing})
+	w.Record(t.Context(), pool, writepos.Written{User: missing})
 }
 
 func TestUserPositionIsRemovedWithTheUser(t *testing.T) {

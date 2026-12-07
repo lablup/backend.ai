@@ -20,6 +20,10 @@ const (
 	// ReadStandby reads from the standby when it replayed the positions the read has to
 	// see, and from the primary otherwise.
 	ReadStandby
+	// ReadStandbyPermissionOnly is ReadStandby for a read that does not need the writes
+	// of the requesting user: it checks the permission position only. The permission
+	// decision runs in the standby transaction, so that position is always checked.
+	ReadStandbyPermissionOnly
 )
 
 const (
@@ -73,9 +77,22 @@ func (p *Pools) HasStandby() bool { return p.standby != nil }
 
 // Pick returns the pool a read declared as target runs on. It is the standby only when
 // the target is ReadStandby and the standby replayed both positions of need without
-// lagging; any other case is the primary.
+// lagging, or the target is ReadStandbyPermissionOnly and it replayed the permission
+// position; any other case is the primary.
 func (p *Pools) Pick(target ReadTarget, need Positions) *pgxpool.Pool {
-	if target != ReadStandby || p.standby == nil || !p.replay.Covers(need) {
+	if p.standby == nil {
+		return p.primary
+	}
+	switch target {
+	case ReadStandby:
+	case ReadStandbyPermissionOnly:
+		need.User = 0
+	case ReadPrimary:
+		return p.primary
+	default:
+		return p.primary
+	}
+	if !p.replay.Covers(need) {
 		return p.primary
 	}
 	return p.standby
