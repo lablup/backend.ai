@@ -239,6 +239,12 @@ def _reject_disabled_signup(request: web.Request, path: str | None) -> None:
         raise SignupDisabledError()
 
 
+def _innermost_cause(error: BaseException) -> BaseException:
+    while error.__cause__ is not None:
+        error = error.__cause__
+    return error
+
+
 async def _send_upstream(
     send: Callable[[AcquiredEndpoint], Awaitable[web.StreamResponse]],
     *,
@@ -338,33 +344,40 @@ async def _run_proxy_request(
                     continue
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
-                    await frontend_resp.prepare(frontend_rqst)
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     try:
-                        while True:
-                            chunk = await backend_resp.read(CHUNK_SIZE)
-                            if not chunk:
-                                break
-                            await frontend_resp.write(chunk)
-                    finally:
-                        await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                        await frontend_resp.prepare(frontend_rqst)
+                        try:
+                            while True:
+                                chunk = await backend_resp.read(CHUNK_SIZE)
+                                if not chunk:
+                                    break
+                                await frontend_resp.write(chunk)
+                        finally:
+                            await frontend_resp.write_eof()
+                    except ConnectionResetError as e:
+                        # Not raised, so the endpoint pool does not count a client disconnect.
+                        if is_client_disconnect(frontend_rqst, e):
+                            return client_closed_response()
+                        raise
+                    return frontend_resp
+            except BackendClientError as e:
+                # The client left while its request body was being forwarded. Not raised, so the
+                # endpoint pool does not count it.
+                if is_client_disconnect(frontend_rqst, _innermost_cause(e)):
+                    return client_closed_response()
+                raise
 
     try:
         return await _send_upstream(
@@ -573,33 +586,40 @@ async def web_plugin_handler(
             for key in HTTP_HEADERS_TO_FORWARD:
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
-                    await frontend_resp.prepare(frontend_rqst)
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     try:
-                        while True:
-                            chunk = await backend_resp.read(CHUNK_SIZE)
-                            if not chunk:
-                                break
-                            await frontend_resp.write(chunk)
-                    finally:
-                        await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                        await frontend_resp.prepare(frontend_rqst)
+                        try:
+                            while True:
+                                chunk = await backend_resp.read(CHUNK_SIZE)
+                                if not chunk:
+                                    break
+                                await frontend_resp.write(chunk)
+                        finally:
+                            await frontend_resp.write_eof()
+                    except ConnectionResetError as e:
+                        # Not raised, so the endpoint pool does not count a client disconnect.
+                        if is_client_disconnect(frontend_rqst, e):
+                            return client_closed_response()
+                        raise
+                    return frontend_resp
+            except BackendClientError as e:
+                # The client left while its request body was being forwarded. Not raised, so the
+                # endpoint pool does not count it.
+                if is_client_disconnect(frontend_rqst, _innermost_cause(e)):
+                    return client_closed_response()
+                raise
 
     try:
         content: RequestContent = None
