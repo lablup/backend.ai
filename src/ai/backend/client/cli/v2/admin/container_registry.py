@@ -6,6 +6,7 @@ import asyncio
 import uuid
 
 import click
+from pydantic import ValidationError
 
 from ai.backend.client.cli.v2.helpers import (
     create_v2_registry,
@@ -13,6 +14,7 @@ from ai.backend.client.cli.v2.helpers import (
     parse_order_options,
     print_result,
 )
+from ai.backend.common.errors.container_registry import InvalidContainerRegistryURL
 
 
 @click.group()
@@ -132,12 +134,18 @@ def create(body: str) -> None:
         click.echo(f"Invalid JSON: {e}", err=True)
         sys.exit(1)
 
+    try:
+        request = CreateContainerRegistryInput(**data)
+    except InvalidContainerRegistryURL as e:
+        raise click.BadParameter(str(e), param_hint="BODY") from e
+    except ValidationError as e:
+        error = e.errors()[0]
+        raise click.BadParameter(f"{error['loc'][0]}: {error['msg']}", param_hint="BODY") from e
+
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
-            result = await registry.container_registry.admin_create(
-                CreateContainerRegistryInput(**data)
-            )
+            result = await registry.container_registry.admin_create(request)
             print_result(result)
         finally:
             await registry.close()
@@ -165,12 +173,18 @@ def update(body: str) -> None:
         click.echo(f"Invalid JSON: {e}", err=True)
         sys.exit(1)
 
+    try:
+        request = UpdateContainerRegistryInput(**data)
+    except InvalidContainerRegistryURL as e:
+        raise click.BadParameter(str(e), param_hint="BODY") from e
+    except ValidationError as e:
+        error = e.errors()[0]
+        raise click.BadParameter(f"{error['loc'][0]}: {error['msg']}", param_hint="BODY") from e
+
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
-            result = await registry.container_registry.admin_update(
-                UpdateContainerRegistryInput(**data)
-            )
+            result = await registry.container_registry.admin_update(request)
             print_result(result)
         finally:
             await registry.close()
