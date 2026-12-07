@@ -8,13 +8,13 @@ import (
 )
 
 func (w *Recorder) RecordUser(ctx context.Context, db DB, user entity.UserID, lsn postgres.LSN) error {
-	return w.recordUser(ctx, db, user, lsn)
+	return w.upsertUserWritePosition(ctx, db, user, lsn)
 }
 
 func (w *Recorder) RecordPermission(ctx context.Context, db DB, lsn postgres.LSN) error {
-	return w.recordPermission(ctx, db, lsn)
+	return w.updatePermissionWritePosition(ctx, db, lsn)
 }
 
 func (w *Recorder) Current(ctx context.Context, db DB) (postgres.LSN, error) {
-	return w.current(ctx, db)
+	return w.currentWriteLSN(ctx, db)
 }

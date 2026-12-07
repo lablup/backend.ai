@@ -33,13 +33,13 @@ func NewReader() *Reader { return &Reader{q: sqlgen.New()} }
 // Owned returns the bits the principal holds on each entity of ids that has a node and
 // grants a bit. An entity absent from the map holds none.
 func (r *Reader) Owned(ctx context.Context, tx pgx.Tx, p rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	return r.granted(ctx, tx, p, grantQuery{ids: ids})
+	return r.selectGrantedBits(ctx, tx, p, grantQuery{ids: ids})
 }
 
 // Governed returns the bits the principal holds on entities of q.Type within each scope
 // of q.Scopes that has a node and grants a bit. A scope absent from the map holds none.
 func (r *Reader) Governed(ctx context.Context, tx pgx.Tx, p rbac.Principal, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return r.granted(ctx, tx, p, grantQuery{ids: q.Scopes, subject: pgtype.Text{String: string(q.Type), Valid: true}})
+	return r.selectGrantedBits(ctx, tx, p, grantQuery{ids: q.Scopes, subject: pgtype.Text{String: string(q.Type), Valid: true}})
 }
 
 // grantQuery is the ids to read and the subject type; an invalid subject is the type of each id.
@@ -48,7 +48,7 @@ type grantQuery struct {
 	subject pgtype.Text
 }
 
-func (r *Reader) granted(ctx context.Context, tx pgx.Tx, p rbac.Principal, gq grantQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r *Reader) selectGrantedBits(ctx context.Context, tx pgx.Tx, p rbac.Principal, gq grantQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	ids := gq.ids
 	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
 	if len(ids) == 0 {

@@ -29,9 +29,9 @@ type Written struct {
 	Permission bool
 }
 
-// current reads the write position of the primary. Call it on the primary after the
+// currentWriteLSN reads the write position of the primary. Call it on the primary after the
 // commit: the position is not before the commit of the write.
-func (w *Recorder) current(ctx context.Context, db DB) (postgres.LSN, error) {
+func (w *Recorder) currentWriteLSN(ctx context.Context, db DB) (postgres.LSN, error) {
 	text, err := w.q.CurrentWriteLSN(ctx, db)
 	if err != nil {
 		return 0, fmt.Errorf("read the write position: %w", err)
@@ -39,8 +39,8 @@ func (w *Recorder) current(ctx context.Context, db DB) (postgres.LSN, error) {
 	return postgres.ParseLSN(text)
 }
 
-// recordUser sets the position of user to lsn when lsn is greater than the stored one.
-func (w *Recorder) recordUser(ctx context.Context, db DB, user entity.UserID, lsn postgres.LSN) error {
+// upsertUserWritePosition sets the position of user to lsn when lsn is greater than the stored one.
+func (w *Recorder) upsertUserWritePosition(ctx context.Context, db DB, user entity.UserID, lsn postgres.LSN) error {
 	_, err := w.q.UpsertUserWritePosition(ctx, db, sqlgen.UpsertUserWritePositionParams{UserID: user, Lsn: lsn.String()})
 	if err != nil {
 		return fmt.Errorf("record the write position of user %s: %w", user, err)
@@ -48,9 +48,9 @@ func (w *Recorder) recordUser(ctx context.Context, db DB, user entity.UserID, ls
 	return nil
 }
 
-// recordPermission sets the permission position to lsn when lsn is greater than the
+// updatePermissionWritePosition sets the permission position to lsn when lsn is greater than the
 // stored one.
-func (w *Recorder) recordPermission(ctx context.Context, db DB, lsn postgres.LSN) error {
+func (w *Recorder) updatePermissionWritePosition(ctx context.Context, db DB, lsn postgres.LSN) error {
 	if _, err := w.q.UpdatePermissionWritePosition(ctx, db, lsn.String()); err != nil {
 		return fmt.Errorf("record the permission write position: %w", err)
 	}
@@ -64,18 +64,18 @@ func (w *Recorder) Record(ctx context.Context, db DB, written Written) {
 	if written.User.IsZero() && !written.Permission {
 		return
 	}
-	lsn, err := w.current(ctx, db)
+	lsn, err := w.currentWriteLSN(ctx, db)
 	if err != nil {
 		slog.ErrorContext(ctx, "record the write position failed", "error", err)
 		return
 	}
 	if !written.User.IsZero() {
-		if err := w.recordUser(ctx, db, written.User, lsn); err != nil {
+		if err := w.upsertUserWritePosition(ctx, db, written.User, lsn); err != nil {
 			slog.ErrorContext(ctx, "record the write position failed", "error", err)
 		}
 	}
 	if written.Permission {
-		if err := w.recordPermission(ctx, db, lsn); err != nil {
+		if err := w.updatePermissionWritePosition(ctx, db, lsn); err != nil {
 			slog.ErrorContext(ctx, "record the write position failed", "error", err)
 		}
 	}

@@ -13,15 +13,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-const selectGlobalEntityID = `-- name: SelectGlobalEntityID :one
+const loadGlobalID = `-- name: LoadGlobalID :one
 SELECT ge.id::uuid AS id
 FROM global_entities AS ge
 JOIN virtual_entities AS n ON n.entity_type = 'global' AND n.entity_id = ge.id
 WHERE ge.name = 'global'
 `
 
-func (q *Queries) SelectGlobalEntityID(ctx context.Context, db DBTX) (uuid.UUID, error) {
-	row := db.QueryRow(ctx, selectGlobalEntityID)
+func (q *Queries) LoadGlobalID(ctx context.Context, db DBTX) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, loadGlobalID)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

@@ -17,7 +17,7 @@ const GlobalType entity.Type = "global"
 // has a node. A missing row or node is an error, so the manager does not start without
 // them; the 0005 migration creates both.
 func LoadGlobalID(ctx context.Context, db sqlgen.DBTX) (entity.RuntimeID, error) {
-	id, found, err := postgres.Optional(sqlgen.New().SelectGlobalEntityID(ctx, db))
+	id, found, err := postgres.Optional(sqlgen.New().LoadGlobalID(ctx, db))
 	if err != nil {
 		return entity.RuntimeID{}, fmt.Errorf("read the global entity id: %w", err)
 	}

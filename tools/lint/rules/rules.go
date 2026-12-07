@@ -27,6 +27,7 @@ func All() []*analysis.Analyzer {
 		NameConversion(),
 		AnyUse(),
 		SiblingImport(),
+		StoreQuery(),
 	}
 }
 

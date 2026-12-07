@@ -38,7 +38,7 @@ type DesiredStateChange struct {
 // actor. The caller records a change that happened: a change that leaves the value as it
 // is has no row (BEP-1095).
 func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredStateChange) error {
-	p := sqlgen.InsertDesiredStateChangeParams{
+	p := sqlgen.RecordDesiredStateParams{
 		TargetType: string(r.Target.Type),
 		TargetID:   r.Target.UUID,
 		FromState:  pgtype.Text{String: string(r.From), Valid: true},
@@ -48,7 +48,7 @@ func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredSta
 		p.ActorType = pgtype.Text{String: actorUser, Valid: true}
 		p.ActorID = uuid.NullUUID{UUID: principal.UserID.UUID(), Valid: true}
 	}
-	if err := w.q.InsertDesiredStateChange(ctx, tx, p); err != nil {
+	if err := w.q.RecordDesiredState(ctx, tx, p); err != nil {
 		return postgres.TranslateError(
 			fmt.Errorf("record the desired_state change on %s %s: %w", r.Target.Type, r.Target.UUID, err), r.Target.Type, errcode.Update)
 	}

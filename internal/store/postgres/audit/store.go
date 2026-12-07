@@ -58,15 +58,19 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 	if len(scopes) == 0 {
 		return nil
 	}
+	if err := s.insertAuditLogScopes(ctx, tx, ids, scopes); err != nil {
+		return fmt.Errorf("record the audit scopes of %s: %w", e.Operation.ActionName, err)
+	}
+	return nil
+}
+
+func (s *Store) insertAuditLogScopes(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, scopes []entity.RuntimeID) error {
 	arg := sqlgen.InsertAuditLogScopesParams{LogIds: ids}
 	for _, scope := range scopes {
 		arg.ScopeTypes = append(arg.ScopeTypes, string(scope.Type))
 		arg.ScopeIds = append(arg.ScopeIds, scope.UUID)
 	}
-	if err := s.q.InsertAuditLogScopes(ctx, tx, arg); err != nil {
-		return fmt.Errorf("record the audit scopes of %s: %w", e.Operation.ActionName, err)
-	}
-	return nil
+	return s.q.InsertAuditLogScopes(ctx, tx, arg)
 }
 
 // common holds the columns every record of an entry shares.
@@ -86,23 +90,31 @@ type common struct {
 
 func (s *Store) insert(ctx context.Context, tx pgx.Tx, e Entry, c common) ([]uuid.UUID, error) {
 	if len(e.Targets) == 0 {
-		id, err := s.q.InsertUntargetedAuditLog(ctx, tx, sqlgen.InsertUntargetedAuditLogParams{
-			ActionKind:     c.kind,
-			EntityType:     untargetedType(e),
-			Operation:      c.operation,
-			ActionName:     c.action,
-			CreatedAt:      c.startedAt,
-			ActionID:       c.actionID,
-			RequestID:      c.requestID,
-			TriggeredBy:    c.actor.String(),
-			ActedAs:        c.actor,
-			Description:    c.description,
-			DurationMicros: c.micros,
-			ClientIp:       c.clientIP,
-			Status:         c.status,
-		})
-		return []uuid.UUID{id}, err
+		return s.insertUntargetedAuditLog(ctx, tx, e, c)
 	}
+	return s.insertAuditLogs(ctx, tx, e, c)
+}
+
+func (s *Store) insertUntargetedAuditLog(ctx context.Context, tx pgx.Tx, e Entry, c common) ([]uuid.UUID, error) {
+	id, err := s.q.InsertUntargetedAuditLog(ctx, tx, sqlgen.InsertUntargetedAuditLogParams{
+		ActionKind:     c.kind,
+		EntityType:     untargetedType(e),
+		Operation:      c.operation,
+		ActionName:     c.action,
+		CreatedAt:      c.startedAt,
+		ActionID:       c.actionID,
+		RequestID:      c.requestID,
+		TriggeredBy:    c.actor.String(),
+		ActedAs:        c.actor,
+		Description:    c.description,
+		DurationMicros: c.micros,
+		ClientIp:       c.clientIP,
+		Status:         c.status,
+	})
+	return []uuid.UUID{id}, err
+}
+
+func (s *Store) insertAuditLogs(ctx context.Context, tx pgx.Tx, e Entry, c common) ([]uuid.UUID, error) {
 	arg := sqlgen.InsertAuditLogsParams{
 		ActionKind:     c.kind,
 		Operation:      c.operation,

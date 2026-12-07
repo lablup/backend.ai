@@ -12,12 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const insertDesiredStateChange = `-- name: InsertDesiredStateChange :exec
+const recordDesiredState = `-- name: RecordDesiredState :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
 VALUES ($1, $2, 'request', $3, $4, $5, $6, 'success')
 `
 
-type InsertDesiredStateChangeParams struct {
+type RecordDesiredStateParams struct {
 	TargetType string
 	TargetID   uuid.UUID
 	FromState  pgtype.Text
@@ -26,8 +26,8 @@ type InsertDesiredStateChangeParams struct {
 	ActorID    uuid.NullUUID
 }
 
-func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg InsertDesiredStateChangeParams) error {
-	_, err := db.Exec(ctx, insertDesiredStateChange,
+func (q *Queries) RecordDesiredState(ctx context.Context, db DBTX, arg RecordDesiredStateParams) error {
+	_, err := db.Exec(ctx, recordDesiredState,
 		arg.TargetType,
 		arg.TargetID,
 		arg.FromState,
