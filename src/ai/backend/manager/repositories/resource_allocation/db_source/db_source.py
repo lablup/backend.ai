@@ -276,7 +276,7 @@ class ResourceAllocationDBSource:
         is_admin: bool,
     ) -> EffectiveAllocationData:
         """Compute effective allocation across all scopes, in the project's domain."""
-        async with self._db.begin_readonly_session() as session:
+        async with self._db.begin_readonly_session_read_committed() as session:
             domain_name = await session.scalar(
                 sa.select(groups.c.domain_name).where(groups.c.id == project_id)
             )

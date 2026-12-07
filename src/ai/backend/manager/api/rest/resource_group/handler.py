@@ -21,7 +21,6 @@ from ai.backend.common.dto.manager.scaling_group.response import (
     WsproxyVersionResponse,
 )
 from ai.backend.logging.structured import StructuredLogger
-from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.dto.context import UserContext
 from ai.backend.manager.models.resource_group.scopes import (
     DomainResourceGroupTarget,
@@ -65,18 +64,19 @@ class ResourceGroupHandler:
         self._domain = domain
         self._project = project
 
-    async def _named_project(
-        self, user_domain: str, group: str | None, project_id: ProjectID | None
-    ) -> ProjectData:
-        """The project a query names: `project_id` in any domain, or the `group` name in the
-        caller's domain."""
-        if project_id is None:
-            found = await self._project.lookup.run(
-                LookupProjectAction(domain_name=DomainName(user_domain), project_name=str(group))
-            )
-            project_id = found.resolved_entity_id
-        result = await self._project.get_project.run(GetProjectAction(project_id=project_id))
-        return result.data
+    async def _resolve_project_id(
+        self,
+        domain_name: DomainName,
+        project_name: str | None,
+        project_id: ProjectID | None,
+    ) -> ProjectID:
+        """`project_id` as given, or the id of the project `project_name` names in `domain_name`."""
+        if project_id is not None:
+            return project_id
+        found = await self._project.lookup.run(
+            LookupProjectAction(domain_name=domain_name, project_name=str(project_name))
+        )
+        return found.resolved_entity_id
 
     async def list_available_sgroups(
         self,
@@ -84,13 +84,16 @@ class ResourceGroupHandler:
         ctx: UserContext,
     ) -> APIResponse:
         params = query.parsed
-        project = await self._named_project(ctx.user_domain, params.group, params.project_id)
+        project_id = await self._resolve_project_id(
+            DomainName(ctx.user_domain), params.group, params.project_id
+        )
+        project = await self._project.get_project.run(GetProjectAction(project_id=project_id))
         domain_lookup = await self._domain.lookup_name.run(
-            LookupDomainAction(name=DomainName(project.domain_name))
+            LookupDomainAction(name=DomainName(project.data.domain_name))
         )
         targets: list[ResourceGroupTarget] = [
             DomainResourceGroupTarget(domain_id=domain_lookup.resolved_entity_id),
-            ProjectResourceGroupTarget(project_id=ProjectID(project.id)),
+            ProjectResourceGroupTarget(project_id=project_id),
             UserResourceGroupTarget(user_id=UserID(ctx.user_uuid)),
         ]
         fields = ResourceGroupSearchableFields.own
@@ -123,20 +126,21 @@ class ResourceGroupHandler:
     ) -> APIResponse:
         path_params = path.parsed
         query_params = query.parsed
-        project: ProjectData | None = None
+        project_id: ProjectID | None = None
         domain_name = DomainName(ctx.user_domain)
         if query_params.group or query_params.project_id:
-            project = await self._named_project(
-                ctx.user_domain, query_params.group, query_params.project_id
+            project_id = await self._resolve_project_id(
+                domain_name, query_params.group, query_params.project_id
             )
-            domain_name = DomainName(project.domain_name)
+            project = await self._project.get_project.run(GetProjectAction(project_id=project_id))
+            domain_name = DomainName(project.data.domain_name)
         domain_lookup = await self._domain.lookup_name.run(LookupDomainAction(name=domain_name))
         targets: list[ResourceGroupTarget] = [
             DomainResourceGroupTarget(domain_id=domain_lookup.resolved_entity_id),
             UserResourceGroupTarget(user_id=UserID(ctx.user_uuid)),
         ]
-        if project is not None:
-            targets.append(ProjectResourceGroupTarget(project_id=ProjectID(project.id)))
+        if project_id is not None:
+            targets.append(ProjectResourceGroupTarget(project_id=project_id))
         action = GetWsproxyVersionAction(
             resource_group_name=path_params.scaling_group,
             targets=targets,
