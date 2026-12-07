@@ -15,7 +15,7 @@ Scenario: incomplete 5 / 30
   - bulk_delete: success absent · rejection absent (partial_bulk): SCENARIO-GAP
   - bulk_purge: success absent · rejection absent (single_entity): SCENARIO-GAP
   - clone: success present 1 · rejection present 2 (single_entity)
-  - create: success present 1 · rejection present 1 (scope)
+  - create: success present 2 · rejection present 2 (scope)
   - create_download_session: success present 1 · rejection present 1 (single_entity)
   - create_in_project: success present 1 · rejection present 1 (scope)
   - create_upload_session: success present 1 · rejection present 1 (single_entity)
@@ -97,8 +97,10 @@ Scenario: incomplete 5 / 30
 
 | scenario | verdict |
 |---|---|
+| [a user can create their own vfolder on a host that a project they belong to allows, even when neither the domain nor the keypair policy allows it](#storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows) | answered |
 | [when a user granted vfolder create in their own scope creates a vfolder, its ownership belongs to that user](#vfolder-a-user-granted-folder-create-makes-one-of-their-own) | answered |
 | [when a user granted nothing tries to create a vfolder, it is rejected for lack of permission](#vfolder-a-user-granted-nothing-may-not-make-a-folder) | rejected |
+| [when a user tries to create their own vfolder on a host that only a project they do not belong to allows, it is rejected](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | rejected |
 
 **create_download_session**
 
@@ -1078,6 +1080,54 @@ Then
 
 ### create
 
+<a id="storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows"></a>
+
+#### [a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+a user can create their own vfolder on a host that a project they belong to allows, even when neither the domain nor the keypair policy allows it
+
+Given
+
+- neither the domain nor the keypair policy allows local:volume1, only one project does, and one user who can create their own vfolders is a member of that project
+  - Domain home-1
+  - Prepare a user who can create vfolders
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role folder-owner-1: applies only within the scope it is granted in
+    - Role folder-owner-1: CREATE allowed on every vfolder
+    - Role folder-owner-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-owner-1
+  - Project team-1: vfolders of this project can be placed on local:volume1
+  - regular user user-1: added to the member list of Project team-1
+
+When
+
+- VFolderAdapter.create: user-1 creates a vfolder named team-work on local:volume1
+
+Then
+
+- the whole vfolder just created comes back and its ownership belongs to the creator
+  - host = 'local:volume1'
+  - metadata.name = 'team-work'
+  - metadata.cloneable = False
+  - metadata.last_used = None
+  - access_control.ownership_type = 'user'
+  - ownership.user_id: same as the creator
+  - ownership.project_id: skipped: a personal vfolder belongs to the user's personal project. That id is made when the user is created
+  - ownership.creator_id: same as the creator
+  - ownership.creator_email = 'user-1@scenario.local'
+  - unmanaged_path = None
+  - id: skipped: the database generates it
+  - status: skipped: a value that moves while the vfolder is being created
+  - metadata.usage_mode: skipped: the type already fixes the value
+  - metadata.quota_scope_id: skipped: the storage decides it
+  - access_control.permission: skipped: there is nothing to check for the creator
+  - quota: skipped: the storage answers it, so it cannot be stated here
+  - metadata.created_at: the time this run wrote
+
 <a id="vfolder-a-user-granted-folder-create-makes-one-of-their-own"></a>
 
 #### [a-user-granted-folder-create-makes-one-of-their-own](/tests/scenario/bai_scenario/manager/vfolder/test_vfolder.py): pass
@@ -1148,6 +1198,37 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host"></a>
+
+#### [a-user-outside-the-project-may-not-make-their-own-folder-on-its-host](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+when a user tries to create their own vfolder on a host that only a project they do not belong to allows, it is rejected
+
+Given
+
+- neither the domain nor the keypair policy allows local:volume1, only one project does, and one user who can create their own vfolders is not a member of that project
+  - Domain home-1
+  - Prepare a user who can create vfolders
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role folder-owner-1: applies only within the scope it is granted in
+    - Role folder-owner-1: CREATE allowed on every vfolder
+    - Role folder-owner-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-owner-1
+  - Project team-1: vfolders of this project can be placed on local:volume1
+
+When
+
+- VFolderAdapter.create: user-1 creates a vfolder named team-work on local:volume1
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientStoragePermission
 
 ### create_download_session
 
