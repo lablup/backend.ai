@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
@@ -44,13 +45,14 @@ func (r *recorder) Record(ctx context.Context, tx pgx.Tx, e audit.Entry) error {
 	if e.Err != nil {
 		msg = e.Err.Error()
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO audit_probe (action_name, result, targets, error) VALUES ($1, $2, $3, $4)`,
-		e.Operation.ActionName, int(e.Result), targets, msg)
+	_, err := tx.Exec(ctx, `INSERT INTO audit_probe (action_name, kind, result, targets, error) VALUES ($1, $2, $3, $4, $5)`,
+		e.Operation.ActionName, string(e.Kind), int(e.Result), targets, msg)
 	return err
 }
 
 type auditRow struct {
 	action  string
+	kind    string
 	result  audit.Result
 	targets []string
 	err     string
@@ -73,13 +75,23 @@ func principalCtx(role rbac.SystemRole) context.Context {
 	})
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+// newEnvWith is newEnv with a standby: a pool on another database that the replay record
+// says replayed the position 100.
+func newEnvWith(t *testing.T, standby *pgxpool.Pool) *env {
 	t.Helper()
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `CREATE TABLE audit_probe (
-		id bigserial PRIMARY KEY, action_name text NOT NULL, result int NOT NULL, targets text[] NOT NULL, error text NOT NULL)`); err != nil {
+		id bigserial PRIMARY KEY, action_name text NOT NULL, kind text NOT NULL, result int NOT NULL, targets text[] NOT NULL, error text NOT NULL)`); err != nil {
 		t.Fatal(err)
+	}
+	pools := postgres.NewPools(pool, nil, nil, "")
+	if standby != nil {
+		replay := postgres.NewReplay(time.Hour, nil)
+		replay.Observe(100, 0)
+		pools = postgres.NewPools(pool, standby, replay, "standby")
 	}
 	rec := &recorder{}
 	globalID, err := rbacstore.LoadGlobalID(ctx, pool)
@@ -87,7 +99,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
-		Pool:      pool,
+		Pools:     pools,
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), globalID),
 		Audit:     rec,
 		Graph:     graph.New(),
@@ -152,14 +164,14 @@ func (e *env) setDesired(t *testing.T, id entity.DomainID, to lifecycle.DesiredS
 
 func (e *env) audits(t *testing.T) []auditRow {
 	t.Helper()
-	rows, err := e.pool.Query(t.Context(), `SELECT action_name, result, targets, error FROM audit_probe ORDER BY id`)
+	rows, err := e.pool.Query(t.Context(), `SELECT action_name, kind, result, targets, error FROM audit_probe ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (auditRow, error) {
 		var a auditRow
 		var res int
-		err := r.Scan(&a.action, &res, &a.targets, &a.err)
+		err := r.Scan(&a.action, &a.kind, &res, &a.targets, &a.err)
 		a.result = audit.Result(res)
 		return a, err
 	})

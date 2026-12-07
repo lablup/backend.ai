@@ -44,21 +44,36 @@ func (noAuthenticator) Authenticate(*http.Request) (rbac.Principal, error) {
 	return rbac.Principal{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("no authenticator is configured")
 }
 
+// apiParts is what apiHandler builds the handler of /api from.
+type apiParts struct {
+	mounts    []restMount
+	schema    graphql.ExecutableSchema
+	auth      middleware.Authenticator
+	validator *validate.Validator
+	// positions reads the write positions of the principal; nil puts none in the context,
+	// so every read runs on the primary.
+	positions middleware.PositionReader
+}
+
 // apiHandler returns the handler of every path under apiPrefix: the REST tags in
-// mounts and the GraphQL endpoint of es, behind the request id, client address, log, panic recovery
-// and authentication middleware. A nil auth rejects every request with 401. A path no
-// tag registered answers 404 to an authenticated caller.
-func apiHandler(mounts []restMount, es graphql.ExecutableSchema, auth middleware.Authenticator, v *validate.Validator) http.Handler {
-	if auth == nil {
-		auth = noAuthenticator{}
+// p.mounts and the GraphQL endpoint of p.schema, behind the request id, client address,
+// log, panic recovery, authentication and write positions middleware. A nil p.auth rejects
+// every request with 401. A path no tag registered answers 404 to an authenticated caller.
+func apiHandler(p apiParts) http.Handler {
+	if p.auth == nil {
+		p.auth = noAuthenticator{}
 	}
 	mux := http.NewServeMux()
-	for _, mount := range mounts {
-		mount(mux, apiPrefix, v)
+	for _, mount := range p.mounts {
+		mount(mux, apiPrefix, p.validator)
 	}
-	mux.Handle("POST "+graphQLPath, resolver.NewHandler(es, v))
+	mux.Handle("POST "+graphQLPath, resolver.NewHandler(p.schema, p.validator))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})
-	return middleware.Chain(middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(auth))(mux)
+	chain := []middleware.Middleware{middleware.RequestID, middleware.ClientIP(nil), middleware.Log, middleware.Recover, middleware.Authenticate(p.auth)}
+	if p.positions != nil {
+		chain = append(chain, middleware.WritePositions(p.positions))
+	}
+	return middleware.Chain(chain...)(mux)
 }

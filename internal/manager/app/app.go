@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 const (
@@ -80,8 +81,12 @@ func (o Options) Complete() (Completed, error) {
 
 // Server is the manager: the connection pools and an HTTP server.
 type Server struct {
-	pools   *postgres.Pools
+	pools     *postgres.Pools
+	positions *writepos.Recorder
+	// reader reads the write positions for the middleware; nil without a standby.
+	reader  middleware.PositionReader
 	gate    *rbacstore.Gate
+	stores  stores
 	handler http.Handler
 	http    *http.Server
 	addr    string
@@ -102,15 +107,25 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	writePositions := writepos.New()
+	reader := newPositionReader(pools, writePositions)
 	mux := http.NewServeMux()
-	api := apiHandler(restMounts(), executableSchema(), c.authenticator, validate.New())
+	api := apiHandler(apiParts{
+		mounts:    restMounts(),
+		schema:    executableSchema(),
+		auth:      c.authenticator,
+		validator: validate.New(),
+		positions: reader,
+	})
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return &Server{
-		pools:   pools,
-		handler: mux,
-		http:    &http.Server{Handler: mux, ReadHeaderTimeout: c.readHeaderTimeout},
-		addr:    c.listenAddr,
+		pools:     pools,
+		positions: writePositions,
+		reader:    reader,
+		handler:   mux,
+		http:      &http.Server{Handler: mux, ReadHeaderTimeout: c.readHeaderTimeout},
+		addr:      c.listenAddr,
 	}, nil
 }
 
@@ -140,6 +155,10 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("load the global entity: %w", err)
 	}
 	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
+	s.stores, err = newStores(s.pools, s.gate, s.positions)
+	if err != nil {
+		return fmt.Errorf("build the stores: %w", err)
+	}
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.addr)
 	if err != nil {

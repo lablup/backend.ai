@@ -164,7 +164,7 @@ type attempted[T any] struct {
 func write[T any](ctx context.Context, env Env, r run, st step[T]) (T, error) {
 	var stepErr error
 	var changed bool
-	value, err := postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (T, error) {
+	value, err := postgres.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (T, error) {
 		var zero T
 		targets := st.targets
 		if st.prepare != nil {
@@ -188,7 +188,7 @@ func write[T any](ctx context.Context, env Env, r run, st step[T]) (T, error) {
 		var zero T
 		return zero, err
 	}
-	env.Positions.Record(ctx, env.Pool, writepos.Written{User: r.actor, Permission: changed})
+	env.Positions.Record(ctx, env.Pools.Primary(), writepos.Written{User: r.actor, Permission: changed})
 	return value, stepErr
 }
 

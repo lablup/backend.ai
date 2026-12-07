@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/writepos/internal/sqlgen"
 )
@@ -79,4 +80,23 @@ func (w *Recorder) Record(ctx context.Context, db DB, written Written) {
 			slog.ErrorContext(ctx, "record the write position failed", "error", err)
 		}
 	}
+}
+
+// Read returns the two positions a read of user has to see: the position of the user and
+// the permission position. A user with no recorded write has the position 0/0. Call it on
+// the primary, in the authentication of a request.
+func (w *Recorder) Read(ctx context.Context, db DB, user entity.UserID) (requestctx.WritePositions, error) {
+	row, err := w.q.GetWritePositions(ctx, db, user)
+	if err != nil {
+		return requestctx.WritePositions{}, fmt.Errorf("read the write positions of user %s: %w", user, err)
+	}
+	u, err := postgres.ParseLSN(row.UserLsn)
+	if err != nil {
+		return requestctx.WritePositions{}, err
+	}
+	p, err := postgres.ParseLSN(row.PermissionLsn)
+	if err != nil {
+		return requestctx.WritePositions{}, err
+	}
+	return requestctx.WritePositions{User: uint64(u), Permission: uint64(p)}, nil
 }

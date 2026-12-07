@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
@@ -95,7 +96,7 @@ func newHarness(t *testing.T) *harness {
 	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
 	return &harness{
 		pool: pool, rec: rec, grants: g, global: global,
-		env: operate.Env{Pool: pool, Gate: rbacstore.NewGate(g, global), Audit: rec, Positions: writepos.New()},
+		env: operate.Env{Pools: postgres.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(g, global), Audit: rec, Positions: writepos.New()},
 	}
 }
 

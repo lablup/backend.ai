@@ -2,7 +2,6 @@ package domainstore
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,8 +11,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
+	"github.com/lablup/backend.ai/internal/store/postgres/ops"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
@@ -35,33 +34,17 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 	if err := in.Validate(); err != nil {
 		return domain.Domain{}, err
 	}
-	row := in.Row()
-	created, err := s.q.CreateDomain(ctx, tx, sqlgen.CreateDomainParams{
-		Name:         row.Name,
-		Description:  text(row.Description),
-		DesiredState: string(row.DesiredState),
-		State:        string(row.State),
-	})
-	if err != nil {
-		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), errcode.Create)
-	}
-	d := toDomain(sqlgen.GetDomainRow(created))
-	id := d.ID.Runtime()
-	if err := s.graph.ProvisionGlobal(ctx, tx, id); err != nil {
-		return domain.Domain{}, err
-	}
-	if err := s.graph.ProvisionPresetRoles(ctx, tx, id, graph.RoleTemplate{ScopeName: string(d.Name)}); err != nil {
-		return domain.Domain{}, err
-	}
-	return d, nil
+	return ops.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global})
 }
 
-// Get returns a domain whatever its desired state is. A read records no audit entry.
+// Get returns a domain whatever its desired state is, read from the primary (BEP-1094: a
+// single get reads the primary). A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
 	op := domain.GetOperation()
 	return operate.ReadSingle(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
-		Op: op,
-		ID: id,
+		Op:   op,
+		ID:   id,
+		Read: postgres.ReadPrimary,
 		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
 			return s.get(ctx, tx, id, errcode.Read)
 		},
@@ -100,30 +83,14 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in do
 		}
 		return cur, domain.CheckUpdatable(cur.DesiredState)
 	}
-	p := sqlgen.UpdateDomainParams{ID: id}
-	if name, ok := in.Name.Get(); ok {
-		p.Name = pgtype.Text{String: string(name), Valid: true}
-	}
-	if desc, ok := in.Description.Get(); ok {
-		p.Description = pgtype.Text{String: desc, Valid: true}
-	}
-	p.ClearDescription = in.Description.IsNull()
-	row, found, err := postgres.Optional(s.q.UpdateDomain(ctx, tx, p))
-	if err != nil {
-		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), errcode.Update)
-	}
-	if found {
-		return toDomain(sqlgen.GetDomainRow(row)), nil
-	}
-	// No row matched: the domain is missing or purged.
-	cur, err := s.get(ctx, tx, id, errcode.Update)
+	d, found, err := ops.Update(ctx, tx, updateSpec{q: s.q, id: id, in: in})
 	if err != nil {
 		return domain.Domain{}, err
 	}
-	if err := domain.CheckUpdatable(cur.DesiredState); err != nil {
-		return domain.Domain{}, err
+	if !found {
+		return domain.Domain{}, errcode.NewEntity(domain.Type(), errcode.Update, errcode.NotFound)
 	}
-	return domain.Domain{}, changedConcurrently(errcode.Update)
+	return d, nil
 }
 
 // SoftDelete requests the soft delete: desired_state becomes deleted. A deleted domain
@@ -182,10 +149,6 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifec
 		return domain.Domain{}, err
 	}
 	return toDomain(sqlgen.GetDomainRow(row)), nil
-}
-
-func changedConcurrently(op errcode.Operation) error {
-	return errcode.NewEntity(domain.Type(), op, errcode.Conflict).WithMsg(fmt.Sprintf("the domain changed during the %s", op))
 }
 
 func text(s *string) pgtype.Text {

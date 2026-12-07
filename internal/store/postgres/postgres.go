@@ -157,3 +157,23 @@ func InTxValue[T any](ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) (
 	}
 	return out, nil
 }
+
+// InReadTxValue runs fn in a REPEATABLE READ READ ONLY transaction (BEP-1094), like
+// InTxValue. The permission decision and the data of a read come from one snapshot, on the
+// primary and on the standby.
+func InReadTxValue[T any](ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) (T, error)) (T, error) {
+	var out T
+	err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		v, err := fn(tx)
+		if err != nil {
+			return err
+		}
+		out = v
+		return nil
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return out, nil
+}

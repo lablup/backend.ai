@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
@@ -16,15 +17,20 @@ import (
 
 // AdminSearch searches the domains of the whole table (superadmin). It adds no condition
 // of its own: a deleted domain is in the result unless the filter names the desired state.
-// A read records no audit entry.
+// It reads from the standby when the standby replayed the write positions of the request
+// (BEP-1094). A read records no audit entry.
 func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
 	op := domain.SearchOperation()
-	return operate.ReadGlobal(ctx, s.env, op, func(ctx context.Context, tx pgx.Tx) (query.Result[domain.Domain], error) {
-		order, err := search.Resolve(s.spec, s.orders, in.Order)
-		if err != nil {
-			return query.Result[domain.Domain]{}, err
-		}
-		return s.searcher.Admin(ctx, tx, search.Query{Where: s.filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
+	return operate.ReadGlobal(ctx, s.env, operate.GlobalReadCall[query.Result[domain.Domain]]{
+		Op:   op,
+		Read: postgres.ReadStandby,
+		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[domain.Domain], error) {
+			order, err := search.Resolve(s.spec, s.orders, in.Order)
+			if err != nil {
+				return query.Result[domain.Domain]{}, err
+			}
+			return s.searcher.Admin(ctx, tx, search.Query{Where: s.filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
+		},
 	})
 }
 

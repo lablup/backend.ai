@@ -17,6 +17,7 @@ import (
 type LookupCall[I ID, T any] struct {
 	// Op is the read of the entity type the key names.
 	Op   rbac.SingleOp
+	Read postgres.ReadTarget
 	Find func(ctx context.Context, tx pgx.Tx) (I, error)
 	Body func(ctx context.Context, tx pgx.Tx, id I) (T, error)
 }
@@ -26,11 +27,12 @@ type LookupCall[I ID, T any] struct {
 type LookupBulkCall[I ID, T any] struct {
 	// Op is the read of the entity type the keys name.
 	Op   rbac.BulkOp
+	Read postgres.ReadTarget
 	Find func(ctx context.Context, tx pgx.Tx) ([]I, error)
 	Body func(ctx context.Context, tx pgx.Tx, ids []I) (T, error)
 }
 
-// Lookup runs a read by a natural key in one transaction: the principal, then Find, then
+// Lookup runs a read by a natural key in one transaction on the pool of c.Read: the principal, then Find, then
 // the gate on the id Find returned, then the body. It records no audit entry. A key that
 // names nothing and a key the principal may not read are the same InvalidInput, so the
 // answer does not tell whether the key exists. A superadmin passes every gate, so it gets
@@ -41,7 +43,7 @@ func Lookup[I ID, T any](ctx context.Context, env Env, c LookupCall[I, T]) (T, e
 	if err != nil {
 		return zero, err
 	}
-	return postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (T, error) {
+	return postgres.InReadTxValue(ctx, env.readPool(ctx, c.Read), func(tx pgx.Tx) (T, error) {
 		id, err := c.Find(ctx, tx)
 		if err != nil {
 			return zero, unresolvable(p, c.Op.Operation, err)
@@ -61,7 +63,7 @@ func LookupBulk[I ID, T any](ctx context.Context, env Env, c LookupBulkCall[I, T
 	if err != nil {
 		return zero, err
 	}
-	return postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (T, error) {
+	return postgres.InReadTxValue(ctx, env.readPool(ctx, c.Read), func(tx pgx.Tx) (T, error) {
 		ids, err := c.Find(ctx, tx)
 		if err != nil {
 			return zero, unresolvable(p, c.Op.Operation, err)

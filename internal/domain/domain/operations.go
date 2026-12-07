@@ -19,6 +19,11 @@ func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_domain", errcode.Read)}
 }
 
+// BulkGetOperation is the partial bulk get.
+func BulkGetOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_domains", errcode.Read)}
+}
+
 // SearchOperation is the admin search.
 func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_domains", errcode.Search)}
