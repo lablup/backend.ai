@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import sqlalchemy as sa
@@ -1047,6 +1048,7 @@ class ModelServingRepository:
                 user_uuid=owner_uuid,
                 user_role=owner_role,
             )
+            owner_held = partial(self._permission_check.held_permissions, UserID(owner_uuid))
             model_condition: sa.ColumnElement[bool]
             try:
                 model_condition = vfolders.c.id == uuid.UUID(model)
@@ -1059,7 +1061,7 @@ class ModelServingRepository:
                 owner_scope,
                 await joined_project_ids(conn, UserID(owner_uuid)),
                 model_condition & vfolders.c.status.not_in(VFolderOperationStatus.dead()),
-                self._permission_check,
+                owner_held,
             )
             if len(matched_vfolders) == 0:
                 raise VFolderNotFound("Cannot find model folder")
@@ -1078,7 +1080,7 @@ class ModelServingRepository:
                 extra_mounts,
                 owner_scope,
                 resource_policy,
-                self._permission_check,
+                owner_held,
             )
 
             reads_vfolder_config_files = await conn.scalar(

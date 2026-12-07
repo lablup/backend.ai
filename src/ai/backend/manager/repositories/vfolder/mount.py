@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os.path
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Any, cast
 
@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
+from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
@@ -54,9 +55,6 @@ from ai.backend.manager.models.vfolder.scopes import (
     UserVFolderTarget,
 )
 from ai.backend.manager.models.vfolder.searchable_fields import VFolderSearchableFields
-from ai.backend.manager.repositories.rbac.permission_check_repository import (
-    RbacPermissionCheckRepository,
-)
 from ai.backend.manager.repositories.vfolder.host_permission import ensure_host_permission_allowed
 from ai.backend.manager.repositories.vfolder.mount_policy import resolve_mount_policy
 from ai.backend.manager.types import UserScope
@@ -64,10 +62,15 @@ from ai.backend.manager.types import UserScope
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
 __all__: Sequence[str] = (
+    "HeldPermissions",
     "joined_project_ids",
     "prepare_vfolder_mounts",
     "query_reachable_vfolders",
 )
+
+type HeldPermissions = Callable[
+    [Sequence[VFolderUUID]], Awaitable[Mapping[EntityIdentifier, Permission]]
+]
 
 
 def _normalize_mount_subpath(raw_subpath: str | None) -> str:
@@ -140,7 +143,7 @@ async def query_reachable_vfolders(
     user_scope: UserScope,
     project_ids: Sequence[ProjectID],
     conditions: sa.ColumnElement[bool],
-    permission_check: RbacPermissionCheckRepository,
+    held_permissions: HeldPermissions,
 ) -> list[dict[str, Any]]:
     """The vfolders matching ``conditions`` that the user's personal project or one of
     ``project_ids`` holds and the user may read, the session's project first.
@@ -165,7 +168,7 @@ async def query_reachable_vfolders(
         )
     ).all()
     vfolder_ids = [VFolderUUID(row.id) for row in rows]
-    held = await permission_check.held_permissions(user_id, vfolder_ids)
+    held = await held_permissions(vfolder_ids)
     policies = {
         VFolderUUID(policy.vfolder_id): VFolderMountPolicy(policy.permission)
         for policy in (
@@ -213,7 +216,7 @@ async def prepare_vfolder_mounts(
     user_scope: UserScope,
     resource_policy: Mapping[str, Any],
     mount_requests: Sequence[VFolderMountRequest],
-    permission_check: RbacPermissionCheckRepository,
+    held_permissions: HeldPermissions,
     auto_mounts: Sequence[VFolderAutoMountData] = (),
 ) -> Sequence[VFolderMount]:
     """
@@ -315,7 +318,7 @@ async def prepare_vfolder_mounts(
         user_scope,
         await session_mount_project_ids(conn, user_scope),
         extra_vf_conds,
-        permission_check,
+        held_permissions,
     )
 
     # Fast-path for empty requested mounts
