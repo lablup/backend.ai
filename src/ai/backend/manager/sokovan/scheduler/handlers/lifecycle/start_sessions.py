@@ -86,7 +86,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
           repeatedly failing to start a kernel signals a persistent
           problem with the kernel spec or environment; we surface the
           failure rather than rescheduling indefinitely). A failure after
-          an agent was requested to create kernels is given up at once:
+          an agent created kernels of the session is given up at once:
           that agent rejects the kernels of a retry as already created.
         """
         return StatusTransitions(
@@ -175,7 +175,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
                             if isinstance(start_failure.error, BackendAIError)
                             else None
                         ),
-                        retryable=not start_failure.kernel_creation_requested,
+                        retryable=not start_failure.kernels_created_on_some_agent,
                     )
                 )
             else:

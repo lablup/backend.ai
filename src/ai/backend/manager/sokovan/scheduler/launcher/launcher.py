@@ -236,7 +236,7 @@ class SessionLauncher:
             ),
         )
 
-        agents_requested_to_create_kernels_by_session: dict[SessionId, set[AgentId]] = {
+        agents_that_created_kernels_by_session: dict[SessionId, set[AgentId]] = {
             session.session_id: set() for session in sessions
         }
 
@@ -247,7 +247,7 @@ class SessionLauncher:
                         session,
                         image_configs,
                         system_session_environ_by_session[session.session_id],
-                        agents_requested_to_create_kernels_by_session[session.session_id],
+                        agents_that_created_kernels_by_session[session.session_id],
                     )
 
         results = await asyncio.gather(
@@ -267,8 +267,8 @@ class SessionLauncher:
                     SessionStartFailure(
                         session_id=session.session_id,
                         error=result,
-                        kernel_creation_requested=bool(
-                            agents_requested_to_create_kernels_by_session[session.session_id]
+                        kernels_created_on_some_agent=bool(
+                            agents_that_created_kernels_by_session[session.session_id]
                         ),
                     )
                 )
@@ -283,7 +283,7 @@ class SessionLauncher:
         session: SessionDataForStart,
         image_configs: dict[UUID, ImageConfigData],
         system_session_environ: Mapping[str, str],
-        agents_requested_to_create_kernels: set[AgentId],
+        agents_that_created_kernels: set[AgentId],
     ) -> SessionStartFailure | None:
         """
         Start a single session by creating kernels on agents.
@@ -291,8 +291,8 @@ class SessionLauncher:
         :param session: Session data to start
         :param image_configs: Image configurations indexed by image ID
         :param system_session_environ: The system session environ the session receives
-        :param agents_requested_to_create_kernels: Receives each agent the kernel creation
-            request is sent to
+        :param agents_that_created_kernels: Receives each agent that created the kernels
+            requested from it
         :return: The error the session failed to start with, or ``None`` when it started
         """
         log.debug(
@@ -454,7 +454,6 @@ class SessionLauncher:
 
                 # Create the kernels using connection pool
                 async with self._agent_client_pool.acquire(agent_id) as client:
-                    agents_requested_to_create_kernels.add(agent_id)
                     await client.create_kernels(
                         session.session_id,
                         kernel_ids,
@@ -462,6 +461,7 @@ class SessionLauncher:
                         cluster_info,
                         kernel_image_refs,
                     )
+                agents_that_created_kernels.add(agent_id)
 
             agent_ids_ordered: list[AgentId] = []
             create_tasks: list[Awaitable[None]] = []
@@ -519,7 +519,7 @@ class SessionLauncher:
             return SessionStartFailure(
                 session_id=session.session_id,
                 error=e,
-                kernel_creation_requested=bool(agents_requested_to_create_kernels),
+                kernels_created_on_some_agent=bool(agents_that_created_kernels),
             )
         except Exception as e:
             # Convert exception to error status info
@@ -533,7 +533,7 @@ class SessionLauncher:
             return SessionStartFailure(
                 session_id=session.session_id,
                 error=e,
-                kernel_creation_requested=bool(agents_requested_to_create_kernels),
+                kernels_created_on_some_agent=bool(agents_that_created_kernels),
             )
 
     async def _setup_network_configuration(

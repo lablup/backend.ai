@@ -67,7 +67,7 @@ class ScheduleResult:
 class SessionStartFailure:
     session_id: SessionId
     error: BaseException
-    kernel_creation_requested: bool
+    kernels_created_on_some_agent: bool
 
 
 @dataclass(frozen=True)

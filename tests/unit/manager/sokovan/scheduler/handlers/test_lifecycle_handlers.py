@@ -624,7 +624,7 @@ class TestCheckPreconditionLifecycleHandler:
 @dataclass(frozen=True)
 class _StartErrorCase:
     start_error: BaseException
-    kernel_creation_requested: bool
+    kernels_created_on_some_agent: bool
     expected_error_code: str | None
     expected_retryable: bool
 
@@ -684,7 +684,7 @@ class TestStartSessionsLifecycleHandler:
                     SessionStartFailure(
                         session_id=failed_session_id,
                         error=case.start_error,
-                        kernel_creation_requested=case.kernel_creation_requested,
+                        kernels_created_on_some_agent=case.kernels_created_on_some_agent,
                     )
                 ],
             )
@@ -704,13 +704,13 @@ class TestStartSessionsLifecycleHandler:
         [
             _StartErrorCase(
                 start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
-                kernel_creation_requested=True,
+                kernels_created_on_some_agent=True,
                 expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
                 expected_retryable=False,
             ),
             _StartErrorCase(
                 start_error=TimeoutError(),
-                kernel_creation_requested=False,
+                kernels_created_on_some_agent=False,
                 expected_error_code=None,
                 expected_retryable=True,
             ),

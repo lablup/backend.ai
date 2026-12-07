@@ -445,23 +445,26 @@ class TestSessionLauncherKernelCreation:
 
 class _StartFailureCause(StrEnum):
     AGENT_UNREACHABLE = "agent-unreachable"
+    AGENT_REJECTS_KERNELS = "agent-rejects-kernels"
     ONE_OF_TWO_AGENTS_UNREACHABLE = "one-of-two-agents-unreachable"
+    ONE_OF_TWO_AGENTS_ANSWERS_AFTER_THE_START_TIMEOUT = (
+        "one-of-two-agents-answers-after-the-start-timeout"
+    )
     SESSION_WITHOUT_KERNELS = "session-without-kernels"
-    START_TIMEOUT = "start-timeout"
 
 
 @dataclass(frozen=True)
 class _ReportedStartFailure:
     session_id: SessionId
     error_type: type[BaseException]
-    kernel_creation_requested: bool
+    kernels_created_on_some_agent: bool
 
 
 @dataclass(frozen=True)
 class _StartFailureCase:
     cause: _StartFailureCause
     expected_error_type: type[BaseException]
-    expected_kernel_creation_requested: bool
+    expected_kernels_created_on_some_agent: bool
 
 
 @dataclass(frozen=True)
@@ -494,33 +497,48 @@ class TestSessionLauncherStartResult:
                 mock_agent_client_pool.acquire.side_effect = AgentConnectionUnavailable(
                     AgentId("agent-1"), "connection unhealthy"
                 )
+            case _StartFailureCause.AGENT_REJECTS_KERNELS:
+                mock_agent_client_pool._mock_client.create_kernels.side_effect = RPCUserError(
+                    "ContainerCreationFailedError",
+                    "ContainerCreationFailedError('bind source path does not exist')",
+                    "",
+                )
             case _StartFailureCause.ONE_OF_TWO_AGENTS_UNREACHABLE:
                 session = session_for_start_multi_node
-                reachable_agent_client = mock_agent_client_pool._mock_client
+                agent_1_client = mock_agent_client_pool._mock_client
 
                 @asynccontextmanager
                 async def acquire_unless_agent_2(agent_id: AgentId) -> AsyncGenerator[AsyncMock]:
                     if agent_id == AgentId("agent-2"):
                         raise AgentConnectionUnavailable(agent_id, "connection unhealthy")
-                    yield reachable_agent_client
+                    yield agent_1_client
 
                 mock_agent_client_pool.acquire.side_effect = acquire_unless_agent_2
-            case _StartFailureCause.SESSION_WITHOUT_KERNELS:
-                session = session_for_start_no_kernels
-            case _StartFailureCause.START_TIMEOUT:
+            case _StartFailureCause.ONE_OF_TWO_AGENTS_ANSWERS_AFTER_THE_START_TIMEOUT:
+                session = session_for_start_multi_node
                 monkeypatch.setattr(
                     "ai.backend.manager.sokovan.scheduler.launcher.launcher.START_SESSION_TIMEOUT_SEC",
                     0.01,
                 )
-                mock_agent_client_pool._mock_client.create_kernels.side_effect = (
-                    self._answer_after_the_start_timeout
-                )
+                agent_1_client = mock_agent_client_pool._mock_client
+                agent_2_client = AsyncMock()
+                agent_2_client.create_kernels.side_effect = self._answer_after_the_start_timeout
+
+                @asynccontextmanager
+                async def acquire_with_late_agent_2(
+                    agent_id: AgentId,
+                ) -> AsyncGenerator[AsyncMock]:
+                    yield agent_2_client if agent_id == AgentId("agent-2") else agent_1_client
+
+                mock_agent_client_pool.acquire.side_effect = acquire_with_late_agent_2
+            case _StartFailureCause.SESSION_WITHOUT_KERNELS:
+                session = session_for_start_no_kernels
         return _SessionFailingToStart(
             session=session,
             expected_failure=_ReportedStartFailure(
                 session_id=session.session_id,
                 error_type=case.expected_error_type,
-                kernel_creation_requested=case.expected_kernel_creation_requested,
+                kernels_created_on_some_agent=case.expected_kernels_created_on_some_agent,
             ),
         )
 
@@ -547,22 +565,27 @@ class TestSessionLauncherStartResult:
             _StartFailureCase(
                 cause=_StartFailureCause.AGENT_UNREACHABLE,
                 expected_error_type=KernelCreationFailedOnAgents,
-                expected_kernel_creation_requested=False,
+                expected_kernels_created_on_some_agent=False,
+            ),
+            _StartFailureCase(
+                cause=_StartFailureCause.AGENT_REJECTS_KERNELS,
+                expected_error_type=KernelCreationFailedOnAgents,
+                expected_kernels_created_on_some_agent=False,
             ),
             _StartFailureCase(
                 cause=_StartFailureCause.ONE_OF_TWO_AGENTS_UNREACHABLE,
                 expected_error_type=KernelCreationFailedOnAgents,
-                expected_kernel_creation_requested=True,
+                expected_kernels_created_on_some_agent=True,
+            ),
+            _StartFailureCase(
+                cause=_StartFailureCause.ONE_OF_TWO_AGENTS_ANSWERS_AFTER_THE_START_TIMEOUT,
+                expected_error_type=TimeoutError,
+                expected_kernels_created_on_some_agent=True,
             ),
             _StartFailureCase(
                 cause=_StartFailureCause.SESSION_WITHOUT_KERNELS,
                 expected_error_type=ValueError,
-                expected_kernel_creation_requested=False,
-            ),
-            _StartFailureCase(
-                cause=_StartFailureCause.START_TIMEOUT,
-                expected_error_type=TimeoutError,
-                expected_kernel_creation_requested=True,
+                expected_kernels_created_on_some_agent=False,
             ),
         ],
         indirect=True,
@@ -586,7 +609,7 @@ class TestSessionLauncherStartResult:
             _ReportedStartFailure(
                 session_id=f.session_id,
                 error_type=type(f.error),
-                kernel_creation_requested=f.kernel_creation_requested,
+                kernels_created_on_some_agent=f.kernels_created_on_some_agent,
             )
             for f in start_result.failures
         ] == [session_failing_to_start.expected_failure]
