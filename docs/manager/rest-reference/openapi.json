@@ -49484,20 +49484,6 @@
       "CreateFromParamsRequest": {
         "description": "POST ``/`` and POST ``/_/create``",
         "properties": {
-          "project_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Added in 26.10.0. Project ID, in any domain.",
-            "title": "Project Id"
-          },
           "session_name": {
             "title": "Session Name",
             "type": "string"
@@ -49544,6 +49530,20 @@
             "default": "default",
             "title": "Group",
             "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
           },
           "domain": {
             "default": "default",
@@ -49699,20 +49699,6 @@
       "CreateFromTemplateRequest": {
         "description": "POST ``/_/create-from-template``",
         "properties": {
-          "project_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Added in 26.10.0. Project ID, in any domain.",
-            "title": "Project Id"
-          },
           "template_id": {
             "anyOf": [
               {
@@ -49801,6 +49787,20 @@
             ],
             "default": null,
             "title": "Group"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
           },
           "domain": {
             "anyOf": [
@@ -49962,20 +49962,6 @@
       "CreateClusterRequest": {
         "description": "POST ``/_/create-cluster``",
         "properties": {
-          "project_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Added in 26.10.0. Project ID, in any domain.",
-            "title": "Project Id"
-          },
           "session_name": {
             "title": "Session Name",
             "type": "string"
@@ -50000,6 +49986,20 @@
             "default": "default",
             "title": "Group",
             "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
           },
           "domain": {
             "default": "default",
