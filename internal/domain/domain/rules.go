@@ -31,19 +31,17 @@ func (in CreateInput) Validate() error {
 // NewRow is the row a create writes: the input and the values of the columns the API
 // does not take.
 type NewRow struct {
-	Name         entity.DomainName
-	Description  *string
-	DesiredState lifecycle.DesiredState
-	State        State
+	Name        entity.DomainName
+	Description *string
+	State       lifecycle.State
 }
 
 // Row returns the row of a create. A new domain is ready.
 func (in CreateInput) Row() NewRow {
 	return NewRow{
-		Name:         in.Name,
-		Description:  in.Description,
-		DesiredState: lifecycle.DesiredReady,
-		State:        StateReady,
+		Name:        in.Name,
+		Description: in.Description,
+		State:       lifecycle.StateReady,
 	}
 }
 
@@ -91,30 +89,16 @@ func checkDescription(op errcode.Operation, d *string) error {
 	return nil
 }
 
-// CheckUpdatable returns a conflict for a purged domain, which no update changes.
-func CheckUpdatable(cur lifecycle.DesiredState) error {
-	if cur == lifecycle.DesiredPurged {
-		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the domain is purged")
+// Conflicts are the conflicts a request on a purged domain answers.
+func Conflicts() lifecycle.Conflicts { return lifecycle.New(Type()) }
+
+// CheckUpdatable returns a conflict for a domain whose purge is requested or under way,
+// which no update changes.
+func CheckUpdatable(state lifecycle.State, desired lifecycle.DesiredState) error {
+	if desired == lifecycle.DesiredPurged || state == lifecycle.StatePurging {
+		return Conflicts().Update()
 	}
 	return nil
-}
-
-// Lifecycle is the table of the lifetime transitions of a domain.
-func Lifecycle() lifecycle.Lifecycle { return lifecycle.New(Type()) }
-
-// SoftDeleteTransition is the transition of a soft delete.
-func SoftDeleteTransition() lifecycle.Transition {
-	return lifecycle.Transition{Operation: SoftDeleteOperation(), To: lifecycle.DesiredDeleted}
-}
-
-// RestoreTransition is the transition of a restore.
-func RestoreTransition() lifecycle.Transition {
-	return lifecycle.Transition{Operation: RestoreOperation(), To: lifecycle.DesiredReady}
-}
-
-// PurgeTransition is the transition of a purge request.
-func PurgeTransition() lifecycle.Transition {
-	return lifecycle.Transition{Operation: PurgeOperation(), To: lifecycle.DesiredPurged}
 }
 
 // ValidateBulkNames checks the names of a lookup: at least one, at most MaxBulkItems, and

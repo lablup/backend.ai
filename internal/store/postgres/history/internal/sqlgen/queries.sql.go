@@ -51,6 +51,32 @@ func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg Ins
 	return err
 }
 
+const insertStateChange = `-- name: InsertStateChange :exec
+INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
+VALUES ($1, $2, 'lifecycle', $3, $4, $5, $6, 'success')
+`
+
+type InsertStateChangeParams struct {
+	TargetType string
+	TargetID   uuid.UUID
+	FromState  pgtype.Text
+	ToState    string
+	ActorType  pgtype.Text
+	ActorID    uuid.NullUUID
+}
+
+func (q *Queries) InsertStateChange(ctx context.Context, db DBTX, arg InsertStateChangeParams) error {
+	_, err := db.Exec(ctx, insertStateChange,
+		arg.TargetType,
+		arg.TargetID,
+		arg.FromState,
+		arg.ToState,
+		arg.ActorType,
+		arg.ActorID,
+	)
+	return err
+}
+
 const listTransitions = `-- name: ListTransitions :many
 SELECT id, created_at, category, from_state, to_state, actor_type, actor_id, result, error_code, message, attempts
 FROM transition_history

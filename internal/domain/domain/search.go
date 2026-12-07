@@ -11,6 +11,7 @@ type Filter struct {
 	Name         *query.StringFilter
 	Description  *query.StringFilter
 	EntityID     *query.UUIDFilter
+	State        []lifecycle.State
 	DesiredState []lifecycle.DesiredState
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter

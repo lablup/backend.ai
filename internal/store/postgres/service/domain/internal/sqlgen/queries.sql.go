@@ -13,16 +13,15 @@ import (
 )
 
 const createDomain = `-- name: CreateDomain :one
-INSERT INTO domains (name, description, is_default, desired_state, state)
-VALUES ($1, $2, false, $3, $4)
+INSERT INTO domains (name, description, is_default, state)
+VALUES ($1, $2, false, $3)
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
 `
 
 type CreateDomainParams struct {
-	Name         entity.DomainName
-	Description  pgtype.Text
-	DesiredState string
-	State        string
+	Name        entity.DomainName
+	Description pgtype.Text
+	State       string
 }
 
 type CreateDomainRow struct {
@@ -30,19 +29,14 @@ type CreateDomainRow struct {
 	Name         entity.DomainName
 	Description  pgtype.Text
 	IsDefault    bool
-	DesiredState string
+	DesiredState pgtype.Text
 	State        string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }
 
 func (q *Queries) CreateDomain(ctx context.Context, db DBTX, arg CreateDomainParams) (CreateDomainRow, error) {
-	row := db.QueryRow(ctx, createDomain,
-		arg.Name,
-		arg.Description,
-		arg.DesiredState,
-		arg.State,
-	)
+	row := db.QueryRow(ctx, createDomain, arg.Name, arg.Description, arg.State)
 	var i CreateDomainRow
 	err := row.Scan(
 		&i.ID,
@@ -68,7 +62,7 @@ type GetDomainRow struct {
 	Name         entity.DomainName
 	Description  pgtype.Text
 	IsDefault    bool
-	DesiredState string
+	DesiredState pgtype.Text
 	State        string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
@@ -88,20 +82,6 @@ func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID) (G
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const lockDomainDesiredState = `-- name: LockDomainDesiredState :one
-SELECT desired_state
-FROM domains
-WHERE id = $1
-FOR UPDATE
-`
-
-func (q *Queries) LockDomainDesiredState(ctx context.Context, db DBTX, id entity.DomainID) (string, error) {
-	row := db.QueryRow(ctx, lockDomainDesiredState, id)
-	var desired_state string
-	err := row.Scan(&desired_state)
-	return desired_state, err
 }
 
 const lookupDomain = `-- name: LookupDomain :one
@@ -148,34 +128,95 @@ func (q *Queries) LookupDomains(ctx context.Context, db DBTX, names []string) ([
 	return items, nil
 }
 
-const setDomainDesiredState = `-- name: SetDomainDesiredState :one
+const requestPurgeDomain = `-- name: RequestPurgeDomain :one
 UPDATE domains
-SET desired_state = $1::varchar,
-    deleted_at = CASE WHEN $1::varchar = 'ready' THEN NULL ELSE COALESCE(deleted_at, now()) END,
-    updated_at = now()
-WHERE id = $2
+SET desired_state = 'purged', updated_at = now()
+WHERE id = $1 AND state = 'deleted' AND desired_state IS NULL
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
 `
 
-type SetDomainDesiredStateParams struct {
-	DesiredState string
-	ID           entity.DomainID
-}
-
-type SetDomainDesiredStateRow struct {
+type RequestPurgeDomainRow struct {
 	ID           entity.DomainID
 	Name         entity.DomainName
 	Description  pgtype.Text
 	IsDefault    bool
-	DesiredState string
+	DesiredState pgtype.Text
 	State        string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }
 
-func (q *Queries) SetDomainDesiredState(ctx context.Context, db DBTX, arg SetDomainDesiredStateParams) (SetDomainDesiredStateRow, error) {
-	row := db.QueryRow(ctx, setDomainDesiredState, arg.DesiredState, arg.ID)
-	var i SetDomainDesiredStateRow
+func (q *Queries) RequestPurgeDomain(ctx context.Context, db DBTX, id entity.DomainID) (RequestPurgeDomainRow, error) {
+	row := db.QueryRow(ctx, requestPurgeDomain, id)
+	var i RequestPurgeDomainRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.IsDefault,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const restoreDomain = `-- name: RestoreDomain :one
+UPDATE domains
+SET state = 'ready', deleted_at = NULL, updated_at = now()
+WHERE id = $1 AND state = 'deleted' AND desired_state IS NULL
+RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+`
+
+type RestoreDomainRow struct {
+	ID           entity.DomainID
+	Name         entity.DomainName
+	Description  pgtype.Text
+	IsDefault    bool
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) RestoreDomain(ctx context.Context, db DBTX, id entity.DomainID) (RestoreDomainRow, error) {
+	row := db.QueryRow(ctx, restoreDomain, id)
+	var i RestoreDomainRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.IsDefault,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const softDeleteDomain = `-- name: SoftDeleteDomain :one
+UPDATE domains
+SET state = 'deleted', deleted_at = now(), updated_at = now()
+WHERE id = $1 AND state = 'ready' AND desired_state IS NULL
+RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
+`
+
+type SoftDeleteDomainRow struct {
+	ID           entity.DomainID
+	Name         entity.DomainName
+	Description  pgtype.Text
+	IsDefault    bool
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) SoftDeleteDomain(ctx context.Context, db DBTX, id entity.DomainID) (SoftDeleteDomainRow, error) {
+	row := db.QueryRow(ctx, softDeleteDomain, id)
+	var i SoftDeleteDomainRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -197,7 +238,7 @@ SET name = COALESCE($1::varchar, name),
         ELSE COALESCE($3::varchar, description)
     END,
     updated_at = now()
-WHERE id = $4 AND desired_state <> 'purged'
+WHERE id = $4 AND desired_state IS NULL AND state <> 'purging'
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at
 `
 
@@ -213,7 +254,7 @@ type UpdateDomainRow struct {
 	Name         entity.DomainName
 	Description  pgtype.Text
 	IsDefault    bool
-	DesiredState string
+	DesiredState pgtype.Text
 	State        string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz

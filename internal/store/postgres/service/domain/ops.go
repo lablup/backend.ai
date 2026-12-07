@@ -9,11 +9,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	"github.com/lablup/backend.ai/internal/store/postgres/ops"
-	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
@@ -60,7 +58,7 @@ func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errco
 }
 
 // Update changes the fields a user edits: a field left out stays and a null description
-// is cleared. A purged domain is a conflict. It never changes the lifetime.
+// is cleared. A domain whose purge is requested is a conflict. It never changes the lifetime.
 func (s *Store) Update(ctx context.Context, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error) {
 	op := domain.UpdateOperation()
 	return operate.Single(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
@@ -81,7 +79,7 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in do
 		if err != nil {
 			return domain.Domain{}, err
 		}
-		return cur, domain.CheckUpdatable(cur.DesiredState)
+		return cur, domain.CheckUpdatable(cur.State, cur.DesiredState)
 	}
 	d, found, err := ops.Update(ctx, tx, updateSpec{q: s.q, id: id, in: in})
 	if err != nil {
@@ -93,62 +91,74 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in do
 	return d, nil
 }
 
-// SoftDelete requests the soft delete: desired_state becomes deleted. A deleted domain
-// stays as it is; a purged domain is a conflict.
+// SoftDelete changes state to deleted. A deleted domain stays as it is; a domain whose
+// purge is requested is a conflict.
 func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.request(ctx, id, domain.SoftDeleteTransition())
+	return s.lifetime(ctx, id, domain.SoftDeleteOperation(), s.softDelete)
 }
 
-// Restore requests the restore: desired_state becomes ready. A ready domain stays as it
-// is; a purged domain is a conflict.
+// Restore changes state to ready. A ready domain stays as it is; a domain whose purge is
+// requested is a conflict.
 func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.request(ctx, id, domain.RestoreTransition())
+	return s.lifetime(ctx, id, domain.RestoreOperation(), s.restore)
 }
 
-// Purge requests the permanent deletion: desired_state becomes purged. The request
-// accepts a soft deleted domain only, and repeating it returns the same domain. It does not
-// delete the row or the graph node: the worker does it after it sets state to purging.
+// Purge requests the permanent deletion: desired_state becomes purged. The request accepts
+// a soft deleted domain only, and repeating it returns the same domain. It does not delete
+// the row or the graph node: the worker does it after it sets state to purging.
 func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.request(ctx, id, domain.PurgeTransition())
+	return s.lifetime(ctx, id, domain.PurgeOperation(), s.purgeRequest)
 }
 
-func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
-	op := t.Operation
+func (s *Store) lifetime(ctx context.Context, id entity.DomainID, op rbac.SingleOp, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error)) (domain.Domain, error) {
 	return operate.Single(ctx, s.env, operate.SingleCall[entity.DomainID, domain.Domain]{
 		Op: op,
 		ID: id,
 		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
-			return s.move(ctx, tx, id, t)
+			return run(ctx, tx, id)
 		},
 	})
 }
 
-// move changes the desired_state of a domain to the state of the transition. It locks the
-// row, asks the lifecycle table of the domain whether the move is allowed, writes once and
-// records the change. A request that finds the domain in the asked state writes nothing
-// and records nothing.
-func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
-	code := t.Operation.CodeOperation
-	cur, err := s.q.LockDomainDesiredState(ctx, tx, id)
+func (s *Store) softDelete(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	spec := s.softDeleteSpec(id)
+	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+		return ops.Update(ctx, tx, ops.Updater[domain.Domain](spec))
+	})
+}
+
+func (s *Store) restore(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	spec := s.restoreSpec(id)
+	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+		return ops.Update(ctx, tx, ops.Updater[domain.Domain](spec))
+	})
+}
+
+func (s *Store) purgeRequest(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	spec := s.purgeRequestSpec(id)
+	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+		return ops.RequestPurge(ctx, tx, ops.PurgeRequester[domain.Domain](spec))
+	})
+}
+
+// settle runs the update of a lifetime spec and turns the result into the answer: the
+// error, NotFound for a row that does not exist, or the domain after the history row of a
+// change that happened. A request that finds the domain as asked writes nothing and
+// records nothing.
+func (s *Store) settle(ctx context.Context, tx pgx.Tx, spec *lifetimeSpec, run func(context.Context, pgx.Tx) (domain.Domain, bool, error)) (domain.Domain, error) {
+	d, found, err := run(ctx, tx)
 	if err != nil {
-		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), code)
-	}
-	from := lifecycle.DesiredState(cur)
-	if err := domain.Lifecycle().Move(from, t.To); err != nil {
 		return domain.Domain{}, err
 	}
-	if from == t.To {
-		return s.get(ctx, tx, id, code)
+	if !found {
+		return domain.Domain{}, errcode.NewEntity(domain.Type(), spec.op, errcode.NotFound)
 	}
-	row, err := s.q.SetDomainDesiredState(ctx, tx, sqlgen.SetDomainDesiredStateParams{ID: id, DesiredState: string(t.To)})
-	if err != nil {
-		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), code)
+	if spec.changed {
+		if err := spec.record(ctx, tx); err != nil {
+			return domain.Domain{}, err
+		}
 	}
-	err = s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: id.Runtime(), From: from, To: t.To})
-	if err != nil {
-		return domain.Domain{}, err
-	}
-	return toDomain(sqlgen.GetDomainRow(row)), nil
+	return d, nil
 }
 
 func text(s *string) pgtype.Text {

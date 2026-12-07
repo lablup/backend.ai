@@ -16,7 +16,7 @@ import (
 )
 
 // AdminSearch searches the domains of the whole table (superadmin). It adds no condition
-// of its own: a deleted domain is in the result unless the filter names the desired state.
+// of its own: a deleted domain is in the result unless the filter names the state.
 // It reads from the standby when the standby replayed the write positions of the request
 // (BEP-1094). A read records no audit entry.
 func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error) {
@@ -45,6 +45,13 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 	}
 	if f.EntityID != nil {
 		cs = append(cs, idCond(*f.EntityID))
+	}
+	if f.State != nil {
+		states := make([]search.Cond, len(f.State))
+		for i, st := range f.State {
+			states[i] = search.Eq(schema.DomainsState, string(st))
+		}
+		cs = append(cs, search.Or(states...))
 	}
 	if f.DesiredState != nil {
 		states := make([]search.Cond, len(f.DesiredState))
