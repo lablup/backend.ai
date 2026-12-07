@@ -17,6 +17,7 @@ linters:
     - bodyclose
     - rowserrcheck
     - forbidigo
+    - exhaustive
     - gochecknoinits
     - nolintlint
     - revive
@@ -51,7 +52,18 @@ linters:
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
         path: ^internal/(store/postgres|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
+      # A switch of tools/ handles some members of an enum of an external library.
+      - linters:
+          - exhaustive
+        path: ^tools/
   settings:
+    exhaustive:
+      # A switch and a map literal over an enum type list every member; a default does not stand in.
+      check:
+        - switch
+        - mapliteral
+      # schema.Table is a name of a table, not a closed set; rbac.Permission is a bit set.
+      ignore-types: ^github\.com/lablup/backend\.ai/internal/(store/postgres/schema\.Table|domain/rbac\.Permission)$
     nolintlint:
       # A `//nolint` needs a linter name and an explanation. These issues are not hidden by `//nolint`.
       require-specific: true
