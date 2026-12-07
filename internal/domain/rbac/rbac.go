@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
 // SystemRole is the system-wide role of a user. The zero value is RoleUnknown,
@@ -82,6 +83,8 @@ type Operation struct {
 	Shape      Shape
 	Permission Permission
 	ActionName string
+	// ErrOperation is the errcode operation of an error that refuses or rejects the operation.
+	ErrOperation errcode.Operation
 }
 
 // BulkDecision splits the entities of a bulk operation into those the principal may

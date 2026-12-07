@@ -249,11 +249,10 @@ func TestSearchRejectsABadRequest(t *testing.T) {
 func TestSearchIsForTheSuperadmin(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	// The gate names the errcode operation after the permission bit: a search reads.
 	_, err := e.store.AdminSearch(e.user, domain.SearchInput{})
-	wantCode(t, err, "domain_read_forbidden")
+	wantCode(t, err, "domain_search_forbidden")
 	_, err = e.store.AdminSearch(t.Context(), domain.SearchInput{})
-	wantCode(t, err, "domain_read_unauthorized")
+	wantCode(t, err, "domain_search_unauthorized")
 }
 
 // A search that finds nothing is not an error, and a search never changes a row.
@@ -290,7 +289,7 @@ func TestReadsRecordNoAudit(t *testing.T) {
 	_, err := e.store.Get(e.user, d.ID)
 	wantCode(t, err, "domain_read_forbidden")
 	_, err = e.store.AdminSearch(e.user, domain.SearchInput{})
-	wantCode(t, err, "domain_read_forbidden")
+	wantCode(t, err, "domain_search_forbidden")
 	_, err = e.store.AdminSearch(e.admin, domain.SearchInput{Page: query.Page{Limit: new(101)}})
 	wantCode(t, err, "domain_search_bad-request")
 	if n := len(e.audits(t)); n != before {

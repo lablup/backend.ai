@@ -130,23 +130,28 @@ func TestPartitionSplitsMixed(t *testing.T) {
 	}
 }
 
-func TestRefusalCodeFollowsPermission(t *testing.T) {
+func TestRefusalCodeFollowsOperation(t *testing.T) {
 	g := rbacstore.NewGate(noReader{})
 	tests := []struct {
+		code errcode.Operation
 		perm rbac.Permission
-		want string
 	}{
-		{rbac.PermissionRead, "domain_read_forbidden"},
-		{rbac.PermissionUpdate, "domain_update_forbidden"},
-		{rbac.PermissionCreate, "domain_create_forbidden"},
-		{rbac.PermissionSoftDelete, "domain_soft-delete_forbidden"},
-		{rbac.PermissionHardDelete, "domain_purge_forbidden"},
+		{errcode.Read, rbac.PermissionRead},
+		{errcode.Search, rbac.PermissionRead},
+		{errcode.Update, rbac.PermissionUpdate},
+		{errcode.Create, rbac.PermissionCreate},
+		{errcode.SoftDelete, rbac.PermissionSoftDelete},
+		{errcode.Restore, rbac.PermissionSoftDelete},
+		{errcode.Purge, rbac.PermissionHardDelete},
 	}
 	for _, tt := range tests {
-		err := g.Global(ctxOf(rbac.User), rbac.Operation{EntityType: "domain", Permission: tt.perm})
-		var e *errcode.Error
-		if !errors.As(err, &e) || e.Code() != tt.want {
-			t.Errorf("permission %d: got %v, want code %s", tt.perm, err, tt.want)
+		op := rbac.Operation{EntityType: "domain", Permission: tt.perm, ErrOperation: tt.code}
+		for name, ctx := range map[string]context.Context{"forbidden": ctxOf(rbac.User), "unauthorized": context.Background()} {
+			err := g.Global(ctx, op)
+			var e *errcode.Error
+			if want := "domain_" + string(tt.code) + "_" + name; !errors.As(err, &e) || e.Code() != want {
+				t.Errorf("%s: got %v, want code %s", tt.code, err, want)
+			}
 		}
 	}
 }

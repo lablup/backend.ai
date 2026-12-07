@@ -162,7 +162,7 @@ func (s *Store) request(ctx context.Context, id entity.DomainID, t lifecycle.Tra
 // records the change. A request that finds the domain in the asked state writes nothing
 // and records nothing.
 func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifecycle.Transition) (domain.Domain, error) {
-	code := codeOf(t)
+	code := t.Operation.ErrOperation
 	cur, err := s.q.LockDomainDesiredState(ctx, tx, id)
 	if err != nil {
 		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), code)
@@ -183,19 +183,6 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, id entity.DomainID, t lifec
 		return domain.Domain{}, err
 	}
 	return toDomain(sqlgen.GetDomainRow(row)), nil
-}
-
-// codeOf is the errcode operation of a transition.
-func codeOf(t lifecycle.Transition) errcode.Operation {
-	switch t.To {
-	case lifecycle.DesiredReady:
-		return errcode.Restore
-	case lifecycle.DesiredPurged:
-		return errcode.Purge
-	case lifecycle.DesiredDeleted:
-		return errcode.SoftDelete
-	}
-	return errcode.Update
 }
 
 func changedConcurrently(op errcode.Operation) error {

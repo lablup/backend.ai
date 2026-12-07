@@ -17,11 +17,12 @@ import (
 // PartialBulkUpdate updates each domain of items. An item that fails is in Failed and
 // does not undo the others.
 func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem) (domain.PartialBulkResult, error) {
+	op := domain.PartialBulkUpdateOperation()
 	ids := make([]entity.DomainID, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
 	}
-	if err := domain.ValidateBulkIDs(errcode.Update, ids); err != nil {
+	if err := domain.ValidateBulkIDs(op.ErrOperation, ids); err != nil {
 		return domain.PartialBulkResult{}, err
 	}
 	calls := make([]bulkItem, len(items))
@@ -30,7 +31,7 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem
 			return s.update(ctx, tx, it.ID, it.Input)
 		}}
 	}
-	return s.bulk(ctx, bulkCall{op: domain.PartialBulkUpdateOperation(), code: errcode.Update, items: calls})
+	return s.bulk(ctx, bulkCall{op: op, items: calls})
 }
 
 // PartialBulkSoftDelete requests the soft delete of each domain of ids.
@@ -49,8 +50,7 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (do
 }
 
 func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.Operation) (domain.PartialBulkResult, error) {
-	code := codeOf(t)
-	if err := domain.ValidateBulkIDs(code, ids); err != nil {
+	if err := domain.ValidateBulkIDs(op.ErrOperation, ids); err != nil {
 		return domain.PartialBulkResult{}, err
 	}
 	calls := make([]bulkItem, len(ids))
@@ -59,7 +59,7 @@ func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle
 			return s.move(ctx, tx, id, t)
 		}}
 	}
-	return s.bulk(ctx, bulkCall{op: op, code: code, items: calls})
+	return s.bulk(ctx, bulkCall{op: op, items: calls})
 }
 
 // bulkItem is one domain of a partial bulk operation.
@@ -68,11 +68,10 @@ type bulkItem struct {
 	apply func(ctx context.Context, tx pgx.Tx) (domain.Domain, error)
 }
 
-// bulkCall is a partial bulk operation: the gate operation, the errcode operation of an
-// item's refusal and the items in request order.
+// bulkCall is a partial bulk operation: the gate operation and the items in request
+// order.
 type bulkCall struct {
 	op    rbac.Operation
-	code  errcode.Operation
 	items []bulkItem
 }
 
@@ -100,7 +99,7 @@ func (s *Store) bulk(ctx context.Context, c bulkCall) (domain.PartialBulkResult,
 			key := it.id.Runtime()
 			done := attempted[domain.Domain]{result: audit.Refused}
 			if _, no := denied[key]; no {
-				done.err = errcode.NewEntity(domain.Type(), c.code, errcode.Forbidden)
+				done.err = errcode.NewEntity(domain.Type(), c.op.ErrOperation, errcode.Forbidden)
 			} else {
 				done = attemptItem(ctx, tx, it)
 			}

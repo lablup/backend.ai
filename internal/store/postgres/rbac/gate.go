@@ -116,7 +116,7 @@ func (g *Gate) require(ctx context.Context, op rbac.Operation) error {
 		return err
 	}
 	if !allowed {
-		return errcode.NewEntity(op.EntityType, errOperation(op), errcode.Forbidden)
+		return errcode.NewEntity(op.EntityType, op.ErrOperation, errcode.Forbidden)
 	}
 	return nil
 }
@@ -126,23 +126,7 @@ func (g *Gate) require(ctx context.Context, op rbac.Operation) error {
 func (g *Gate) decide(ctx context.Context, op rbac.Operation) (bool, error) {
 	p, ok := rbac.PrincipalFrom(ctx)
 	if !ok || p.Role == rbac.RoleUnknown {
-		return false, errcode.NewEntity(op.EntityType, errOperation(op), errcode.Unauthorized)
+		return false, errcode.NewEntity(op.EntityType, op.ErrOperation, errcode.Unauthorized)
 	}
 	return p.Role == rbac.Superadmin, nil
-}
-
-// errOperation is the errcode operation of the permission bit the operation requires.
-func errOperation(op rbac.Operation) errcode.Operation {
-	switch {
-	case op.Permission.Covers(rbac.PermissionHardDelete):
-		return errcode.Purge
-	case op.Permission.Covers(rbac.PermissionSoftDelete):
-		return errcode.SoftDelete
-	case op.Permission.Covers(rbac.PermissionCreate):
-		return errcode.Create
-	case op.Permission.Covers(rbac.PermissionUpdate):
-		return errcode.Update
-	default:
-		return errcode.Read
-	}
 }
