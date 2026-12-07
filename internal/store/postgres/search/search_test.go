@@ -345,6 +345,8 @@ func TestDefaultLimitIsTen(t *testing.T) {
 func TestFilters(t *testing.T) {
 	pool := seed(t)
 	s := newSpec(t)
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	t1, t3 := t0.Add(time.Hour), t0.Add(3*time.Hour)
 	deleted := search.Eq(colStatus, "deleted")
 	cases := []struct {
 		name string
@@ -362,6 +364,11 @@ func TestFilters(t *testing.T) {
 		{"match icontains", s, search.Match(colName, query.StringFilter{IContains: new("APPLE")}), []int{3, 1}},
 		{"match wildcard is literal", s, search.Match(colName, query.StringFilter{Contains: new("%_")}), []int{5}},
 		{"match starts and not ends", s, search.Match(colName, query.StringFilter{StartsWith: new("a"), NotEndsWith: new("x")}), []int{3, 1}},
+		{"time after is exclusive", s, search.Time(colCreated, query.TimeFilter{After: &t0}), []int{7, 6, 5, 4, 3}},
+		{"time before is exclusive", s, search.Time(colCreated, query.TimeFilter{Before: &t1}), []int{2, 1}},
+		{"time between", s, search.Time(colCreated, query.TimeFilter{After: &t0, Before: &t3}), []int{5, 4, 3}},
+		{"time equals", s, search.Time(colCreated, query.TimeFilter{Equals: &t3}), []int{7, 6}},
+		{"time not equals", s, search.Time(colCreated, query.TimeFilter{NotEquals: &t3}), []int{5, 4, 3, 2, 1}},
 		{"and", s, search.And(search.Eq(colRank, 2), search.Eq(colStatus, "active")), []int{3}},
 		{"or", s, search.Or(search.Eq(colRank, 5), search.Eq(colRank, 4)), []int{7, 5}},
 		{"and drops an empty condition", s, search.And(search.Eq(colRank, 5), search.Cond{}), []int{5}},
