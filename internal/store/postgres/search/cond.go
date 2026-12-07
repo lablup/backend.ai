@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
@@ -20,6 +21,7 @@ const (
 	condNot
 	condExists
 	condIsNull
+	condTime
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -32,6 +34,7 @@ type Cond struct {
 	col   schema.Column
 	val   any
 	str   query.StringFilter
+	tm    query.TimeFilter
 	subs  []Cond
 	join  schema.Column // Exists: the column of the child table (table) that equals the row id
 	msg   string        // set when the request built an invalid condition
@@ -62,6 +65,15 @@ func Match[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 		return invalidCond("Match with an empty filter")
 	}
 	return Cond{kind: condMatch, table: c.Table(), col: c.Name(), str: f}
+}
+
+// Time matches a timestamp column with every operator set in f: Before and After are
+// exclusive. An empty filter is an invalid condition.
+func Time(c schema.Col[time.Time], f query.TimeFilter) Cond {
+	if f == (query.TimeFilter{}) {
+		return invalidCond("Time with an empty filter")
+	}
+	return Cond{kind: condTime, table: c.Table(), col: c.Name(), tm: f}
 }
 
 // And matches the rows every condition matches. A zero Cond is dropped.
@@ -136,7 +148,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
-	case condEq, condIsNull, condMatch:
+	case condEq, condIsNull, condMatch, condTime:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -150,6 +162,8 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return ident(sc.table, c.col) + " IS NULL", nil
 	case condMatch:
 		return matchSQL(b, ident(sc.table, c.col), c.str), nil
+	case condTime:
+		return timeSQL(b, ident(sc.table, c.col), c.tm), nil
 	case condAnd, condOr:
 		sep := " AND "
 		if c.kind == condOr {
@@ -186,6 +200,26 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return out + ")", nil
 	}
 	return "", sc.invalid("unknown condition")
+}
+
+// timeSQL writes the operators of a TimeFilter in a fixed order.
+func timeSQL(b *builder, col string, f query.TimeFilter) string {
+	ops := []struct {
+		v    *time.Time
+		verb string
+	}{
+		{f.After, ">"},
+		{f.Before, "<"},
+		{f.Equals, "="},
+		{f.NotEquals, "<>"},
+	}
+	var parts []string
+	for _, o := range ops {
+		if o.v != nil {
+			parts = append(parts, col+" "+o.verb+" "+b.arg(*o.v))
+		}
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
 }
 
 func escapeLike(v string) string {
