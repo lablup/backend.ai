@@ -8,58 +8,58 @@ import "github.com/lablup/backend.ai/internal/domain/rbac"
 
 // CreateOperation is the create.
 func CreateOperation() rbac.Operation {
-	return operation(rbac.Global, rbac.PermissionCreate, "domain:create")
+	return operation(rbac.Global, rbac.PermissionCreate, "create_domain")
 }
 
 // GetOperation is the get of one domain.
 func GetOperation() rbac.Operation {
-	return operation(rbac.SingleEntity, rbac.PermissionRead, "domain:get")
+	return operation(rbac.SingleEntity, rbac.PermissionRead, "get_domain")
 }
 
 // SearchOperation is the admin search.
 func SearchOperation() rbac.Operation {
-	return operation(rbac.Global, rbac.PermissionRead, "domain:admin-search")
+	return operation(rbac.Global, rbac.PermissionRead, "search_domains")
 }
 
 // UpdateOperation is the update of one domain.
 func UpdateOperation() rbac.Operation {
-	return operation(rbac.SingleEntity, rbac.PermissionUpdate, "domain:update")
+	return operation(rbac.SingleEntity, rbac.PermissionUpdate, "update_domain")
 }
 
 // SoftDeleteOperation is the soft delete of one domain.
 func SoftDeleteOperation() rbac.Operation {
-	return operation(rbac.SingleEntity, rbac.PermissionSoftDelete, "domain:soft-delete")
+	return operation(rbac.SingleEntity, rbac.PermissionSoftDelete, "delete_domain")
 }
 
 // RestoreOperation is the restore of one domain. It needs the permission of the soft
 // delete.
 func RestoreOperation() rbac.Operation {
-	return operation(rbac.SingleEntity, rbac.PermissionSoftDelete, "domain:restore")
+	return operation(rbac.SingleEntity, rbac.PermissionSoftDelete, "restore_domain")
 }
 
 // PurgeOperation is the purge request of one domain.
 func PurgeOperation() rbac.Operation {
-	return operation(rbac.SingleEntity, rbac.PermissionHardDelete, "domain:purge")
+	return operation(rbac.SingleEntity, rbac.PermissionHardDelete, "purge_domain")
 }
 
 // PartialBulkUpdateOperation is the partial bulk update.
 func PartialBulkUpdateOperation() rbac.Operation {
-	return operation(rbac.Bulk, rbac.PermissionUpdate, "domain:partial-bulk-update")
+	return operation(rbac.Bulk, rbac.PermissionUpdate, "partial_bulk_update_domains")
 }
 
 // PartialBulkSoftDeleteOperation is the partial bulk soft delete.
 func PartialBulkSoftDeleteOperation() rbac.Operation {
-	return operation(rbac.Bulk, rbac.PermissionSoftDelete, "domain:partial-bulk-soft-delete")
+	return operation(rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_delete_domains")
 }
 
 // PartialBulkRestoreOperation is the partial bulk restore.
 func PartialBulkRestoreOperation() rbac.Operation {
-	return operation(rbac.Bulk, rbac.PermissionSoftDelete, "domain:partial-bulk-restore")
+	return operation(rbac.Bulk, rbac.PermissionSoftDelete, "partial_bulk_restore_domains")
 }
 
 // PartialBulkPurgeOperation is the partial bulk purge request.
 func PartialBulkPurgeOperation() rbac.Operation {
-	return operation(rbac.Bulk, rbac.PermissionHardDelete, "domain:partial-bulk-purge")
+	return operation(rbac.Bulk, rbac.PermissionHardDelete, "partial_bulk_purge_domains")
 }
 
 func operation(shape rbac.Shape, p rbac.Permission, action string) rbac.Operation {
