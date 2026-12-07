@@ -73,7 +73,6 @@ items:
     ui_type: number_input
     number:
       min: 256
-      max: 131072
 - id: 9f2853ee-c7c0-4b22-b50a-e38b21de7d52
   runtime_variant_id: 00aa51c5-4aac-4bc8-9b77-f95da44a6cbe  # sglang
   name: served-model-name
@@ -241,7 +240,6 @@ items:
     ui_type: number_input
     number:
       min: 256
-      max: 131072
 - id: 352db481-3d3d-4c91-9a32-e5c9e133ae04
   runtime_variant_id: 00aa51c5-4aac-4bc8-9b77-f95da44a6cbe  # sglang
   name: chunked-prefill-size

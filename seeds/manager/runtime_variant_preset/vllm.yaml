@@ -91,7 +91,6 @@ items:
     ui_type: number_input
     number:
       min: 256
-      max: 131072
 - id: d37e3990-8ce6-4a49-81e7-54d09996a985
   runtime_variant_id: 9f6ef04f-2f8a-4ca8-a1b3-95911f407f92  # vllm
   name: served-model-name
