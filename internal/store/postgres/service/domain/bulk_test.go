@@ -14,12 +14,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
 
 func newID() entity.DomainID { return entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())) }
 
-func successIDs(r domain.PartialBulkResult) []entity.DomainID {
+func successIDs(r query.Partial[entity.DomainID, domain.Domain]) []entity.DomainID {
 	out := make([]entity.DomainID, len(r.Successes))
 	for i, d := range r.Successes {
 		out[i] = d.ID
@@ -28,7 +29,7 @@ func successIDs(r domain.PartialBulkResult) []entity.DomainID {
 }
 
 // failureCodes maps each failed id to the error code of its reason.
-func failureCodes(t *testing.T, r domain.PartialBulkResult) map[entity.DomainID]string {
+func failureCodes(t *testing.T, r query.Partial[entity.DomainID, domain.Domain]) map[entity.DomainID]string {
 	t.Helper()
 	out := map[entity.DomainID]string{}
 	for _, f := range r.Failed {
@@ -41,7 +42,7 @@ func failureCodes(t *testing.T, r domain.PartialBulkResult) map[entity.DomainID]
 	return out
 }
 
-type bulkCall func(*env, context.Context, []entity.DomainID) (domain.PartialBulkResult, error)
+type bulkCall func(*env, context.Context, []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 
 func bulkCalls() map[string]struct {
 	call bulkCall
@@ -56,13 +57,13 @@ func bulkCalls() map[string]struct {
 		code     string
 		action   string
 	}{
-		"soft delete": {func(e *env, c context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+		"soft delete": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkSoftDelete(c, ids)
 		}, lifecycle.DesiredReady, lifecycle.DesiredDeleted, "soft-delete", "partial_bulk_delete_domains"},
-		"restore": {func(e *env, c context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+		"restore": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkRestore(c, ids)
 		}, lifecycle.DesiredDeleted, lifecycle.DesiredReady, "restore", "partial_bulk_restore_domains"},
-		"purge": {func(e *env, c context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+		"purge": {func(e *env, c context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkPurge(c, ids)
 		}, lifecycle.DesiredDeleted, lifecycle.DesiredPurged, "purge", "partial_bulk_purge_domains"},
 	}
@@ -213,18 +214,18 @@ func TestPartialBulkRefusedByTheGate(t *testing.T) {
 	auditBefore := len(e.audits(t))
 	histBefore := e.count(t, `SELECT count(*) FROM transition_history`)
 
-	calls := map[string]func() (domain.PartialBulkResult, error){
-		"update": func() (domain.PartialBulkResult, error) {
+	calls := map[string]func() (query.Partial[entity.DomainID, domain.Domain], error){
+		"update": func() (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkUpdate(e.user, []domain.UpdateItem{
 				{ID: a.ID, Input: domain.UpdateInput{Description: patch.Set("x")}}, {ID: b.ID, Input: domain.UpdateInput{Description: patch.Set("x")}}})
 		},
-		"soft delete": func() (domain.PartialBulkResult, error) {
+		"soft delete": func() (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkSoftDelete(e.user, []entity.DomainID{a.ID, b.ID})
 		},
-		"restore": func() (domain.PartialBulkResult, error) {
+		"restore": func() (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkRestore(e.user, []entity.DomainID{a.ID, b.ID})
 		},
-		"purge": func() (domain.PartialBulkResult, error) {
+		"purge": func() (query.Partial[entity.DomainID, domain.Domain], error) {
 			return e.store.PartialBulkPurge(e.user, []entity.DomainID{a.ID, b.ID})
 		},
 	}

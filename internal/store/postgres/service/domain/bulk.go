@@ -8,20 +8,21 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
 // PartialBulkUpdate updates each domain of items. An item that fails is in Failed and
 // does not undo the others.
-func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem) (domain.PartialBulkResult, error) {
+func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem) (query.Partial[entity.DomainID, domain.Domain], error) {
 	op := domain.PartialBulkUpdateOperation()
 	ids := make([]entity.DomainID, len(items))
 	for i, it := range items {
 		ids[i] = it.ID
 	}
 	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
-		return domain.PartialBulkResult{}, err
+		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
 	inputs := make(map[entity.DomainID]domain.UpdateInput, len(items))
 	for _, it := range items {
@@ -37,23 +38,23 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem
 }
 
 // PartialBulkSoftDelete requests the soft delete of each domain of ids.
-func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 	return s.bulkMove(ctx, ids, domain.SoftDeleteTransition(), domain.PartialBulkSoftDeleteOperation())
 }
 
 // PartialBulkRestore requests the restore of each domain of ids.
-func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 	return s.bulkMove(ctx, ids, domain.RestoreTransition(), domain.PartialBulkRestoreOperation())
 }
 
 // PartialBulkPurge requests the permanent deletion of each domain of ids.
-func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (domain.PartialBulkResult, error) {
+func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
 	return s.bulkMove(ctx, ids, domain.PurgeTransition(), domain.PartialBulkPurgeOperation())
 }
 
-func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.BulkOp) (domain.PartialBulkResult, error) {
+func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, t lifecycle.Transition, op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {
 	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
-		return domain.PartialBulkResult{}, err
+		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
 	return operate.Bulk(ctx, s.env, operate.BulkCall[entity.DomainID, domain.Domain]{
 		Op:  op,

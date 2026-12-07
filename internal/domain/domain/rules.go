@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
-	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // MaxDescriptionLength is the length limit of a description in characters, the size of
@@ -111,14 +110,6 @@ func RestoreTransition() lifecycle.Transition {
 func PurgeTransition() lifecycle.Transition {
 	return lifecycle.Transition{Operation: PurgeOperation(), To: lifecycle.DesiredPurged}
 }
-
-// Failure is a domain a partial bulk operation did not process and the reason.
-type Failure = query.Failure[entity.DomainID]
-
-// PartialBulkResult is the answer of a partial bulk operation: the domains processed, as
-// they stand after it, and the ones that were not, each with its reason. A failed item is
-// not an error of the operation.
-type PartialBulkResult = query.Partial[entity.DomainID, Domain]
 
 // ValidateBulkIDs checks the ids of a partial bulk operation: at least one, at most
 // MaxBulkItems, and each domain once.
