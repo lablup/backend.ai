@@ -23,7 +23,8 @@ decides the shape. Do not create new subclasses of the legacy `BaseAction` bases
 ## Searching within scopes
 
 - A `scope`-shaped search takes `targets: Sequence[<Entity>Target]` and nothing else
-  representing a scope. One action per entity, never one per scope kind.
+  representing a scope. One action per entity, never one per scope kind. `BAI104`
+  (flake8-bai) checks it.
 - A `ScopeTarget` (`models/scopes.py`) covers both axes: `scope_id()` names the scope the
   read is authorized against, `to_condition()` the rows it is restricted to. Declaring them
   on one class is what keeps a read from being authorized against one thing and served
