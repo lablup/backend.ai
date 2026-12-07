@@ -60,27 +60,27 @@ async def destroy_loop_filesystem(scratch_root: Path, kernel_id: KernelId) -> No
         await run_in_executor_with_context(None, shutil.rmtree, str(scratch_dir))
 
 
-def remove_kernel_scratch_tree(scratch_dir: Path) -> None:
+def force_rmtree(top_dir: Path) -> None:
     """
-    Remove a kernel's scratch directory, including the read-only directories the kernel
-    left in it (a Go module cache keeps its directories at 0555).
+    Remove a directory tree, including the read-only directories a kernel left in it
+    (a Go module cache keeps its directories at 0555).
     """
-    shutil.rmtree(scratch_dir, onexc=partial(_grant_owner_access_and_remove, scratch_dir))
+    shutil.rmtree(top_dir, onexc=partial(_grant_owner_access_and_remove, top_dir))
 
 
 def _grant_owner_access_and_remove(
-    scratch_dir: Path,
+    top_dir: Path,
     _failed_func: Callable[..., object],
     failed_path: str,
     exc: BaseException,
 ) -> None:
     path = Path(failed_path)
-    if not isinstance(exc, PermissionError) or path == scratch_dir:
+    if not isinstance(exc, PermissionError) or path == top_dir:
         raise exc
     path.parent.chmod(S_IMODE(path.parent.stat().st_mode) | S_IRWXU)
     if path.is_dir() and not path.is_symlink():
         path.chmod(S_IMODE(path.stat().st_mode) | S_IRWXU)
-        remove_kernel_scratch_tree(path)
+        force_rmtree(path)
     else:
         path.unlink()
 
