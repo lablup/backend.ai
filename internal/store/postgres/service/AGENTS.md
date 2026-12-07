@@ -23,15 +23,15 @@
 | `Global` | `GlobalOp` | `Global` | one row per entity of `TargetsOf`, or one row with no entity that names the entity type of the operation (`global`) |
 | `Scope` | `ScopeOp` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `TargetsOf`, or one row with no entity and the entity type of the operation; every row names every scope (`scope`) |
 | `Relation` | `RelationOp` | `Relation`: both ends | one row with no entity and no type, naming the two ends as scopes (`relation`) |
-| `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
-| `FieldBulk` | `BulkOp` | owners first; then `Bulk` on the distinct owners | one row per row that has an owner, the field row in the description (`bulk`) |
+| `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint, and the read of the owner is decided as a lookup; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
+| `FieldBulk` | `BulkOp` | owners first, and the read of each owner is decided as a lookup; then `Bulk` on the distinct owners | one row per row that has an owner, the field row in the description (`bulk`) |
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
 - A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.
 - A context without a principal is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
 - Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
-- A bulk call takes ids the caller validated: at least one and each once. No id is `InvalidInput`; a repeated id runs again.
-- A lookup answers a key that names nothing and a key the principal may not read with the same `InvalidInput`. A superadmin gets the miss as `NotFound`.
+- A bulk call with no id returns an empty result and records nothing. An id named twice (a field row, a found id) is `InvalidInput` before the gate and records nothing.
+- A lookup answers a key that names nothing and a key the principal may not read with the same `InvalidInput`. A superadmin gets the miss as `NotFound`. `Field` and `FieldBulk` answer an owner that is missing and one the principal may not read the same way, with no entry; an owner that is readable and not allowed the operation is `Forbidden` with an entry.
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `operate` passes to the body (`graph/AGENTS.md`).
 - Not here yet: the membership shape, the used_by check of a scope read, an operation with no gate and the search of nested field rows.
