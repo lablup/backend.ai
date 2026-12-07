@@ -33,10 +33,11 @@ scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against th
 
 A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
-`check` also applies two rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
+`check` also applies three rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
 
 - Filter rules: the filter rules of "Code generation" below, for every `<X>Filter`, `Admin<X>Filter`, `Scoped<X>Filter` and `<Y>RelationFilter`, in GraphQL and REST, and an argument of a field of a non-root type (a legacy field too) that takes an `Admin` or `Scoped` filter is a problem.
 - GraphQL and REST types: a GraphQL input, object or enum and the REST schema of the same name must have the same fields and enum values. A field is compared by name (`createdAt` and `created_at`; `AND`, `OR`, `NOT` stay as they are), type (`String`, `Int`, `Boolean`, `UUID` and `DateTime` against the REST type and format, a list, a referenced type name), required (non-null with no default against `required`) and an enum by its values (upper case against lower case). A REST `allOf` is compared as the merged fields. The two intended differences are fixed rules: the GraphQL `entityId` is the REST `id`, and the `id` of a `Node` (a Relay ID) has no REST field. A type that only one side defines is not compared.
+- Admin names: the `admin` prefix (`admin` and an upper case letter) is only for a search. A GraphQL root field with it must be a `Query` field that answers `<X>Page` or `<X>Connection`, and a REST operationId with it must start with `adminSearch`; every other one is a problem. BEP-1086 operations: operations that differ only by who may call them are one operation (the gate checks the permission), and an `admin` operation is split off only when it takes other input than the scoped one. A search over every row has no scope, so its input differs. `check` does not compare the input of an `admin` operation with the scoped one, so a new `admin` operation that is not a search is a rule change in this file first.
 
 ## Code generation
 

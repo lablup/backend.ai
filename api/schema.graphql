@@ -162,7 +162,7 @@ type Mutation {
   """
   Added in 27.01.0. Create a domain (superadmin only).
   """
-  adminCreateDomain(input: CreateDomainInput!): Domain!
+  createDomain(input: CreateDomainInput!): Domain!
   """
   Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose `desiredState` is `PURGED` answers a conflict.
   """
@@ -178,7 +178,7 @@ type Mutation {
   """
   Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker. A domain whose `desiredState` is `READY` answers a conflict, and sending it again to a domain whose `desiredState` is `PURGED` returns the same domain. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
   """
-  adminPurgeDomain(input: PurgeDomainInput!): PurgeDomainPayload!
+  purgeDomain(id: UUID!): Domain!
   """
   Added in 27.01.0. Update several domains. Each item is answered for separately.
   """
@@ -192,9 +192,9 @@ type Mutation {
   """
   partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
   """
-  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `adminPurgeDomain`, the request does not wait for the worker, and a domain whose `desiredState` is `READY` is in `failed` with a conflict.
+  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `purgeDomain`, the request does not wait for the worker, and a domain whose `desiredState` is `READY` is in `failed` with a conflict.
   """
-  adminPartialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
 }
 
 """
@@ -295,26 +295,6 @@ input PartialBulkUpdateDomainItemInput {
   Fields to update on the domain.
   """
   input: UpdateDomainInput!
-}
-
-"""
-Added in 27.01.0. Input for purging a domain.
-"""
-input PurgeDomainInput {
-  """
-  UUID of the domain to purge.
-  """
-  id: UUID!
-}
-
-"""
-Added in 27.01.0. Result of a purge request. The worker finishes the purge, so the domain is returned with `desiredState` `PURGED`, and `state` is `PURGING` while the cleanup runs.
-"""
-type PurgeDomainPayload {
-  """
-  The domain as it stands after the request.
-  """
-  domain: Domain!
 }
 
 type Query {
