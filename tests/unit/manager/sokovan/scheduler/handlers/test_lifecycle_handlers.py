@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+<<<<<<< HEAD
 from typing import TYPE_CHECKING
+=======
+from dataclasses import dataclass
+>>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionStatus
+<<<<<<< HEAD
 from ai.backend.manager.repositories.scheduler.types.scheduling import SchedulingData
 from ai.backend.manager.repositories.scheduler.types.session import (
     PendingSessions,
@@ -31,6 +36,9 @@ from ai.backend.manager.sokovan.data import (
     SessionWithKernels,
 )
 from ai.backend.manager.sokovan.data.allocation import SchedulingFailure
+=======
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
+>>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.check_precondition import (
     CheckPreconditionLifecycleHandler,
 )
@@ -43,11 +51,30 @@ from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.start_sessions impo
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.terminate_sessions import (
     TerminateSessionsLifecycleHandler,
 )
+<<<<<<< HEAD
 from ai.backend.manager.sokovan.scheduler.results import ScheduleResult
 
 if TYPE_CHECKING:
     pass
 
+=======
+from ai.backend.manager.sokovan.scheduler.results import (
+    ScheduleResult,
+    SchedulingSkip,
+    SessionStartFailure,
+    SessionStartResult,
+)
+from ai.backend.manager.views.sokovan.allocation import SchedulingFailure
+from ai.backend.manager.views.sokovan.lifecycle import (
+    SessionsForPullWithImages,
+    SessionsForStartWithImages,
+    SessionWithKernels,
+)
+from ai.backend.manager.views.sokovan.scheduling import SchedulingData
+from ai.backend.manager.views.sokovan.session import (
+    TerminatingSessionData,
+)
+>>>>>>> 1dd59f506 (fix(BAI-1858): keep a session that failed to start out of CREATING (#17586))
 
 # =============================================================================
 # ScheduleSessionsLifecycleHandler Tests (SC-SS-001 ~ SC-SS-005)
@@ -567,11 +594,28 @@ class TestCheckPreconditionLifecycleHandler:
 # =============================================================================
 
 
+@dataclass(frozen=True)
+class _StartErrorCase:
+    start_error: BaseException
+    expected_message: str
+    expected_error_code: str | None
+
+
+@dataclass(frozen=True)
+class _StartWithEachOutcome:
+    sessions: list[SessionWithKernels]
+    started_session_id: SessionId
+    failed_session_id: SessionId
+    unattempted_session_id: SessionId
+    expected_message: str
+    expected_error_code: str | None
+
+
 class TestStartSessionsLifecycleHandler:
     """Tests for StartSessionsLifecycleHandler.
 
-    Verifies the handler correctly starts sessions via launcher
-    and marks all sessions as successful.
+    Verifies the handler starts sessions via launcher and reports each session
+    by its start outcome: started, failed, or not attempted.
     """
 
     @pytest.fixture
@@ -585,6 +629,76 @@ class TestStartSessionsLifecycleHandler:
             launcher=mock_launcher,
             repository=mock_repository,
         )
+
+    @pytest.fixture
+    def start_with_each_outcome(
+        self,
+        request: pytest.FixtureRequest,
+        mock_launcher: AsyncMock,
+        mock_repository: AsyncMock,
+        prepared_session: SessionWithKernels,
+        prepared_sessions_multiple: list[SessionWithKernels],
+        sessions_for_start_factory: Callable[..., SessionsForStartWithImages],
+    ) -> _StartWithEachOutcome:
+        case: _StartErrorCase = request.param
+        started_session, failed_session = prepared_sessions_multiple
+        sessions = [started_session, failed_session, prepared_session]
+        started_session_id = started_session.session_info.identity.id
+        failed_session_id = failed_session.session_info.identity.id
+        mock_repository.search_sessions_with_kernels_and_user.return_value = (
+            sessions_for_start_factory([started_session, failed_session])
+        )
+        mock_launcher.start_sessions_for_handler = AsyncMock(
+            return_value=SessionStartResult(
+                started_session_ids=[started_session_id],
+                failures=[
+                    SessionStartFailure(session_id=failed_session_id, error=case.start_error)
+                ],
+            )
+        )
+        return _StartWithEachOutcome(
+            sessions=sessions,
+            started_session_id=started_session_id,
+            failed_session_id=failed_session_id,
+            unattempted_session_id=prepared_session.session_info.identity.id,
+            expected_message=case.expected_message,
+            expected_error_code=case.expected_error_code,
+        )
+
+    @pytest.mark.parametrize(
+        "start_with_each_outcome",
+        [
+            _StartErrorCase(
+                start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
+                expected_message=(
+                    "Kernel creation failed on agents. (agent-1: AgentConnectionUnavailable)"
+                ),
+                expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
+            ),
+            _StartErrorCase(
+                start_error=ValueError("Session has no kernels"),
+                expected_message="Session has no kernels",
+                expected_error_code=None,
+            ),
+        ],
+        indirect=True,
+        ids=lambda case: type(case.start_error).__name__,
+    )
+    async def test_reports_each_session_by_its_start_outcome(
+        self,
+        handler: StartSessionsLifecycleHandler,
+        start_with_each_outcome: _StartWithEachOutcome,
+    ) -> None:
+        situation = start_with_each_outcome
+
+        result = await handler.execute(ResourceGroupID(uuid.uuid4()), situation.sessions)
+
+        assert [s.session_id for s in result.successes] == [situation.started_session_id]
+        (failure,) = result.failures
+        assert failure.session_id == situation.failed_session_id
+        assert failure.message == situation.expected_message
+        assert failure.error_code == situation.expected_error_code
+        assert [s.session_id for s in result.skipped] == [situation.unattempted_session_id]
 
     async def test_all_sessions_started_successfully(
         self,
