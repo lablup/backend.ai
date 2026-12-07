@@ -31,13 +31,13 @@ var _ = time.Time{}
 var _ = uuid.Nil
 `
 
-// typedPackages generates the code of testdata/queries with the types of sqlc.yaml into a
+// typedPackages generates the code of testdata/queries and of the domain store with the types of sqlc.yaml into a
 // package next to this test and returns the import path of that package and a function that
 // writes and builds a package that uses it. The directory starts with `_`, so `./...` skips
 // it, and it is removed with the test.
 func typedPackages(t *testing.T) (build func(name, body string) (string, error)) {
 	t.Helper()
-	p := newProject(t, "testdata/queries")
+	p := newProject(t, "testdata/queries", "../service/domain")
 	if out, err := p.sqlc("generate"); err != nil {
 		t.Fatalf("sqlc generate: %v\n%s", err, out)
 	}
