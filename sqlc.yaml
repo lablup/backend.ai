@@ -72,3 +72,9 @@ sql:
       uri: ${SQLC_VET_DATABASE_URL}
     rules:
       - sqlc/db-prepare
+  - <<: *store
+    queries: internal/store/postgres/history/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/history/internal/sqlgen
