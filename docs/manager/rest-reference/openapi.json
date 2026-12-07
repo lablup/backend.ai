@@ -27361,7 +27361,7 @@
               }
             ],
             "default": null,
-            "description": "Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`."
+            "description": "Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}`."
           }
         },
         "title": "DefaultSessionOptionsInput",

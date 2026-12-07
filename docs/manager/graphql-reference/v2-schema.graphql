@@ -4767,7 +4767,7 @@ input DefaultSessionOptionsInput {
   agentSelectionPolicy: SessionAgentSelectionPolicy = null
 
   """
-  Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`.
+  Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}`.
   """
   interpolation: ServiceArgumentInterpolationInput = null
 }
