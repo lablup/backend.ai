@@ -4,11 +4,8 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 
 | Package | Content |
 |---|---|
+| `service/AGENTS.md` | The store of the API server: the order of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
 | `search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
-| `graph/AGENTS.md` | The permission graph `Writer` |
-| `rbac/AGENTS.md` | The permission gate `rbacstore.Gate` |
-| `audit/AGENTS.md` | The audit `Recorder` |
-| `history/AGENTS.md` | The desired state history `Writer` |
 
 ## Store generation
 
@@ -26,7 +23,7 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 
 - Each store owns one `queries.sql` and its generated package `internal/sqlgen` in its own directory: `graph/`, `service/<entity>/`, `reconcile/<entity>/`. `sqlc.yaml` has one `sql:` entry per store (shared settings are anchors of the first entry, `sqlc/db-prepare` is on every entry). Only the store imports its `internal/sqlgen`. `TestQueriesAreListed` (`-short`) fails on a `queries.sql` without an entry and on an entry without a file.
 - `service/<entity>` is the store the API server uses (the name is the server, not a layer); `reconcile/<entity>` is the store of the worker. Packages of different entities under `service/` and under `reconcile/` do not import each other; the `bai` analyzer `siblingimport` checks it.
-- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Update<Entity>` (user-editable fields only, never intent or status), `SoftDelete<Entity>`, `Restore<Entity>`, `Purge<Entity>`. `SoftDelete`, `Restore` and `Purge` set only fixed values (for example `intent` active to deleted) and put the allowed transition in the WHERE clause. Write no other lookup.
+- A query name is the store method name: `Create<Entity>`, `Get<Entity>`, `Lookup<Entity>` (by natural key), `Update<Entity>` (user-editable fields only, never intent or status), `Lock<Entity>DesiredState`, `Set<Entity>DesiredState`. An operation that changes `desired_state` (soft delete, restore, purge) uses the last two, and `internal/domain/lifecycle` decides the allowed transition, not the WHERE clause. Write no other lookup.
 - The permission graph file `graph/queries.sql` is the exception: its names are `<Verb><Row>` with the verbs `Insert`, `Upsert`, `Select` and `Delete` on the graph rows (`InsertGraphNode`, `UpsertScopeMemberships`).
 - Admin search, scoped search and aggregate are not sqlc queries; the search frame (`search`) builds them.
 - Write parameters as named arguments (`@name`, or `sqlc.arg(name)` and `sqlc.narg(name)` where a cast or nullability needs it), never `$N`. `TestQueriesUseNamedArgs` (`-short`) fails on a positional parameter in every `queries.sql` and in `testdata/queries/`.
@@ -46,6 +43,6 @@ The Go types of ids and names are in `internal/AGENTS.md` ("Typed ids and names"
 
 - `sqlc vet` checks the queries against a database with the migrations applied: `sqlc/db-prepare` (the query is valid).
 - `TestVetQueriesNoSeqScan` reads the `queries.sql` of every `sqlc.yaml` entry through `sqlc generate` (JSON output), plans each query with `EXPLAIN (GENERIC_PLAN, FORMAT JSON)` and sequential scans turned off, and fails on a `Seq Scan` at any step of the plan (CTE, subquery, join). A CEL rule of `sqlc.yaml` cannot recurse, so there is none. A query that must scan a table takes the comment `/* @sqlc-vet-disable */`. A full index scan that only filters (no `Index Cond`) is not a `Seq Scan` and passes.
-- The tests are in `sql` and run with a database: in the `sql-check` job of the pull request gate, in the `test` job on a push to `v2`, and locally with `TEST_DATABASE_URL`. `TestFrame` copies `sqlc.yaml` with the real migrations, generates a query of `testdata/queries` into a temp directory and vets it. `TestSeqScanDeepSteps` runs the check on `testdata/seqscan` (a scan in a CTE, a subquery and a deep join fails; an indexed deep plan and a disabled query pass). `TestVetQueries` vets every entry.
+- The tests are in `sql` and run with a database: in the `sql-check` job of the pull request gate, in the `test` job on a push to `v2`, and locally with `TEST_DATABASE_URL`. `TestSeqScanDeepSteps` runs the check on `testdata/seqscan` (a scan in a CTE, a subquery and a deep join fails; an indexed deep plan and a disabled query pass). `TestVetQueries` vets every entry.
 - To vet by hand, set `SQLC_VET_DATABASE_URL` to a migrated database and run `go tool sqlc vet -f sqlc.yaml`.
 - `tools/dbschema` follows CREATE TABLE, DROP TABLE and ALTER TABLE (ADD, DROP and RENAME COLUMN, RENAME TO). Another statement form leaves the constants wrong; `tools/dbschema` `TestMatchesDatabase` compares them with the database and fails then.
