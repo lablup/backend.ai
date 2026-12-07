@@ -570,7 +570,7 @@ class TestQueryUserinfo:
             )
         assert result.owner_uuid == superadmin.user_uuid
         assert result.group_id == other_domain_project.project_id
-        assert result.domain_name_of_project == other_domain_project.domain_name
+        assert result.session_domain == other_domain_project.domain_name
 
     async def test_superadmin_own_session_by_project_name_in_requested_domain(
         self,
@@ -591,7 +591,7 @@ class TestQueryUserinfo:
                 other_domain_project.project_name,
             )
         assert result.group_id == other_domain_project.project_id
-        assert result.domain_name_of_project == other_domain_project.domain_name
+        assert result.session_domain == other_domain_project.domain_name
 
     async def test_superadmin_project_id_in_an_inactive_domain_is_rejected(
         self,
@@ -716,7 +716,7 @@ class TestQueryUserinfo:
                 seed.domain_name,
                 seed.group_name,
             )
-        assert result.domain_name_of_project == seed.domain_name
+        assert result.session_domain == seed.domain_name
 
     async def test_regular_user_naming_another_users_keypair_is_rejected(
         self,

@@ -228,7 +228,7 @@ async def query_userinfo(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        domain_name_of_project=project_domain,
+        session_domain=project_domain,
     )
 
 
@@ -377,5 +377,5 @@ async def query_userinfo_from_session(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        domain_name_of_project=owner_domain,
+        session_domain=owner_domain,
     )
