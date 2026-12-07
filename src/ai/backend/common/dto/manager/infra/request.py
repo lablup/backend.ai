@@ -5,6 +5,7 @@ Shared between Client SDK and Manager API.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Self
 
 from pydantic import AliasChoices, Field, model_validator
@@ -76,7 +77,7 @@ class DeleteConfigRequest(BaseRequestModel):
 class ListScalingGroupsRequest(BaseRequestModel):
     """Request for listing available scaling groups for a given user group."""
 
-    group: str | None = Field(
+    group: str | uuid.UUID | None = Field(
         default=None,
         deprecated=True,
         validation_alias=AliasChoices("group", "group_id", "group_name"),
@@ -97,7 +98,7 @@ class ListScalingGroupsRequest(BaseRequestModel):
 class GetWSProxyVersionRequest(BaseRequestModel):
     """Request for getting the wsproxy version of a scaling group."""
 
-    group: str | None = Field(
+    group: str | uuid.UUID | None = Field(
         default=None,
         deprecated=True,
         validation_alias=AliasChoices("group", "group_id", "group_name"),

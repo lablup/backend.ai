@@ -99,6 +99,11 @@ class TestListScalingGroupsRequest:
         req = ListScalingGroupsRequest(group="my-group")
         assert req.group == "my-group"
 
+    def test_with_uuid_group(self) -> None:
+        gid = uuid.uuid4()
+        req = ListScalingGroupsRequest(group=gid)
+        assert req.group == gid
+
     def test_alias_group_id(self) -> None:
         req = ListScalingGroupsRequest.model_validate({"group_id": "alias-test"})
         assert req.group == "alias-test"
