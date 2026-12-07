@@ -65,7 +65,9 @@ go run ./tools/changelog check
    - The type is one of `feat`, `fix`, `doc`, `docs`, `refactor`, `ci`, `chore`, `release`, `test`, `deps`. The PR title check (`.github/workflows/pr-prefix.yml`) uses the same list.
    - The scope is the issue key. Do not use a component name.
    - The first line is 80 characters or fewer.
-3. Show the message draft to the user and commit after approval.
+3. Split the commits by review unit, in this order: SQL and generated code, handwritten code and documents, tests. Each commit builds and passes pre-commit. A small PR with no generated code and no tests stays one commit.
+4. A PR that creates a new generated code path (sqlc, gqlgen, oapi-codegen, any `go generate` output) adds the path with `linguist-generated=true` to `.gitattributes` in the same PR, so the diff folds it.
+5. Show the message draft to the user and commit after approval.
 
 ## 5. Create the PR
 
@@ -74,6 +76,13 @@ go run ./tools/changelog check
 3. The body template:
 
 ```markdown
+## How to review
+| Commit | Content | How to review |
+|---|---|---|
+| <hash or title> | SQL and generated code | Check the SQL; the generated code is checked by CI `generate-diff` |
+| <hash or title> | Handwritten code and documents | Read the diff |
+| <hash or title> | Tests | Check against the scenario table |
+
 ## Summary
 <1-3 lines on what changed and why>
 
@@ -83,7 +92,8 @@ go run ./tools/changelog check
 Resolves <issue key>
 ```
 
-4. The base is `v2`.
+4. Put the review table first in the body, one row per commit. A one-commit PR omits it.
+5. The base is `v2`.
 
 ```bash
 gh pr create --base v2 --title "..." --body "..."
