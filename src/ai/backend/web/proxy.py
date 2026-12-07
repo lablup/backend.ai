@@ -338,18 +338,18 @@ async def _run_proxy_request(
                     continue
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     await frontend_resp.prepare(frontend_rqst)
                     try:
                         while True:
@@ -359,12 +359,13 @@ async def _run_proxy_request(
                             await frontend_resp.write(chunk)
                     finally:
                         await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                    return frontend_resp
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
+                    return client_closed_response()
+                raise
 
     try:
         return await _send_upstream(
@@ -573,18 +574,18 @@ async def web_plugin_handler(
             for key in HTTP_HEADERS_TO_FORWARD:
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     await frontend_resp.prepare(frontend_rqst)
                     try:
                         while True:
@@ -594,12 +595,13 @@ async def web_plugin_handler(
                             await frontend_resp.write(chunk)
                     finally:
                         await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                    return frontend_resp
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
+                    return client_closed_response()
+                raise
 
     try:
         content: RequestContent = None
