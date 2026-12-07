@@ -163,7 +163,7 @@ class TestCreateFromParamsRequest:
         assert req.image == "python:3.11"
         assert req.session_type == SessionTypes.INTERACTIVE
         assert req.group == "default"
-        assert req.domain == "default"
+        assert req.domain is None
 
     def test_missing_required_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
@@ -249,7 +249,7 @@ class TestCreateClusterRequest:
         assert req.template_id == tid
         assert req.session_type == SessionTypes.INTERACTIVE
         assert req.group == "default"
-        assert req.domain == "default"
+        assert req.domain is None
 
     def test_scaling_group_alias(self) -> None:
         req = CreateClusterRequest.model_validate({

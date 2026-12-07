@@ -185,6 +185,7 @@ class TestPushSessionEventsGroup:
         query.parsed.session_name = "*"
         query.parsed.scope = "session"
         query.parsed.group_name = "my-project"
+        query.parsed.project_id = None
         ctx = MagicMock(spec=RequestCtx)
         ctx.request = {"user": {"role": "user", "domain_name": "default"}}
         user_ctx = MagicMock(spec=UserContext)

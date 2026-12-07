@@ -749,7 +749,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            params["group_name"],
+            action.params.project_id or params["group_name"],
             query_on_behalf_of=(None if owner_access_key is undefined else owner_access_key),
         )
 
