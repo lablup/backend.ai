@@ -73,6 +73,12 @@ sql:
     rules:
       - sqlc/db-prepare
   - <<: *store
+    queries: internal/store/postgres/rbac/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/rbac/internal/sqlgen
+  - <<: *store
     queries: internal/store/postgres/history/queries.sql
     gen:
       go:
