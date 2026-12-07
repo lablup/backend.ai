@@ -153,21 +153,35 @@ func TestField(t *testing.T) {
 		wantEntity(t, row, "domain", owner.UUID())
 		wantDescription(t, row, "Success (domain_note:")
 	})
-	t.Run("a refused owner is a refusal on the owner", func(t *testing.T) {
+	t.Run("an owner that is readable and not updatable is a refusal on the owner", func(t *testing.T) {
 		h, owner := newHarness(t), newID()
+		h.grants.owned[owner.Runtime()] = rbac.PermissionRead
 		_, err := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) { return owner.Runtime(), nil })
 		wantCode(t, err, "domain_update_forbidden")
 		row := wantLogCount(t, h, 1)[0]
 		wantRow(t, row, "single_entity", "denied")
 		wantEntity(t, row, "domain", owner.UUID())
 	})
-	t.Run("a row with no owner returns the error of the lookup and no entry", func(t *testing.T) {
+	t.Run("a missing owner and an unreadable owner are the same error with no entry", func(t *testing.T) {
+		h, owner := newHarness(t), newID()
+		_, missing := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) {
+			return entity.RuntimeID{}, errcode.NewField("domain", "note", errcode.Update, errcode.NotFound)
+		})
+		_, unreadable := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) { return owner.Runtime(), nil })
+		wantCode(t, missing, "domain_read_bad-request")
+		wantCode(t, unreadable, "domain_read_bad-request")
+		if missing.Error() != unreadable.Error() {
+			t.Fatalf("the answers differ: %q and %q", missing, unreadable)
+		}
+		wantWrites(t, h)
+		wantLogCount(t, h, 0)
+	})
+	t.Run("a superadmin gets the missing owner as not found", func(t *testing.T) {
 		h := newHarness(t)
-		_, err := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) {
+		_, err := fieldRun(ctxOf(rbac.Superadmin), h, func() (entity.RuntimeID, error) {
 			return entity.RuntimeID{}, errcode.NewField("domain", "note", errcode.Update, errcode.NotFound)
 		})
 		wantCode(t, err, "domain-note_update_not-found")
-		wantWrites(t, h)
 		wantLogCount(t, h, 0)
 	})
 }

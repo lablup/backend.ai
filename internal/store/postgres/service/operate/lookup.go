@@ -68,6 +68,9 @@ func LookupBulk[I ID, T any](ctx context.Context, env Env, c LookupBulkCall[I, T
 		if err != nil {
 			return zero, unresolvable(p, c.Op.Operation, err)
 		}
+		if hasDuplicate(ids) {
+			return zero, invalidInput(c.Op.Operation, "an entity is named twice")
+		}
 		keys := make([]entity.RuntimeID, len(ids))
 		for i, id := range ids {
 			keys[i] = id.Runtime()

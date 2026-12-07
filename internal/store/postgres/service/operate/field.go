@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
@@ -48,7 +49,8 @@ type FieldBulkCall[F FieldRef, T any] struct {
 
 // Field runs the operation on a field row as the operation of its owner: Owner reads the
 // owner first, in the transaction and outside the savepoint, and its error is returned
-// with no entry. Then the gate decides the owner and the body runs, like Single. The
+// with no entry; so is the same InvalidInput of Lookup for an owner that is missing or not
+// readable by a user other than a superadmin. Then the gate decides the owner and the body runs, like Single. The
 // entry names the owner and the description names the row.
 func Field[F FieldRef, T any](ctx context.Context, env Env, c FieldCall[F, T]) (T, error) {
 	r, err := begin(ctx, c.Op.Operation, audit.KindSingleEntity)
@@ -56,13 +58,22 @@ func Field[F FieldRef, T any](ctx context.Context, env Env, c FieldCall[F, T]) (
 		var zero T
 		return zero, err
 	}
+	p, err := principal(ctx, c.Op.Operation)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	readOp := readOf(c.Op.Operation)
 	var owner entity.RuntimeID
 	return write(ctx, env, r, step[T]{
 		note: fieldNote(c.ID),
 		prepare: func(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
 			found, err := c.Owner(ctx, tx)
 			if err != nil {
-				return nil, err
+				return nil, unresolvable(p, readOp.Operation, err)
+			}
+			if err := env.Gate.Single(ctx, tx, readOp, found); err != nil {
+				return nil, unresolvable(p, readOp.Operation, err)
 			}
 			owner = found
 			return []entity.RuntimeID{found}, nil
@@ -75,12 +86,13 @@ func Field[F FieldRef, T any](ctx context.Context, env Env, c FieldCall[F, T]) (
 }
 
 // FieldBulk runs a partial bulk operation on field rows. The owners are read first, in
-// the transaction. A row with no owner is a failure with the Missing error and has no
-// entry; no owner at all is the Missing error of the first row for the whole call.
-// Gate.Bulk decides the distinct owners; a row of a denied owner is a failure with a
-// Forbidden error and its body does not run. Each other row runs in its own savepoint.
-// Every row that has an owner gets an entry that names the owner, with the row in the
-// description.
+// the transaction. A row with no owner is a failure with the Missing error, and no owner
+// at all is the Missing error of the first row for the whole call. A principal other than
+// a superadmin gets a missing owner and an owner it may not read as the same InvalidInput,
+// as Lookup does; neither has an entry. Gate.Bulk then decides the distinct owners: a row
+// of a denied owner is a failure with a Forbidden error and its body does not run, and
+// each other row runs in its own savepoint. Only a row whose owner the principal may read
+// gets an entry, which names the owner and has the row in the description.
 func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[F, T]) (query.Partial[F, T], error) {
 	var res query.Partial[F, T]
 	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)
@@ -88,8 +100,16 @@ func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[
 		return res, err
 	}
 	if len(c.IDs) == 0 {
-		return res, invalidInput(c.Op.Operation, "no field is named")
+		return res, nil
 	}
+	if hasDuplicate(c.IDs) {
+		return res, invalidInput(c.Op.Operation, "a field row is named twice")
+	}
+	p, err := principal(ctx, c.Op.Operation)
+	if err != nil {
+		return res, err
+	}
+	readOp := rbac.BulkOp{Operation: readOf(c.Op.Operation).Operation}
 	var changed bool
 	res, err = postgres.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (query.Partial[F, T], error) {
 		var out query.Partial[F, T]
@@ -98,7 +118,11 @@ func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[
 			return out, err
 		}
 		if len(owners) == 0 {
-			return out, c.Missing(c.IDs[0])
+			return out, unresolvable(p, readOp.Operation, c.Missing(c.IDs[0]))
+		}
+		unreadable, err := env.denied(ctx, tx, readOp, distinctOwners(owners))
+		if err != nil {
+			return out, err
 		}
 		denied, err := env.denied(ctx, tx, c.Op, distinctOwners(owners))
 		if err != nil {
@@ -107,8 +131,12 @@ func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[
 		apply := func(ctx context.Context, tx pgx.Tx, id F) (T, error) { return c.Apply(ctx, tx, id, owners[id]) }
 		for _, id := range c.IDs {
 			owner, ok := owners[id]
-			if !ok {
-				out.Failed = append(out.Failed, query.Failure[F]{ID: id, Err: c.Missing(id)})
+			if _, no := unreadable[owner]; !ok || no {
+				missing := unresolvable(p, readOp.Operation, c.Missing(id))
+				if ok {
+					missing = unresolvable(p, readOp.Operation, forbidden(readOp.Operation))
+				}
+				out.Failed = append(out.Failed, query.Failure[F]{ID: id, Err: missing})
 				continue
 			}
 			var done attempted[T]
@@ -165,4 +193,12 @@ func (e Env) denied(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 // fieldNote names the row in the description of an entry.
 func fieldNote[F FieldRef](id F) string {
 	return fmt.Sprintf(" (%s:%s)", id.FieldType(), id)
+}
+
+// readOf is the read of the entity type of op: the owner of a field row must be readable
+// before the operation on it is decided.
+func readOf(op rbac.Operation) rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: op.EntityType, Permission: rbac.PermissionRead, ActionName: op.ActionName, CodeOperation: errcode.Read,
+	}}
 }

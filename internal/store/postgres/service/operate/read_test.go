@@ -190,6 +190,11 @@ func TestLookupBulk(t *testing.T) {
 			t.Fatalf("got %v, want not found", err)
 		}
 	})
+	t.Run("a key found twice is an input error", func(t *testing.T) {
+		h, id := newHarness(t), newID()
+		_, err := lookupBulkRun(ctxOf(rbac.Superadmin), h, func() ([]entity.DomainID, error) { return []entity.DomainID{id, id}, nil })
+		wantCode(t, err, "domain_update_bad-request")
+	})
 	t.Run("no principal is unauthorized", func(t *testing.T) {
 		h := newHarness(t)
 		_, err := lookupBulkRun(requestOnly(), h, func() ([]entity.DomainID, error) { return nil, nil })
