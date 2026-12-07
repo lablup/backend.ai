@@ -68,6 +68,11 @@ class TestCreateUser:
             agent_registry=MagicMock(),
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
+<<<<<<< HEAD
+=======
+            auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
+>>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     @pytest.fixture
@@ -247,6 +252,11 @@ class TestModifyUser:
             agent_registry=MagicMock(),
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
+<<<<<<< HEAD
+=======
+            auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
+>>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     @pytest.fixture
@@ -342,6 +352,11 @@ class TestDeleteUser:
             agent_registry=MagicMock(),
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
+<<<<<<< HEAD
+=======
+            auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
+>>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     async def test_delete_existing_user_returns_success(
@@ -401,6 +416,11 @@ class TestPurgeUser:
             agent_registry=mock_agent_registry,
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
+<<<<<<< HEAD
+=======
+            auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
+>>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     @pytest.fixture
@@ -650,6 +670,11 @@ class TestBulkPurgeUsers:
             agent_registry=mock_agent_registry,
             user_repository=mock_user_repository,
             scheduling_controller=MagicMock(),
+<<<<<<< HEAD
+=======
+            auto_generated_file_repository=MagicMock(),
+            ssh_key_validator=MagicMock(),
+>>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     @pytest.fixture
