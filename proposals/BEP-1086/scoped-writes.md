@@ -1,7 +1,7 @@
 <!-- context-for-ai
 type: detail-doc
 parent: BEP-1086 (v2 API)
-scope: bulk update, soft delete, restore and purge with a scope, and relation operations
+scope: bulk update, soft delete, restore and purge with a scope, and relation operations (bulk link and unlink included)
 depends-on: [bulk.md]
 -->
 
@@ -13,7 +13,7 @@ depends-on: [bulk.md]
 
 ![bulk write with a scope](scoped-write.svg)
 
-A single-entity write is targeted by id, but a bulk write can be narrowed to the items in a scope. A request takes `scope` and `ids` or `items`, decides the gate per scope, then checks that each item is in the scope and checks the item permission. The response is the same as partial bulk, and an item outside the scope goes into `failed`.
+A single-entity write is targeted by id, but a bulk write can be narrowed to the items in a scope. A request takes `scope` and `ids` or `items`, decides the gate per scope, then checks that each item is in the scope and checks the item permission. The item count and the response are the same as partial bulk, and an item outside the scope goes into `failed`.
 
 | Operation | REST |
 |---|---|
@@ -37,3 +37,6 @@ As BEP-1075 says, a relation that joins two entities is identified only by the U
 | unlink | Same as purge. Deletes the row and both reads |
 | soft delete, restore | Writes only `deleted_at`. Both reads are kept |
 | Read | The relation type is a Node. `node(id:)` requires read on both end scopes |
+| bulk link, unlink | `POST /v2/<relation>/partial-bulk-link`, `.../partial-bulk-unlink`, GQL `partialBulkLink<Relation>`, `partialBulkUnlink<Relation>`. `items` is a pair of both end UUIDs |
+| gate and input of bulk | Decides the permission on both end scopes per pair, and a denied pair goes into `failed`. The item count, the empty list and the duplicate pair are the same as partial bulk |
+| Response of bulk | `successes` (the relation Node for link, `purgedId` and both end UUIDs for unlink), `failed` (both end UUIDs and message) |

@@ -25,7 +25,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 |---|---|---|---|
 | Per-entity package placement | No api or store packages (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity answers requests through REST, GQL and store | BAI-1012 |
 | Compatibility with the existing REST and GQL | No Go code generated from the schema (`api/legacy/` holds schema files only) | The WebUI `v2` branch compiles with relay-compiler against the generated schema | BAI-1012 |
-| Standard operations and partial bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
+| Standard operations and bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
 | aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
 | Events and GQL subscription | No delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
@@ -46,8 +46,8 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | Document | Content |
 |---|---|
 | [Standard operations](./BEP-1086/operations.md) | create, get, search, update, soft delete, restore, purge, requested fields, nested filters |
-| [partial bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore and purge |
-| [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations |
+| [bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore, purge, bulk get, bulk create and full replace |
+| [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations and bulk link, unlink |
 | [aggregate](./BEP-1086/aggregate.md) | Input, response and calculation of admin and scoped aggregate |
 | [Events and subscription](./BEP-1086/events.md) | Change reads and delivery, GQL subscription |
 | [Auth frame](./BEP-1086/auth.md) | Credentials, permission decision, where login methods attach, file token signing |
@@ -133,8 +133,8 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 ## Implementation Order
 
 1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
-2. Standard operations and partial bulk: one entity's schema PR passes the relay compile (issue TBD)
-3. Scoped writes and relation operations: bulk writes with a scope, link and unlink work (issue TBD)
+2. Standard operations and bulk: one entity's schema PR passes the relay compile (issue TBD)
+3. Scoped writes and relation operations: scoped writes, link, unlink, bulk link and bulk unlink work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
 5. Events and GQL subscription: several api replicas deliver the same event (issue TBD)
 6. Auth frame and file token: personal token, cookie session and signed token work (issue TBD)

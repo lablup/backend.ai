@@ -13,7 +13,7 @@ depends-on: []
 
 ![단건 동작과 gate](single-ops.ko.svg)
 
-단건 동작은 id 로 대상을 정하므로 scope 를 받지 않습니다. update 입력은 생략한 필드를 변경하지 않고 `null` 을 보낸 필드는 비웁니다. 권한만 다른 동작은 하나로 두고, admin 이 더 많은 필드를 쓰는 경우에만 `admin_` 동작을 나눕니다.
+단건 동작은 id 로 대상을 정하므로 scope 를 받지 않습니다. update 입력은 생략한 필드를 변경하지 않고 `null` 을 보낸 필드는 비웁니다. 권한만 다른 동작은 하나로 두고 권한은 gate 가 보며, `admin` 접두사는 scope 를 받는 동작의 scope 없는 형태(scope 없는 search, 소유 scope 가 없는 엔티티의 create)에만 붙입니다.
 
 | 동작 | REST | 응답 |
 |---|---|---|
@@ -22,7 +22,7 @@ depends-on: []
 | update | `PATCH /v2/<엔티티>/{id}` | 엔티티 |
 | soft delete | `POST /v2/<엔티티>/{id}/delete` | 엔티티 |
 | restore | `POST /v2/<엔티티>/{id}/restore` | 엔티티 |
-| purge | `POST /v2/<엔티티>/purge` | 아래 삭제 수명 표 |
+| purge | `POST /v2/<엔티티>/{id}/purge` | 아래 삭제 수명 표 |
 
 ### search
 

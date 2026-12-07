@@ -8,7 +8,7 @@
 <rect class="acc" x="30" y="20" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="41.0" text-anchor="middle">Request</text>
 <text class="s" x="340.0" y="59.0" text-anchor="middle">POST /v2/&lt;entity&gt;/partial-bulk-update, -delete, -restore, -purge</text>
-<text class="s" x="340.0" y="77.0" text-anchor="middle">update takes items (id and input), the others take ids. At least one</text>
+<text class="s" x="340.0" y="77.0" text-anchor="middle">update: items (id and input), the others: ids. Up to 100, no empty list or duplicate id</text>
 <path class="ac" d="M340 90 L340 114"/>
 <polygon class="ah" points="334,108 346,108 340,114"/>
 <rect class="box" x="30" y="114" width="620" height="56" rx="10"/>
@@ -23,5 +23,5 @@
 <polygon class="ah" points="334,268 346,268 340,274"/>
 <rect class="box" x="30" y="274" width="620" height="50" rx="10"/>
 <text class="t" x="340.0" y="294.0" text-anchor="middle">Response</text>
-<text class="s" x="340.0" y="312.0" text-anchor="middle">successes (processed entities), failed (id and message)</text>
+<text class="s" x="340.0" y="312.0" text-anchor="middle">successes (processed entities), failed (id and message). 200 even if all fail</text>
 </svg>
