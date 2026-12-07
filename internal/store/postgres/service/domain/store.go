@@ -1,0 +1,114 @@
+package domainstore
+
+import (
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/domain/domain"
+	"github.com/lablup/backend.ai/internal/store/postgres/audit"
+	"github.com/lablup/backend.ai/internal/store/postgres/graph"
+	"github.com/lablup/backend.ai/internal/store/postgres/history"
+	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+	"github.com/lablup/backend.ai/internal/store/postgres/schema"
+	"github.com/lablup/backend.ai/internal/store/postgres/search"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
+)
+
+// Deps are the objects the app builds once and shares with the other stores.
+type Deps struct {
+	Pool    *pgxpool.Pool
+	Gate    *rbacstore.Gate
+	Audit   audit.Recorder
+	Graph   *graph.Writer
+	History *history.Writer
+}
+
+// Store runs the operations of the domain entity. Build it with New.
+type Store struct {
+	pool     *pgxpool.Pool
+	gate     *rbacstore.Gate
+	audit    audit.Recorder
+	graph    *graph.Writer
+	history  *history.Writer
+	q        *sqlgen.Queries
+	spec     *search.Spec
+	searcher *search.Searcher[domain.Domain]
+	orders   search.OrderMap[domain.OrderField]
+}
+
+// New returns the Store. It builds the sqlc queries and the searcher of the table.
+func New(d Deps) (*Store, error) {
+	switch {
+	case d.Pool == nil:
+		return nil, errors.New("domain store: Pool is required")
+	case d.Gate == nil:
+		return nil, errors.New("domain store: Gate is required")
+	case d.Audit == nil:
+		return nil, errors.New("domain store: Audit is required")
+	case d.Graph == nil:
+		return nil, errors.New("domain store: Graph is required")
+	case d.History == nil:
+		return nil, errors.New("domain store: History is required")
+	}
+	spec, err := search.NewSpec(schema.Domains,
+		search.WithEntity(domain.Type()),
+		search.WithID(schema.DomainsID),
+		search.WithCreatedAt(schema.DomainsCreatedAt),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{
+		pool:     d.Pool,
+		gate:     d.Gate,
+		audit:    d.Audit,
+		graph:    d.Graph,
+		history:  d.History,
+		q:        sqlgen.New(),
+		spec:     spec,
+		searcher: search.New(spec, scanRow),
+		orders: search.OrderMap[domain.OrderField]{
+			domain.OrderCreatedAt: search.Col(schema.DomainsCreatedAt),
+			domain.OrderUpdatedAt: search.Col(schema.DomainsUpdatedAt),
+			domain.OrderName:      search.Col(schema.DomainsName),
+		},
+	}, nil
+}
+
+// toDomain converts a row of a query. The row types of the queries have the same fields.
+func toDomain(r sqlgen.GetDomainRow) domain.Domain {
+	d := domain.Domain{
+		ID:           r.ID,
+		Name:         r.Name,
+		IsDefault:    r.IsDefault,
+		DesiredState: domain.DesiredState(r.DesiredState),
+		State:        domain.State(r.State),
+		CreatedAt:    r.CreatedAt.Time,
+		UpdatedAt:    r.UpdatedAt.Time,
+	}
+	if r.Description.Valid {
+		desc := r.Description.String
+		d.Description = &desc
+	}
+	return d
+}
+
+// searchColumns are the columns scanRow reads, in order.
+func searchColumns() []schema.AnyCol {
+	return []schema.AnyCol{
+		schema.DomainsID, schema.DomainsName, schema.DomainsDescription, schema.DomainsIsDefault,
+		schema.DomainsDesiredState, schema.DomainsState, schema.DomainsCreatedAt, schema.DomainsUpdatedAt,
+	}
+}
+
+func scanRow(r search.Row) (domain.Domain, error) {
+	var d domain.Domain
+	var desired, state string
+	if err := r.Scan(&d.ID, &d.Name, &d.Description, &d.IsDefault, &desired, &state, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		return domain.Domain{}, err
+	}
+	d.DesiredState = domain.DesiredState(desired)
+	d.State = domain.State(state)
+	return d, nil
+}

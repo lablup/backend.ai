@@ -95,6 +95,7 @@ func TestRejections(t *testing.T) {
 		"Or without a condition":     search.Or(),
 		"Or with an empty condition": search.Or(search.Eq(colRank, 1), search.Cond{}),
 		"Match with an empty filter": search.Match(colName, query.StringFilter{}),
+		"Time with an empty filter":  search.Time(colCreated, query.TimeFilter{}),
 		"Eq of nil":                  search.Eq(colNoteAny, nil),
 		"Eq of a nil pointer":        search.Eq(colNotePtr, nil),
 		"invalid inside And":         search.And(search.Eq(colRank, 1), search.Match(colName, query.StringFilter{})),
