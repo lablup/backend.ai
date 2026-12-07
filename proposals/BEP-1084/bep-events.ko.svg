@@ -19,7 +19,7 @@
 <text class="s" x="385.0" y="81.0" text-anchor="middle">전이 함수로 state 쓰기</text>
 <rect class="acc" x="290" y="175" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="198.0" text-anchor="middle">Manager api</text>
-<text class="s" x="385.0" y="216.0" text-anchor="middle">desired_state 쓰기, 보고 수신</text>
+<text class="s" x="385.0" y="216.0" text-anchor="middle">요청, 상태 쓰기, 보고 수신</text>
 <rect class="box" x="560" y="100" width="170" height="56" rx="10"/>
 <text class="t" x="645.0" y="123.0" text-anchor="middle">Postgres</text>
 <text class="s" x="645.0" y="141.0" text-anchor="middle">요청, 상태, 보고, history</text>
@@ -37,6 +37,6 @@
 <polygon class="al" points="379,294 391,294 385,300"/>
 <text class="s" x="395" y="270" text-anchor="start">이벤트</text>
 <text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
-<text class="s" x="30" y="395" text-anchor="start">desired_state 는 api, state 는 worker, 관측은 api 의 보고 수신 경로가 씀</text>
+<text class="s" x="30" y="395" text-anchor="start">desired_state 는 api, state 는 worker 와 요청 안에서 끝나는 전이의 api, 관측은 api 의 보고 수신 경로가 씀</text>
 <text class="s" x="30" y="415" text-anchor="start">worker 깨우기: 커밋 후 NOTIFY 와 주기적 확인, 구독: api 의 주기적 조회</text>
 </svg>

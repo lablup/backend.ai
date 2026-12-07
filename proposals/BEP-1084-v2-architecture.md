@@ -93,17 +93,17 @@ Rejected: a CRD and an operator, since the Manager DB is the only source of trut
 
 ![State and event path](BEP-1084/bep-events.svg)
 
-The Manager DB is the only source of truth, and entities are split into reversible resources (domain, project, user, vfolder, image) and runs (session, deployment). A user request changes only `desired_state` and the worker only `state`, both through allowed transition functions and conditional updates, and the report receipt path of the api writes reports of execution environments separately to the observation table. The api writes only to the DB and reads only the DB when it answers a request.
+The Manager DB is the only source of truth, and entities are split into reversible resources (domain, project, user, vfolder, image) and runs (session, deployment). A transition that ends inside the request (soft delete, restore) is changed by the api in `state` directly, and for a request the worker handles (purge, terminate, stop, start) the api writes only `desired_state` and the worker transitions `state`. Both change through allowed transition functions and conditional updates, the report receipt path of the api writes reports of execution environments separately to the observation table, and the api writes only to the DB and reads only the DB when it answers a request.
 
 | Item | Rule |
 |---|---|
-| `desired_state` | The state the user requested. Only on entities, written by the api. The worker writes it only for child entities on an owner purge. Fields (kernel, replica group, replica) have none |
-| `state` | The state the worker decides from the request and the observation. Only the worker writes it; the api inserts only the first value with the row on creation. The `health` of a replica is the same. role, role preset and artifact have none |
+| `desired_state` | The target state of a request the worker handles. Only on entities, written by the api. The worker writes it only for child entities on an owner purge. NULL on a resource with no request to handle. Fields (kernel, replica group, replica) and role, role preset and artifact have none |
+| `state` | The current state. The worker transitions it from the request and the observation, and the api writes the first value on creation and a transition that ends inside the request (soft delete, restore). Only the worker writes the `health` of a replica |
 | Targets and attributes | Replica count, target revision and traffic are target value columns. A bool is an attribute, and detailed stages are computed, not stored (BEP-1087) |
 | Observation | Values sent by Kubernetes, the agent and Storage Proxy. One `runtime_objects` row per external object (the mapping of the external object to its target and the latest observed values), and `runtime_observations` accumulates when the observed state changes. Written by the report receipt path of the api (BEP-1087) |
 | Retry | The attempt count and the next attempt time are stored and not exposed by the API. The storage location is left to the implementation |
 | Transition history | The common table `transition_history` accumulates a row whenever the request or the state changes: target, previous and next state, requester, result and reason. The entity row is the reference for the current state |
-| Deletion lifecycle | `desired_state` (`ready`, `deleted`, `purged`) and `state` (`ready`, `deleted`, `purging`) of a resource. On `purged` the worker transitions to `purging`, cleans up children and external resources and deletes the row. A failure is retried with a growing interval |
+| Deletion lifecycle | `state` (`ready`, `deleted`, `purging`) and the purge request `desired_state` (`purged`) of a resource. soft delete and restore change `state` between `ready` and `deleted` in the api. When `desired_state` is `purged` the worker transitions to `purging`, cleans up children and external resources and deletes the row. A failure is retried with a growing interval |
 
 | Item | Rule |
 |---|---|
@@ -112,7 +112,7 @@ The Manager DB is the only source of truth, and entities are split into reversib
 | Client events | An api replica periodically reads the state of the subscribed ids and delivers it by SSE. No event row (BEP-1086) |
 | Missed report | The worker takes the kernel list through the gateway and compares it with the DB (BEP-1087) |
 
-Rejected: the api transitions `state` directly. The requested value is not kept, so the worker cannot read the gap from the actual state, and `state` gets two writers.
+Rejected: the api transitions `state` directly also for a request the worker handles. The requested value is not kept, so the worker cannot read the gap from the actual state, and the same transition gets two writers.
 
 ### App access and authentication
 

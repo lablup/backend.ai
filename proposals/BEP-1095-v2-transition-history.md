@@ -33,12 +33,12 @@ Every entity and field of v2 records changes of its request and state in one com
 
 ![State columns and transition history](BEP-1095/transition-history.svg)
 
-The request is the `desired_state` column and the actual progress is the `state` column, and `category` of history tells which state a row is about. Values, allowed transitions and writers (api, worker) are declared in one place, the domain package of the entity, and run entities also have `state_changed_at`. An intermediate value that passes inside one transaction or can be computed from other values is not kept in `state` but in the `phase` of history.
+A request the worker handles is the `desired_state` column and the current state is the `state` column, and `category` of history tells which state a row is about. Values, allowed transitions and writers (api, worker) are declared in one place, the domain package of the entity, and run entities also have `state_changed_at`. An intermediate value that passes inside one transaction or can be computed from other values is not kept in `state` but in the `phase` of history.
 
 | Entity, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, user, image | `ready`, `deleted`, `purged` | `ready`, `deleted`, `purging` |
-| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed`, `deleted`, `purging` |
+| domain, project, user, image | `purged`. NULL with no request to handle | `ready`, `deleted`, `purging` |
+| vfolder | `purged`. NULL with no request to handle | `creating`, `ready`, `failed`, `deleted`, `purging` |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | None. Follows the session | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |
 | deployment | `ready`, `terminated` | `pending`, `deploying`, `rolling_back`, `ready`, `terminating`, `terminated` |
@@ -84,8 +84,8 @@ One store function does the entity update and the history insert in the same tra
 | Item | Rule |
 |---|---|
 | Condition | The update condition includes the previous state. An update of `desired_state` also includes the current `state` |
-| Row count | One per changed column. A creation records the first `desired_state` and `state` together |
-| Request | A change of `desired_state` is recorded with the requester. A request that keeps the value is not recorded |
+| Row count | One per changed column. A creation records the first `state` together with the first `desired_state` when there is one |
+| Request | A change of `desired_state` and a `state` the api changed (soft delete, restore) are recorded with the requester. A request that keeps the value is not recorded |
 | Merge | `attempts` is raised only when the latest row of the same target and column is a failure with the same phase, previous and next state and error code. A success is not merged |
 | Row whose state stays | A failure or the completion of a detailed stage. `from_state` equals `to_state` and the stage is in `phase`. Left out of the query for the time a state was entered |
 | Not recorded | Observed values (accumulated separately in `runtime_observations`) and attribute changes. A transition caused by an observation keeps the reason and the observation time in the transition row. Changes of the replica count and the revision go to the audit log |

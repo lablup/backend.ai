@@ -37,8 +37,8 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | offset arguments | The arguments are spread out: `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!`. With no arguments it is limit 10, offset 0 |
 | Order | `<X>OrderBy` is one per entity and is `@oneOf`. The requested order applies and a nullable order column puts NULL last |
 | Response and total count | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. The total count is read in the same SQL statement as the page. GQL does not count when `totalCount` is not selected and does not read rows when `items` is not selected. REST always counts |
-| Filter types | `<X>Filter` holds only the entity's own fields (the common `desiredState` included) and is reused by the `filter` argument of a nested list and by `<Y>RelationFilter`. The top-level `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search) add only `AND`, `OR`, `NOT` (upper case) and relation filters to the fields of `<X>Filter`. REST refers to `<X>Filter` with `allOf`, GQL spreads the fields out (not wrapped in `own`), and `apischema check` checks that the fields match and that no other field is present |
-| soft delete | A list selects by `desiredState` of the filter and returns only `ready` without it. get returns a soft deleted row as well |
+| Filter types | `<X>Filter` holds only the entity's own fields (the common `state` and `desiredState` included) and is reused by the `filter` argument of a nested list and by `<Y>RelationFilter`. The top-level `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search) add only `AND`, `OR`, `NOT` (upper case) and relation filters to the fields of `<X>Filter`. REST refers to `<X>Filter` with `allOf`, GQL spreads the fields out (not wrapped in `own`), and `apischema check` checks that the fields match and that no other field is present |
+| soft delete | A list selects by `state` of the filter, with no default condition. get returns a soft deleted row as well |
 
 cursor search is provided as an operation separate from offset search only for the entities that need it, an entity that provides cursor also provides offset, and one field never mixes the arguments of the two modes. cursor search is not implemented.
 
@@ -56,17 +56,17 @@ cursor search is provided as an operation separate from offset search only for t
 
 ![Deletion lifecycle request and response](lifecycle-api.svg)
 
-The api changes only `desired_state`, and the worker transitions `state` after it and does the purge cleanup and the row deletion (BEP-1087). soft delete and restore answer the entity, and purge answers 202. The rule is the same for domain, project, user, vfolder and image.
+soft delete and restore change `state` in the api inside the request and answer the entity. purge writes `purged` to `desired_state` in the api and answers 202, and the worker transitions `state` to `purging` and does the cleanup and the row deletion (BEP-1087). The rule is the same for domain, project, user, vfolder and image.
 
 | Operation | Response |
 |---|---|
 | soft delete, restore, update | Entity (the target Node in GQL) |
-| purge | Accepts only an entity whose `desired_state` is `deleted`, 202 and the entity. Otherwise 409 |
+| purge | Accepts only an entity whose `state` is `deleted`, 202 and the entity. Otherwise 409 |
 | update, delete, restore on an entity whose `desired_state` is `purged` | 409. Sending purge again returns the same entity |
 | Progress, completion and failure | `state` `purging` means cleanup in progress, and it is done when `node` returns nothing. A failure keeps `purging` and retries, and the reason comes from the history query |
 | force purge | Only for vfolder, image, session and deployment. The permission is the same as purge |
 | session, deployment | A terminate request instead of the deletion lifecycle. The api changes only `desired_state` and answers 202 (BEP-1087) |
-| `desired_state` of the owner is not `ready` | Creation, restore and ownership transfer of a child are rejected with 409 |
+| `state` of the owner is not `ready` | Creation, restore and ownership transfer of a child are rejected with 409 |
 
 | Rule for splitting operations | Rule |
 |---|---|
@@ -90,7 +90,7 @@ As BEP-1082 says, GQL reads only the columns of the selected top-level fields an
 | Filter name | The plural to-many relation name (`replicas`, `aliases`) |
 | Filter type | One `<Y>RelationFilter { some, every, none, exists }` per target entity `<Y>`. `some`, `every` and `none` are `<Y>Filter`. nested is one level |
 | `every` | A parent with no children is true as well. Existence is `exists` |
-| soft delete | The default exclusion of rows applies only to the top-level search |
+| soft delete | No default exclusion. A nested list also selects by `state` of the filter |
 
 | Nested filter and order of scoped search | Rule |
 |---|---|

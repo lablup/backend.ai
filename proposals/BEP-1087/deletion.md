@@ -13,25 +13,27 @@ depends-on: [execution.md]
 
 ![Request and state of the deletion lifecycle](deletion.svg)
 
-The deletion lifecycle of domain, project, user, vfolder and image is the request `desired_state` (`ready`, `deleted`, `purged`) and the progress `state` (`ready`, `deleted`, `purging`). The worker transitions `state` by `desired_state`, and a failed purge keeps `purging` and retries with a growing interval. Only the worker deletes the row.
+The deletion lifecycle of domain, project, user, vfolder and image is the current state `state` (`ready`, `deleted`, `purging`) and the purge request `desired_state` (`purged`, NULL with no request to handle). soft delete and restore change `state` in the api inside the request, the worker transitions `state` of a row whose `desired_state` is `purged` to `purging` and cleans up, and a failed purge keeps `purging` and retries with a growing interval. Only the worker deletes the row.
 
 | Change | Writer |
 |---|---|
-| `desired_state` `ready` ↔ `deleted` | api. The delete and restore requests |
-| `desired_state` `deleted` → `purged` | api. The purge request. Irreversible, and a repeated request returns the same entity |
-| `desired_state` `ready`, `deleted` → `purged` | worker. Children on an owner purge |
-| `state` `ready` ↔ `deleted` | worker. Follows `desired_state`. A vfolder also goes from `failed` to `deleted` and returns to the value before the deletion on restore |
-| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted when it ends. A child on an owner purge, or a purge before `state` followed `deleted`, goes from `ready` (and `failed` for a vfolder) directly |
+| `state` `ready` ↔ `deleted` | api. The delete and restore requests. A vfolder also goes from `failed` to `deleted` and returns on restore to the value before the deletion (`from_state` of the history row of the transition to `deleted`) |
+| `desired_state` NULL → `purged` | api. The purge request, accepted only when `state` is `deleted`. Irreversible, and a repeated request returns the same entity |
+| `desired_state` NULL → `purged` | worker. Children on an owner purge |
+| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted when it ends. A child on an owner purge goes from `ready` (and `failed` for a vfolder) directly |
 
 | Item | Rule |
 |---|---|
-| `deleted_at` | Written in the same update as `desired_state`. A CHECK keeps it NULL on `ready` and NOT NULL otherwise. The default list holds rows with `deleted_at IS NULL` |
+| `deleted_at` | Written in the same update as `state`. A CHECK keeps it NOT NULL when `state` is `deleted` or `purging` and NULL otherwise |
+| Requests to handle | The worker reads them with a partial index on `desired_state IS NOT NULL` |
 | Force purge | Writes `force_requested_at` as well |
 | Long purge | Read with a partial index on `purging`, and the attempt count and the elapsed time are exported as metrics |
-| role, role preset, artifact | No external cleanup, so purge deletes the row inside the request. `desired_state` is `ready` or `deleted`, with no `state` |
+| role, role preset, artifact | No external cleanup, so purge deletes the row inside the request. `state` is `ready` or `deleted`, with no `desired_state` |
 | keypair, resource group, container registry | No `desired_state`. purge without soft delete |
 
 Rejected: only `desired_state`. It cannot tell a purge the worker has not started from a cleanup in progress. A Kubernetes Namespace also sets its phase to `Terminating` after a delete request and keeps a failure as a condition, not as a phase.
+
+Rejected: soft delete and restore also requested through `desired_state` with the worker following in `state`. The worker has nothing to do, yet the request and the state differ for a while, and a reader (login, creation of a child) must decide which column to read.
 
 ### Business states and attributes
 
@@ -41,7 +43,7 @@ Values independent of the deletion lifecycle are in other columns, so they stay 
 
 | Entity | Rule |
 |---|---|
-| User | Inactive and email verified are attributes. Login only when `desired_state` is `ready`, the user is active and the email is verified |
+| User | Inactive and email verified are attributes. Login only when `state` is `ready`, the user is active and the email is verified |
 | vfolder creation | `state`: the api writes `creating`, and the worker creates or clones it in storage and transitions to `ready` or `failed`. `deleted` and `purging` of the deletion lifecycle are the same as for the other entities |
 | vfolder delete | Accepted only when `state` is `ready` or `failed`. 409 during a mount or a clone |
 | image | Whether it exists in the registry is not a state |

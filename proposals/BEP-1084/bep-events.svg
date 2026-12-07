@@ -19,7 +19,7 @@
 <text class="s" x="385.0" y="81.0" text-anchor="middle">Write state by transition functions</text>
 <rect class="acc" x="290" y="175" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="198.0" text-anchor="middle">Manager api</text>
-<text class="s" x="385.0" y="216.0" text-anchor="middle">Write desired_state, receive reports</text>
+<text class="s" x="385.0" y="216.0" text-anchor="middle">Write requests, states, reports</text>
 <rect class="box" x="560" y="100" width="170" height="56" rx="10"/>
 <text class="t" x="645.0" y="123.0" text-anchor="middle">Postgres</text>
 <text class="s" x="645.0" y="141.0" text-anchor="middle">Request, state, report, history</text>
@@ -37,6 +37,6 @@
 <polygon class="al" points="379,294 391,294 385,300"/>
 <text class="s" x="395" y="270" text-anchor="start">Events</text>
 <text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
-<text class="s" x="30" y="395" text-anchor="start">The api writes desired_state, the worker writes state, the report receipt path of the api writes observations</text>
+<text class="s" x="30" y="395" text-anchor="start">api: desired_state and in-request state; worker: state; api report receipt: observations</text>
 <text class="s" x="30" y="415" text-anchor="start">Worker wake-up: NOTIFY after the commit and periodic checks. Subscription: periodic reads by the api</text>
 </svg>

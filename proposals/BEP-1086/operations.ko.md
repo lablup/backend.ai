@@ -37,8 +37,8 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
 | 응답과 총 개수 | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `items` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
-| soft delete | 목록은 filter 의 `desiredState` 로 고르고, 없으면 `ready` 만 반환. get 은 soft delete 한 row 도 반환 |
-| 필터 타입 | `<X>Filter` 는 엔티티 자기 필드만 담고(공통인 `desiredState` 포함) 중첩 목록의 `filter` 인자와 `<Y>RelationFilter` 에서 재사용. 최상위 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search)는 `<X>Filter` 의 필드에 `AND`, `OR`, `NOT`(대문자)과 relation 필터만 더함. REST 는 `allOf` 로 `<X>Filter` 를 참조하고 GQL 은 필드를 펼쳐 적으며(`own` 으로 감싸지 않음), `apischema check` 가 필드 일치와 그 밖의 필드를 검사 |
+| soft delete | 목록은 filter 의 `state` 로 고르고 기본 조건은 없음. get 은 soft delete 한 row 도 반환 |
+| 필터 타입 | `<X>Filter` 는 엔티티 자기 필드만 담고(공통인 `state`, `desiredState` 포함) 중첩 목록의 `filter` 인자와 `<Y>RelationFilter` 에서 재사용. 최상위 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search)는 `<X>Filter` 의 필드에 `AND`, `OR`, `NOT`(대문자)과 relation 필터만 더함. REST 는 `allOf` 로 `<X>Filter` 를 참조하고 GQL 은 필드를 펼쳐 적으며(`own` 으로 감싸지 않음), `apischema check` 가 필드 일치와 그 밖의 필드를 검사 |
 
 cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
 
@@ -56,17 +56,17 @@ cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 �
 
 ![삭제 수명 요청과 응답](lifecycle-api.ko.svg)
 
-api 는 `desired_state` 만 변경하고, worker 가 `state` 를 따라 전이하며 purge 의 정리와 row 삭제를 합니다(BEP-1087). soft delete, restore 는 엔티티로, purge 는 202 로 답합니다. 이 규칙은 domain, project, 사용자, vfolder, image 가 같습니다.
+soft delete, restore 는 api 가 요청 안에서 `state` 를 변경하고 엔티티로 답합니다. purge 는 api 가 `desired_state` 를 `purged` 로 쓰고 202 로 답하며, worker 가 `state` 를 `purging` 으로 전이해 정리와 row 삭제를 합니다(BEP-1087). 이 규칙은 domain, project, 사용자, vfolder, image 가 같습니다.
 
 | 동작 | 응답 |
 |---|---|
 | soft delete, restore, update | 엔티티(GQL 은 대상 Node) |
-| purge | `desired_state` 가 `deleted` 인 엔티티만 받아 202 와 엔티티. 그 밖은 409 |
+| purge | `state` 가 `deleted` 인 엔티티만 받아 202 와 엔티티. 그 밖은 409 |
 | `desired_state` 가 `purged` 인 엔티티에 update, delete, restore | 409. purge 를 다시 보내면 같은 엔티티 |
 | 진행, 완료와 실패 | `state` 가 `purging` 이면 정리 중, `node` 가 없음을 반환하면 완료. 실패하면 `purging` 을 유지한 채 재시도하고 사유는 history 로 조회 |
 | force purge | vfolder, image, session, deployment 만 제공. 권한은 purge 와 같음 |
 | session, deployment | 삭제 수명 대신 종료 요청. api 는 `desired_state` 만 변경하고 202 로 답함(BEP-1087) |
-| 소유자의 `desired_state` 가 `ready` 가 아님 | 하위의 생성, 복원, 소유권 이동을 409 로 거부 |
+| 소유자의 `state` 가 `ready` 가 아님 | 하위의 생성, 복원, 소유권 이동을 409 로 거부 |
 
 | 동작을 나누는 기준 | 규칙 |
 |---|---|
@@ -90,7 +90,7 @@ GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하�
 | 필터 이름 | 복수형 to-many 관계 이름(`replicas`, `aliases`) |
 | 필터 타입 | `<Y>RelationFilter { some, every, none, exists }` 를 대상 엔티티 `<Y>` 마다 하나 둠. `some`, `every`, `none` 은 `<Y>Filter`. nested 는 한 단계 |
 | `every` | 자식이 없는 부모도 참. 존재 여부는 `exists` |
-| soft delete | 행의 기본 제외는 최상위 search 에만 적용 |
+| soft delete | 기본 제외 없음. 중첩 목록도 filter 의 `state` 로 고름 |
 
 | scoped search 의 nested 필터와 정렬 | 규칙 |
 |---|---|
