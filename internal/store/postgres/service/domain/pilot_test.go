@@ -203,7 +203,7 @@ func TestLookupName(t *testing.T) {
 func TestBulkGet(t *testing.T) {
 	e := newEnv(t)
 	ready, deleted := e.create(t, "ready"), e.create(t, "deleted")
-	e.setDesired(t, deleted.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, deleted.ID, lifeDeleted)
 	missing := newID()
 
 	res, err := e.store.BulkGet(e.admin, []entity.DomainID{ready.ID, missing, deleted.ID})
@@ -250,7 +250,7 @@ func TestHistory(t *testing.T) {
 	var tos []string
 	for _, h := range got.Items {
 		tos = append(tos, h.ToState)
-		if h.Category != "request" || h.Result != "success" || h.ActorType == nil || *h.ActorType != "user" || h.ActorID == nil {
+		if h.Category != "lifecycle" || h.Result != "success" || h.ActorType == nil || *h.ActorType != "user" || h.ActorID == nil {
 			t.Errorf("entry = %+v", h)
 		}
 	}

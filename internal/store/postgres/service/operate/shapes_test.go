@@ -193,7 +193,7 @@ func (h *harness) newUser(t *testing.T, name string) entity.UserID {
 	t.Helper()
 	ctx := t.Context()
 	var domainID uuid.UUID
-	err := h.pool.QueryRow(ctx, `INSERT INTO domains (name, desired_state, state) VALUES ('d-'||$1::text, 'ready', 'ready') RETURNING id`, name).Scan(&domainID)
+	err := h.pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('d-'||$1::text, 'ready') RETURNING id`, name).Scan(&domainID)
 	if err != nil {
 		t.Fatal(err)
 	}

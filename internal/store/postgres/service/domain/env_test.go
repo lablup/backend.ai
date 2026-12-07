@@ -146,14 +146,32 @@ func (e *env) create(t *testing.T, name string) domain.Domain {
 	return d
 }
 
-// setDesired moves a domain to a desired state through the store, in the order the
-// lifecycle allows.
-func (e *env) setDesired(t *testing.T, id entity.DomainID, to lifecycle.DesiredState) {
+// life is the lifetime a test puts a domain in: purged is a purge request on a soft deleted
+// domain.
+type life string
+
+const (
+	lifeReady   life = "ready"
+	lifeDeleted life = "deleted"
+	lifePurged  life = "purged"
+)
+
+// lifeOf reads the lifetime of a domain.
+func lifeOf(d domain.Domain) life {
+	if d.DesiredState == lifecycle.DesiredPurged {
+		return lifePurged
+	}
+	return life(d.State)
+}
+
+// setLife moves a domain to a lifetime through the store, in the order the lifecycle
+// allows.
+func (e *env) setLife(t *testing.T, id entity.DomainID, to life) {
 	t.Helper()
-	steps := map[lifecycle.DesiredState][]func(context.Context, entity.DomainID) (domain.Domain, error){
-		lifecycle.DesiredReady:   {},
-		lifecycle.DesiredDeleted: {e.store.SoftDelete},
-		lifecycle.DesiredPurged:  {e.store.SoftDelete, e.store.Purge},
+	steps := map[life][]func(context.Context, entity.DomainID) (domain.Domain, error){
+		lifeReady:   {},
+		lifeDeleted: {e.store.SoftDelete},
+		lifePurged:  {e.store.SoftDelete, e.store.Purge},
 	}
 	for _, step := range steps[to] {
 		if _, err := step(e.admin, id); err != nil {
@@ -211,11 +229,19 @@ func (e *env) history(t *testing.T, id entity.DomainID) []historyRow {
 }
 
 type storedRow struct {
-	desired   string
+	desired   string // empty while there is no request
 	state     string
 	deleted   bool
 	deletedAt time.Time
 	updatedAt time.Time
+}
+
+// life reads the lifetime of the row.
+func (r storedRow) life() life {
+	if r.desired == "purged" {
+		return lifePurged
+	}
+	return life(r.state)
 }
 
 func (e *env) stored(t *testing.T, id entity.DomainID) storedRow {
@@ -223,7 +249,7 @@ func (e *env) stored(t *testing.T, id entity.DomainID) storedRow {
 	var r storedRow
 	var deletedAt *time.Time
 	err := e.pool.QueryRow(t.Context(),
-		`SELECT desired_state, state, deleted_at, updated_at FROM domains WHERE id = $1`, id.UUID()).
+		`SELECT COALESCE(desired_state, ''), state, deleted_at, updated_at FROM domains WHERE id = $1`, id.UUID()).
 		Scan(&r.desired, &r.state, &deletedAt, &r.updatedAt)
 	if err != nil {
 		t.Fatal(err)

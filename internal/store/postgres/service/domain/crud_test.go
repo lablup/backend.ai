@@ -22,7 +22,7 @@ func TestCreateWritesTheDomainTheNodeAndThePresetRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.Name != "team" || d.Description == nil || *d.Description != "the team" || d.IsDefault ||
-		d.DesiredState != lifecycle.DesiredReady || d.State != domain.StateReady || d.CreatedAt.IsZero() || !d.UpdatedAt.Equal(d.CreatedAt) {
+		d.DesiredState != lifecycle.NoRequest || d.State != lifecycle.StateReady || d.CreatedAt.IsZero() || !d.UpdatedAt.Equal(d.CreatedAt) {
 		t.Errorf("domain = %+v", d)
 	}
 	if d.ID.UUID().Version() != 7 {
@@ -30,7 +30,7 @@ func TestCreateWritesTheDomainTheNodeAndThePresetRoles(t *testing.T) {
 	}
 
 	st := e.stored(t, d.ID)
-	if st.desired != "ready" || st.state != "ready" || st.deleted {
+	if st.desired != "" || st.state != "ready" || st.deleted {
 		t.Errorf("stored = %+v", st)
 	}
 	if n := e.count(t, `SELECT count(*) FROM virtual_entities WHERE entity_type = 'domain' AND entity_id = $1`, d.ID.UUID()); n != 1 {
@@ -119,20 +119,20 @@ func TestGet(t *testing.T) {
 	e := newEnv(t)
 	ready := e.create(t, "ready")
 	deleted := e.create(t, "deleted")
-	e.setDesired(t, deleted.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, deleted.ID, lifeDeleted)
 	purged := e.create(t, "purged")
-	e.setDesired(t, purged.ID, lifecycle.DesiredPurged)
+	e.setLife(t, purged.ID, lifePurged)
 
 	for _, c := range []struct {
 		id   entity.DomainID
-		want lifecycle.DesiredState
-	}{{ready.ID, lifecycle.DesiredReady}, {deleted.ID, lifecycle.DesiredDeleted}, {purged.ID, lifecycle.DesiredPurged}} {
+		want life
+	}{{ready.ID, lifeReady}, {deleted.ID, lifeDeleted}, {purged.ID, lifePurged}} {
 		got, err := e.store.Get(e.admin, c.id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.ID != c.id || got.DesiredState != c.want {
-			t.Errorf("Get(%s) = %+v, want desired %s", c.id, got, c.want)
+		if got.ID != c.id || lifeOf(got) != c.want {
+			t.Errorf("Get(%s) = %+v, want %s", c.id, got, c.want)
 		}
 	}
 
@@ -171,7 +171,7 @@ func TestUpdate(t *testing.T) {
 			if string(got.Name) != c.wantName || !equalPtr(got.Description, c.wantDesc) {
 				t.Errorf("got name %q description %v, want %q %v", got.Name, got.Description, c.wantName, c.wantDesc)
 			}
-			if got.DesiredState != lifecycle.DesiredReady || got.State != domain.StateReady {
+			if lifeOf(got) != lifeReady {
 				t.Errorf("an update changed the lifetime: %+v", got)
 			}
 			now := e.stored(t, d.ID).updatedAt
@@ -189,12 +189,12 @@ func TestUpdate(t *testing.T) {
 func TestUpdateOfADeletedDomainIsAllowed(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "old")
-	e.setDesired(t, d.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, d.ID, lifeDeleted)
 	got, err := e.store.Update(e.admin, d.ID, domain.UpdateInput{Description: patch.Set("kept")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.DesiredState != lifecycle.DesiredDeleted || got.Description == nil || *got.Description != "kept" {
+	if lifeOf(got) != lifeDeleted || got.Description == nil || *got.Description != "kept" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -204,7 +204,7 @@ func TestUpdateErrors(t *testing.T) {
 	d := e.create(t, "target")
 	e.create(t, "other")
 	purged := e.create(t, "gone")
-	e.setDesired(t, purged.ID, lifecycle.DesiredPurged)
+	e.setLife(t, purged.ID, lifePurged)
 	missing := entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7()))
 
 	cases := []struct {

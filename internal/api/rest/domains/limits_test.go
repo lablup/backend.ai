@@ -143,17 +143,20 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
-// An empty desiredState list matches nothing, so the filter rejects it.
-func TestFilterRejectsEmptyDesiredState(t *testing.T) {
-	ready := gen.DomainDesiredState("ready")
+// An empty state or desiredState list matches nothing, so the filter rejects it.
+func TestFilterRejectsEmptyStateLists(t *testing.T) {
+	purged := gen.Purged
+	ready := gen.Ready
 	cases := []struct {
 		name string
 		in   gen.AdminDomainFilter
 		ok   bool
 	}{
 		{"unset", gen.AdminDomainFilter{}, true},
-		{"one", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{ready}}, true},
-		{"empty", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{}}, false},
+		{"one desired state", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{purged}}, true},
+		{"one state", gen.AdminDomainFilter{State: &[]gen.DomainState{ready}}, true},
+		{"empty state", gen.AdminDomainFilter{State: &[]gen.DomainState{}}, false},
+		{"empty desired state", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{}}, false},
 		{"AND of one", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{{}}}, true},
 		{"empty AND", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{}}, false},
 		{"empty OR", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{}}, false},
@@ -170,13 +173,16 @@ func TestFilterRejectsEmptyDesiredState(t *testing.T) {
 	}
 }
 
-// DomainFilter, the filter a nested list takes, rejects an empty desiredState as well.
-func TestDomainFilterRejectsEmptyDesiredState(t *testing.T) {
+// DomainFilter, the filter a nested list takes, rejects an empty state list as well.
+func TestDomainFilterRejectsEmptyStateLists(t *testing.T) {
 	v := validate.New()
 	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{}}); err == nil {
 		t.Fatal("an empty desired_state passed")
 	}
-	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{"ready"}}); err != nil {
+	if err := v.Struct(gen.DomainFilter{State: &[]gen.DomainState{}}); err == nil {
+		t.Fatal("an empty state passed")
+	}
+	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{gen.Purged}, State: &[]gen.DomainState{gen.Deleted}}); err != nil {
 		t.Fatal(err)
 	}
 }

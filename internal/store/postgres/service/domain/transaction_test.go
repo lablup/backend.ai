@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
@@ -44,7 +43,7 @@ func TestAnOperationIsAsAtomicAsItsAuditRecord(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM domains`); n != 1 {
 		t.Errorf("domains = %d, want 1", n)
 	}
-	if st := e.stored(t, d.ID); st.desired != "ready" || !st.updatedAt.Equal(d.UpdatedAt) {
+	if st := e.stored(t, d.ID); st.life() != lifeReady || !st.updatedAt.Equal(d.UpdatedAt) {
 		t.Errorf("stored = %+v: a request without an audit record must not stay", st)
 	}
 	if n := e.count(t, `SELECT count(*) FROM transition_history`); n != 0 {
@@ -86,7 +85,7 @@ func TestCreateIsAtomicWithTheGraphWrites(t *testing.T) {
 func TestConcurrentPurgeRecordsOnce(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "target")
-	e.setDesired(t, d.ID, lifecycle.DesiredDeleted)
+	e.setLife(t, d.ID, lifeDeleted)
 
 	var wg sync.WaitGroup
 	results := make([]domain.Domain, 4)
@@ -100,7 +99,7 @@ func TestConcurrentPurgeRecordsOnce(t *testing.T) {
 	}
 	wg.Wait()
 	for i := range results {
-		if errs[i] != nil || results[i].DesiredState != lifecycle.DesiredPurged {
+		if errs[i] != nil || lifeOf(results[i]) != lifePurged {
 			t.Errorf("purge %d = %+v, %v", i, results[i], errs[i])
 		}
 	}
@@ -139,7 +138,7 @@ func TestConcurrentDeleteAndRestoreStayConsistent(t *testing.T) {
 		}
 		cur = h.to
 	}
-	if st := e.stored(t, d.ID); st.desired != cur {
-		t.Errorf("desired_state = %s, last request %s", st.desired, cur)
+	if st := e.stored(t, d.ID); st.state != cur {
+		t.Errorf("state = %s, last change %s", st.state, cur)
 	}
 }

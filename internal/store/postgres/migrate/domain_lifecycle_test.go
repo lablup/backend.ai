@@ -21,8 +21,9 @@ const insertLegacyDomain = `INSERT INTO public.domains (name, is_active, total_r
 const insertDomain = `INSERT INTO public.domains (name) VALUES ($1)`
 
 type lifecycle struct {
-	desired, state string
-	deletedAt      sql.NullTime
+	desired   sql.NullString
+	state     string
+	deletedAt sql.NullTime
 }
 
 func lifecycleOf(t *testing.T, db *sql.DB, name string) lifecycle {
@@ -63,16 +64,16 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if got := lifecycleOf(t, db, "live"); got.desired != "ready" || got.state != "ready" || got.deletedAt.Valid {
-		t.Errorf("active domain = %+v, want ready, ready and no deleted_at", got)
+	if got := lifecycleOf(t, db, "live"); got.desired.Valid || got.state != "ready" || got.deletedAt.Valid {
+		t.Errorf("active domain = %+v, want ready, no request and no deleted_at", got)
 	}
 	got := lifecycleOf(t, db, "retired")
-	if got.desired != "deleted" || got.state != "deleted" || !got.deletedAt.Valid || got.deletedAt.Time.Before(start) {
-		t.Errorf("inactive domain = %+v, want deleted, deleted and the time of the migration", got)
+	if got.desired.Valid || got.state != "deleted" || !got.deletedAt.Valid || got.deletedAt.Time.Before(start) {
+		t.Errorf("inactive domain = %+v, want deleted, no request and the time of the migration", got)
 	}
-	// The defaults only filled the existing rows: a new row names its lifetime.
+	// The defaults only filled the existing rows: a new row names its state.
 	if _, err := db.ExecContext(ctx, insertDomain, "new"); err == nil {
-		t.Error("a row without desired_state and state was accepted")
+		t.Error("a row without state was accepted")
 	}
 }
 
@@ -83,7 +84,7 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
-	insert := func(desired, state string, deletedAt any) error {
+	insert := func(desired any, state string, deletedAt any) error {
 		n++
 		_, err := db.ExecContext(ctx, `INSERT INTO public.domains
 			(name, desired_state, state, deleted_at) VALUES ($1, $2, $3, $4)`, fmt.Sprintf("d%d", n), desired, state, deletedAt)
@@ -92,21 +93,23 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 	now := time.Now()
 	cases := []struct {
 		name      string
-		desired   string
+		desired   any
 		state     string
 		deletedAt any
 		code      string // the violated constraint, or "" for none
 	}{
-		{"ready", "ready", "ready", nil, ""},
-		{"deleted", "deleted", "deleted", now, ""},
-		{"purged while the worker has not started", "purged", "ready", now, ""},
-		{"purged and purging", "purged", "purging", now, ""},
-		{"unknown desired state", "gone", "ready", now, "ck_domains_desired_state"},
-		{"purging is not a desired state", "purging", "ready", now, "ck_domains_desired_state"},
-		{"unknown state", "ready", "purged", nil, "ck_domains_state"},
-		{"ready with deleted_at", "ready", "ready", now, "ck_domains_deleted_at"},
-		{"deleted without deleted_at", "deleted", "deleted", nil, "ck_domains_deleted_at"},
-		{"purged without deleted_at", "purged", "purging", nil, "ck_domains_deleted_at"},
+		{"ready", nil, "ready", nil, ""},
+		{"deleted", nil, "deleted", now, ""},
+		{"purge requested", "purged", "deleted", now, ""},
+		{"purging", "purged", "purging", now, ""},
+		{"purging without a request", nil, "purging", now, ""},
+		{"ready is not a desired state", "ready", "ready", nil, "ck_domains_desired_state"},
+		{"deleted is not a desired state", "deleted", "deleted", now, "ck_domains_desired_state"},
+		{"unknown state", nil, "purged", now, "ck_domains_state"},
+		{"ready with deleted_at", nil, "ready", now, "ck_domains_deleted_at"},
+		{"deleted without deleted_at", nil, "deleted", nil, "ck_domains_deleted_at"},
+		{"purging without deleted_at", "purged", "purging", nil, "ck_domains_deleted_at"},
+		{"purge requested on a ready domain", "purged", "ready", nil, "ck_domains_purge_request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,6 +127,74 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 	}
 }
 
+// 0006 reads a domain of the earlier model (the request in desired_state, the worker
+// following in state) as the model of the API changing state.
+func TestDomainStateRequestsConvertTheExistingRows(t *testing.T) {
+	db := openEmpty(t)
+	ctx := t.Context()
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrations.Files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".sql") && e.Name() < "0006" {
+			data, err := fs.ReadFile(migrations.Files, e.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			before[e.Name()] = &fstest.MapFile{Data: data}
+		}
+	}
+	if err := migrate.UpFS(ctx, db, before); err != nil {
+		t.Fatal(err)
+	}
+	rows := []struct {
+		name, desired, state string
+		deletedAt            any
+	}{
+		{"kept", "ready", "ready", nil},
+		{"deleting", "deleted", "ready", time.Now()},
+		{"deleted", "deleted", "deleted", time.Now()},
+		{"restoring", "ready", "deleted", nil},
+		{"purge-waiting", "purged", "ready", time.Now()},
+		{"purge-requested", "purged", "deleted", time.Now()},
+		{"purging", "purged", "purging", time.Now()},
+	}
+	for _, r := range rows {
+		_, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, desired_state, state, deleted_at) VALUES ($1, $2, $3, $4)`,
+			r.name, r.desired, r.state, r.deletedAt)
+		if err != nil {
+			t.Fatalf("%s: %v", r.name, err)
+		}
+	}
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]struct {
+		desired, state string // an empty desired is NULL
+		deleted        bool
+	}{
+		"kept":            {"", "ready", false},
+		"deleting":        {"", "deleted", true},
+		"deleted":         {"", "deleted", true},
+		"restoring":       {"", "ready", false},
+		"purge-waiting":   {"purged", "deleted", true},
+		"purge-requested": {"purged", "deleted", true},
+		"purging":         {"purged", "purging", true},
+	}
+	for name, w := range want {
+		got := lifecycleOf(t, db, name)
+		if got.desired.String != w.desired || got.desired.Valid != (w.desired != "") || got.state != w.state || got.deletedAt.Valid != w.deleted {
+			t.Errorf("%s = %+v, want desired %q, state %s, deleted_at set %v", name, got, w.desired, w.state, w.deleted)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM pg_catalog.pg_indexes WHERE tablename = 'domains' AND indexname = 'ix_domains_desired_state'
+		AND indexdef LIKE '%WHERE (desired_state IS NOT NULL)'`); n != 1 {
+		t.Errorf("the partial index of the requests is missing")
+	}
+}
+
 // 0003 drops the legacy columns and gives the two required columns a default.
 func TestDomainDropsTheLegacyColumns(t *testing.T) {
 	db := openEmpty(t)
@@ -137,7 +208,7 @@ func TestDomainDropsTheLegacyColumns(t *testing.T) {
 			t.Errorf("column %s is still in domains", c)
 		}
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, desired_state, state) VALUES ('d', 'ready', 'ready')`); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, state) VALUES ('d', 'ready')`); err != nil {
 		t.Fatal(err)
 	}
 	var slots, hosts string
@@ -259,6 +330,7 @@ func TestDomainLifecycleCanBeReverted(t *testing.T) {
 		`DROP TABLE public.transition_history`,
 		`DROP INDEX public.ix_domains_created_at`,
 		`DROP INDEX public.ix_domains_updated_at`,
+		`DROP INDEX public.ix_domains_desired_state`,
 		`ALTER TABLE public.domains DROP COLUMN desired_state, DROP COLUMN state, DROP COLUMN deleted_at`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {

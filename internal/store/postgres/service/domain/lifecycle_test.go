@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
@@ -17,31 +16,33 @@ import (
 type request struct {
 	name string
 	call func(*env) func(context.Context, entity.DomainID) (domain.Domain, error)
-	// from, to are the desired states a request that changes the row moves between, and
-	// code is the errcode operation of its errors.
-	from, to lifecycle.DesiredState
+	// from, to are the lifetimes a request that changes the row moves between, category is
+	// the category of its history row and code is the errcode operation of its errors.
+	from, to life
+	category string
 	code     string
 }
 
 func requests() []request {
 	return []request{
 		{"soft delete", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.SoftDelete },
-			lifecycle.DesiredReady, lifecycle.DesiredDeleted, "soft-delete"},
+			lifeReady, lifeDeleted, "lifecycle", "soft-delete"},
 		{"restore", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.Restore },
-			lifecycle.DesiredDeleted, lifecycle.DesiredReady, "restore"},
+			lifeDeleted, lifeReady, "lifecycle", "restore"},
 		{"purge", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.Purge },
-			lifecycle.DesiredDeleted, lifecycle.DesiredPurged, "purge"},
+			lifeDeleted, lifePurged, "request", "purge"},
 	}
 }
 
-// A request that changes the lifetime writes desired_state, the request row and the audit
-// entry, and leaves state to the worker and everything else as it was.
-func TestRequestChangesDesiredStateOnly(t *testing.T) {
+// A soft delete and a restore write state and deleted_at, and a purge request writes
+// desired_state only. Each writes the history row and the audit entry, and leaves the
+// graph, the row and every other column as it was.
+func TestRequestChangesTheLifetimeOnly(t *testing.T) {
 	for _, r := range requests() {
 		t.Run(r.name, func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "target")
-			e.setDesired(t, d.ID, r.from)
+			e.setLife(t, d.ID, r.from)
 			nodes := e.count(t, `SELECT count(*) FROM virtual_entities`)
 			before := e.stored(t, d.ID)
 			histBefore := len(e.history(t, d.ID))
@@ -50,15 +51,18 @@ func TestRequestChangesDesiredStateOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.ID != d.ID || got.Name != d.Name || got.DesiredState != r.to || got.State != domain.State(before.state) {
-				t.Errorf("got %+v, want desired %s and state %s", got, r.to, before.state)
+			if got.ID != d.ID || got.Name != d.Name || lifeOf(got) != r.to {
+				t.Errorf("got %+v, want the same domain at %s", got, r.to)
 			}
 			st := e.stored(t, d.ID)
-			if st.desired != string(r.to) || st.state != before.state {
-				t.Errorf("stored = %+v", st)
+			if st.life() != r.to {
+				t.Errorf("stored = %+v, want %s", st, r.to)
 			}
-			if (r.to == lifecycle.DesiredReady) == st.deleted {
-				t.Errorf("deleted_at set = %v for desired state %s", st.deleted, r.to)
+			if r.to == lifePurged && st.state != before.state {
+				t.Errorf("a purge request changed state to %s: the worker does it", st.state)
+			}
+			if st.deleted != (r.to != lifeReady) {
+				t.Errorf("deleted_at set = %v at %s", st.deleted, r.to)
 			}
 			if !st.updatedAt.After(before.updatedAt) {
 				t.Error("updated_at did not move")
@@ -72,9 +76,14 @@ func TestRequestChangesDesiredStateOnly(t *testing.T) {
 			if p, _ := rbac.PrincipalFrom(e.admin); h.actorID == nil || *h.actorID != p.UserID.UUID() {
 				t.Errorf("history actor = %v, want the user of the request %s", h.actorID, p.UserID)
 			}
-			if h.targetType != "domain" || h.category != "request" || h.from == nil || *h.from != string(r.from) || h.to != string(r.to) ||
-				h.actorType == nil || *h.actorType != "user" || h.actorID == nil || h.result != "success" || h.attempts != 1 {
-				t.Errorf("history row = %+v, want request %s -> %s by a user", h, r.from, r.to)
+			wantFrom, wantTo := string(r.from), string(r.to)
+			if r.to == lifePurged {
+				wantTo = "purged"
+			}
+			if h.targetType != "domain" || h.category != r.category || h.to != wantTo ||
+				(r.category == "request") != (h.from == nil) || (h.from != nil && *h.from != wantFrom) ||
+				h.actorType == nil || *h.actorType != "user" || h.result != "success" || h.attempts != 1 {
+				t.Errorf("history row = %+v, want %s %s -> %s by a user", h, r.category, r.from, wantTo)
 			}
 
 			if n := e.count(t, `SELECT count(*) FROM virtual_entities`); n != nodes {
@@ -96,17 +105,17 @@ func TestRepeatedRequestChangesNothing(t *testing.T) {
 	cases := []struct {
 		name string
 		call func(*env) func(context.Context, entity.DomainID) (domain.Domain, error)
-		at   lifecycle.DesiredState
+		at   life
 	}{
-		{"soft delete of a deleted domain", requests()[0].call, lifecycle.DesiredDeleted},
-		{"restore of a ready domain", requests()[1].call, lifecycle.DesiredReady},
-		{"purge of a purged domain", requests()[2].call, lifecycle.DesiredPurged},
+		{"soft delete of a deleted domain", requests()[0].call, lifeDeleted},
+		{"restore of a ready domain", requests()[1].call, lifeReady},
+		{"purge of a purge requested domain", requests()[2].call, lifePurged},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "target")
-			e.setDesired(t, d.ID, c.at)
+			e.setLife(t, d.ID, c.at)
 			before := e.stored(t, d.ID)
 			histBefore := len(e.history(t, d.ID))
 
@@ -114,7 +123,7 @@ func TestRepeatedRequestChangesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.ID != d.ID || got.DesiredState != c.at {
+			if got.ID != d.ID || lifeOf(got) != c.at {
 				t.Errorf("got %+v, want the same domain at %s", got, c.at)
 			}
 			if st := e.stored(t, d.ID); st != before {
@@ -131,18 +140,18 @@ func TestRequestConflicts(t *testing.T) {
 	cases := []struct {
 		name string
 		call func(*env) func(context.Context, entity.DomainID) (domain.Domain, error)
-		at   lifecycle.DesiredState
+		at   life
 		code string
 	}{
-		{"soft delete of a purged domain", requests()[0].call, lifecycle.DesiredPurged, "domain_soft-delete_conflict"},
-		{"restore of a purged domain", requests()[1].call, lifecycle.DesiredPurged, "domain_restore_conflict"},
-		{"purge of a ready domain", requests()[2].call, lifecycle.DesiredReady, "domain_purge_conflict"},
+		{"soft delete of a purge requested domain", requests()[0].call, lifePurged, "domain_soft-delete_conflict"},
+		{"restore of a purge requested domain", requests()[1].call, lifePurged, "domain_restore_conflict"},
+		{"purge of a ready domain", requests()[2].call, lifeReady, "domain_purge_conflict"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "target")
-			e.setDesired(t, d.ID, c.at)
+			e.setLife(t, d.ID, c.at)
 			before := e.stored(t, d.ID)
 			histBefore := len(e.history(t, d.ID))
 
@@ -162,6 +171,39 @@ func TestRequestConflicts(t *testing.T) {
 	}
 }
 
+// A domain the worker is purging answers a conflict to every request that changes it, and a
+// repeated purge request returns it as it is.
+func TestRequestsOnAPurgingDomain(t *testing.T) {
+	e := newEnv(t)
+	d := e.create(t, "target")
+	e.setLife(t, d.ID, lifePurged)
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'purging' WHERE id = $1`, d.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	before := e.stored(t, d.ID)
+	for name, c := range map[string]struct {
+		call func(*env) func(context.Context, entity.DomainID) (domain.Domain, error)
+		code string
+	}{
+		"soft delete": {requests()[0].call, "domain_soft-delete_conflict"},
+		"restore":     {requests()[1].call, "domain_restore_conflict"},
+	} {
+		_, err := c.call(e)(e.admin, d.ID)
+		if err == nil {
+			t.Errorf("%s of a purging domain succeeded", name)
+			continue
+		}
+		wantCode(t, err, c.code)
+	}
+	got, err := e.store.Purge(e.admin, d.ID)
+	if err != nil || got.State != "purging" || lifeOf(got) != lifePurged {
+		t.Errorf("purge of a purging domain = %+v, %v", got, err)
+	}
+	if st := e.stored(t, d.ID); st != before {
+		t.Errorf("stored = %+v, want %+v", st, before)
+	}
+}
+
 func TestRequestErrors(t *testing.T) {
 	for _, r := range requests() {
 		t.Run(r.name+" of a missing domain", func(t *testing.T) {
@@ -172,7 +214,7 @@ func TestRequestErrors(t *testing.T) {
 		t.Run(r.name+" by a user", func(t *testing.T) {
 			e := newEnv(t)
 			d := e.create(t, "target")
-			e.setDesired(t, d.ID, r.from)
+			e.setLife(t, d.ID, r.from)
 			before := e.stored(t, d.ID)
 			_, err := r.call(e)(e.user, d.ID)
 			wantCode(t, err, "domain_"+r.code+"_forbidden")
@@ -192,12 +234,13 @@ func TestRequestWithoutAPrincipal(t *testing.T) {
 	d := e.create(t, "target")
 	_, err := e.store.SoftDelete(context.Background(), d.ID)
 	wantCode(t, err, "domain_soft-delete_unauthorized")
-	if st := e.stored(t, d.ID); st.desired != "ready" {
+	if st := e.stored(t, d.ID); st.life() != lifeReady {
 		t.Errorf("stored = %+v", st)
 	}
 }
 
-// The lifetime goes ready, deleted, ready, deleted, purged, each request recorded once.
+// The lifetime goes ready, deleted, ready, deleted, purge requested, each change recorded
+// once.
 func TestLifetimeHistory(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "target")
@@ -208,18 +251,31 @@ func TestLifetimeHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := [][2]string{{"ready", "deleted"}, {"deleted", "ready"}, {"ready", "deleted"}, {"deleted", "purged"}}
+	want := []struct {
+		category string
+		from     string // empty for no value
+		to       string
+	}{
+		{"lifecycle", "ready", "deleted"},
+		{"lifecycle", "deleted", "ready"},
+		{"lifecycle", "ready", "deleted"},
+		{"request", "", "purged"},
+	}
 	hist := e.history(t, d.ID)
 	if len(hist) != len(want) {
 		t.Fatalf("history rows = %d, want %d: %+v", len(hist), len(want), hist)
 	}
 	for i, h := range hist {
-		if h.from == nil || *h.from != want[i][0] || h.to != want[i][1] {
-			t.Errorf("row %d = %+v, want %v", i, h, want[i])
+		from := ""
+		if h.from != nil {
+			from = *h.from
+		}
+		if h.category != want[i].category || from != want[i].from || h.to != want[i].to {
+			t.Errorf("row %d = %+v, want %+v", i, h, want[i])
 		}
 	}
-	if st := e.stored(t, d.ID); st.desired != "purged" || st.state != "ready" || !st.deleted {
-		t.Errorf("stored = %+v: the worker has not run, so state stays ready", st)
+	if st := e.stored(t, d.ID); st.desired != "purged" || st.state != "deleted" || !st.deleted {
+		t.Errorf("stored = %+v: the worker has not run, so state stays deleted", st)
 	}
 }
 
@@ -256,7 +312,7 @@ func TestConcurrentRequestsWriteOneHistoryRow(t *testing.T) {
 	if hist := e.history(t, d.ID); len(hist) != 1 {
 		t.Errorf("history rows = %d, want 1: %+v", len(hist), hist)
 	}
-	if st := e.stored(t, d.ID); st.desired != "deleted" || !st.deleted {
+	if st := e.stored(t, d.ID); st.life() != lifeDeleted || !st.deleted {
 		t.Errorf("stored = %+v", st)
 	}
 }
