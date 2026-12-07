@@ -23241,20 +23241,36 @@
         "description": "Execution options for a prometheus query definition.",
         "properties": {
           "filter_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MetricLabelEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Filter labels as key-value pairs",
-            "items": {
-              "$ref": "#/components/schemas/MetricLabelEntry"
-            },
-            "title": "Filter Labels",
-            "type": "array"
+            "title": "Filter Labels"
           },
           "group_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Group-by labels",
-            "items": {
-              "type": "string"
-            },
-            "title": "Group Labels",
-            "type": "array"
+            "title": "Group Labels"
           }
         },
         "title": "ExecuteQueryDefinitionOptionsInput",
@@ -50379,7 +50395,8 @@
               }
             ],
             "default": null,
-            "description": "Project name in the caller's domain",
+            "deprecated": true,
+            "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain",
             "title": "Group"
           },
           "project_id": {
