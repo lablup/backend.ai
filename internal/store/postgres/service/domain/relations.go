@@ -56,10 +56,12 @@ func (s *Store) updateRegistryRelations(ctx context.Context, tx pgx.Tx, in domai
 	return change, nil
 }
 
-// checkRelationEnds returns NotFound for a domain or a registry that does not exist. A
-// foreign key would refuse them as well, without saying which.
+// checkRelationEnds locks the row of the domain, so the updates of one domain run one after
+// another and the last one decides the list, and returns NotFound for a domain or a
+// registry that does not exist. A foreign key would refuse them as well, without saying
+// which.
 func (s *Store) checkRelationEnds(ctx context.Context, tx pgx.Tx, in domain.RegistryRelationsInput) error {
-	found, err := s.q.DomainExists(ctx, tx, in.DomainID)
+	_, found, err := postgres.Optional(s.q.LockDomain(ctx, tx, in.DomainID))
 	if err != nil {
 		return postgres.TranslateError(err, domain.Type(), errcode.Update)
 	}
