@@ -57,7 +57,7 @@ from ai.backend.agent.resources import (
     Mount,
     known_slot_types,
 )
-from ai.backend.agent.scratch.utils import RestartStateStore
+from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
 from ai.backend.agent.types import (
     Container,
     EnumerateContainersResult,
@@ -1189,7 +1189,7 @@ class KubernetesAgent(
     ) -> None:
         if not restarting:
             scratch_dir = self.local_config.container.scratch_root / str(kernel_id)
-            await run_in_executor_with_context(None, shutil.rmtree, str(scratch_dir))
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
 
     @override
     async def create_local_network(self, network_name: str) -> None:
