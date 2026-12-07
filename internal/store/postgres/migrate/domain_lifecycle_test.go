@@ -13,8 +13,12 @@ import (
 	"github.com/lablup/backend.ai/migrations"
 )
 
-const insertDomain = `INSERT INTO public.domains (name, is_active, total_resource_slots, allowed_vfolder_hosts, allowed_docker_registries, dotfiles)
+// insertLegacyDomain is an insert into the schema of 0001.
+const insertLegacyDomain = `INSERT INTO public.domains (name, is_active, total_resource_slots, allowed_vfolder_hosts, allowed_docker_registries, dotfiles)
 	VALUES ($1, $2, '{}', '{}', '{}', ''::bytea)`
+
+// insertDomain is an insert into the schema after 0003: the columns without a default.
+const insertDomain = `INSERT INTO public.domains (name) VALUES ($1)`
 
 type lifecycle struct {
 	desired, state string
@@ -50,7 +54,7 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, active := range map[string]bool{"live": true, "retired": false} {
-		if _, err := db.ExecContext(ctx, insertDomain, name, active); err != nil {
+		if _, err := db.ExecContext(ctx, insertLegacyDomain, name, active); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +71,7 @@ func TestDomainLifecycleBackfillsTheExistingRows(t *testing.T) {
 		t.Errorf("inactive domain = %+v, want deleted, deleted and the time of the migration", got)
 	}
 	// The defaults only filled the existing rows: a new row names its lifetime.
-	if _, err := db.ExecContext(ctx, insertDomain, "new", true); err == nil {
+	if _, err := db.ExecContext(ctx, insertDomain, "new"); err == nil {
 		t.Error("a row without desired_state and state was accepted")
 	}
 }
@@ -82,8 +86,7 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 	insert := func(desired, state string, deletedAt any) error {
 		n++
 		_, err := db.ExecContext(ctx, `INSERT INTO public.domains
-			(name, is_active, total_resource_slots, allowed_vfolder_hosts, allowed_docker_registries, dotfiles, desired_state, state, deleted_at)
-			VALUES ($1, true, '{}', '{}', '{}', ''::bytea, $2, $3, $4)`, fmt.Sprintf("d%d", n), desired, state, deletedAt)
+			(name, desired_state, state, deleted_at) VALUES ($1, $2, $3, $4)`, fmt.Sprintf("d%d", n), desired, state, deletedAt)
 		return err
 	}
 	now := time.Now()
@@ -118,6 +121,32 @@ func TestDomainLifecycleConstraints(t *testing.T) {
 				t.Fatalf("err = %v, want a violation of %s", err, c.code)
 			}
 		})
+	}
+}
+
+// 0003 drops the legacy columns and gives the two required columns a default.
+func TestDomainDropsTheLegacyColumns(t *testing.T) {
+	db := openEmpty(t)
+	ctx := t.Context()
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"dotfiles", "allowed_docker_registries", "is_active", "status"} {
+		if n := count(t, db, `SELECT count(*) FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'domains' AND column_name = '`+c+`'`); n != 0 {
+			t.Errorf("column %s is still in domains", c)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO public.domains (name, desired_state, state) VALUES ('d', 'ready', 'ready')`); err != nil {
+		t.Fatal(err)
+	}
+	var slots, hosts string
+	if err := db.QueryRowContext(ctx, `SELECT total_resource_slots::text, allowed_vfolder_hosts::text FROM public.domains WHERE name = 'd'`).
+		Scan(&slots, &hosts); err != nil {
+		t.Fatal(err)
+	}
+	if slots != "{}" || hosts != "{}" {
+		t.Errorf("defaults = %s, %s, want {} and {}", slots, hosts)
 	}
 }
 

@@ -78,3 +78,9 @@ sql:
       go:
         <<: *go
         out: internal/store/postgres/history/internal/sqlgen
+  - <<: *store
+    queries: internal/store/postgres/service/domain/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/service/domain/internal/sqlgen

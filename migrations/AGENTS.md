@@ -18,6 +18,20 @@
 - `internal/store/postgres/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
+## Links between entities
+
+- Keep a value that points to another entity in an FK column or a relation table. Do not put the id or the name of another entity in an array column or in JSONB.
+- A short list of values that point to no entity may be an array column.
+- Place a link by its shape:
+
+| Link | Where |
+|---|---|
+| 1:1 | An FK column on the dependent table with a UNIQUE constraint on it. When both rows have the same lifetime, make it a column of the same table |
+| 1:n | An FK column (`<target>_id`) on the n side and an index on it |
+| m:n | A relation table `<entity>_<entity>_relations`: the two FK columns, a primary key of both columns and an index on the second column. A value of the link is a column of this table |
+
+- A column of `0001_initial_schema.sql` that breaks this rule (an array such as `domains.allowed_docker_registries`) moves to a relation table and is then dropped.
+
 The SQL rules (no `SELECT *`, no `INSERT` without a column list, no `COPY`) and the ban on an alembic migration on main are in the root `AGENTS.md`.
 
 ## Why the SQL rules

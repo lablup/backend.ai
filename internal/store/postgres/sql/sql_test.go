@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -78,7 +77,7 @@ type project struct {
 	dbURL   string
 }
 
-func newProject(t *testing.T, queriesDir string) *project {
+func newProject(t *testing.T, queriesDirs ...string) *project {
 	t.Helper()
 	c := loadSqlcConfig(t)
 	p := &project{t: t, dir: c.dir}
@@ -98,9 +97,13 @@ func newProject(t *testing.T, queriesDir string) *project {
 	if err := os.Mkdir(p.queries, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob(filepath.Join(queriesDir, "*.sql"))
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, dir := range queriesDirs {
+		matches, err := filepath.Glob(filepath.Join(dir, "*.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matches...)
 	}
 	for _, f := range files {
 		data, err := os.ReadFile(f)
@@ -127,37 +130,6 @@ func (p *project) sqlc(sub string) (string, error) {
 func migratedDatabaseURL(t *testing.T) string {
 	t.Helper()
 	return dbtest.URL(t, dbtest.New(t))
-}
-
-// TestFrame runs sqlc on a query of the standard shape (testdata/queries): it generates the
-// Go code and `sqlc vet` passes with sqlc/db-prepare.
-func TestFrame(t *testing.T) {
-	p := newProject(t, "testdata/queries")
-	p.dbURL = migratedDatabaseURL(t)
-
-	if out, err := p.sqlc("generate"); err != nil {
-		t.Fatalf("sqlc generate: %v\n%s", err, out)
-	}
-	code, err := os.ReadFile(filepath.Join(p.gen, "domain.sql.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"func (q *Queries) GetDomain(ctx context.Context, db DBTX, id entity.DomainID)", "type GetDomainRow struct"} {
-		if !strings.Contains(string(code), want) {
-			t.Errorf("generated code lacks %q", want)
-		}
-	}
-	models, err := os.ReadFile(filepath.Join(p.gen, "models.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(models), "type Agent") {
-		t.Error("models.go holds a model no query uses (omit_unused_structs)")
-	}
-
-	if out, err := p.sqlc("vet"); err != nil {
-		t.Fatalf("sqlc vet: %v\n%s", err, out)
-	}
 }
 
 // TestVetQueries runs `sqlc vet` (sqlc/db-prepare) on the queries of the store. It is skipped

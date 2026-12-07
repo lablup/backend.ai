@@ -17,9 +17,6 @@ const MaxDescriptionLength = 512
 // MaxBulkItems is the number of items a partial bulk operation takes at most.
 const MaxBulkItems = 100
 
-// legacyStatus is the value of the `status` column of a live domain.
-const legacyStatus = "active"
-
 // CreateInput is the input of a create.
 type CreateInput struct {
 	Name        entity.DomainName
@@ -36,8 +33,6 @@ func (in CreateInput) Validate() error {
 type NewRow struct {
 	Name         entity.DomainName
 	Description  *string
-	IsActive     bool
-	Status       string
 	DesiredState lifecycle.DesiredState
 	State        State
 }
@@ -47,8 +42,6 @@ func (in CreateInput) Row() NewRow {
 	return NewRow{
 		Name:         in.Name,
 		Description:  in.Description,
-		IsActive:     true,
-		Status:       legacyStatus,
 		DesiredState: lifecycle.DesiredReady,
 		State:        StateReady,
 	}
