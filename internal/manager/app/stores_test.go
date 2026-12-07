@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
@@ -119,5 +121,40 @@ func TestAPIPutsTheWritePositionsOfThePrincipalInTheContext(t *testing.T) {
 	h = app.APIHandler(mounts, nil, positionsAuth{user: user}, validate.New())
 	if got := decode(t, serve(h, http.MethodGet, app.APIPrefix+"/probe", "")); got["set"] != false {
 		t.Errorf("without a reader the context has positions: %v", got)
+	}
+}
+
+// Without a standby every read runs on the primary, so the server does not add the query
+// of the write positions to each request.
+func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
+	pool := dbtest.New(t)
+	plain, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = plain.Stop(t.Context()) }()
+	if app.PositionReader(plain) != nil {
+		t.Error("a server without a standby reads the write positions")
+	}
+
+	c, err := app.Options{
+		ListenAddr: "127.0.0.1:0",
+		Postgres: postgres.Options{
+			URL:                    dbtest.URL(t, pool),
+			StandbyURL:             unreachableURL,
+			StandbyApplicationName: "standby-1",
+			StandbyProbeInterval:   time.Second,
+		},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	withStandby, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = withStandby.Stop(t.Context()) }()
+	if app.PositionReader(withStandby) == nil {
+		t.Error("a server with a standby does not read the write positions")
 	}
 }

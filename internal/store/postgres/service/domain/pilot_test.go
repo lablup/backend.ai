@@ -2,7 +2,6 @@ package domainstore_test
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"slices"
 	"testing"
@@ -11,10 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
-	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
@@ -162,44 +158,6 @@ func TestAWriteRecordsTheWritePositionOfTheUser(t *testing.T) {
 	}
 }
 
-func TestLookupName(t *testing.T) {
-	e := newEnv(t)
-	a, b := e.create(t, "alpha"), e.create(t, "beta")
-
-	got, err := e.store.LookupName(e.admin, "alpha")
-	if err != nil || got != a.ID {
-		t.Fatalf("LookupName(alpha) = %v, %v; want %v", got, err, a.ID)
-	}
-	_, err = e.store.LookupName(e.admin, "missing")
-	wantCode(t, err, "domain_read_not-found")
-	_, err = e.store.LookupName(e.user, "missing")
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.LookupName(e.user, "alpha")
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.LookupName(t.Context(), "alpha")
-	wantCode(t, err, "domain_read_unauthorized")
-
-	res, err := e.store.LookupNames(e.admin, []entity.DomainName{"beta", "alpha"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []domain.Resolved{{Name: "beta", ID: b.ID}, {Name: "alpha", ID: a.ID}}
-	if !slices.Equal(res, want) {
-		t.Errorf("LookupNames = %v, want %v", res, want)
-	}
-	_, err = e.store.LookupNames(e.admin, []entity.DomainName{"alpha", "missing"})
-	wantCode(t, err, "domain_read_not-found")
-	_, err = e.store.LookupNames(e.user, []entity.DomainName{"alpha", "beta"})
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.LookupNames(e.admin, nil)
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.LookupNames(e.admin, []entity.DomainName{"alpha", "alpha"})
-	wantCode(t, err, "domain_read_bad-request")
-	if n := len(e.audits(t)); n != 2 {
-		t.Errorf("audit entries = %d, want only the two creates: a lookup records none", n)
-	}
-}
-
 func TestBulkGet(t *testing.T) {
 	e := newEnv(t)
 	ready, deleted := e.create(t, "ready"), e.create(t, "deleted")
@@ -229,60 +187,6 @@ func TestBulkGet(t *testing.T) {
 	wantCode(t, err, "domain_read_bad-request")
 	_, err = e.store.BulkGet(t.Context(), []entity.DomainID{ready.ID})
 	wantCode(t, err, "domain_read_unauthorized")
-}
-
-func TestHistory(t *testing.T) {
-	e := newEnv(t)
-	d := e.create(t, "tracked")
-	for _, step := range []func(context.Context, entity.DomainID) (domain.Domain, error){e.store.SoftDelete, e.store.Restore, e.store.SoftDelete} {
-		if _, err := step(e.admin, d.ID); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	got, err := e.store.History(e.admin, d.ID, query.Page{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Total != 3 || len(got.Items) != 3 || got.HasNext || got.HasPrevious {
-		t.Fatalf("history = %+v", got)
-	}
-	var tos []string
-	for _, h := range got.Items {
-		tos = append(tos, h.ToState)
-		if h.Category != "lifecycle" || h.Result != "success" || h.ActorType == nil || *h.ActorType != "user" || h.ActorID == nil {
-			t.Errorf("entry = %+v", h)
-		}
-	}
-	if !slices.Equal(tos, []string{"deleted", "ready", "deleted"}) {
-		t.Errorf("states, newest first = %v", tos)
-	}
-
-	page, err := e.store.History(e.admin, d.ID, query.Page{Limit: new(2), Offset: new(1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 2 || page.Total != 3 || page.HasNext || !page.HasPrevious {
-		t.Errorf("page = %+v", page)
-	}
-	first, err := e.store.History(e.admin, d.ID, query.Page{Limit: new(1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.Items) != 1 || !first.HasNext || first.HasPrevious {
-		t.Errorf("first page = %+v", first)
-	}
-
-	_, err = e.store.History(e.admin, d.ID, query.Page{Limit: new(lifecycle.MaxHistoryLimit + 1)})
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.History(e.admin, d.ID, query.Page{Offset: new(-1)})
-	wantCode(t, err, "domain_read_bad-request")
-	_, err = e.store.History(e.user, d.ID, query.Page{})
-	wantCode(t, err, "domain_read_forbidden")
-	empty, err := e.store.History(e.admin, newID(), query.Page{})
-	if err != nil || empty.Total != 0 || len(empty.Items) != 0 {
-		t.Errorf("history of an unknown domain = %+v, %v", empty, err)
-	}
 }
 
 // readLocationEnv has a primary that holds the domain "primary-only" and a standby on
@@ -319,13 +223,6 @@ func TestEachReadUsesItsDeclaredReadTarget(t *testing.T) {
 		}
 		return names(res.Items)
 	}
-	history := func(ctx context.Context, id entity.DomainID) int {
-		res, err := e.store.History(ctx, id, query.Page{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res.Total
-	}
 
 	t.Run("search is a standby read", func(t *testing.T) {
 		if got := searched(covered); !slices.Equal(got, []string{"standby-only"}) {
@@ -341,24 +238,7 @@ func TestEachReadUsesItsDeclaredReadTarget(t *testing.T) {
 			t.Errorf("search with no positions = %v, want the primary", got)
 		}
 	})
-	t.Run("history is a standby read that checks only the permission position", func(t *testing.T) {
-		if _, err := e.store.SoftDelete(e.admin, onPrimary.ID); err != nil {
-			t.Fatal(err)
-		}
-		if got := history(covered, onPrimary.ID); got != 0 {
-			t.Errorf("history on the standby = %d, want 0: the standby has no row of this domain", got)
-		}
-		if got := history(atPositions(e.admin, 9999, 100), onPrimary.ID); got != 0 {
-			t.Errorf("history ahead of the user position = %d, want the standby (0)", got)
-		}
-		if got := history(atPositions(e.admin, 100, 101), onPrimary.ID); got != 1 {
-			t.Errorf("history behind the permission position = %d, want the primary (1)", got)
-		}
-		if got := history(e.admin, onPrimary.ID); got != 1 {
-			t.Errorf("history with no positions = %d, want the primary (1)", got)
-		}
-	})
-	t.Run("get, bulk get and lookup read the primary", func(t *testing.T) {
+	t.Run("get and bulk get read the primary", func(t *testing.T) {
 		if _, err := e.store.Get(covered, onPrimary.ID); err != nil {
 			t.Errorf("Get of a primary domain: %v", err)
 		}
@@ -367,13 +247,6 @@ func TestEachReadUsesItsDeclaredReadTarget(t *testing.T) {
 		res, err := e.store.BulkGet(covered, []entity.DomainID{onPrimary.ID, onStandby.ID})
 		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 {
 			t.Errorf("BulkGet = %+v, %v; want only the primary domain", res, err)
-		}
-		if _, err := e.store.LookupName(covered, "primary-only"); err != nil {
-			t.Errorf("LookupName of a primary domain: %v", err)
-		}
-		_, err = e.store.LookupName(covered, "standby-only")
-		if !errors.Is(err, errcode.NotFound) {
-			t.Errorf("LookupName of a standby domain = %v, want not found", err)
 		}
 	})
 }

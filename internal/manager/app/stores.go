@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/postgres"
@@ -37,6 +38,16 @@ func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.
 		return stores{}, err
 	}
 	return stores{domain: domain}, nil
+}
+
+// newPositionReader returns the reader of the write positions for the middleware, or nil
+// when no standby is configured: every read then runs on the primary, and the middleware
+// would only add a query to each request.
+func newPositionReader(pools *postgres.Pools, recorder *writepos.Recorder) middleware.PositionReader {
+	if !pools.HasStandby() {
+		return nil
+	}
+	return positionReader{recorder: recorder, pool: pools.Primary()}
 }
 
 // positionReader reads the write positions of a user on the primary pool, for the

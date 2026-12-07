@@ -83,11 +83,13 @@ func (o Options) Complete() (Completed, error) {
 type Server struct {
 	pools     *postgres.Pools
 	positions *writepos.Recorder
-	gate      *rbacstore.Gate
-	stores    stores
-	handler   http.Handler
-	http      *http.Server
-	addr      string
+	// reader reads the write positions for the middleware; nil without a standby.
+	reader  middleware.PositionReader
+	gate    *rbacstore.Gate
+	stores  stores
+	handler http.Handler
+	http    *http.Server
+	addr    string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -106,19 +108,21 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		return nil, err
 	}
 	writePositions := writepos.New()
+	reader := newPositionReader(pools, writePositions)
 	mux := http.NewServeMux()
 	api := apiHandler(apiParts{
 		mounts:    restMounts(),
 		schema:    executableSchema(),
 		auth:      c.authenticator,
 		validator: validate.New(),
-		positions: positionReader{recorder: writePositions, pool: pools.Primary()},
+		positions: reader,
 	})
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
 	return &Server{
 		pools:     pools,
 		positions: writePositions,
+		reader:    reader,
 		handler:   mux,
 		http:      &http.Server{Handler: mux, ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:      c.listenAddr,

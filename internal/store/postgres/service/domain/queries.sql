@@ -36,13 +36,3 @@ UPDATE domains
 SET desired_state = 'purged', updated_at = now()
 WHERE id = @id AND state = 'deleted' AND desired_state IS NULL
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at;
-
--- name: LookupDomain :one
-SELECT id
-FROM domains
-WHERE name = @name;
-
--- name: LookupDomains :many
-SELECT id, name
-FROM domains
-WHERE name = ANY(@names::varchar[]);

@@ -37,7 +37,6 @@ type Store struct {
 	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
-	readHist *history.Reader
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
@@ -73,7 +72,6 @@ func New(d Deps) (*Store, error) {
 		global:   d.Gate.GlobalID(),
 		graph:    d.Graph,
 		history:  d.History,
-		readHist: history.NewReader(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanRow),

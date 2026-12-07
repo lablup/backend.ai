@@ -66,12 +66,6 @@ func (in UpdateInput) Validate() error {
 	return nil
 }
 
-// Resolved is a domain name and the domain it names.
-type Resolved struct {
-	Name entity.DomainName
-	ID   entity.DomainID
-}
-
 // UpdateItem is one domain of a partial bulk update.
 type UpdateItem struct {
 	ID    entity.DomainID
@@ -97,28 +91,6 @@ func Conflicts() lifecycle.Conflicts { return lifecycle.New(Type()) }
 func CheckUpdatable(state lifecycle.State, desired lifecycle.DesiredState) error {
 	if desired == lifecycle.DesiredPurged || state == lifecycle.StatePurging {
 		return Conflicts().Update()
-	}
-	return nil
-}
-
-// ValidateBulkNames checks the names of a lookup: at least one, at most MaxBulkItems, and
-// each name once.
-func ValidateBulkNames(names []entity.DomainName) error {
-	invalid := func(msg string) error {
-		return errcode.NewEntity(Type(), errcode.Read, errcode.InvalidInput).WithMsg(msg)
-	}
-	switch {
-	case len(names) == 0:
-		return invalid("no domain name is given")
-	case len(names) > MaxBulkItems:
-		return invalid(fmt.Sprintf("%d domain names are given, over the limit %d", len(names), MaxBulkItems))
-	}
-	seen := make(map[entity.DomainName]struct{}, len(names))
-	for _, n := range names {
-		if _, ok := seen[n]; ok {
-			return invalid(fmt.Sprintf("domain name %s is given twice", n))
-		}
-		seen[n] = struct{}{}
 	}
 	return nil
 }
