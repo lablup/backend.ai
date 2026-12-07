@@ -18,11 +18,7 @@ from typing import (
 import aiohttp
 
 from .config import MIN_API_VERSION, APIConfig, get_config, parse_api_version
-<<<<<<< HEAD
-from .exceptions import APIVersionWarning, BackendAPIError, BackendClientError
-=======
-from .exceptions import APIVersionWarning, BackendError
->>>>>>> 8b21dda1 (fix(BAI-1957): sign the API version check sent when opening a client session (#17591))
+from .exceptions import APIVersionWarning, BackendAPIError, BackendClientError, BackendError
 from .types import Sentinel, sentinel
 
 __all__: tuple[str, ...] = (
