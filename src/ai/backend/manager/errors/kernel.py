@@ -316,4 +316,8 @@ class SessionStartTimeout(EntityError, web.HTTPGatewayTimeout):
 
     @override
     def entity_error_code(self) -> EntityErrorCode:
-        return EntityErrorCode(SessionEntityType(), ActionOperationType.CREATE, ErrorDetail.TIMEOUT)
+        return EntityErrorCode(
+            entity_type=SessionEntityType(),
+            operation=ActionOperationType.CREATE,
+            detail=ErrorDetail.TIMEOUT,
+        )
