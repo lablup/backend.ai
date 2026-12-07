@@ -1,0 +1,51 @@
+package app
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/postgres/audit"
+	"github.com/lablup/backend.ai/internal/store/postgres/graph"
+	"github.com/lablup/backend.ai/internal/store/postgres/history"
+	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+)
+
+// stores are the stores of the entities that moved, built once at Start and shared by the
+// assemblies that mount them.
+type stores struct {
+	domain *domainstore.Store
+}
+
+// newStores builds the stores from the shared objects: the pools, the gate, the audit
+// recorder, the permission graph writer, the history writer and the write position recorder.
+func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.Recorder) (stores, error) {
+	domain, err := domainstore.New(domainstore.Deps{
+		Pools:     pools,
+		Gate:      gate,
+		Audit:     audit.New(),
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: positions,
+	})
+	if err != nil {
+		return stores{}, err
+	}
+	return stores{domain: domain}, nil
+}
+
+// positionReader reads the write positions of a user on the primary pool, for the
+// middleware that puts them in the request context.
+type positionReader struct {
+	recorder *writepos.Recorder
+	pool     *pgxpool.Pool
+}
+
+func (r positionReader) ReadPositions(ctx context.Context, user entity.UserID) (requestctx.WritePositions, error) {
+	return r.recorder.Read(ctx, r.pool, user)
+}

@@ -22,6 +22,15 @@ type BulkCall[I ID, T any] struct {
 	Apply func(ctx context.Context, tx pgx.Tx, id I) (T, error)
 }
 
+// BulkReadCall is a partial bulk read: the ids in request order and the read of one id.
+// The ids are validated before the call: at least one and each once.
+type BulkReadCall[I ID, T any] struct {
+	Op    rbac.BulkOp
+	Read  postgres.ReadTarget
+	IDs   []I
+	Apply func(ctx context.Context, tx pgx.Tx, id I) (T, error)
+}
+
 // AtomicBulkCall is an operation on every entity of a list that stands or falls as one.
 // The ids are validated before the call: at least one and each once.
 type AtomicBulkCall[I ID, T any] struct {
@@ -46,7 +55,7 @@ func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Pa
 		return res, invalidInput(c.Op.Operation, "no entity is named")
 	}
 	var changed bool
-	res, err = postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (query.Partial[I, T], error) {
+	res, err = postgres.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (query.Partial[I, T], error) {
 		var out query.Partial[I, T]
 		keys := make([]entity.RuntimeID, len(c.IDs))
 		for i, id := range c.IDs {
@@ -79,7 +88,7 @@ func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Pa
 	if err != nil {
 		return query.Partial[I, T]{}, err
 	}
-	env.Positions.Record(ctx, env.Pool, writepos.Written{User: r.actor, Permission: changed})
+	env.Positions.Record(ctx, env.Pools.Primary(), writepos.Written{User: r.actor, Permission: changed})
 	return res, nil
 }
 
@@ -115,5 +124,42 @@ func AtomicBulk[I ID, T any](ctx context.Context, env Env, c AtomicBulkCall[I, T
 			return nil
 		},
 		body: c.Body,
+	})
+}
+
+// ReadBulk runs a partial bulk read as one transaction on the pool of c.Read. Gate.Bulk
+// decides every item first; a denied item is a failure with a Forbidden error. Each other
+// item is read in its own savepoint, so a failed read does not abort the others. It
+// records no audit entry. No id is an error.
+func ReadBulk[I ID, T any](ctx context.Context, env Env, c BulkReadCall[I, T]) (query.Partial[I, T], error) {
+	if _, err := principal(ctx, c.Op.Operation); err != nil {
+		return query.Partial[I, T]{}, err
+	}
+	if len(c.IDs) == 0 {
+		return query.Partial[I, T]{}, invalidInput(c.Op.Operation, "no entity is named")
+	}
+	return postgres.InReadTxValue(ctx, env.readPool(ctx, c.Read), func(tx pgx.Tx) (query.Partial[I, T], error) {
+		var out query.Partial[I, T]
+		keys := make([]entity.RuntimeID, len(c.IDs))
+		for i, id := range c.IDs {
+			keys[i] = id.Runtime()
+		}
+		denied, err := env.denied(ctx, tx, c.Op, keys)
+		if err != nil {
+			return out, err
+		}
+		for _, id := range c.IDs {
+			if _, no := denied[id.Runtime()]; no {
+				out.Failed = append(out.Failed, query.Failure[I]{ID: id, Err: forbidden(c.Op.Operation)})
+				continue
+			}
+			done := attemptItem(ctx, tx, c.Apply, id)
+			if done.err != nil {
+				out.Failed = append(out.Failed, query.Failure[I]{ID: id, Err: done.err})
+				continue
+			}
+			out.Successes = append(out.Successes, done.value)
+		}
+		return out, nil
 	})
 }

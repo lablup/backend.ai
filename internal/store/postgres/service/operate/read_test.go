@@ -26,7 +26,7 @@ func readShapes() []readShape {
 			return operate.ReadSingle(ctx, h.env, operate.SingleCall[entity.DomainID, string]{Op: rbac.SingleOp{Operation: op()}, ID: newID(), Body: body})
 		}, "domain_update_forbidden"},
 		{"ReadGlobal", func(h *harness, ctx context.Context, body operate.Body[string]) (string, error) {
-			return operate.ReadGlobal(ctx, h.env, rbac.GlobalOp{Operation: op()}, body)
+			return operate.ReadGlobal(ctx, h.env, operate.GlobalReadCall[string]{Op: rbac.GlobalOp{Operation: op()}, Body: body})
 		}, "domain_update_forbidden"},
 	}
 }
@@ -72,7 +72,7 @@ func TestReadShapes(t *testing.T) {
 func TestReadPublic(t *testing.T) {
 	body := func(context.Context, pgx.Tx) (string, error) { return "v", nil }
 	run := func(h *harness, ctx context.Context) (string, error) {
-		return operate.ReadPublic(ctx, h.env, rbac.PublicOp{Operation: op()}, body)
+		return operate.ReadPublic(ctx, h.env, operate.PublicReadCall[string]{Op: rbac.PublicOp{Operation: op()}, Body: body})
 	}
 	t.Run("an authenticated user passes with no bit", func(t *testing.T) {
 		h := newHarness(t)

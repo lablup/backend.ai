@@ -26,6 +26,7 @@
 | `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
 | `FieldBulk` | `BulkOp` | owners first; then `Bulk` on the distinct owners | one row per row that has an owner, the field row in the description (`bulk`) |
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
+| `ReadBulk` | `BulkOp` | `Bulk`: a denied id is a failure and its read does not run | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
 - A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.
@@ -34,4 +35,6 @@
 - A bulk call takes ids the caller validated: at least one and each once. No id is `InvalidInput`; a repeated id runs again.
 - A lookup answers a key that names nothing and a key the principal may not read with the same `InvalidInput`. A superadmin gets the miss as `NotFound`.
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `operate` passes to the body (`graph/AGENTS.md`).
+- `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read*`, `Lookup*`) declares its `postgres.ReadTarget` in its call (`Read`; `ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/postgres/AGENTS.md`, "Read targets").
+- A create, update and purge request of an entity store is an `ops` spec (`ops/AGENTS.md`) run inside the body of `operate.Global` or `operate.Single`; the body does not write graph rows or history itself. `service/domain` is the first store built this way.
 - Not here yet: the membership shape, the used_by check of a scope read, an operation with no gate and the search of nested field rows.

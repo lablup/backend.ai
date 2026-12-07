@@ -91,7 +91,7 @@ func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[
 		return res, invalidInput(c.Op.Operation, "no field is named")
 	}
 	var changed bool
-	res, err = postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (query.Partial[F, T], error) {
+	res, err = postgres.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (query.Partial[F, T], error) {
 		var out query.Partial[F, T]
 		owners, err := c.Owners(ctx, tx, c.IDs)
 		if err != nil {
@@ -132,7 +132,7 @@ func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[
 	if err != nil {
 		return query.Partial[F, T]{}, err
 	}
-	env.Positions.Record(ctx, env.Pool, writepos.Written{User: r.actor, Permission: changed})
+	env.Positions.Record(ctx, env.Pools.Primary(), writepos.Written{User: r.actor, Permission: changed})
 	return res, nil
 }
 

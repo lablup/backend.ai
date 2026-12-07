@@ -1,6 +1,6 @@
-// Package requestctx carries the request id and the client address of a request in its
-// context. The middleware of the API puts them in, and the audit record of a write reads
-// them.
+// Package requestctx carries the request id, the client address and the write positions of
+// a request in its context. The middleware of the API puts them in, and the audit record of
+// a write and the read location of a read take them out.
 package requestctx
 
 import (
@@ -9,9 +9,18 @@ import (
 )
 
 type (
-	requestIDKey struct{}
-	clientIPKey  struct{}
+	requestIDKey      struct{}
+	clientIPKey       struct{}
+	writePositionsKey struct{}
 )
+
+// WritePositions are the WAL positions (LSN) a read of the requesting user has to see on a
+// standby: the position of the writes of the user and the position of the last permission
+// change. The values are the 64-bit form of a pg_lsn.
+type WritePositions struct {
+	User       uint64
+	Permission uint64
+}
 
 // WithRequestID returns a context carrying the request id.
 func WithRequestID(ctx context.Context, id string) context.Context {
@@ -34,4 +43,16 @@ func WithClientIP(ctx context.Context, ip netip.Addr) context.Context {
 func ClientIPFrom(ctx context.Context) (netip.Addr, bool) {
 	ip, ok := ctx.Value(clientIPKey{}).(netip.Addr)
 	return ip, ok && ip.IsValid()
+}
+
+// WithWritePositions returns a context carrying the write positions of the user.
+func WithWritePositions(ctx context.Context, p WritePositions) context.Context {
+	return context.WithValue(ctx, writePositionsKey{}, p)
+}
+
+// WritePositionsFrom returns the write positions in ctx. The bool is false when the
+// middleware did not read them; a read then runs on the primary.
+func WritePositionsFrom(ctx context.Context) (WritePositions, bool) {
+	p, ok := ctx.Value(writePositionsKey{}).(WritePositions)
+	return p, ok
 }

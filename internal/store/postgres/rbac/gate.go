@@ -55,6 +55,9 @@ func NewGate(r PermissionReader, globalID entity.RuntimeID) *Gate {
 	return &Gate{reader: r, globalID: globalID}
 }
 
+// GlobalID returns the id of the global singleton, the scope every entity is created in.
+func (g *Gate) GlobalID() entity.RuntimeID { return g.globalID }
+
 // Single decides an operation on one entity.
 func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entity.RuntimeID) error {
 	p, err := g.principal(ctx, op.Operation)

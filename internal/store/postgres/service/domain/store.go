@@ -3,10 +3,10 @@ package domainstore
 import (
 	"errors"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/lablup/backend.ai/internal/domain/domain"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
@@ -20,7 +20,9 @@ import (
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pool    *pgxpool.Pool
+	// Pools is the primary pool, which every write uses, and the standby pool a read
+	// declared ReadStandby may use.
+	Pools   *postgres.Pools
 	Gate    *rbacstore.Gate
 	Audit   audit.Recorder
 	Graph   *graph.Writer
@@ -32,8 +34,10 @@ type Deps struct {
 // Store runs the operations of the domain entity. Build it with New.
 type Store struct {
 	env      operate.Env
+	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
+	readHist *history.Reader
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
@@ -43,8 +47,8 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pool == nil:
-		return nil, errors.New("domain store: Pool is required")
+	case d.Pools == nil:
+		return nil, errors.New("domain store: Pools is required")
 	case d.Gate == nil:
 		return nil, errors.New("domain store: Gate is required")
 	case d.Audit == nil:
@@ -65,9 +69,11 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:      operate.Env{Pool: d.Pool, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		env:      operate.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		global:   d.Gate.GlobalID(),
 		graph:    d.Graph,
 		history:  d.History,
+		readHist: history.NewReader(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanRow),

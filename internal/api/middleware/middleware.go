@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -136,6 +138,33 @@ func Authenticate(a Authenticator) Middleware {
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(rbac.WithPrincipal(r.Context(), p)))
+		})
+	}
+}
+
+// PositionReader reads the write positions of a user on the primary.
+type PositionReader interface {
+	ReadPositions(ctx context.Context, user entity.UserID) (requestctx.WritePositions, error)
+}
+
+// WritePositions puts the write positions of the principal in the context
+// (requestctx), so a read can choose a standby that replayed them (BEP-1094). It runs
+// after Authenticate. A request without a principal passes on as it is. When the positions
+// cannot be read it logs the failure and passes on without them: the reads of the request
+// then run on the primary.
+func WritePositions(r PositionReader) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			ctx := req.Context()
+			if p, ok := rbac.PrincipalFrom(ctx); ok {
+				pos, err := r.ReadPositions(ctx, p.UserID)
+				if err != nil {
+					slog.WarnContext(ctx, "read the write positions failed; reads go to the primary", "error", err)
+				} else {
+					ctx = requestctx.WithWritePositions(ctx, pos)
+				}
+			}
+			next.ServeHTTP(w, req.WithContext(ctx))
 		})
 	}
 }
