@@ -239,86 +239,6 @@ async def _run_proxy_request(
     :func:`_direct_acquire` for the pipeline case.
     """
     open_session = get_anonymous_session if is_anonymous else get_api_session
-<<<<<<< HEAD
-=======
-    http_headers_to_forward_extra = http_headers_to_forward_extra or []
-
-    async def send(acquired: AcquiredEndpoint) -> web.StreamResponse:
-        api_session = await asyncio.shield(open_session(frontend_rqst, acquired))
-        async with api_session:
-            # We perform request signing by ourselves using the HTTP session
-            # data, but need to keep the client's version header so that
-            # the final clients may perform its own API versioning support.
-            backend_rqst_hdrs = extra_config_headers.check(frontend_rqst.headers)
-            request_api_version = backend_rqst_hdrs.get("X-BackendAI-Version", None)
-            secure_context = backend_rqst_hdrs.get("X-BackendAI-Encoded", None)
-            decrypted_payload_length = 0
-            content: RequestContent = None
-            if frontend_rqst.body_exists:
-                if secure_context:
-                    # Use the decrypted payload as request content
-                    content = cast(bytes, frontend_rqst["payload"])
-                    decrypted_payload_length = len(content)
-                else:
-                    # Passthrough the streamed content
-                    content = frontend_rqst.content
-            fill_forwarding_hdrs_to_api_session(frontend_rqst, api_session)
-            backend_rqst = Request(
-                frontend_rqst.method,
-                path,
-                content,
-                params=frontend_rqst.query,
-                override_api_version=request_api_version,
-                session_mode=(SessionMode.PROXY if api_session.proxy_mode else SessionMode.CLIENT),
-            )
-            if jwt_token is not None:
-                backend_rqst.headers["X-BackendAI-Token"] = jwt_token
-            if "Content-Type" in frontend_rqst.headers:
-                backend_rqst.content_type = frontend_rqst.content_type  # set for signing
-                backend_rqst.headers["Content-Type"] = frontend_rqst.headers[
-                    "Content-Type"
-                ]  # preserve raw value
-            if "Content-Length" in frontend_rqst.headers and not secure_context:
-                backend_rqst.headers["Content-Length"] = frontend_rqst.headers["Content-Length"]
-            if "Content-Length" in frontend_rqst.headers and secure_context:
-                backend_rqst.headers["Content-Length"] = str(decrypted_payload_length)
-            for key in {*HTTP_HEADERS_TO_FORWARD, *http_headers_to_forward_extra}:
-                # Prevent malicious or accidental modification of critical
-                # headers.
-                if key in backend_rqst.headers:
-                    continue
-                if (value := frontend_rqst.headers.get(key)) is not None:
-                    backend_rqst.headers[key] = value
-            try:
-                async with backend_rqst.fetch() as backend_resp:
-                    frontend_resp_hdrs = {
-                        key: value
-                        for key, value in backend_resp.headers.items()
-                        if key not in HOP_ONLY_HEADERS
-                    }
-                    frontend_resp = web.StreamResponse(
-                        status=backend_resp.status,
-                        reason=backend_resp.reason,
-                        headers=frontend_resp_hdrs,
-                    )
-                    await frontend_resp.prepare(frontend_rqst)
-                    try:
-                        while True:
-                            chunk = await backend_resp.read(CHUNK_SIZE)
-                            if not chunk:
-                                break
-                            await frontend_resp.write(chunk)
-                    finally:
-                        await frontend_resp.write_eof()
-                    return frontend_resp
-            except (BackendClientError, ConnectionResetError):
-                # Not raised, so the endpoint pool does not count a client disconnect.
-                transport = frontend_rqst.transport
-                if transport is None or transport.is_closing():
-                    return client_closed_response()
-                raise
-
->>>>>>> 2ba58d27a (fix(BAI-2097): answer 499 when the client leaves while its request body is forwarded (#17609))
     try:
         async with acquire_ctx as acquired:
             api_session = await asyncio.shield(open_session(frontend_rqst, acquired))
@@ -367,18 +287,18 @@ async def _run_proxy_request(
                         continue
                     if (value := frontend_rqst.headers.get(key)) is not None:
                         backend_rqst.headers[key] = value
-                async with backend_rqst.fetch() as backend_resp:
-                    frontend_resp_hdrs = {
-                        key: value
-                        for key, value in backend_resp.headers.items()
-                        if key not in HOP_ONLY_HEADERS
-                    }
-                    frontend_resp = web.StreamResponse(
-                        status=backend_resp.status,
-                        reason=backend_resp.reason,
-                        headers=frontend_resp_hdrs,
-                    )
-                    try:
+                try:
+                    async with backend_rqst.fetch() as backend_resp:
+                        frontend_resp_hdrs = {
+                            key: value
+                            for key, value in backend_resp.headers.items()
+                            if key not in HOP_ONLY_HEADERS
+                        }
+                        frontend_resp = web.StreamResponse(
+                            status=backend_resp.status,
+                            reason=backend_resp.reason,
+                            headers=frontend_resp_hdrs,
+                        )
                         await frontend_resp.prepare(frontend_rqst)
                         try:
                             while True:
@@ -388,12 +308,13 @@ async def _run_proxy_request(
                                 await frontend_resp.write(chunk)
                         finally:
                             await frontend_resp.write_eof()
-                    except ConnectionResetError as e:
-                        # Not raised, so the endpoint pool does not count a client disconnect.
-                        if is_client_disconnect(frontend_rqst, e):
-                            return client_closed_response()
-                        raise
-                    return frontend_resp
+                        return frontend_resp
+                except (BackendClientError, ConnectionResetError):
+                    # Not raised, so the endpoint pool does not count a client disconnect.
+                    transport = frontend_rqst.transport
+                    if transport is None or transport.is_closing():
+                        return client_closed_response()
+                    raise
     except asyncio.CancelledError:
         raise
     except BackendAPIError as e:
@@ -581,18 +502,18 @@ async def web_handler_with_jwt(
                         backend_rqst.headers[key] = value
 
                 # Fetch from backend and stream response
-                async with backend_rqst.fetch() as backend_resp:
-                    frontend_resp_hdrs = {
-                        key: value
-                        for key, value in backend_resp.headers.items()
-                        if key not in HOP_ONLY_HEADERS
-                    }
-                    frontend_resp = web.StreamResponse(
-                        status=backend_resp.status,
-                        reason=backend_resp.reason,
-                        headers=frontend_resp_hdrs,
-                    )
-                    try:
+                try:
+                    async with backend_rqst.fetch() as backend_resp:
+                        frontend_resp_hdrs = {
+                            key: value
+                            for key, value in backend_resp.headers.items()
+                            if key not in HOP_ONLY_HEADERS
+                        }
+                        frontend_resp = web.StreamResponse(
+                            status=backend_resp.status,
+                            reason=backend_resp.reason,
+                            headers=frontend_resp_hdrs,
+                        )
                         await frontend_resp.prepare(frontend_rqst)
                         try:
                             while True:
@@ -602,12 +523,13 @@ async def web_handler_with_jwt(
                                 await frontend_resp.write(chunk)
                         finally:
                             await frontend_resp.write_eof()
-                    except ConnectionResetError as e:
-                        # Not raised, so the endpoint pool does not count a client disconnect.
-                        if is_client_disconnect(frontend_rqst, e):
-                            return client_closed_response()
-                        raise
-                    return frontend_resp
+                        return frontend_resp
+                except (BackendClientError, ConnectionResetError):
+                    # Not raised, so the endpoint pool does not count a client disconnect.
+                    transport = frontend_rqst.transport
+                    if transport is None or transport.is_closing():
+                        return client_closed_response()
+                    raise
     except asyncio.CancelledError:
         raise
     except BackendAPIError as e:
@@ -666,56 +588,6 @@ async def web_plugin_handler(
     _reject_disabled_signup(frontend_rqst, path)
     config: WebServerUnifiedConfig = frontend_rqst.app["config"]
     open_session = get_anonymous_session if is_anonymous else get_api_session
-<<<<<<< HEAD
-=======
-
-    async def send(acquired: AcquiredEndpoint, content: RequestContent) -> web.StreamResponse:
-        api_session = await asyncio.shield(open_session(frontend_rqst, acquired))
-        async with api_session:
-            request_api_version = frontend_rqst.headers.get("X-BackendAI-Version", None)
-            fill_forwarding_hdrs_to_api_session(frontend_rqst, api_session)
-            backend_rqst = Request(
-                frontend_rqst.method,
-                path,
-                content,
-                params=frontend_rqst.query,
-                content_type=frontend_rqst.content_type,
-                override_api_version=request_api_version,
-                session_mode=(SessionMode.PROXY if api_session.proxy_mode else SessionMode.CLIENT),
-            )
-            for key in HTTP_HEADERS_TO_FORWARD:
-                if (value := frontend_rqst.headers.get(key)) is not None:
-                    backend_rqst.headers[key] = value
-            try:
-                async with backend_rqst.fetch() as backend_resp:
-                    frontend_resp_hdrs = {
-                        key: value
-                        for key, value in backend_resp.headers.items()
-                        if key not in HOP_ONLY_HEADERS
-                    }
-                    frontend_resp = web.StreamResponse(
-                        status=backend_resp.status,
-                        reason=backend_resp.reason,
-                        headers=frontend_resp_hdrs,
-                    )
-                    await frontend_resp.prepare(frontend_rqst)
-                    try:
-                        while True:
-                            chunk = await backend_resp.read(CHUNK_SIZE)
-                            if not chunk:
-                                break
-                            await frontend_resp.write(chunk)
-                    finally:
-                        await frontend_resp.write_eof()
-                    return frontend_resp
-            except (BackendClientError, ConnectionResetError):
-                # Not raised, so the endpoint pool does not count a client disconnect.
-                transport = frontend_rqst.transport
-                if transport is None or transport.is_closing():
-                    return client_closed_response()
-                raise
-
->>>>>>> 2ba58d27a (fix(BAI-2097): answer 499 when the client leaves while its request body is forwarded (#17609))
     try:
         async with endpoint_pool.acquire() as acquired:
             api_session = await asyncio.shield(open_session(frontend_rqst, acquired))
@@ -743,18 +615,18 @@ async def web_plugin_handler(
                 for key in HTTP_HEADERS_TO_FORWARD:
                     if (value := frontend_rqst.headers.get(key)) is not None:
                         backend_rqst.headers[key] = value
-                async with backend_rqst.fetch() as backend_resp:
-                    frontend_resp_hdrs = {
-                        key: value
-                        for key, value in backend_resp.headers.items()
-                        if key not in HOP_ONLY_HEADERS
-                    }
-                    frontend_resp = web.StreamResponse(
-                        status=backend_resp.status,
-                        reason=backend_resp.reason,
-                        headers=frontend_resp_hdrs,
-                    )
-                    try:
+                try:
+                    async with backend_rqst.fetch() as backend_resp:
+                        frontend_resp_hdrs = {
+                            key: value
+                            for key, value in backend_resp.headers.items()
+                            if key not in HOP_ONLY_HEADERS
+                        }
+                        frontend_resp = web.StreamResponse(
+                            status=backend_resp.status,
+                            reason=backend_resp.reason,
+                            headers=frontend_resp_hdrs,
+                        )
                         await frontend_resp.prepare(frontend_rqst)
                         try:
                             while True:
@@ -764,12 +636,13 @@ async def web_plugin_handler(
                                 await frontend_resp.write(chunk)
                         finally:
                             await frontend_resp.write_eof()
-                    except ConnectionResetError as e:
-                        # Not raised, so the endpoint pool does not count a client disconnect.
-                        if is_client_disconnect(frontend_rqst, e):
-                            return client_closed_response()
-                        raise
-                    return frontend_resp
+                        return frontend_resp
+                except (BackendClientError, ConnectionResetError):
+                    # Not raised, so the endpoint pool does not count a client disconnect.
+                    transport = frontend_rqst.transport
+                    if transport is None or transport.is_closing():
+                        return client_closed_response()
+                    raise
     except asyncio.CancelledError:
         raise
     except BackendAPIError as e:
