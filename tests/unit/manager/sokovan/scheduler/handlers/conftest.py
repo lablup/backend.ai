@@ -69,7 +69,7 @@ from ai.backend.manager.sokovan.data import (
     SessionsForStartWithImages,
     SessionWithKernels,
 )
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult
+from ai.backend.manager.sokovan.scheduler.results import ScheduleResult, SessionStartResult
 
 # =============================================================================
 # Internal Helper Functions (not fixtures)
@@ -354,7 +354,11 @@ def mock_launcher() -> AsyncMock:
     """Mock SessionLauncher for CheckPrecondition and StartSessions handlers."""
     launcher = AsyncMock()
     launcher.trigger_image_pulling = AsyncMock(return_value=None)
-    launcher.start_sessions_for_handler = AsyncMock(return_value=None)
+    launcher.start_sessions_for_handler = AsyncMock(
+        side_effect=lambda sessions, image_configs: SessionStartResult(
+            started_session_ids=[s.session_id for s in sessions], failures=[]
+        )
+    )
     return launcher
 
 
