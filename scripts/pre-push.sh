@@ -39,8 +39,13 @@ if [ "$CHECK" -eq 0 ]; then
   exit 0
 fi
 
-# The checks read the working tree, not the commit.
-if [ -n "$(git status --porcelain)" ]; then
+# The checks read the working tree, not the commit. The paths they read: the documents and
+# `doclint.yaml` and `glossary/registry/` (doclint), `api/` (apischema).
+CHECKED_PATHS=('*.md' 'doclint.yaml' 'glossary/registry' 'api')
+
+# A tracked file with an uncommitted change fails anywhere; an untracked file fails in the paths above.
+if [ -n "$(git status --porcelain --untracked-files=no)" ] ||
+  [ -n "$(git ls-files --others --exclude-standard -- "${CHECKED_PATHS[@]}")" ]; then
   echo "❌ The working tree has uncommitted changes: commit or stash the changes before you push" >&2
   exit 1
 fi

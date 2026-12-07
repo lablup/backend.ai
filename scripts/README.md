@@ -31,7 +31,7 @@ On a merge commit `pre-commit.sh` skips the document check: the pull request CI 
 | Script | What it does | Called by |
 |---|---|---|
 | `pre-push` | The git hook: calls `pre-push.sh` | auto: git, once installed |
-| `pre-push.sh` | When the pushed branch is the checked-out one, runs `go run ./tools/doclint check --base origin/v2` (the check of the `build` job of `ci.yml`) and `go run ./tools/apischema check`. Fails when the working tree has an uncommitted change or an untracked file that `.gitignore` does not list, because both read the working tree. Skips a branch deletion and a tag. `ALLOW_ONE_SIDE=true` stands for the `allow:one-side-doc` label | auto: `pre-push` |
+| `pre-push.sh` | When the pushed branch is the checked-out one, runs `go run ./tools/doclint check --base origin/v2` (the check of the `build` job of `ci.yml`) and `go run ./tools/apischema check`. Fails when a tracked file has an uncommitted change, or when an untracked file that `.gitignore` does not list is in a path the checks read (`*.md`, `doclint.yaml`, `glossary/registry/`, `api/`; the list is `CHECKED_PATHS` in the script), because both read the working tree. Skips a branch deletion and a tag. `ALLOW_ONE_SIDE=true` stands for the `allow:one-side-doc` label | auto: `pre-push` |
 
 ## Schema PR
 
