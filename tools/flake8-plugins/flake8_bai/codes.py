@@ -12,6 +12,10 @@ class BAICode(enum.Enum):
     DATA_NOT_FROZEN = ("BAI101", "manager data dataclass must be @dataclass(frozen=True)")
     ACTION_NOT_FROZEN = ("BAI102", "Action and ActionResult must be @dataclass(frozen=True)")
     ACTION_PAIR = ("BAI103", "one Action and ActionResult pair per file")
+    SCOPE_SEARCH_TARGETS = (
+        "BAI104",
+        "scope search action takes its scope only as targets: Sequence[<Entity>Target]",
+    )
     DTO_DATACLASS = ("BAI201", "common DTO must be a pydantic model, not a dataclass")
     DTO_SCHEMA_BASE = (
         "BAI202",

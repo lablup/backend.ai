@@ -16,6 +16,7 @@ from flake8_bai.rules.lazy_group_target import LazyGroupTargetRule
 from flake8_bai.rules.migration_constraint_name import MigrationConstraintNameRule
 from flake8_bai.rules.row_method import RowMethodRule
 from flake8_bai.rules.row_return import RowReturnRule
+from flake8_bai.rules.scope_search_targets import ScopeSearchTargetsRule
 from flake8_bai.rules.storage_module_handler import StorageModuleHandlerRule
 
 
@@ -27,6 +28,7 @@ class Plugin:
         DataFrozenRule,
         ActionFrozenRule,
         ActionPairRule,
+        ScopeSearchTargetsRule,
         DtoDataclassRule,
         DtoSchemaBaseRule,
         DtoConversionRule,
