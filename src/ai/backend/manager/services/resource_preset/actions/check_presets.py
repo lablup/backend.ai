@@ -19,14 +19,17 @@ from ai.backend.manager.services.resource_preset.actions.scope_base import (
 class CheckResourcePresetsAction(ResourcePresetScopeAction):
     """List the presets the named scopes offer, against the caller's own limits.
 
-    The occupancy it adds is the caller's own: the user, group and domain it reports
-    on are theirs.
+    The project is `group` (a name in `domain_name`) or `group_id` (any domain), exactly one.
+    The user occupancy is the caller's own; the group and domain are the project's.
+    A superadmin needs no membership in the project.
     """
 
     domain_name: str
     user_id: uuid.UUID
-    group: str
+    group: str | None
+    group_id: uuid.UUID | None
     resource_group: str | None
+    is_superadmin: bool = False
 
     @override
     @classmethod

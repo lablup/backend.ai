@@ -148,9 +148,12 @@ class ResourcePresetRepository:
     async def check_presets(
         self,
         user_id: UUID,
-        group_name: str,
+        group_name: str | None,
         domain_name: str,
         resource_group: str | None = None,
+        *,
+        group_id: UUID | None = None,
+        is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
         Check resource presets availability and resource limits.
@@ -165,9 +168,11 @@ class ResourcePresetRepository:
         db_data = await self._db_source.check_presets_data(
             user_id,
             group_name,
+            group_id,
             domain_name,
             known_slot_types,
             resource_group,
+            is_superadmin=is_superadmin,
         )
 
         # Process the data and build response
