@@ -49484,6 +49484,20 @@
       "CreateFromParamsRequest": {
         "description": "POST ``/`` and POST ``/_/create``",
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Group Id"
+          },
           "session_name": {
             "title": "Session Name",
             "type": "string"
@@ -49685,6 +49699,20 @@
       "CreateFromTemplateRequest": {
         "description": "POST ``/_/create-from-template``",
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Group Id"
+          },
           "template_id": {
             "anyOf": [
               {
@@ -49934,6 +49962,20 @@
       "CreateClusterRequest": {
         "description": "POST ``/_/create-cluster``",
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Group Id"
+          },
           "session_name": {
             "title": "Session Name",
             "type": "string"
@@ -74753,6 +74795,25 @@
               "default": "*",
               "title": "Groupname",
               "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Groupid"
             }
           },
           {
