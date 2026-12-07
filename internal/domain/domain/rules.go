@@ -17,13 +17,8 @@ const MaxDescriptionLength = 512
 // MaxBulkItems is the number of items a partial bulk operation takes at most.
 const MaxBulkItems = 100
 
-// The columns of a domain that the table requires and the API does not take. A database
-// default filled them once; a create writes them (BEP-1086).
-const (
-	emptyJSONObject = "{}"
-	// legacyStatus is the value of the `status` column of a live domain.
-	legacyStatus = "active"
-)
+// legacyStatus is the value of the `status` column of a live domain.
+const legacyStatus = "active"
 
 // CreateInput is the input of a create.
 type CreateInput struct {
@@ -39,31 +34,23 @@ func (in CreateInput) Validate() error {
 // NewRow is the row a create writes: the input and the values of the columns the API
 // does not take.
 type NewRow struct {
-	Name                    entity.DomainName
-	Description             *string
-	IsActive                bool
-	Status                  string
-	TotalResourceSlots      []byte
-	AllowedVfolderHosts     []byte
-	AllowedDockerRegistries []string
-	Dotfiles                []byte
-	DesiredState            lifecycle.DesiredState
-	State                   State
+	Name         entity.DomainName
+	Description  *string
+	IsActive     bool
+	Status       string
+	DesiredState lifecycle.DesiredState
+	State        State
 }
 
 // Row returns the row of a create. A new domain is ready.
 func (in CreateInput) Row() NewRow {
 	return NewRow{
-		Name:                    in.Name,
-		Description:             in.Description,
-		IsActive:                true,
-		Status:                  legacyStatus,
-		TotalResourceSlots:      []byte(emptyJSONObject),
-		AllowedVfolderHosts:     []byte(emptyJSONObject),
-		AllowedDockerRegistries: []string{},
-		Dotfiles:                []byte{},
-		DesiredState:            lifecycle.DesiredReady,
-		State:                   StateReady,
+		Name:         in.Name,
+		Description:  in.Description,
+		IsActive:     true,
+		Status:       legacyStatus,
+		DesiredState: lifecycle.DesiredReady,
+		State:        StateReady,
 	}
 }
 

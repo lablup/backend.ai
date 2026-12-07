@@ -93,12 +93,6 @@ func TestCreateRowFillsTheColumnsTheAPIDoesNotTake(t *testing.T) {
 	if !row.IsActive || row.Status != "active" {
 		t.Errorf("legacy columns: is_active = %v, status = %q", row.IsActive, row.Status)
 	}
-	if string(row.TotalResourceSlots) != "{}" || string(row.AllowedVfolderHosts) != "{}" {
-		t.Errorf("json columns = %s, %s", row.TotalResourceSlots, row.AllowedVfolderHosts)
-	}
-	if row.AllowedDockerRegistries == nil || len(row.AllowedDockerRegistries) != 0 || row.Dotfiles == nil {
-		t.Errorf("empty array and bytea must not be nil: %+v", row)
-	}
 }
 
 func TestUpdateInput(t *testing.T) {
