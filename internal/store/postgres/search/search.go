@@ -33,15 +33,15 @@ type Query struct {
 // Row is the current row of a search. The scan function calls Scan once.
 type Row struct {
 	rows    pgx.Row
-	total   *int
+	tail    []any // targets of the columns the frame selects after the query columns
 	scanned *bool
 }
 
 // Scan reads the columns of Query.Columns, in order, into dest.
 func (r Row) Scan(dest ...any) error {
-	all := make([]any, 0, len(dest)+1)
+	all := make([]any, 0, len(dest)+len(r.tail))
 	all = append(all, dest...)
-	all = append(all, r.total)
+	all = append(all, r.tail...)
 	*r.scanned = true
 	return r.rows.Scan(all...)
 }
@@ -115,28 +115,12 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	}
 
 	b := &builder{}
-	for _, c := range q.Columns {
-		if c.Table() != s.table {
-			return st, foreignColumn(c.Table(), c.Name(), s.table)
-		}
+	if err := s.checkColumns(q.Columns); err != nil {
+		return st, err
 	}
-	root := condScope{table: s.table, key: s.id.Name(), invalid: s.invalid}
-	var where []string
-	if scoped {
-		w, err := s.scopeSQL(b, scopes)
-		if err != nil {
-			return st, err
-		}
-		where = append(where, w)
-	}
-	for _, c := range []Cond{s.exclude, q.Where} {
-		w, err := c.sql(b, root)
-		if err != nil {
-			return st, err
-		}
-		if w != "" {
-			where = append(where, w)
-		}
+	where, err := s.whereParts(b, q.Where, scopes, scoped)
+	if err != nil {
+		return st, err
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -178,6 +162,38 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	return st, nil
 }
 
+func (s *Spec) checkColumns(cols []schema.AnyCol) error {
+	for _, c := range cols {
+		if c.Table() != s.table {
+			return foreignColumn(c.Table(), c.Name(), s.table)
+		}
+	}
+	return nil
+}
+
+// whereParts returns the conditions of a search: the scope, the exclusion of the Spec and w.
+func (s *Spec) whereParts(b *builder, w Cond, scopes []entity.RuntimeID, scoped bool) ([]string, error) {
+	root := condScope{table: s.table, key: s.rootKey(), invalid: s.invalid}
+	var where []string
+	if scoped {
+		sc, err := s.scopeSQL(b, scopes)
+		if err != nil {
+			return nil, err
+		}
+		where = append(where, sc)
+	}
+	for _, c := range []Cond{s.exclude, w} {
+		p, err := c.sql(b, root)
+		if err != nil {
+			return nil, err
+		}
+		if p != "" {
+			where = append(where, p)
+		}
+	}
+	return where, nil
+}
+
 // checkPage validates the paging arguments and records them in st.
 func (s *Spec) checkPage(p query.Page, st *statement) error {
 	if err := p.Validate(); err != nil {
@@ -191,8 +207,15 @@ func (s *Spec) checkPage(p query.Page, st *statement) error {
 	return nil
 }
 
-// orderKeys returns the keys of an order with the id as the last one.
+// orderKeys returns the keys of an order with the id, or the key columns, as the last ones.
 func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
+	if order == nil && s.key != nil {
+		keys := make([]OrderBy, 0, len(s.key))
+		for _, c := range s.key {
+			keys = append(keys, OrderBy{Ref: Col(c), Direction: query.Asc})
+		}
+		return keys, nil
+	}
 	if order == nil {
 		order = []OrderBy{{Ref: Col(s.createdAt), Direction: query.Desc}}
 	}
@@ -209,7 +232,7 @@ func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
 				return nil, foreignColumn(o.Ref.Table, o.Ref.Column, s.table)
 			}
 		}
-		if o.Ref == Col(s.id) {
+		if s.key == nil && o.Ref == Col(s.id) {
 			return nil, s.invalid("the id is the last order key already")
 		}
 		if seen[o.Ref] {
@@ -219,7 +242,15 @@ func (s *Spec) orderKeys(order []OrderBy) ([]OrderBy, error) {
 	}
 	keys := slices.Clone(order)
 	last := keys[len(keys)-1].Direction
-	return append(keys, OrderBy{Ref: Col(s.id), Direction: last}), nil
+	if s.key == nil {
+		return append(keys, OrderBy{Ref: Col(s.id), Direction: last}), nil
+	}
+	for _, c := range s.key {
+		if !seen[Col(c)] {
+			keys = append(keys, OrderBy{Ref: Col(c), Direction: last})
+		}
+	}
+	return keys, nil
 }
 
 func (s *Spec) scopeSQL(b *builder, scopes []entity.RuntimeID) (string, error) {
@@ -300,7 +331,7 @@ func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (ro
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
 		scanned := false
 		total := 0
-		item, err := scan(Row{rows: row, total: &total, scanned: &scanned})
+		item, err := scan(Row{rows: row, tail: []any{&total}, scanned: &scanned})
 		if err != nil {
 			return item, err
 		}

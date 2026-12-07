@@ -189,6 +189,9 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		if sc.nested {
 			return "", sc.invalid("Exists inside Exists is not supported")
 		}
+		if sc.key == "" {
+			return "", sc.invalid("Exists needs a Spec with one id or key column")
+		}
 		out := "EXISTS (SELECT 1 FROM " + tableIdent(c.table) + " WHERE " +
 			ident(c.table, c.join) + " = " + ident(sc.table, sc.key)
 		where, err := c.subs[0].sql(b, condScope{table: c.table, nested: true, invalid: sc.invalid})
