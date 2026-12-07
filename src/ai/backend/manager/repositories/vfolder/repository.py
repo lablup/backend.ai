@@ -491,7 +491,7 @@ class VfolderRepository:
     async def _storage_limits(self, creator: VFolderBaseCreator) -> tuple[int, int | None]:
         """The quota scope size the folder is made with, and the uid its files take."""
         if isinstance(creator, ProjectVFolderCreator):
-            project = await self.get_group_resource_info(creator.project)
+            project = await self.get_project_resource_info(creator.project)
             if project is None:
                 raise ProjectNotFound(f"Project with {creator.project} not found.")
             return project.max_quota_scope_size, None
@@ -1227,15 +1227,26 @@ class VfolderRepository:
 
     @vfolder_repository_resilience.apply()
     async def get_group_resource_info(
-        self, group_id_or_name: str | uuid.UUID, domain_name: str | None = None
+        self, group_id_or_name: str | uuid.UUID, domain_name: str
     ) -> ProjectResourceInfo | None:
-        """Get group resource information by group ID or name, in `domain_name` when given."""
+        """Get group resource information by group ID or name."""
+        if isinstance(group_id_or_name, str):
+            project_cond = ProjectRow.name == group_id_or_name
+        else:  # UUID
+            project_cond = ProjectRow.id == group_id_or_name
+        return await self._project_resource_info(
+            ProjectRow.domain_name == domain_name, project_cond
+        )
 
+    @vfolder_repository_resilience.apply()
+    async def get_project_resource_info(self, project_id: ProjectID) -> ProjectResourceInfo | None:
+        """Get the resource information of a project of any domain."""
+        return await self._project_resource_info(ProjectRow.id == project_id)
+
+    async def _project_resource_info(
+        self, *conditions: sa.ColumnElement[bool]
+    ) -> ProjectResourceInfo | None:
         async with self._db.begin_readonly_session_read_committed() as session:
-            if isinstance(group_id_or_name, str):
-                project_cond = ProjectRow.name == group_id_or_name
-            else:  # UUID
-                project_cond = ProjectRow.id == group_id_or_name
             query = (
                 sa.select(
                     ProjectRow.id,
@@ -1248,10 +1259,8 @@ class VfolderRepository:
                     ProjectResourcePolicyRow,
                     ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
                 )
-                .where(project_cond)
+                .where(*conditions)
             )
-            if domain_name is not None:
-                query = query.where(ProjectRow.domain_name == domain_name)
             row = (await session.execute(query)).first()
 
             if row is None:
