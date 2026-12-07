@@ -15,7 +15,7 @@ resolver:
   filename_template: "{name}.resolvers.go"
 models:
   UUID:
-    model: github.com/google/uuid.UUID
+    model: github.com/99designs/gqlgen/graphql.UUID
   DateTime:
     model: github.com/99designs/gqlgen/graphql.Time
 directives:

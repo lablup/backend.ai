@@ -28,26 +28,71 @@ The `term` of the `leases` table lets only one worker run per lease, where recon
 
 ![Wake-up](wakeup.svg)
 
-api sends NOTIFY inside the transaction that records the intent, and the worker receives it on a direct connection used only for LISTEN. NOTIFY is lost while the connection is down, so the periodic check is the safety net, and after reconnecting it checks all candidates.
+The api commits the write transaction and then sends NOTIFY in a separate transaction, and the worker receives it on a direct connection used only for LISTEN and reads the candidates at once. A shutdown between the commit and NOTIFY or a broken connection loses the signal, so the periodic check is the safety net, and after reconnecting the worker checks all candidates. Every query and LISTEN of the worker connects to the primary (BEP-1094).
 
 | Item | Rule |
 |---|---|
-| NOTIFY content | Entity kind and id |
+| NOTIFY content | Entity kind only. Each api server merges the signals of one kind within 50ms into one |
 | LISTEN | A direct connection separate from the connection pool |
-| Periodic check | A candidate query per entity kind |
+| Periodic check | A candidate query per entity kind every 5 seconds |
+
+Rejected: NOTIFY inside the write transaction. Commits serialize and the throughput of 64 concurrent writes drops from 20,865 tps to 1,206 tps, while 200 per second after the commit gives 19,303 tps (PostgreSQL 16.3, no LISTEN connection).
 
 ### Reconciler loop and transition functions
 
 ![reconciler loop](reconcile-loop.svg)
 
-A reconciler per entity kind finds rows whose `reconciled_seq` is lower than `intent_seq` and handles them one at a time, and the same row is handled in only one place at a time. A reconciler returns only the result of the runtime call, and the loop classifies retry, expiry and give-up (BEP-1030). State is recorded only through transition functions of the transitions each entity declares, and a conditional update that touches 0 rows means the other side changed it first, so it is handled as stale, not as a failure.
+![Flow of a session termination](terminate-flow.svg)
+
+The worker repeats three steps: transition, trigger and observation. A transition is decided only from values in the DB (observation, request, worker decision, time) and committed first, and an external call after the commit only starts the work without waiting for completion, and its response causes no transition. Each state has one task: `running` → `terminating` is only a transition, and the kernel deletion is requested in `terminating`.
+
+| Step | Rule |
+|---|---|
+| Candidate | The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
+| Transition | A batch update with `WHERE state = from` and the history of the changed rows in one transaction. Only declared transitions are allowed. A row that did not change is stale and is read again |
+| Trigger | Requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
+| Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
+| Observation | The api records the gateway reports in the observation table (runtime, BEP-1089) |
+| Continuation | The worker that committed a transition handles the next step at once without waiting for the periodic check |
+
+| Batch handling | Rule |
+|---|---|
+| Lock | Taken with `FOR UPDATE SKIP LOCKED` and held only in the transition transaction. The same row is handled in only one place at a time |
+| Failure of a batch update | Split and retried so that only the failing rows remain |
+| session with several kernels | The observed values of the kernels are aggregated per session before the transition |
+| Resource allocation | Released after observing that the kernel is gone |
+| Kubernetes deletion | `deletecollection` by label per session. A batch session deletes the Job. Remaining Pods are confirmed by observation |
+| Kubernetes creation | One object at a time. Starts with a small batch, grows it on success and defers the rest on failure |
+| Size | The batch size and the concurrent call count are `Options` values |
+
+Rejected: change sequence numbers (`intent_seq`, `reconciled_seq`) and a separate progress table. Finding the gap directly with a partial index costs less (PostgreSQL 16.3, 0.3ms or less on 1 million rows), and the condition is decided again every time, so no sequence number is needed. An update without a transition condition is also rejected: it cannot reject a late report or the write of a second worker taking precedence over the latest state.
+
+### Transitions of run states
+
+![State transitions of a session](state-session.svg)
+
+![State transitions of a deployment](state-deployment.svg)
+
+On a terminate request the api writes only `desired_state = terminated` (the update condition includes `state`), and the worker transitions through `terminating` to `terminated`. A request for the value already set succeeds and a request that is not allowed gets 409, and a failed session or replica is told apart by `terminated` and the result `failure`, with no `error` state. Detailed stages are not stored; the worker computes them from the values below, with the same result when run again.
+
+| Request, event | `desired_state` | `state` |
+|---|---|---|
+| session creation | `running` | `pending` → … → `running` |
+| session stop | `stopped` | `pending` and `reserved` go to `stopped` at once, others `stopping` → `stopped` |
+| session start | `running` | `stopped` → `pending`. From `stopping`, `pending` after the cleanup |
+| session terminate | `terminated` | `pending` and `reserved` go to `cancelled`, `stopped` to `terminated`, others `terminating` → `terminated` |
+| Rerun of a session after preemption | Unchanged | `stopping` → `pending` |
+| Preemption termination, idle expiry, kernel termination | Unchanged | `terminating` → `terminated` |
+| deployment creation, terminate, revision activation | `ready`, `terminated`. Activation changes only the target revision | `pending` → `deploying` → `ready`, on failure `rolling_back` → `ready`. Terminate is `terminating` → `terminated`. The replica group handles replica count changes |
 
 | Item | Rule |
 |---|---|
-| Candidate | A row with `reconciled_seq < intent_seq`. The intent, state and report columns are in BEP-1084 |
-| Per-row handling | Take a candidate row with `FOR UPDATE SKIP LOCKED` and handle one at a time |
-| Result classes | success, retry, expired, give up |
-| Transition function | Called only for a declared `(from, to)`, a conditional update with `WHERE status = from` |
-| Recording | history and the event row in the same transaction |
+| `terminating`, `stopping` | Mean that an irreversible cleanup has started. `terminating` runs to the end and rejects start and stop. `stopping` goes to `stopped` or `pending` by `desired_state` after the cleanup, and to `terminating` on a terminate request |
+| Rerun | Start after stop, rerun after preemption and retry after failure all end the previous kernels as `terminated` and create new kernel rows and ids. The session id stays. Reports of the previous run do not mix into the new kernels |
+| Force terminate | Writes `force_requested_at` as well. The worker ends the session and the kernels as `terminated` without external calls and releases the resources. The leftover object cleanup cleans the execution environment (runtime) |
+| session | stop and start apply to an interactive session that has not ended; the implementation is a follow-up. `reserved` reserves resources and waits for preemption to end, and the reservation is released in the same transaction when it ends. Kubernetes skips `preparing` and kubelet pulls the image |
+| deployment, replica group, replica | deployment handles rollout, replica group handles scaling. A deployment with a terminate request rejects activation and replica count changes. The `health` of a replica is the state the worker decides from the check result (observation), `traffic` is a target value |
+| Detailed stages | session ready: every kernel is `prepared`. replica ready: `state` of the session, the connection target recorded in `runtime_objects`, health. replica termination: traffic target, termination grace from `state_changed_at`. Rollout: `state` of the target replica group, traffic ratio, primary group. Scaling: gap between the target and actual replica count |
+| Timeout | `state_changed_at` of the entity that started the stage. Not decided by history |
 
-Rejected: an update without a transition condition. It cannot reject a late report or the write of a second worker taking precedence over the latest state.
+Rejected: change only `desired_state` and compute whether termination is in progress for display. A termination the system starts keeps `desired_state` as `running`, so it cannot be told apart, and a kernel that disappears during cleanup is taken for an abnormal termination.

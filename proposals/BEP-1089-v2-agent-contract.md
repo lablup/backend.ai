@@ -25,14 +25,14 @@ The agent gateway of a bare-metal site and the cluster gateway of a Kubernetes c
 |---|---|---|---|
 | Delivery of worker requests | No gateway or node agent exists (`cmd/` has only `doc.go`) | The worker's pull, create, delete, list, and app start and stop requests run on the node agent through the api tunnel and the agent gateway, and kube API requests and app start and stop run in the cluster through the api tunnel and the cluster gateway | BAI-1727 |
 | Gateway tunnel and node agent connection | No connection contract exists (`api/legacy/` has only schema files) | A node behind NAT connects to the gateway, and the tunnel connection row of the gateway is registered in service_catalog | BAI-1727 |
-| Report path | No Go path receives reports of node agents and clusters (`cmd/` has only `doc.go`) | Reports of the node agent and watch results of the cluster gateway pass through the tunnel and the api applies them to the report table | BAI-1727 |
+| Report path | No Go path receives reports of node agents and clusters (`cmd/` has only `doc.go`) | Reports of the node agent and watch results of the cluster gateway pass through the tunnel and the api applies them to the observation table | BAI-1727 |
 | Registration and component token | No join token or component token issuance exists (`cmd/` has only `doc.go`) | A component registered with a join token connects with a component token and the api verifies its identity | BAI-1727 |
 | Envoy configuration file replacement | No site Envoy configuration path exists (`cmd/` has only `doc.go`) | The agent gateway applies routes by replacing a file | BAI-1727 |
 
 ## Non-goals
 
 - The worker reconciler, the runtime interface and the missed-report comparison: covered by BEP-1087.
-- The state model and the report table: covered by BEP-1084.
+- The state model and the observation table: covered by BEP-1084 and BEP-1087.
 - Route content, ext_authz and port modes: covered by BEP-1092.
 - Kernel entrypoint and authentication: BEP-1090, accelerators: BEP-1091, multi-node network: BEP-1079.
 - The body HMAC of external webhooks: covered by BEP-1088.

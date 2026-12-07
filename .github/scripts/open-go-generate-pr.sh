@@ -13,7 +13,8 @@
 # the worktree moves. It exits 0 with the reason when nothing changed.
 #
 # `gh` takes its credentials from GH_TOKEN under CI and from `gh auth login`
-# elsewhere. `bash -e` matches how GitHub runs a `run:` block.
+# elsewhere. `git push` uses the git credentials the caller set up (under CI,
+# `gh auth setup-git`). `bash -e` matches how GitHub runs a `run:` block.
 set -e
 
 usage() {

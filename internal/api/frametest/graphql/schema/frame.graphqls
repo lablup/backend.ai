@@ -7,7 +7,7 @@ type Frame implements Node {
 }
 
 type FramePage {
-  nodes: [Frame!]!
+  items: [Frame!]!
   totalCount: Int!
 }
 

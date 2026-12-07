@@ -1,0 +1,639 @@
+components:
+  schemas:
+    AdminDomainFilter:
+      allOf:
+      - $ref: '#/components/schemas/DomainFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminDomainFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.'
+    AdminSearchDomainsInput:
+      allOf:
+      - $ref: '#/components/schemas/PageInput'
+      - properties:
+          filter:
+            $ref: '#/components/schemas/AdminDomainFilter'
+          order_by:
+            description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+            items:
+              $ref: '#/components/schemas/DomainOrderBy'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
+    CreateDomainInput:
+      properties:
+        description:
+          description: Description, at most 512 characters.
+          maxLength: 512
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=512
+        name:
+          description: Domain name. 1 to 64 characters, unique across the system.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - name
+      type: object
+    Domain:
+      description: A domain, the top-level unit that groups projects and users.
+      properties:
+        created_at:
+          description: Time the domain was created.
+          format: date-time
+          type: string
+        description:
+          description: Description of the domain.
+          nullable: true
+          type: string
+        desired_state:
+          $ref: '#/components/schemas/DomainDesiredState'
+        id:
+          description: UUID of the domain.
+          format: uuid
+          type: string
+        is_default:
+          description: Whether this is the default domain. At most one domain carries the marker.
+          type: boolean
+        name:
+          description: Domain name, unique across the system.
+          type: string
+        state:
+          $ref: '#/components/schemas/DomainState'
+        updated_at:
+          description: Time the domain was last updated.
+          format: date-time
+          type: string
+      required:
+      - id
+      - name
+      - is_default
+      - desired_state
+      - state
+      - created_at
+      - updated_at
+      type: object
+    DomainDesiredState:
+      description: 'The wanted lifetime of a domain: ready (kept), deleted (soft deleted, restorable) or purged (permanent deletion requested,
+        finished by the worker).'
+      enum:
+      - ready
+      - deleted
+      - purged
+      type: string
+    DomainState:
+      description: 'The progress of a domain, written by the worker: ready, deleted or purging (cleanup in progress; the domain is gone when
+        node returns nothing).'
+      enum:
+      - ready
+      - deleted
+      - purging
+      type: string
+    DomainFilter:
+      description: Filter on the fields of a domain. The conditions that are set apply together. Without desired_state only ready domains match.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        description:
+          $ref: '#/components/schemas/StringFilter'
+        desired_state:
+          description: Desired states to include, at least one. Without it only ready domains match.
+          items:
+            $ref: '#/components/schemas/DomainDesiredState'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        updated_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+      type: object
+    DomainOrderBy:
+      description: Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt
+        updated_at:
+          $ref: '#/components/schemas/OrderDirection'
+          x-oapi-codegen-extra-tags:
+            validate: required_without_all=CreatedAt Name,excluded_with=CreatedAt Name
+      type: object
+    DomainPage:
+      description: One page of domains.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Domain'
+          type: array
+        total_count:
+          description: Number of domains that match the filter, not only those of the page.
+          type: integer
+      required:
+      - items
+      - total_count
+      type: object
+    PartialBulkDeleteDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkDomainPayload:
+      description: 'Result of a partial bulk operation on domains. A domain that could not be processed is in failed and is not an error of the
+        request: the request succeeds even when some or all domains failed, so the client has to check failed.'
+      properties:
+        failed:
+          description: The domains not processed, each with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The domains processed, as they stand after the request. After a purge request desired_state is purged, and state is purging while the cleanup runs.
+          items:
+            $ref: '#/components/schemas/Domain'
+          type: array
+      required:
+      - successes
+      - failed
+      type: object
+    PartialBulkPurgeDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkRestoreDomainInput:
+      properties:
+        ids:
+          description: UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique
+      required:
+      - ids
+      type: object
+    PartialBulkUpdateDomainInput:
+      properties:
+        items:
+          description: The domains to update. At least one and at most 100, and a domain at most once.
+          items:
+            $ref: '#/components/schemas/PartialBulkUpdateDomainItemInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=100,unique=Id,dive
+      required:
+      - items
+      type: object
+    PartialBulkUpdateDomainItemInput:
+      properties:
+        id:
+          description: UUID of the domain to update.
+          format: uuid
+          type: string
+        input:
+          $ref: '#/components/schemas/UpdateDomainInput'
+      required:
+      - id
+      - input
+      type: object
+    PurgeDomainInput:
+      properties:
+        id:
+          description: UUID of the domain to purge.
+          format: uuid
+          type: string
+      required:
+      - id
+      type: object
+    UpdateDomainInput:
+      description: A field left out stays as it is and a field sent as null is cleared where the field allows it.
+      properties:
+        description:
+          description: Description, at most 512 characters.
+          maxLength: 512
+          nullable: true
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=512
+        name:
+          description: New domain name. 1 to 64 characters, unique across the system.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1,max=64
+      type: object
+paths:
+  /v2/domains:
+    post:
+      operationId: adminCreateDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDomainInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The new domain.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A domain with this name exists.
+      summary: Create a domain (superadmin only).
+      tags: &id001
+      - domains
+  /v2/domains/partial-bulk-delete:
+    post:
+      operationId: partialBulkDeleteDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkDeleteDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains deleted and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+      summary: Soft delete several domains. Each item is answered for separately.
+      tags: *id001
+  /v2/domains/partial-bulk-purge:
+    post:
+      operationId: adminPartialBulkPurgeDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkPurgeDomainInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains with desired_state purged and the domains that failed, each with the reason. A domain whose desired_state is ready is in failed. The status is 202 even when some
+            or all failed, so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+      summary: Request the permanent deletion of several domains (superadmin only). Like the single purge, the request does not wait for the worker, and a domain whose desired_state is ready is in failed with a conflict.
+      tags: *id001
+  /v2/domains/partial-bulk-restore:
+    post:
+      operationId: partialBulkRestoreDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkRestoreDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains restored and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a domain is named twice.
+      summary: Restore several soft deleted domains. Each item is answered for separately.
+      tags: *id001
+  /v2/domains/partial-bulk-update:
+    post:
+      operationId: partialBulkUpdateDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkUpdateDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDomainPayload'
+          description: The domains updated and the domains that failed, each with the reason. The status is 200 even when some or all failed,
+            so check failed.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the list is empty, or a domain is named twice.
+      summary: Update several domains. Each item is answered for separately.
+      tags: *id001
+  /v2/domains/purge:
+    post:
+      operationId: adminPurgeDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurgeDomainInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The domain with desired_state purged; state is purging while the cleanup runs. Sending the request again returns the same domain.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The desired_state of the domain is ready.
+      summary: Request the permanent deletion of a soft deleted domain (superadmin only). The request sets desired_state to purged and does not wait for the worker.
+      tags: *id001
+  /v2/domains/search:
+    post:
+      operationId: adminSearchDomains
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDomainsInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainPage'
+          description: A page of domains.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the order is empty or repeats a key.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is not a superadmin.
+      summary: Search domains (superadmin only). With no limit the page has 10 domains.
+      tags: *id001
+  /v2/domains/{domain_id}:
+    get:
+      operationId: getDomain
+      parameters:
+      - &id002
+        in: path
+        name: domain_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The domain.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the domain.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+      summary: Get a domain. A soft deleted domain is returned too.
+      tags: *id001
+    patch:
+      operationId: updateDomain
+      parameters:
+      - *id002
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDomainInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The updated domain.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not update the domain.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The name is taken, or the desired_state of the domain is purged.
+      summary: Update a domain. A field left out stays as it is.
+      tags: *id001
+  /v2/domains/{domain_id}/delete:
+    post:
+      operationId: deleteDomain
+      parameters:
+      - *id002
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The domain with desired_state deleted.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not delete the domain.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The desired_state of the domain is purged.
+      summary: Soft delete a domain. The request sets desired_state to deleted and the worker changes state after it.
+      tags: *id001
+  /v2/domains/{domain_id}/restore:
+    post:
+      operationId: restoreDomain
+      parameters:
+      - *id002
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+          description: The domain with desired_state ready.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not restore the domain.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such domain.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The desired_state of the domain is purged.
+      summary: Restore a soft deleted domain. The request sets desired_state to ready and the worker changes state after it.
+      tags: *id001

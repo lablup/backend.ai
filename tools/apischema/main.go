@@ -78,7 +78,11 @@ func check(root string) error {
 	if err != nil {
 		return fmt.Errorf("openapi: %w", err)
 	}
-	diffs := append(gql, rest...)
+	shapes, err := shapeCheck(root)
+	if err != nil {
+		return fmt.Errorf("schema shapes: %w", err)
+	}
+	diffs := append(append(gql, rest...), shapes...)
 	if len(diffs) == 0 {
 		fmt.Println("apischema: the merged schemas are valid")
 		return nil

@@ -4,9 +4,9 @@
 
 | Path | Content |
 |---|---|
-| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`. The legacy pagination type stays in the legacy file |
-| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `PageInput`, `OrderDirection` (identical to the legacy one: `asc`, `desc`) |
-| `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. None until the first entity moves |
+| `api/graphql/common.graphqls` | The scalars `DateTime` and `UUID`, `Node`, `OrderDirection`, `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure`, and `Query` with `node` and `nodes`. Their legacy definitions are removed from `api/legacy/graphql/v2/common.graphqls`. The legacy pagination type stays in the legacy file |
+| `api/openapi/components/<Schema>.yaml` | The shared schemas `Problem`, `ProblemData`, `FieldError`, `PageInput`, `OrderDirection` (identical to the legacy one: `asc`, `desc`), `StringFilter`, `UUIDFilter`, `DateTimeFilter`, `PartialBulkFailure` |
+| `api/graphql/<entity>.graphqls`, `api/openapi/<tag>.yaml` | The schema sources. Each entity is written anew with the standard operation names and shapes. `domain.graphqls` and `domains.yaml` are the first entity |
 | `api/schema.graphql`, `api/openapi.yaml` | The merged schema files, generated from the new sources only (no legacy). Do not edit them |
 | `api/legacy/graphql/v2-schema.graphql`, `api/legacy/rest/openapi.json` | The snapshots. Do not edit them: they are the baseline of `apischema compat` |
 | `api/legacy/graphql/v2/<entity>.graphqls`, `common.graphqls` | The GraphQL snapshot, split once into these files (Legacy split rules below). The entity's schema PR deletes its file |
@@ -33,6 +33,11 @@ scripts/check-webui-relay.sh [--ref v2]   # compile the WebUI queries against th
 
 A root type left with no field in the merge is dropped from the merged schema. A federation stub (`extend type X` of a type no file defines) counts as the definition of `X`.
 
+`check` also applies two rules to `api/graphql` and `api/openapi` (the legacy types are not checked, only a legacy argument that takes a new filter):
+
+- Filter rules: the filter rules of "Code generation" below, for every `<X>Filter`, `Admin<X>Filter`, `Scoped<X>Filter` and `<Y>RelationFilter`, in GraphQL and REST, and an argument of a field of a non-root type (a legacy field too) that takes an `Admin` or `Scoped` filter is a problem.
+- GraphQL and REST types: a GraphQL input, object or enum and the REST schema of the same name must have the same fields and enum values. A field is compared by name (`createdAt` and `created_at`; `AND`, `OR`, `NOT` stay as they are), type (`String`, `Int`, `Boolean`, `UUID` and `DateTime` against the REST type and format, a list, a referenced type name), required (non-null with no default against `required`) and an enum by its values (upper case against lower case). A REST `allOf` is compared as the merged fields. The two intended differences are fixed rules: the GraphQL `entityId` is the REST `id`, and the `id` of a `Node` (a Relay ID) has no REST field. A type that only one side defines is not compared.
+
 ## Code generation
 
 `go generate ./...` runs gqlgen and oapi-codegen (both pinned by the `tool` directive of `go.mod`). The inputs are `api/graphql` and `api/openapi`; `api/legacy/` is never an input. CI `generate-diff` fails when the committed output differs. Generated files are collapsed in a PR by `.gitattributes`.
@@ -43,9 +48,16 @@ A root type left with no field in the merge is dropped from the merged schema. A
 | REST | one `internal/api/rest/<tag>/oapi-codegen.yaml` and two directives in the tag's `doc.go`: `apischema bundle`, then `oapi-codegen` (`net/http` strict server) | `internal/api/rest/<tag>/gen/openapi.yaml` (the tag with the shared schemas it reaches, generated) and `gen/<tag>.gen.go` |
 
 - gqlgen moves code that is not a resolver out of a `*.resolvers.go` file. Put helpers in another file of the package.
-- gqlgen rejects a root type with no field. `common.graphqls` has `Query` only. The schema PR of the first entity with a mutation (or subscription) adds `type Mutation` (or `type Subscription`) to `common.graphqls`; the entity files then `extend` it.
+- gqlgen rejects a root type with no field. `common.graphqls` has `Query` only. The first entity file with a mutation (or subscription) defines `type Mutation` (or `type Subscription`), `domain.graphqls` for now, and later entity files `extend` it.
+- `internal/api/graphql/gqlgen.yml` lists `common.graphqls` only. `domain.graphqls` joins it in the implementation PR of the domain: gqlgen writes a resolver that panics with "not implemented" for each new field, and the root `Resolver` does not compile without those methods, so the schema and its resolvers come together.
+- A scalar of `common.graphqls` maps to a type with the marshal functions of gqlgen (`UUID` to `github.com/99designs/gqlgen/graphql.UUID`, `DateTime` to `graphql.Time`); `uuid.UUID` has none.
 - oapi-codegen resolves `$ref` inside one document, so `bundle` copies the shared schemas of `api/openapi/components` that a tag reaches into the tag's `gen/openapi.yaml`. Each tag package then holds its own copy of the generated type.
-- The offset search of an entity answers `<X>Page { nodes: [<X>!]!, totalCount: Int! }` in GraphQL and a `<X>Page` schema with `nodes` and `totalCount` in REST. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`, and a REST search body takes the `PageInput` schema. The cursor search follows the Relay Cursor Connections shape in `proposals/BEP-1086/operations.md`.
+- The offset search of an entity answers `<X>Page { items: [<X>!]!, totalCount: Int! }` in GraphQL and a `<X>Page` schema with `items` and `total_count` in REST. The page arguments are `limit` and `offset` on the field, in this order, each defaulting to `null`, and a REST search body takes the `PageInput` schema. The cursor search follows the Relay Cursor Connections shape in `proposals/BEP-1086/operations.md`.
+- The partial bulk writes follow `proposals/BEP-1086/bulk.md`: one `PartialBulk<X>Payload { successes, failed: [PartialBulkFailure!]! }` (REST `PartialBulk<X>Payload`) answers all of them. The input list has `min=1,max=100` and no repeated id: `unique` on a list of ids, `unique=ID` (GraphQL) or `unique=Id` (REST) on a list of items, written before `dive`. `apischema check` tries the rule on the generated Go field names.
+- The descriptions of the new GraphQL schema say `Added in 27.01.0`. A type moved from the legacy files does not keep its old version.
+- The creation time is `createdAt` and the modification time is `updatedAt` (REST `created_at`, `updated_at`), as the database columns. The legacy `modifiedAt` is renamed when the entity moves.
+- Before writing the schema of an entity anew, check the requirement and the actual users of each existing field, decide to keep, move or delete it, and put the table in the body of the schema PR.
+- A filter is named `<X>Filter`, `Admin<X>Filter` or `Scoped<X>Filter`. `<X>Filter` holds the fields of the entity, including those every access path shares (`desiredState`, REST `desired_state`). The `filter` argument of a list under another entity, and `some`, `every`, `none` of a relation filter, take `<X>Filter`, never an `Admin` or `Scoped` filter. `Admin<X>Filter` and `Scoped<X>Filter` hold every field of `<X>Filter` and add `AND`, `OR`, `NOT` (each a list of their own type, with `min=1,dive`, in upper case in GraphQL and REST) and fields whose type is `<Y>RelationFilter`. GraphQL spells the fields of `<X>Filter` out again (an input has no inheritance), with the same type, default and `@goTag`; REST writes `allOf: [$ref <X>Filter, {AND, OR, NOT, relation fields}]`. `<Y>RelationFilter` has `some`, `every`, `none` of `<Y>Filter` and `exists` (Boolean), one per target. `<X>Filter` has no `AND`, `OR`, `NOT` and no relation field. REST defines `<X>Filter` only when a request uses it.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.
 
 ## Serving
@@ -73,9 +85,10 @@ The length, range and format of a plain input are in the schema. The server chec
 - The rules are those of go-playground/validator. A required string is `min=1,max=64` (the length counts characters), an optional one (a pointer) `omitnil,max=200`, an optional number `omitnil,min=1,max=100`, a format `email`. A nested object needs no tag. A list of input objects takes `dive` (`omitnil,max=3,dive`); the rules after a failed one do not run.
 - OpenAPI also has the documented bound (`minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`). Write the same value in the tag. GraphQL has no documented bound, so its tag is the only source.
 - `apischema check` fails on: a tag value validator cannot use (an unknown rule name, a parameter it cannot read), a documented bound and a tag bound that are not both written or differ, and a list of objects without `dive`, for the schemas a request body reaches in `api/openapi` (`PageInput` is exempt: `pageinput` checks it), and for the input fields of `api/graphql`.
+- An exactly-one input (GraphQL `@oneOf`, or an OpenAPI request schema with `minProperties: 1` and `maxProperties: 1`) takes exactly one field. gqlparser 2.5.64 does not check `@oneOf` for a value sent in a variable, so each field carries `required_without_all=<the other fields>,excluded_with=<the other fields>`, and a single field carries `required`. Write the other fields by their Go names (`createdAt` and `created_at` are `CreatedAt`). `apischema check` fails on a field without the tag or whose tag misses one of the other fields, so a field added later cannot skip it.
 - A name type (`entity.DomainName`) arrives as a `string`; do not use `@goField(type:)` (gqlgen then asks a resolver per field). The conversion code calls `entity.Parse<Name>`. Write the length limit in the tag equal to the Go constant and add a test that reads the generated tag and compares it (`frametest/limits_test.go`).
 - An update input is a pointer field in the API type (omitted and null are both nil). The conversion code builds `patch.Value`; the validator does not read it.
-- `internal/api/validate` does the check. REST: `Mount` takes the `*validate.Validator` and passes `v.Middleware()` to the strict server, which checks the request object (its `Body`). GraphQL: `resolver.NewHandler(es, v)` registers `v.FieldMiddleware()`, which checks every input object argument and list of input objects before the resolver; an operation takes one input object, named `input`. A path or query parameter, a scalar argument and a request body that is a top-level list have no check.
+- `internal/api/validate` does the check. REST: `Mount` takes the `*validate.Validator` and passes `v.Middleware()` to the strict server, which checks the request object (its `Body`). GraphQL: `resolver.NewHandler(es, v)` registers `v.FieldMiddleware()`, which checks every input object argument and list of input objects before the resolver; an operation takes one input object, named `input`. A path or query parameter and a scalar argument have no check. `apischema check` fails on a REST request body that is a top-level list (an inline `type: array`, or a `$ref` to one): put the list in a property of an object.
 - A NUL character in a string is not checked here: the store turns the database error (SQLSTATE `22021` text, `22P05` jsonb) into `InvalidInput` in `TranslateError`.
 - A failure is `request_validate_bad-request` in both: REST `data.errors`, GraphQL `extensions.errors`, a list of `{field, rule, param}` in no promised order. `field` is the JSON path (`parts[1].label`). The input value is in neither the response nor the log.
 
@@ -83,6 +96,8 @@ The length, range and format of a plain input are in the schema. The server chec
 
 `apischema merge` reads `api/graphql/*.graphqls` and `api/openapi/<tag>.yaml` with `api/openapi/components/` (never `api/legacy/`) and writes `api/schema.graphql` and `api/openapi.yaml` (one OpenAPI 3 document with every tag and the shared schemas). Both start with a `# Code generated ... DO NOT EDIT.` line and are sorted, so the output does not depend on the file order. A name defined in two sources fails the merge.
 
+- The merged files have no code generation directive or extension key: `apischema merge` drops the gqlgen directives (`@goTag`, `@goField`, `@goModel`, `@goExtraField`, `@goEnum`, `@goEmbedInterface`) with their definitions from `api/schema.graphql`, and the oapi-codegen keys (`x-go-*`, `x-oapi-codegen-*`, `x-omitempty`, `x-omitzero`, `x-enum-varnames`, `x-enumNames`) from `api/openapi.yaml`. gqlgen reads `api/graphql`, and `apischema bundle` reads `api/openapi/<tag>.yaml`, so generation and the checks are unchanged. A rule a client must follow (length, count, exactly one) is also written in the description.
+- `apischema merge` adds the definition of a directive the schema uses that gqlparser's prelude defines (`@oneOf`), because a client has no prelude. `@skip`, `@include`, `@deprecated` and `@specifiedBy` are not defined. A used directive with no definition fails the merge.
 - `go generate ./...` runs it (directive in `api/doc.go`) and the files are committed; `generate-diff` fails when they differ from the sources. A change to a source updates both files in the same PR.
 - `release.yml` uploads both as the `schemas` artifact of a release.
 - The server does not serve the REST spec; GraphQL uses introspection.
@@ -124,7 +139,7 @@ Order:
 
 Enum:
 
-- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, intent, role, `OrderDirection`.
+- Use an API enum (GraphQL `enum`, OpenAPI `enum`) only for a closed set of states the server defines: status, desired state, role, `OrderDirection`.
 - Write a value that grows by configuration or plugins, and a name a human chooses, as a string.
 - Adding a value to an output enum goes into the diff list of the schema PR and into the WebUI epic.
 

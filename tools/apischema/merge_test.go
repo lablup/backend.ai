@@ -124,3 +124,107 @@ func TestMergeRejectsDuplicateType(t *testing.T) {
 		t.Fatal("a type defined in two files was merged")
 	}
 }
+
+func TestMergeDropsCodeGenerationDirectives(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, gqlNewDir, "tag.graphqls"), `directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION
+directive @goField(forceResolver: Boolean) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+directive @goModel(model: String) on OBJECT | INPUT_OBJECT
+directive @goEmbedInterface on INTERFACE
+input TagInput @goModel(model: "x.Tag") @oneOf {
+  a: String @goTag(key: "validate", value: "required") @goField(forceResolver: true)
+  b: String
+}
+extend type Query { tag(input: TagInput!): String }
+`)
+	if err := merge(root); err != nil {
+		t.Fatal(err)
+	}
+	gql := string(readMerged(t, root, mergedGQL))
+	for _, name := range []string{"goTag", "goField", "goModel", "goEmbedInterface"} {
+		if strings.Contains(gql, name) {
+			t.Errorf("the merged GraphQL still has %s", name)
+		}
+	}
+	if !strings.Contains(gql, "input TagInput @oneOf {") {
+		t.Errorf("the merged GraphQL lost @oneOf:\n%s", gql)
+	}
+	if !strings.Contains(gql, "directive @oneOf on INPUT_OBJECT") {
+		t.Errorf("the merged GraphQL uses @oneOf without defining it:\n%s", gql)
+	}
+}
+
+func TestMergeDeclaresEveryUsedDirective(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, gqlNewDir, "tag.graphqls"), "input TagInput @oneOf { a: String b: String @deprecated }\nextend type Query { tag(input: TagInput!): String }\n")
+	if err := merge(root); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := parseGQL(mergedGQL, readMerged(t, root, mergedGQL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defined := map[string]bool{"skip": true, "include": true, "deprecated": true, "specifiedBy": true}
+	for _, d := range doc.Directives {
+		defined[d.Name] = true
+	}
+	for name := range usedDirectives(doc) {
+		if !defined[name] {
+			t.Errorf("the merged GraphQL uses @%s without a definition", name)
+		}
+	}
+}
+
+func TestMergeRejectsUndefinedDirective(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, gqlNewDir, "tag.graphqls"), "type Tag @unknown { id: ID! }\nextend type Query { tag: Tag }\n")
+	if err := merge(root); err == nil {
+		t.Fatal("a directive with no definition was merged")
+	}
+}
+
+func TestMergeDropsGeneratorExtensionKeys(t *testing.T) {
+	root := mergeFixture(t)
+	writeFile(t, filepath.Join(root, restNewDir, "tags.yaml"), `paths:
+  /v2/tags:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+components:
+  schemas:
+    Tag:
+      type: object
+      x-go-name: TagX
+      x-order: 1
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          x-oapi-codegen-extra-tags:
+            validate: max=64
+        kind:
+          type: string
+          enum: [a, b]
+          x-enum-varnames: [A, B]
+          x-omitempty: true
+`)
+	if err := merge(root); err != nil {
+		t.Fatal(err)
+	}
+	rest := string(readMerged(t, root, mergedREST))
+	for _, key := range []string{"x-go-name", "x-oapi-codegen-extra-tags", "x-enum-varnames", "x-omitempty"} {
+		if strings.Contains(rest, key) {
+			t.Errorf("the merged OpenAPI still has %s", key)
+		}
+	}
+	for _, want := range []string{"maxLength: 64", "x-order: 1"} {
+		if !strings.Contains(rest, want) {
+			t.Errorf("the merged OpenAPI lost %q", want)
+		}
+	}
+}

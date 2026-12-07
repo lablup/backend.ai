@@ -1,4 +1,14 @@
 """
+Added in 26.4.2. Payload containing allowed domain names.
+"""
+type AllowedDomainsPayload {
+  """
+  Allowed domain names.
+  """
+  items: [String!]!
+}
+
+"""
 Added in 26.4.2. Payload containing allowed resource group names.
 """
 type AllowedResourceGroupsPayload {
@@ -389,7 +399,7 @@ type ResourceGroup implements Node {
   """
   Added in 26.9.0. Domains this resource group serves.
   """
-  domains(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+  domains(filter: DomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage
   """
   Added in 26.9.0. Projects this resource group serves.
   """
@@ -1038,6 +1048,10 @@ input UpdateResourceGroupV2Input {
 
 extend type Mutation {
   """
+  Added in 26.4.2. Update allowed domains for a resource group (admin only).
+  """
+  adminUpdateAllowedDomainsForResourceGroupV2(input: UpdateAllowedDomainsForResourceGroupInput!): AllowedDomainsPayload
+  """
   Added in 26.8.0. Change the resource group of an agent (superadmin only). Sessions still running on the agent under the old resource group are cleaned up per the given policy; without force, the change is rejected with a conflict error when such sessions exist.
   """
   adminUpdateAgentResourceGroup(input: UpdateAgentResourceGroupInput!): UpdateAgentResourceGroupPayload
@@ -1096,6 +1110,10 @@ extend type Mutation {
 }
 
 extend type Query {
+  """
+  Added in 26.4.2. Get allowed domains for a resource group (admin only).
+  """
+  adminAllowedDomainsForResourceGroupV2(resourceGroupName: String!): AllowedDomainsPayload
   """
   Added in 26.2.0. List resource groups (admin only)
   """

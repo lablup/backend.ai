@@ -16,14 +16,14 @@ bare-metal 사이트의 agent gateway 와 Kubernetes 클러스터의 cluster gat
 |---|---|---|---|
 | worker 의 요청 전달 | gateway 와 node agent 가 없음(`cmd/` 는 `doc.go` 만) | worker 의 pull, 생성, 삭제, 목록, 앱 시작과 중지 요청이 api 의 터널과 agent gateway 를 거쳐 node agent 에서, kube API 요청과 앱 시작, 중지가 api 의 터널과 cluster gateway 를 거쳐 클러스터에서 실행됨 | BAI-1727 |
 | gateway 터널과 node agent 연결 | 연결 계약이 없음(`api/legacy/` 는 스키마 파일만) | NAT 안쪽 노드가 gateway 로 연결하고 gateway 의 터널 연결 row 가 service_catalog 에 등록됨 | BAI-1727 |
-| 보고 경로 | node agent 와 클러스터의 보고를 받는 Go 경로가 없음(`cmd/` 는 `doc.go` 만) | node agent 의 보고와 cluster gateway 의 watch 결과가 터널을 거쳐 api 가 보고 table 에 반영함 | BAI-1727 |
+| 보고 경로 | node agent 와 클러스터의 보고를 받는 Go 경로가 없음(`cmd/` 는 `doc.go` 만) | node agent 의 보고와 cluster gateway 의 watch 결과가 터널을 거쳐 api 가 관측 table 에 반영함 | BAI-1727 |
 | 등록과 컴포넌트 토큰 | 가입 토큰과 컴포넌트 토큰 발급이 없음(`cmd/` 는 `doc.go` 만) | 가입 토큰으로 등록한 컴포넌트가 컴포넌트 토큰으로 연결되고 api 가 신원을 확인 | BAI-1727 |
 | Envoy 설정 파일 교체 | 사이트 Envoy 설정 경로가 없음(`cmd/` 는 `doc.go` 만) | agent gateway 가 파일 교체로 route 를 반영 | BAI-1727 |
 
 ## 목표가 아닌 것
 
 - worker 의 reconciler, runtime interface, 놓친 보고 비교: BEP-1087 에서 다룹니다.
-- 상태 모델과 보고 table: BEP-1084 에서 다룹니다.
+- 상태 모델과 관측 table: BEP-1084, BEP-1087 에서 다룹니다.
 - route 의 내용, ext_authz, 포트 모드: BEP-1092 에서 다룹니다.
 - 커널 안 entrypoint 와 인증: BEP-1090, 가속기: BEP-1091, 멀티노드 네트워크: BEP-1079 에서 다룹니다.
 - 외부 webhook 의 본문 HMAC: BEP-1088 에서 다룹니다.

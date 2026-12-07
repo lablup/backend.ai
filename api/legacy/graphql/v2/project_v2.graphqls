@@ -340,7 +340,7 @@ type ProjectV2 implements Node @key(fields: "id") {
   """
   The domain this project belongs to.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Users who are members of this project.
   """

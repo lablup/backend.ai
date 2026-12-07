@@ -44,7 +44,7 @@ depends-on: [requests.ko.md, webhook.ko.md]
 |---|---|
 | 가입 토큰 | 짧은 수명, 등록 수 제한, api 서버 인증서 지문 포함 |
 | 첫 연결 | 토큰의 지문으로 api 서버 확인 후 등록 요청, api 가 등록 row 생성 |
-| 컴포넌트 토큰 | `<row id>.<비밀 부분>`, DB 에는 hash(BEP-1086 의 개인 토큰과 같은 형식) |
+| 컴포넌트 토큰 | `<row id>.<비밀 부분>`, DB 에는 hash |
 | node agent 등록 | 사이트 가입 토큰으로 agent gateway 에 연결하면 agent gateway 가 터널로 api 에 등록을 요청하고, api 가 node 등록 row 와 컴포넌트 토큰을 발급 |
 | 후속 | mTLS 와 사설 CA(root 와 중간 CA, 중간 CA 키는 api 가 아닌 내부 쪽이나 KMS 에 보관, 고객 PKI), 라이센스 서버와 맞추는 방안(설치마다 신원, 중간 CA 서명). 등록 row 위에서 자격 증명만 변경 |
 

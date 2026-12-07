@@ -1,5 +1,6 @@
 schema:
-  - ../../../api/graphql/*.graphqls
+  - ../../../api/graphql/common.graphqls
+  # domain.graphqls joins here with the resolver of the domain, in the implementation PR.
 exec:
   layout: follow-schema
   dir: gen
@@ -14,7 +15,7 @@ resolver:
   filename_template: "{name}.resolvers.go"
 models:
   UUID:
-    model: github.com/google/uuid.UUID
+    model: github.com/99designs/gqlgen/graphql.UUID
   DateTime:
     model: github.com/99designs/gqlgen/graphql.Time
 directives:

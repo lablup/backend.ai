@@ -6,6 +6,8 @@ updates:
       interval: "weekly"
       day: "saturday"
       timezone: "Asia/Seoul"
+    cooldown:
+      default-days: 7
     labels:
       - "skip:changelog"
       - "area:infrastructure"
@@ -17,6 +19,8 @@ updates:
       interval: "weekly"
       day: "saturday"
       timezone: "Asia/Seoul"
+    cooldown:
+      default-days: 7
     labels:
       - "skip:changelog"
       - "area:infrastructure"

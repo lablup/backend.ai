@@ -7,26 +7,26 @@
 <rect class="bg" width="680" height="360" rx="12"/>
 <rect class="acc" x="30" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="43.0" text-anchor="middle">api</text>
-<text class="s" x="130.0" y="61.0" text-anchor="middle">Records the intent in the DB</text>
+<text class="s" x="130.0" y="61.0" text-anchor="middle">Writes desired_state to the DB</text>
 <rect class="box" x="250" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="350.0" y="43.0" text-anchor="middle">DB</text>
-<text class="s" x="350.0" y="61.0" text-anchor="middle">Intent + history in one transaction</text>
+<text class="s" x="350.0" y="61.0" text-anchor="middle">Request + history in one transaction</text>
 <rect class="ext" x="470" y="20" width="180" height="56" rx="10"/>
 <text class="t" x="560.0" y="43.0" text-anchor="middle">worker</text>
-<text class="s" x="560.0" y="61.0" text-anchor="middle">Advances the state (BEP-1087)</text>
+<text class="s" x="560.0" y="61.0" text-anchor="middle">Worker cleans up (BEP-1087)</text>
 <path class="ac" d="M230 48 L250 48"/>
 <polygon class="ah" points="244,42 244,54 250,48"/>
 <path class="ln" d="M450 48 L470 48"/>
 <polygon class="al" points="464,42 464,54 470,48"/>
 <rect class="box" x="30" y="110" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="131.0" text-anchor="middle">Response</text>
-<text class="s" x="340.0" y="149.0" text-anchor="middle">soft delete, restore, update return the entity; a purge with an intent returns 202 and the entity</text>
-<text class="s" x="340.0" y="167.0" text-anchor="middle">update, delete or restore on a purge in progress returns 409</text>
+<text class="s" x="340.0" y="149.0" text-anchor="middle">soft delete, restore, update: entity. purge: 202 and entity</text>
+<text class="s" x="340.0" y="167.0" text-anchor="middle">update, delete, restore when desired_state is purged: 409</text>
 <rect class="box" x="30" y="200" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="221.0" text-anchor="middle">Completion check</text>
-<text class="s" x="340.0" y="239.0" text-anchor="middle">Done when a node lookup returns nothing, a failure is the failed state of the same entity</text>
-<text class="s" x="340.0" y="257.0" text-anchor="middle">force purge is a deletion that does not wait, with the same permission as purge</text>
+<text class="s" x="340.0" y="239.0" text-anchor="middle">Done when node returns nothing, failures from history</text>
+<text class="s" x="340.0" y="257.0" text-anchor="middle">On failure, keeps purging and retries</text>
 <rect class="ext" x="30" y="290" width="620" height="50" rx="10"/>
-<text class="t" x="340.0" y="310.0" text-anchor="middle">Entity without a lifecycle intent</text>
-<text class="s" x="340.0" y="328.0" text-anchor="middle">purge finishes in the request and returns purgedId and the entity id</text>
+<text class="t" x="340.0" y="310.0" text-anchor="middle">Condition to accept purge</text>
+<text class="s" x="340.0" y="328.0" text-anchor="middle">Only a soft-deleted entity, otherwise 409</text>
 </svg>

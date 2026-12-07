@@ -86,16 +86,16 @@ func (ec *executionContext) fieldContext_Frame_name(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Frame", field, false, false, "String")
 }
 
-func (ec *executionContext) _FramePage_nodes(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
+func (ec *executionContext) _FramePage_items(ctx context.Context, field graphql.CollectedField, obj *FramePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_FramePage_nodes(ctx, field)
+			return ec.fieldContext_FramePage_items(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Nodes, nil
+			return obj.Items, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*Frame) graphql.Marshaler {
@@ -105,7 +105,7 @@ func (ec *executionContext) _FramePage_nodes(ctx context.Context, field graphql.
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_FramePage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_FramePage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "FramePage",
 		Field:      field,
@@ -456,8 +456,8 @@ func (ec *executionContext) _FramePage(ctx context.Context, sel ast.SelectionSet
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("FramePage")
-		case "nodes":
-			out.Values[i] = ec._FramePage_nodes(ctx, field, obj)
+		case "items":
+			out.Values[i] = ec._FramePage_items(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

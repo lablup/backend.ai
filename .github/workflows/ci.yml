@@ -31,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
       - name: Set up Go
         id: go
@@ -53,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
       - name: Set up Go
         id: go
@@ -73,6 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
           # On a pull request HEAD is the merge commit; the documents check compares with its first parent.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
@@ -112,6 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
       - name: Set up Go
         id: go
@@ -155,6 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
       - name: Set up Go
         uses: ./.github/actions/go-setup
@@ -174,10 +179,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
         with:
+          persist-credentials: false
           lfs: false
-          # The pull request's checks only run when its branch is pushed by
-          # something other than the workflow's own token.
-          token: ${{ github.event_name == 'push' && secrets.OCTODOG || github.token }}
       - name: Set up Go
         id: go
         uses: ./.github/actions/go-setup
@@ -191,10 +194,14 @@ jobs:
       - name: Open a pull request with the regenerated code
         if: github.event_name == 'push'
         env:
+          # The pull request's checks only run when its branch is pushed by
+          # something other than the workflow's own token.
           GH_TOKEN: ${{ secrets.OCTODOG }}
           COMMIT: ${{ github.sha }}
           BASE: ${{ github.ref_name }}
-        run: .github/scripts/open-go-generate-pr.sh "$COMMIT" "$BASE"
+        run: |
+          gh auth setup-git
+          .github/scripts/open-go-generate-pr.sh "$COMMIT" "$BASE"
       - name: Save the Go caches
         if: github.event_name == 'push'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5

@@ -65,7 +65,7 @@ type ProjectFairShare implements Node {
   """
   Added in 26.2.0. The domain entity associated with this fair share record.
   """
-  domain: DomainV2
+  domain: Domain
   """
   Added in 26.2.0. The resource group associated with this fair share record.
   """

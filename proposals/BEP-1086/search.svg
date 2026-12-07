@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 340" width="680" height="340" role="img" aria-label="Two kinds of search and pagination"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 340" width="680" height="340" role="img" aria-label="Two searches and pagination"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
@@ -19,12 +19,12 @@
 <polygon class="ah" points="334,134 346,134 340,140"/>
 <rect class="acc" x="30" y="140" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="161.0" text-anchor="middle">filter, order, pagination</text>
-<text class="s" x="340.0" y="179.0" text-anchor="middle">offset (limit, offset), cursor only for entities that need it</text>
-<text class="s" x="340.0" y="197.0" text-anchor="middle">With no arguments limit 10, offset 0</text>
+<text class="s" x="340.0" y="179.0" text-anchor="middle">offset (limit, offset), cursor only where needed</text>
+<text class="s" x="340.0" y="197.0" text-anchor="middle">Without arguments, limit 10, offset 0</text>
 <path class="ac" d="M340 210 L340 234"/>
 <polygon class="ah" points="334,228 346,228 340,234"/>
 <rect class="box" x="30" y="234" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="255.0" text-anchor="middle">Result</text>
-<text class="s" x="340.0" y="273.0" text-anchor="middle">nodes, totalCount (cursor: edges, pageInfo)</text>
-<text class="s" x="340.0" y="291.0" text-anchor="middle">soft deleted rows are left out of the list and included with a filter</text>
+<text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount (cursor: edges, pageInfo)</text>
+<text class="s" x="340.0" y="291.0" text-anchor="middle">Deletion condition: desiredState of the filter, ready by default</text>
 </svg>
