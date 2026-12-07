@@ -47,9 +47,16 @@ func wantProblem(t *testing.T, got []string, want string) {
 const gqlFilters = `
 input StringFilter { equals: String = null }
 enum State { READY DELETED }
+input StateEnumFilter {
+  equals: State = null
+  in: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: State = null
+  notIn: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
 input DomainFilter {
   name: StringFilter = null
-  state: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: StateEnumFilter = null
+  size: Int = null @goTag(key: "validate", value: "omitnil,min=1")
 }
 input ProjectFilter { name: StringFilter = null }
 input ProjectRelationFilter {
@@ -60,7 +67,8 @@ input ProjectRelationFilter {
 }
 input AdminDomainFilter {
   name: StringFilter = null
-  state: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: StateEnumFilter = null
+  size: Int = null @goTag(key: "validate", value: "omitnil,min=1")
   AND: [AdminDomainFilter!] = null
   OR: [AdminDomainFilter!] = null
   NOT: [AdminDomainFilter!] = null
@@ -73,12 +81,13 @@ func TestGQLFilterRules(t *testing.T) {
 		name, from, to, want string
 	}{
 		{"pass", "", "", ""},
-		{"field missing", "  state: [State!] = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND:", "  AND:", "AdminDomainFilter.state: missing"},
-		{"type differs", "name: StringFilter = null\n  state: [State!] = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND", "name: String = null\n  state: [State!] = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND", "AdminDomainFilter.name: type String"},
+		{"field missing", "  size: Int = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND:", "  AND:", "AdminDomainFilter.size: missing"},
+		{"type differs", "name: StringFilter = null\n  state: StateEnumFilter = null\n  size: Int = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND", "name: String = null\n  state: StateEnumFilter = null\n  size: Int = null @goTag(key: \"validate\", value: \"omitnil,min=1\")\n  AND", "AdminDomainFilter.name: type String"},
 		{"default differs", "AdminDomainFilter {\n  name: StringFilter = null", "AdminDomainFilter {\n  name: StringFilter", "AdminDomainFilter.name: default"},
-		{"tag differs", "value: \"omitnil,min=1\")\n  AND", "value: \"omitnil\")\n  AND", "AdminDomainFilter.state: validate tag"},
+		{"tag differs", "value: \"omitnil,min=1\")\n  AND", "value: \"omitnil\")\n  AND", "AdminDomainFilter.size: validate tag"},
 		{"field not allowed", "  projects: ProjectRelationFilter = null", "  extra: String = null", "AdminDomainFilter.extra: only the fields of DomainFilter"},
 		{"AND of another type", "AND: [AdminDomainFilter!]", "AND: [DomainFilter!]", "AdminDomainFilter.AND: only the fields"},
+		{"list of an enum", "state: StateEnumFilter = null\n  size", "state: [State!] = null\n  size", "DomainFilter.state: a list of the enum State is not a filter"},
 		{"relation field of another shape", "projects: ProjectRelationFilter", "projects: [ProjectRelationFilter!]", "AdminDomainFilter.projects: only the fields"},
 		{"AND in the base", "input ProjectFilter { name: StringFilter = null }", "input ProjectFilter { name: StringFilter = null AND: [ProjectFilter!] = null }", "ProjectFilter.AND: a Filter holds no AND"},
 		{"relation field in the base", "input ProjectFilter { name: StringFilter = null }", "input ProjectFilter { name: StringFilter = null p: ProjectRelationFilter = null }", "ProjectFilter.p: a Filter holds no AND"},
@@ -102,6 +111,9 @@ func TestGQLFilterRules(t *testing.T) {
 }
 
 const restFilters = `
+State:
+  type: string
+  enum: [ready, deleted]
 DomainFilter:
   type: object
   properties:
@@ -133,6 +145,7 @@ func TestRESTFilterRules(t *testing.T) {
 		name, from, to, want string
 	}{
 		{"pass", "", "", ""},
+		{"list of an enum", "    name: {$ref: '#/components/schemas/StringFilter'}\nStringFilter", "    state: {type: array, items: {$ref: '#/components/schemas/State'}}\nStringFilter", "DomainFilter.state: a list of the enum State is not a filter"},
 		{"base not referenced", "  - $ref: '#/components/schemas/DomainFilter'\n", "", "AdminDomainFilter needs an allOf member $ref DomainFilter"},
 		{"field not allowed", "      projects:", "      name: {type: string}\n      projects:", "AdminDomainFilter.name: only the fields"},
 		{"AND of another type", "items: {$ref: '#/components/schemas/AdminDomainFilter'}", "items: {$ref: '#/components/schemas/DomainFilter'}", "AdminDomainFilter.AND: only the fields"},
@@ -174,6 +187,12 @@ type Query { adminDomains(filter: AdminDomainFilter = null): DomainPage! }
 
 const gqlPair = `
 enum State { READY DELETED }
+input StateEnumFilter {
+  equals: State = null
+  in: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: State = null
+  notIn: [State!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
 type Domain implements Node {
   id: ID!
   entityId: UUID!

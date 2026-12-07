@@ -200,9 +200,6 @@ func readLocationEnv(t *testing.T) locations {
 	t.Helper()
 	standbyEnv := newEnv(t)
 	onStandby := standbyEnv.create(t, "standby-only")
-	if _, err := standbyEnv.store.SoftDelete(standbyEnv.admin, onStandby.ID); err != nil {
-		t.Fatal(err)
-	}
 	e := newEnvWith(t, standbyEnv.pool)
 	return locations{env: e, onPrimary: e.create(t, "primary-only"), onStandby: onStandby}
 }

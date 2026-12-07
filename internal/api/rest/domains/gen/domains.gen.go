@@ -91,8 +91,8 @@ type AdminDomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include, at least one.
-	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+	// DesiredState Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DomainDesiredStateEnumFilter `json:"desired_state,omitempty"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
@@ -106,8 +106,8 @@ type AdminDomainFilter struct {
 	// and negated variants for complete filtering control.
 	Name *StringFilter `json:"name,omitempty"`
 
-	// State States to include, at least one.
-	State *[]DomainState `json:"state,omitempty" validate:"omitnil,min=1"`
+	// State Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DomainStateEnumFilter `json:"state,omitempty"`
 
 	// UpdatedAt Filter for datetime fields supporting range and equality operations.
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
@@ -182,7 +182,22 @@ type Domain struct {
 // DomainDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
 type DomainDesiredState string
 
-// DomainFilter Filter on the fields of a domain. The conditions that are set apply together. A search adds no condition on state of its own.
+// DomainDesiredStateEnumFilter Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DomainDesiredStateEnumFilter struct {
+	// Equals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	Equals *DomainDesiredState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DomainDesiredState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The request the worker handles: purged (permanent deletion requested, finished by the worker).
+	NotEquals *DomainDesiredState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DomainDesiredState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// DomainFilter Filter on the fields of a domain. The conditions that are set apply together. Without a condition on state, a search returns the domains with state ready only.
 type DomainFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
@@ -194,8 +209,8 @@ type DomainFilter struct {
 	// and negated variants for complete filtering control.
 	Description *StringFilter `json:"description,omitempty"`
 
-	// DesiredState Desired states to include, at least one.
-	DesiredState *[]DomainDesiredState `json:"desired_state,omitempty" validate:"omitnil,min=1"`
+	// DesiredState Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.
+	DesiredState *DomainDesiredStateEnumFilter `json:"desired_state,omitempty"`
 
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
@@ -209,8 +224,8 @@ type DomainFilter struct {
 	// and negated variants for complete filtering control.
 	Name *StringFilter `json:"name,omitempty"`
 
-	// State States to include, at least one.
-	State *[]DomainState `json:"state,omitempty" validate:"omitnil,min=1"`
+	// State Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+	State *DomainStateEnumFilter `json:"state,omitempty"`
 
 	// UpdatedAt Filter for datetime fields supporting range and equality operations.
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
@@ -238,6 +253,21 @@ type DomainPage struct {
 
 // DomainState The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
 type DomainState string
+
+// DomainStateEnumFilter Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.
+type DomainStateEnumFilter struct {
+	// Equals The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
+	Equals *DomainState `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]DomainState `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals The state of a domain: ready (kept), deleted (soft deleted, restorable) or purging (cleanup in progress, set by the worker; the domain is gone when node returns nothing). A soft delete and a restore change it between ready and deleted.
+	NotEquals *DomainState `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]DomainState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // FieldError An input field that broke a rule.
 type FieldError struct {

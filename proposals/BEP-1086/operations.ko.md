@@ -37,8 +37,8 @@ search 는 admin 과 scoped 두 가지이고 입력은 filter, order, pagination
 | offset 인자 | `admin<X>s(filter: Admin<X>Filter, orderBy: [<X>OrderBy!], limit: Int, offset: Int): <X>Page!` 로 인자를 펼쳐 둠. 인자가 없으면 limit 10, offset 0 |
 | 정렬 | `<X>OrderBy` 는 엔티티마다 하나이고 `@oneOf`. 요청한 정렬을 적용하고 NULL 이 있는 정렬 column 은 NULL 을 뒤로 보냄 |
 | 응답과 총 개수 | GQL `<X>Page { items, totalCount }`, REST `{ items, total_count }`. 총 개수는 페이지와 같은 SQL 한 문장에서 읽음. GQL 은 `totalCount` 를 선택하지 않으면 세지 않고 `items` 를 선택하지 않으면 행을 읽지 않음. REST 는 항상 셈 |
-| soft delete | 목록은 filter 의 `state` 로 고르고 기본 조건은 없음. get 은 soft delete 한 row 도 반환 |
-| 필터 타입 | `<X>Filter` 는 엔티티 자기 필드만 담고(공통인 `state`, `desiredState` 포함) 중첩 목록의 `filter` 인자와 `<Y>RelationFilter` 에서 재사용. 최상위 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search)는 `<X>Filter` 의 필드에 `AND`, `OR`, `NOT`(대문자)과 relation 필터만 더함. REST 는 `allOf` 로 `<X>Filter` 를 참조하고 GQL 은 필드를 펼쳐 적으며(`own` 으로 감싸지 않음), `apischema check` 가 필드 일치와 그 밖의 필드를 검사 |
+| soft delete | 목록은 filter 의 `state` 로 고르고, filter 와 중첩 filter 에 `state` 조건이 없으면 `state` 가 `ready` 인 행만 반환. get 은 soft delete 한 row 도 반환 |
+| 필터 타입 | `<X>Filter` 는 엔티티 자기 필드만 담고(공통인 `state`, `desiredState` 포함) 중첩 목록의 `filter` 인자와 `<Y>RelationFilter` 에서 재사용. 최상위 `Admin<X>Filter`(superadmin)와 `Scoped<X>Filter`(scoped search)는 `<X>Filter` 의 필드에 `AND`, `OR`, `NOT`(대문자)과 relation 필터만 더함. REST 는 `allOf` 로 `<X>Filter` 를 참조하고 GQL 은 필드를 펼쳐 적으며(`own` 으로 감싸지 않음), `apischema check` 가 필드 일치와 그 밖의 필드를 검사. enum 필드의 필터는 값 목록이 아니라 `<Enum>EnumFilter`(`equals`, `in`, `notEquals`, `notIn`)를 쓰고 `check` 가 enum 목록 필드를 거부 |
 
 cursor search 는 필요한 엔티티만 offset search 와 별도 동작으로 제공하고 cursor 를 제공하는 엔티티는 offset 도 제공하며, 한 필드에 두 방식의 인자를 섞지 않습니다. cursor search 는 구현하지 않았습니다.
 

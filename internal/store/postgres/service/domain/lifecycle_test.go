@@ -13,6 +13,49 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
 
+// A statement that changes no row of a domain that exists, as when another request
+// committed first, answers the conflict of the request and not a miss.
+func TestStatementOnAnExistingDomainInAnotherState(t *testing.T) {
+	cases := []struct {
+		op   string
+		code string
+		in   life
+	}{
+		{"delete", "soft-delete", lifePurged},
+		{"restore", "restore", lifePurged},
+		{"purge", "purge", lifeReady},
+	}
+	for _, c := range cases {
+		t.Run(c.op+" of a "+string(c.in)+" domain", func(t *testing.T) {
+			e := newEnv(t)
+			d := e.create(t, "target")
+			e.setLife(t, d.ID, c.in)
+			tx, err := e.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			_, found, err := e.store.UpdateLifetime(t.Context(), tx, c.op, d.ID)
+			if found {
+				t.Errorf("found = true, want false")
+			}
+			wantCode(t, err, "domain_"+c.code+"_conflict")
+		})
+	}
+	t.Run("a domain that does not exist is a miss with no error", func(t *testing.T) {
+		e := newEnv(t)
+		tx, err := e.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		_, found, err := e.store.UpdateLifetime(t.Context(), tx, "delete", entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())))
+		if found || err != nil {
+			t.Fatalf("found = %v, err = %v, want a miss with no error", found, err)
+		}
+	})
+}
+
 type request struct {
 	name string
 	call func(*env) func(context.Context, entity.DomainID) (domain.Domain, error)

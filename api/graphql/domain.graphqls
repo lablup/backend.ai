@@ -71,20 +71,49 @@ type DomainPage {
 }
 
 """
-Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. A search adds no condition on `state` of its own.
+Added in 27.01.0. Filter for `DomainDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DomainDesiredStateEnumFilter {
+  equals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  in: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `DomainState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input DomainStateEnumFilter {
+  equals: DomainState = null
+  """
+  At least one value.
+  """
+  in: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without a condition on `state`, a search returns the domains with `state` `READY` only.
 """
 input DomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
   """
-  Desired states to include, at least one.
+  Without a condition on `state`, only the domains with `state` `READY` are returned.
   """
-  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  """
-  States to include, at least one.
-  """
-  state: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -96,14 +125,11 @@ input AdminDomainFilter {
   name: StringFilter = null
   description: StringFilter = null
   entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
   """
-  Desired states to include, at least one.
+  Without a condition on `state`, only the domains with `state` `READY` are returned.
   """
-  desiredState: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  """
-  States to include, at least one.
-  """
-  state: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
