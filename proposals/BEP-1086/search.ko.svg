@@ -26,5 +26,5 @@
 <rect class="box" x="30" y="234" width="620" height="70" rx="10"/>
 <text class="t" x="340.0" y="255.0" text-anchor="middle">결과</text>
 <text class="s" x="340.0" y="273.0" text-anchor="middle">items, totalCount (cursor 는 edges, pageInfo)</text>
-<text class="s" x="340.0" y="291.0" text-anchor="middle">삭제 조건은 filter 의 desiredState, 기본은 ready</text>
+<text class="s" x="340.0" y="291.0" text-anchor="middle">삭제 조건은 filter 의 state, 기본 조건 없음</text>
 </svg>

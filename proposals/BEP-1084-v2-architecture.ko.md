@@ -84,17 +84,17 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 
 ![상태와 이벤트 경로](BEP-1084/bep-events.ko.svg)
 
-기준 상태는 Manager DB 하나이고, 엔티티는 되돌릴 수 있는 자원(domain, project, 사용자, vfolder, image)과 실행(session, deployment)으로 나뉩니다. 사용자 요청은 `desired_state` 만, worker 는 `state` 만 허용된 전이 함수와 조건부 update 로 변경하고, 실행 환경의 보고는 api 의 보고 수신 경로가 관측 table 에 따로 기록합니다. api 는 DB 에만 기록하며 요청에 답할 때 DB 만 읽습니다.
+기준 상태는 Manager DB 하나이고, 엔티티는 되돌릴 수 있는 자원(domain, project, 사용자, vfolder, image)과 실행(session, deployment)으로 나뉩니다. 요청 안에서 끝나는 전이(soft delete, restore)는 api 가 `state` 를 직접 변경하고, worker 가 처리할 요청(purge, 종료, 중지, 시작)은 api 가 `desired_state` 만 쓰고 worker 가 `state` 를 전이합니다. 두 경우 모두 허용된 전이 함수와 조건부 update 로 변경하고, 실행 환경의 보고는 api 의 보고 수신 경로가 관측 table 에 따로 기록하며, api 는 DB 에만 기록하고 요청에 답할 때 DB 만 읽습니다.
 
 | 항목 | 규칙 |
 |---|---|
-| `desired_state` | 사용자가 요청한 상태. 엔티티에만 있고 api 가 씀. 소유자 purge 의 하위 엔티티만 worker 가 씀. field(kernel, replica group, replica)에는 없음 |
-| `state` | 요청과 관측을 보고 worker 가 정한 상태. worker 만 쓰고 생성할 때의 첫 값만 api 가 row 와 함께 넣음. replica 의 `health` 도 같음. role, role preset, artifact 에는 없음 |
+| `desired_state` | worker 가 처리할 요청의 목표 상태. 엔티티에만 있고 api 가 씀. 소유자 purge 의 하위 엔티티만 worker 가 씀. 처리할 요청이 없는 자원은 NULL. field(kernel, replica group, replica)와 role, role preset, artifact 에는 없음 |
+| `state` | 현재 상태. worker 가 요청과 관측을 보고 전이하고, api 는 생성할 때의 첫 값과 요청 안에서 끝나는 전이(soft delete, restore)를 씀. replica 의 `health` 는 worker 만 씀 |
 | 목표와 속성 | replica 수, 목표 리비전, traffic 은 목표 값 column. bool 은 속성이고 세부 단계는 저장하지 않고 계산(BEP-1087) |
 | 관측 | Kubernetes, agent, Storage Proxy 가 보내온 값. 외부 객체 하나에 `runtime_objects` row 하나(외부 객체와 대상의 매핑, 최신 관측 값)를 두고, 관측 상태가 바뀌면 `runtime_observations` 에 쌓음. api 의 보고 수신 경로가 기록(BEP-1087) |
 | 재시도 | 시도 횟수와 다음 시도 시각을 저장하고 API 로 내보내지 않음. 저장 위치는 구현에서 정함 |
 | 전이 history | 공통 table `transition_history` 에 요청과 상태가 바뀔 때마다 쌓음: 대상, 이전과 이후 상태, 요청자, 결과와 사유. 현재 상태의 기준은 엔티티 row |
-| 삭제 수명 | 자원의 `desired_state`(`ready`, `deleted`, `purged`)와 `state`(`ready`, `deleted`, `purging`). `purged` 이면 worker 가 `purging` 으로 전이해 하위와 외부 자원을 정리하고 row 삭제. 실패하면 간격을 늘려 재시도 |
+| 삭제 수명 | 자원의 `state`(`ready`, `deleted`, `purging`)와 purge 요청 `desired_state`(`purged`). soft delete, restore 는 api 가 `state` 를 `ready` ↔ `deleted` 로 변경. `desired_state` 가 `purged` 이면 worker 가 `purging` 으로 전이해 하위와 외부 자원을 정리하고 row 삭제. 실패하면 간격을 늘려 재시도 |
 
 | 항목 | 규칙 |
 |---|---|
@@ -103,7 +103,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 | 클라이언트 이벤트 | api replica 가 구독 중인 id 의 상태를 주기적으로 조회해 SSE 로 전달. 이벤트 row 없음(BEP-1086) |
 | 놓친 보고 | worker 가 gateway 를 거친 커널 목록을 받아 DB 와 비교(BEP-1087) |
 
-기각한 대안: api 가 `state` 를 직접 전이하는 방식. 요청한 값이 남지 않아 worker 가 실제 상태와의 차이를 읽지 못하고, `state` 를 쓰는 쪽이 둘이 됩니다.
+기각한 대안: worker 가 처리할 요청도 api 가 `state` 를 직접 전이하는 방식. 요청한 값이 남지 않아 worker 가 실제 상태와의 차이를 읽지 못하고, 같은 전이를 쓰는 쪽이 둘이 됩니다.
 
 ### 앱 접근과 인증
 

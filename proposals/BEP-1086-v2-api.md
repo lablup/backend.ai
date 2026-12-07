@@ -86,8 +86,8 @@ api is generated from the schema source in `api/graphql/` and `api/openapi/`, wh
 | Item aligned when an entity moves | Rule |
 |---|---|
 | Fields | `modifiedAt` becomes `updatedAt`, and the time of an operation is `<operation>At`. Unused fields are left out of the new type, and fields to keep are checked one by one in the schema PR. The description of a new GQL item is `Added in 27.01.0`. A GQL type and a REST schema with the same name have the same fields, types, required fields and enum values (GQL in camelCase with upper-case enums, REST in snake_case with lower-case enums), and `apischema check` checks it. As exceptions, GQL `entityId` pairs with REST `id` (uuid), and the `id` (Relay ID) of a GQL type that implements `Node` is not compared. The merged public schemas drop the code generation directives (`@goTag`, `@goField`) and the generator extension keys (`x-oapi-codegen-*`) |
-| State names | The fields of the new API are `desiredState` (read only) and `state`, and the enums are `<X>DesiredState` and `<X>State`. The legacy API keeps `status` and serves converted values |
-| Existing inactive rows | A domain with `is_active = false` gets `deleted` in `desired_state` and `state`, and `deleted_at` set to the migration time. No automatic purge |
+| State names | The fields of the new API are `desiredState` (read only, null with no request to handle) and `state`, and the enums are `<X>DesiredState` and `<X>State`. The legacy API keeps `status` and serves converted values |
+| Existing inactive rows | A domain with `is_active = false` gets `deleted` in `state`, NULL in `desired_state`, and `deleted_at` set to the migration time. No automatic purge |
 | Kernel id | A rerun creates a new kernel id (Python sets the same row back to `pending`). The kernel list of a session returns only the current kernels by default |
 | Columns that reference a name | Changed to the entity id. Until then, the name of a soft-deleted entity cannot be reused |
 | 5 existing history tables | The last 180 days are copied in parts after the start (BEP-1095) |

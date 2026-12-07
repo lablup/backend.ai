@@ -7,7 +7,7 @@
 <rect class="bg" width="680" height="360" rx="12"/>
 <rect class="acc" x="30" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="130.0" y="43.0" text-anchor="middle">api</text>
-<text class="s" x="130.0" y="61.0" text-anchor="middle">desired_state 를 DB 에 기록</text>
+<text class="s" x="130.0" y="61.0" text-anchor="middle">state, desired_state 기록</text>
 <rect class="box" x="250" y="20" width="200" height="56" rx="10"/>
 <text class="t" x="350.0" y="43.0" text-anchor="middle">DB</text>
 <text class="s" x="350.0" y="61.0" text-anchor="middle">요청 + history 한 트랜잭션</text>

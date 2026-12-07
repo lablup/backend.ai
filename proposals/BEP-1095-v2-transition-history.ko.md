@@ -24,12 +24,12 @@ v2 의 모든 엔티티와 field 가 요청과 상태의 변경을 공통 table 
 
 ![상태 column 과 전이 history](BEP-1095/transition-history.ko.svg)
 
-요청은 `desired_state`, 실제 진행은 `state` column 이고, history 의 `category` 가 어느 상태인지 나타냅니다. 값, 허용 전이, 기록하는 쪽(api, worker)은 엔티티의 domain 패키지 한 곳에 선언하고, 실행 엔티티는 `state_changed_at` 도 둡니다. 한 트랜잭션 안에서 지나가거나 다른 값으로 계산할 수 있는 중간 값은 `state` 에 두지 않고 history 의 `phase` 로 남깁니다.
+worker 가 처리할 요청은 `desired_state`, 현재 상태는 `state` column 이고, history 의 `category` 가 어느 상태인지 나타냅니다. 값, 허용 전이, 기록하는 쪽(api, worker)은 엔티티의 domain 패키지 한 곳에 선언하고, 실행 엔티티는 `state_changed_at` 도 둡니다. 한 트랜잭션 안에서 지나가거나 다른 값으로 계산할 수 있는 중간 값은 `state` 에 두지 않고 history 의 `phase` 로 남깁니다.
 
 | 엔티티, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, 사용자, image | `ready`, `deleted`, `purged` | `ready`, `deleted`, `purging` |
-| vfolder | `ready`, `deleted`, `purged` | `creating`, `ready`, `failed`, `deleted`, `purging` |
+| domain, project, 사용자, image | `purged`. 처리할 요청이 없으면 NULL | `ready`, `deleted`, `purging` |
+| vfolder | `purged`. 처리할 요청이 없으면 NULL | `creating`, `ready`, `failed`, `deleted`, `purging` |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | 없음. session 을 따름 | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |
 | deployment | `ready`, `terminated` | `pending`, `deploying`, `rolling_back`, `ready`, `terminating`, `terminated` |
@@ -75,8 +75,8 @@ store 의 함수 하나가 엔티티 update 와 history insert 를 같은 트랜
 | 항목 | 규칙 |
 |---|---|
 | 조건 | update 의 조건에 이전 상태를 포함. `desired_state` 의 update 는 현재 `state` 도 포함 |
-| row 수 | 바뀐 column 마다 하나. 생성은 첫 `desired_state` 와 `state` 를 함께 기록 |
-| 요청 | `desired_state` 의 변경을 요청자와 함께 기록. 값이 그대로인 요청은 기록하지 않음 |
+| row 수 | 바뀐 column 마다 하나. 생성은 첫 `state` 와, 있으면 첫 `desired_state` 를 함께 기록 |
+| 요청 | `desired_state` 의 변경과 api 가 변경한 `state`(soft delete, restore)를 요청자와 함께 기록. 값이 그대로인 요청은 기록하지 않음 |
 | 합치기 | 같은 대상과 column 의 최신 row 가 실패이고 phase, 이전과 이후 상태, 에러 코드가 같은 경우만 `attempts` 를 올림. 성공은 합치지 않음 |
 | 상태가 그대로인 row | 실패와 세부 단계의 완료. `from_state` 와 `to_state` 가 같고 단계는 `phase` 에 기록. 상태에 들어간 시각 조회에서 제외 |
 | 기록하지 않음 | 관측 값(`runtime_observations` 에 따로 쌓음)과 속성의 변경. 관측으로 전이한 경우 사유와 관측 시각을 전이 row 에 남김. replica 수, 리비전의 변경은 감사 기록에 남김 |
