@@ -299,17 +299,21 @@ class TestCheckPresets:
         )
         mock_result, _ = self._create_mock_result()
         mock_processors.resource_preset.check_presets.run = AsyncMock(return_value=mock_result)
+        project_id = ProjectID(uuid.uuid4())
+        mock_processors.project.lookup.run = AsyncMock(
+            return_value=MagicMock(entity_id=MagicMock(return_value=project_id))
+        )
 
         response = await handler.check_presets(body, user_context)
 
+        lookup = mock_processors.project.lookup.run.call_args[0][0]
+        assert (lookup.domain_name, lookup.project_name) == ("default", "test-group")
         call_args = mock_processors.resource_preset.check_presets.run.call_args
         action = call_args[0][0]
-        assert action.domain_name == "default"
         assert action.user_id == user_uuid
-        assert action.group == "test-group"
-        assert action.project_id is None
+        assert action.project_id == project_id
+        assert action.membership_of == user_uuid
         assert action.resource_group == "sg-test"
-        assert action.is_superadmin is False
         assert response.status_code == HTTPStatus.OK
         response_body = response.to_json
         assert response_body is not None
@@ -346,10 +350,10 @@ class TestCheckPresets:
 
         await handler.check_presets(body, user_context)
 
+        mock_processors.project.lookup.run.assert_not_called()
         action = mock_processors.resource_preset.check_presets.run.call_args[0][0]
-        assert action.group is None
         assert action.project_id == project_id
-        assert action.is_superadmin is True
+        assert action.membership_of is None
 
     @pytest.mark.parametrize(
         "payload",
@@ -370,7 +374,7 @@ class TestCheckPresets:
         """Verify list[SlotQuantity] is converted to dict in response."""
         user_uuid = uuid.uuid4()
         body: BodyParam[CheckPresetsRequest] = BodyParam(CheckPresetsRequest)
-        body.from_body({"scaling_group": "sg-test", "group": "default"})
+        body.from_body({"scaling_group": "sg-test", "project_id": str(uuid.uuid4())})
         user_context = UserContext(
             user_uuid=user_uuid,
             user_email="test@example.com",

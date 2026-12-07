@@ -18,7 +18,6 @@ from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.common.exception import InvalidAPIParameters
 from ai.backend.common.types import (
     DefaultForUnspecified,
     ResourceSlot,
@@ -45,7 +44,6 @@ from ai.backend.manager.models.domain.lookups import DomainNameLookup
 from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
-from ai.backend.manager.models.project.lookups import ProjectNameInDomainLookup
 from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.resource_group.lookups import ResourceGroupNameLookup
 from ai.backend.manager.models.resource_group.searchers import AllowedResourceGroupsSearch
@@ -265,45 +263,30 @@ class ResourcePresetDBSource:
     async def check_presets_data(
         self,
         user_id: UUID,
-        group_name: str | None,
-        project_id: ProjectID | None,
-        domain_name: str,
+        project_id: ProjectID,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
         *,
-        is_superadmin: bool = False,
+        membership_of: UserID | None = None,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for checking presets from database.
         This includes resource limits, occupancy, and preset allocatability.
 
-        A `group_name` is looked up in `domain_name`. A `project_id` may be in any domain,
-        and the project's domain replaces `domain_name` for the limits and occupancy.
+        The project may be in any domain. Its domain is the one the limits and occupancy
+        are read against.
         """
-        if project_id is not None:
-            # Read before `read_ops` takes its connection, so one request holds one at a time.
-            async with self._db.begin_readonly_session() as conn:
-                project_domain = await conn.scalar(
-                    sa.select(groups.c.domain_name).where(groups.c.id == project_id)
-                )
-            if project_domain is None:
-                raise ProjectNotFound(f"Project not found (id: {project_id})")
-            domain_name = project_domain
-        elif group_name is None:
-            raise InvalidAPIParameters("Give exactly one of group and project_id.")
+        # Read before `read_ops` takes its connection, so one request holds one at a time.
+        async with self._db.begin_readonly_session() as conn:
+            domain_name = await conn.scalar(
+                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+            )
+        if domain_name is None:
+            raise ProjectNotFound(f"Project not found (id: {project_id})")
         async with self._v2_ops.read_ops() as r:
             domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
             if domain_id is None:
                 raise DomainNotFound(f"Domain not found (name: {domain_name})")
-            if project_id is None:
-                looked_up = await r.lookup_entity_id(
-                    ProjectNameInDomainLookup(
-                        domain_name=DomainName(domain_name), project_name=str(group_name)
-                    )
-                )
-                if looked_up is None:
-                    raise ProjectNotFound(f"Project not found (name: {group_name})")
-                project_id = looked_up
             search = AllowedResourceGroupsSearch(
                 domain_id=domain_id, project_ids=[project_id], user_id=UserID(user_id)
             )
@@ -318,7 +301,7 @@ class ResourcePresetDBSource:
                 domain_name,
                 known_slot_types,
                 resource_group,
-                is_superadmin=is_superadmin,
+                membership_of=membership_of,
             )
 
     async def _get_group_info(
@@ -327,20 +310,20 @@ class ResourcePresetDBSource:
         user_id: UUID,
         project_id: UUID,
         *,
-        is_superadmin: bool,
+        membership_of: UserID | None,
     ) -> tuple[UUID, Mapping[str, str]]:
         """
         Get group ID and resource slots for a project.
 
-        :raises ProjectNotFound: If the project does not exist, or the user is neither a
-            member nor a superadmin
+        :raises ProjectNotFound: If the project does not exist, or `membership_of` is set and
+            that user is not a member
         """
         query = sa.select(groups.c.id, groups.c.total_resource_slots).where(
             groups.c.id == project_id
         )
-        if not is_superadmin:
+        if membership_of is not None:
             query = query.where(
-                user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
+                user_scope_membership_exists(ProjectEntityType(), groups.c.id, membership_of)
             )
         result = await db_sess.execute(query)
         row = result.first()
@@ -679,7 +662,7 @@ class ResourcePresetDBSource:
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
         *,
-        is_superadmin: bool = False,
+        membership_of: UserID | None = None,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for check_presets in a single method.
@@ -688,7 +671,7 @@ class ResourcePresetDBSource:
 
         # Get group info and resource usage
         group_id, group_resource_slots = await self._get_group_info(
-            conn, user_id, project_id, is_superadmin=is_superadmin
+            conn, user_id, project_id, membership_of=membership_of
         )
         group_usage = await self._get_group_resource_usage(
             conn, group_id, group_resource_slots, known_slot_types
