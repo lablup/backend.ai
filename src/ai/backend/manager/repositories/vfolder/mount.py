@@ -121,7 +121,7 @@ async def query_reachable_vfolders(
 ) -> list[dict[str, Any]]:
     """The vfolders matching ``conditions`` that the user's personal project or a joined
     project holds and the user may read, the session's project first. A superadmin's session
-    project counts as joined.
+    project is searched even when the superadmin has not joined it.
 
     Each row carries the mount level the user gets on it: the folder's default, the
     user's own policy row over it, and read-write for the owner. ``none`` is kept on
