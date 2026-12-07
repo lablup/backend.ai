@@ -67,6 +67,7 @@ class ScheduleResult:
 class SessionStartFailure:
     session_id: SessionId
     error: BaseException
+    kernel_creation_requested: bool
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,7 @@ class SessionTransitionInfo:
     error_code: str | None = None
     creation_id: str | None = None
     access_key: AccessKey | None = None
+    retryable: bool = True
 
 
 @dataclass

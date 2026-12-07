@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import logging
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -123,6 +125,7 @@ def _create_session_transition_info(
     session_id: SessionId | None = None,
     from_status: SessionStatus = SessionStatus.PREPARING,
     reason: KernelLifecycleEventReason | None = KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,
+    retryable: bool = True,
 ) -> SessionTransitionInfo:
     """Create a SessionTransitionInfo for testing."""
     return SessionTransitionInfo(
@@ -131,7 +134,19 @@ def _create_session_transition_info(
         reason=reason,
         creation_id=str(uuid4()),
         access_key=AccessKey("test-key"),
+        retryable=retryable,
     )
+
+
+class _SessionRetryPolicyState(StrEnum):
+    RETRY_BUDGET_LEFT = "retry-budget-left"
+    TIMED_OUT = "timed-out"
+
+
+@dataclass(frozen=True)
+class _NonRetryableFailure:
+    failure: SessionTransitionInfo
+    session: MagicMock
 
 
 # =============================================================================
@@ -143,7 +158,8 @@ class TestScheduleCoordinatorFailureClassification:
     """Tests for failure classification logic in ScheduleCoordinator.
 
     The coordinator classifies failures into:
-    - give_up: per-handler max_retry_count is set AND
+    - give_up: the handler reported the failure as not retryable, or
+      per-handler max_retry_count is set AND
       the last phase record's attempts reached it
     - expired: per-handler timeout is set AND elapsed > timeout
     - need_retry: default (can be retried)
@@ -151,6 +167,48 @@ class TestScheduleCoordinatorFailureClassification:
     `None` on either dimension means "no limit" — the matching
     classification simply does not fire.
     """
+
+    @pytest.fixture
+    def non_retryable_failure(self, request: pytest.FixtureRequest) -> _NonRetryableFailure:
+        policy_state: _SessionRetryPolicyState = request.param
+        phase_started_at = datetime.now(tzutc())
+        match policy_state:
+            case _SessionRetryPolicyState.RETRY_BUDGET_LEFT:
+                pass
+            case _SessionRetryPolicyState.TIMED_OUT:
+                phase_started_at -= timedelta(minutes=20)
+        session_id = SessionId(uuid4())
+        return _NonRetryableFailure(
+            failure=_create_session_transition_info(session_id=session_id, retryable=False),
+            session=_create_session_with_kernels(
+                session_id=session_id,
+                last_phase=_last_phase(attempts=1, started_at=phase_started_at),
+                timeout=900,
+                max_retry_count=5,
+            ),
+        )
+
+    @pytest.mark.parametrize(
+        "non_retryable_failure",
+        list(_SessionRetryPolicyState),
+        indirect=True,
+        ids=lambda policy_state: policy_state.value,
+    )
+    def test_gives_up_a_failure_reported_as_not_retryable(
+        self,
+        non_retryable_failure: _NonRetryableFailure,
+    ) -> None:
+        result = ScheduleCoordinator._classify_failures(
+            MagicMock(spec=ScheduleCoordinator),
+            failures=[non_retryable_failure.failure],
+            sessions=[non_retryable_failure.session],
+            current_time=datetime.now(tzutc()),
+            handler_name=_TEST_HANDLER_NAME,
+        )
+
+        assert result == FailureClassificationResult(
+            give_up=[non_retryable_failure.failure], expired=[], need_retry=[]
+        )
 
     def test_give_up_on_max_attempts_exceeded(self) -> None:
         """SC-CO-001: Give up when max_retry_count is set and reached."""
