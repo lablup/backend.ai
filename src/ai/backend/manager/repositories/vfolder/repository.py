@@ -356,6 +356,7 @@ class VfolderRepository:
             if user_domain_name is None:
                 raise UserNotFound(f"User with UUID {user_uuid} not found.")
             conn = await db_session.connection()
+            # The 26.8 REST v1 union, kept for upgraded sites; the v2 branch brings the proper rule.
             return await get_allowed_vfolder_hosts_by_user(
                 conn,
                 resource_policy={"allowed_vfolder_hosts": keypair_allowed_hosts},
