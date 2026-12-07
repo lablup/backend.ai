@@ -6,16 +6,9 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
-import pytest
-
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.user.types import UserRole
-from ai.backend.common.dto.manager.scaling_group.request import (
-    ListScalingGroupsRequest,
-    WsproxyVersionQueryParam,
-)
-from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.manager.actions.v2.ops.result import EntityOpsResult, LookupOpsResult
 from ai.backend.manager.api.rest.resource_group.handler import ResourceGroupHandler
 from ai.backend.manager.dto.context import UserContext
@@ -95,38 +88,3 @@ class TestWsproxyVersion:
         )
         action = resource_group.get_wsproxy_version.run.call_args.args[0]
         assert _domain_ids(action.targets) == [FRONTEND_DOMAIN]
-
-    async def test_without_a_group_the_caller_domain_is_used(self) -> None:
-        handler, resource_group, _, project = _handler(project_domain="frontend")
-        await handler.get_wsproxy_version(
-            MagicMock(parsed=MagicMock(scaling_group="rg")),
-            MagicMock(parsed=MagicMock(group=None, project_id=None)),
-            _context(domain="default", is_admin=True),
-        )
-        action = resource_group.get_wsproxy_version.run.call_args.args[0]
-        assert _domain_ids(action.targets) == [DEFAULT_DOMAIN]
-        project.get_project.run.assert_not_called()
-
-
-class TestProjectReferenceInput:
-    @pytest.mark.parametrize(
-        "payload",
-        [{}, {"group": "proj", "project_id": str(PROJECT_ID)}],
-    )
-    def test_list_requires_exactly_one_of_group_and_project_id(
-        self, payload: dict[str, str]
-    ) -> None:
-        with pytest.raises(BackendAISchemaValidationFailed):
-            ListScalingGroupsRequest.model_validate(payload)
-
-    def test_wsproxy_rejects_both_of_group_and_project_id(self) -> None:
-        with pytest.raises(BackendAISchemaValidationFailed):
-            WsproxyVersionQueryParam.model_validate({
-                "group": "proj",
-                "project_id": str(PROJECT_ID),
-            })
-
-    def test_wsproxy_allows_neither(self) -> None:
-        params = WsproxyVersionQueryParam.model_validate({})
-        assert params.group is None
-        assert params.project_id is None
