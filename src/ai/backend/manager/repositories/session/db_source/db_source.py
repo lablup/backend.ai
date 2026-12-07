@@ -536,11 +536,11 @@ class SessionDBSource:
         domain_name: str,
         keypair_resource_policy: dict[str, Any] | None,
         query_domain_name: str,
-        requesting_group: str | uuid.UUID | None,
+        requesting_project: str | uuid.UUID | None,
         query_on_behalf_of: AccessKey | None = None,
     ) -> SessionOwnerContext:
-        if requesting_group is None:
-            raise GenericBadRequest("requesting_group cannot be None")
+        if requesting_project is None:
+            raise GenericBadRequest("requesting_project cannot be None")
         async with self._db.begin_readonly() as conn:
             return await query_userinfo(
                 conn,
@@ -550,7 +550,7 @@ class SessionDBSource:
                 domain_name,
                 keypair_resource_policy,
                 query_domain_name,
-                requesting_group,
+                requesting_project,
                 query_on_behalf_of=query_on_behalf_of,
             )
 

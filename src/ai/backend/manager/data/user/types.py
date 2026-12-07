@@ -91,7 +91,7 @@ class SessionOwnerContext:
     group_id: UUID
     resource_policy: dict[str, Any]
     owner_role: UserRole
-    domain_name: str
+    project_domain_name: str
 
 
 @dataclass

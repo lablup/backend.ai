@@ -498,7 +498,7 @@ class SessionService:
                 template,
                 session_name,
                 UserScope(
-                    domain_name=user_info.domain_name,
+                    domain_name=user_info.project_domain_name,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -573,7 +573,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=user_info.domain_name,
+                    domain_name=user_info.project_domain_name,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -760,7 +760,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=user_info.domain_name,
+                    domain_name=user_info.project_domain_name,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,

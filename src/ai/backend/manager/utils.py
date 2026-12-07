@@ -165,7 +165,7 @@ async def query_userinfo(
         group_match_query = groups.c.name == requesting_group
     else:
         group_match_query = groups.c.id == requesting_group
-    session_domain = owner_domain
+    project_domain = owner_domain
     if role_for_group_resolution == UserRole.SUPERADMIN:
         # superadmin can spawn container in any designated group: by id in any domain,
         # by name in the requesting domain.
@@ -186,7 +186,7 @@ async def query_userinfo(
         group_row = (await conn.execute(query)).first()
         if group_row is not None:
             group_id = group_row.id
-            session_domain = group_row.domain_name
+            project_domain = group_row.domain_name
     elif role_for_group_resolution == UserRole.ADMIN:
         # domain-admin can spawn container in any group in the same domain.
         if requesting_domain != owner_domain:
@@ -227,7 +227,7 @@ async def query_userinfo(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        domain_name=session_domain,
+        project_domain_name=project_domain,
     )
 
 
@@ -376,5 +376,5 @@ async def query_userinfo_from_session(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        domain_name=owner_domain,
+        project_domain_name=owner_domain,
     )
