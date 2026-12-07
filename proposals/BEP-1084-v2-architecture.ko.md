@@ -100,7 +100,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 |---|---|
 | 깨우기 | 커밋 후 별도 트랜잭션의 NOTIFY, worker 는 LISTEN 과 주기적 확인 |
 | 단일 실행 | `leases` table 의 `term` 으로 lease 마다 worker 하나만 실행. DB 만 쓰는 reconciler 는 전역 lease, 실행 환경을 호출하는 reconciler 는 환경마다 lease(BEP-1087) |
-| 클라이언트 상태 변경 | client 가 query 를 polling 해 standby 에서 읽음. 서버의 구독과 이벤트 row 없음(BEP-1086) |
+| 클라이언트 상태 변경 | client 가 query 를 polling 하고 api 가 standby 에서 읽음. 서버의 구독과 이벤트 row 없음(BEP-1086) |
 | 놓친 보고 | worker 가 gateway 를 거친 커널 목록을 받아 DB 와 비교(BEP-1087) |
 
 기각한 대안: worker 가 처리할 요청도 api 가 `state` 를 직접 전이하는 방식. 요청한 값이 남지 않아 worker 가 실제 상태와의 차이를 읽지 못하고, 같은 전이를 쓰는 쪽이 둘이 됩니다.

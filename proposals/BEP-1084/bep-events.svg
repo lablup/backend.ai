@@ -25,7 +25,7 @@
 <text class="s" x="645.0" y="141.0" text-anchor="middle">Request, state, report, history</text>
 <rect class="ext" x="290" y="300" width="190" height="56" rx="10"/>
 <text class="t" x="385.0" y="323.0" text-anchor="middle">WebUI</text>
-<text class="s" x="385.0" y="341.0" text-anchor="middle">GQL subscription</text>
+<text class="s" x="385.0" y="341.0" text-anchor="middle">query polling</text>
 <path class="ac" d="M230 68 L260 68 L260 158"/>
 <path class="ac" d="M230 158 L260 158 L260 203 L290 203"/>
 <polygon class="ah" points="284,197 284,209 290,203"/>
@@ -35,8 +35,8 @@
 <path class="ac" d="M480 203 L510 203 L510 128"/>
 <path class="ln" d="M385 231 L385 300"/>
 <polygon class="al" points="379,294 391,294 385,300"/>
-<text class="s" x="395" y="270" text-anchor="start">Events</text>
+<text class="s" x="395" y="270" text-anchor="start">query response</text>
 <text class="s" x="518" y="120" text-anchor="start">NOTIFY</text>
 <text class="s" x="30" y="395" text-anchor="start">api: desired_state and in-request state; worker: state; api report receipt: observations</text>
-<text class="s" x="30" y="415" text-anchor="start">Worker wake-up: NOTIFY after the commit and periodic checks. Subscription: periodic reads by the api</text>
+<text class="s" x="30" y="415" text-anchor="start">Worker wake-up: NOTIFY after the commit and periodic checks. Screen: query polling by the client</text>
 </svg>

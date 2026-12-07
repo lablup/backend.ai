@@ -13,11 +13,11 @@
 <rect class="acc" x="20" y="104" width="310" height="72" rx="10"/>
 <text class="t" x="175.0" y="126" text-anchor="middle">Primary</text>
 <text class="s" x="175.0" y="144" text-anchor="middle">Writes, authentication, single get</text>
-<text class="s" x="175.0" y="162" text-anchor="middle">Subscription reads, worker, LISTEN</text>
+<text class="s" x="175.0" y="162" text-anchor="middle">Worker, LISTEN</text>
 <path class="ac" d="M505.0 74 L505.0 104"/>
 <polygon class="ah" points="499.0,98 511.0,98 505.0,104"/>
 <rect class="box" x="350" y="104" width="310" height="72" rx="10"/>
 <text class="t" x="505.0" y="126" text-anchor="middle">Standby</text>
 <text class="s" x="505.0" y="144" text-anchor="middle">History, audit logs</text>
-<text class="s" x="505.0" y="162" text-anchor="middle">Statistics, export, public lists</text>
+<text class="s" x="505.0" y="162" text-anchor="middle">State polling, statistics, export</text>
 </svg>

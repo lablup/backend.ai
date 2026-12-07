@@ -100,7 +100,7 @@ main 의 kernel runner 가 하던 일 중 아래는 다른 컴포넌트가 맡�
 
 - node agent: 번들 mount, entrypoint 지정, 커널마다 요청 socket 이 컨테이너 생성에 추가됩니다.
 - Kubernetes: Pod 에 initContainer, emptyDir, kernel entrypoint 포트와 토큰이 추가됩니다.
-- WebUI: 앱 시작이 의도 기록 후 이벤트를 기다리는 흐름으로 바뀝니다.
+- WebUI: 앱 시작이 의도 기록 후 상태를 polling 으로 확인하는 흐름으로 바뀝니다.
 - CLI, SDK: 첫 릴리스에서 `session execute` 가 동작하지 않습니다.
 - 이미지: Python, ipykernel, `su-exec`, `useradd` 가 없어도 커널이 시작합니다.
 

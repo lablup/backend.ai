@@ -17,6 +17,7 @@ v2 는 GQL subscription 과 SSE 를 두지 않고, 화면은 client 가 기존 q
 |---|---|
 | 조회 주기(client 권장) | 전이 중(`desired_state` 가 있거나 `state` 가 전이 중)이면 1~2초, 안정되면 30초, 탭이 보이지 않으면 멈춤 |
 | 읽기 위치 | standby. 사용자 LSN 과 권한 LSN 을 모두 비교(`ReadStandby`, BEP-1094) |
+| 권한 | 일반 query 와 같은 gate 로 요청마다 확인함 |
 | 읽기 위치의 이유 | 자기 요청 직후 standby 가 재생하기 전이면 화면이 요청 전 값으로 되돌아가 보임 |
 | 짧은 전이 | 한 주기 안에 지나간 상태는 받지 못함. 전체 전이는 history 조회 |
 | legacy 대체 | `artifactStatusChanged`, `artifactImportProgressUpdated`, `replicaStatusChanged`, `schedulingEventsBySession`, `backgroundTaskEvents`, `deploymentStatusChanged` 와 백그라운드 작업 진행률 SSE 는 polling 으로 대신함 |

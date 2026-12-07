@@ -24,7 +24,7 @@ v2 api runs the reads that tolerate a delay on a standby, and users see their ow
 ## Non-goals
 
 - Wakeup and periodic check of the worker: BEP-1087 covers them.
-- Event delivery and subscription: BEP-1086 covers them.
+- State change reads (polling): BEP-1086 covers them.
 - Format and expiry of credentials: BEP-1093 covers them.
 - Failover setup of the primary, replication settings, backup: the install documents cover them.
 - Read after write for the states the worker changes: not covered.
@@ -41,10 +41,10 @@ An operation of the store declares its read location, and the default is the pri
 | Operation | Read location |
 |---|---|
 | Writes, reads inside a write, authentication, file token issue, app access | Primary |
-| Single get, `node`, `nodes`, subscription reads | Primary |
+| Single get, `node`, `nodes` | Primary |
 | Every query of the worker, LISTEN | Primary |
-| History, audit logs, login history | Standby |
-| Usage and period statistics, export, dashboard counts | Standby |
+| State polling reads | Standby, compares the user LSN and the permission LSN |
+| History, audit logs, login history, usage and period statistics, export, dashboard counts | Standby, compares only the permission LSN |
 | Public app config, image list of the session creation screen, model store list | Standby |
 | Other admin and scope lists | Primary at first, standby after read after write is implemented |
 
@@ -65,7 +65,8 @@ The WAL position (LSN) is recorded after a write commits and before the response
 |---|---|
 | Recorded value | Changed only when it is larger than the stored value |
 | Replay position of the standby | api reads it periodically on each server. An old value leads to a primary read |
-| Comparison | Standby only when both LSNs are replayed. Otherwise the delay and failure handling below applies |
+| Comparison | Standby only when both LSNs are replayed. A read that compares only the permission LSN uses the standby only when that LSN is replayed. Otherwise the delay and failure handling below applies |
+| Reads that compare only the permission LSN | They do not look at the user LSN. A user gets the result of an own write from the response, and the data of these reads may be late for a short time. State polling compares both LSNs. The permission decision runs in the standby transaction, so the permission LSN is always compared |
 | Excluded | The use time of a token and a session extension do not record the user LSN |
 
 Rejected: primary reads for 10 seconds after a write. An old value is read when the delay exceeds 10 seconds, and the primary is used even when the delay is short.
@@ -88,11 +89,11 @@ Rejected: the decision on the primary and the data on a standby. The decision an
 
 ![Handling of standby delay and failure](BEP-1094/failure.svg)
 
-The standby URL is an optional setting, and an install without one runs every operation on the primary. The delay is decided by whether the standby has replayed the LSN that api read from the primary one limit period ago.
+The standby URL is an optional setting, and an install without one runs every operation on the primary. The delay is decided by `pg_stat_replication.replay_lag` on the primary, and the account that reads it needs the `pg_monitor` role. Without the role the standby is not used and a warning is logged.
 
 | Situation | Ordinary read | Period statistics, export |
 |---|---|---|
-| Both LSNs are not replayed | Primary | Waits up to the limit (5 seconds), then answers an error |
+| The compared LSNs are not replayed | Primary | Waits up to the limit (5 seconds), then answers an error |
 | The delay exceeds the limit (5 seconds) | Primary | Answers an error |
 | The standby cannot be reached | Primary | Answers an error |
 | The standby cancels the query | One retry on the primary | Answers an error |
