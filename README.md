@@ -25,7 +25,7 @@ git config core.hooksPath scripts
 go build ./...
 ```
 
-[`scripts/README.md`](scripts/README.md#installing-the-git-hook) lists the other way to install the git hook.
+[`scripts/README.md`](scripts/README.md#installing-the-git-hooks) lists the other way to install the git hook.
 
 ### Local services
 

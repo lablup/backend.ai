@@ -74,6 +74,7 @@ Applies to every generated text: documents, code comments, BEPs, PR descriptions
 ### 1. Before writing
 
 - Write the Korean draft in the real file first, and after the review move the same file into English.
+- Do not push a state where only the Korean document changed. Review the Korean draft as a local file or a report, then move it into English, commit both and push. pre-push fails a branch with a one-sided pair.
 - Do not read the glossary in advance. After writing, the lint names the words it catches.
 
 ### 2. Document lint after writing
@@ -84,7 +85,7 @@ go run ./tools/doclint check --base origin/v2    # the lines the branch adds
 ```
 
 - Fix each line as the output `<file>:<line>: "<word>" -> "<word to write>": <reason>` says, and run it again.
-- The `build` job of `ci.yml` and pre-commit (`--staged`) run the same check.
+- The `build` job of `ci.yml`, pre-commit (`--staged`) and pre-push (`--base origin/v2`) run the same check.
 - A `review:` line is not a failure. The word has other valid meanings, so decide by context.
 - The criteria (line counts, BEP limits, frontmatter) are in `doclint.yaml`, the words to avoid in `glossary/registry/`. Add an entry there to reject a new word.
 - To check against another spec, pass `--spec <file>`. The file paths in it (`words.registry`, `rules`, `terms`) are relative to the spec file; the path patterns are matched against the path from `--root`.
