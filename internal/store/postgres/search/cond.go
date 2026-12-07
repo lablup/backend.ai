@@ -152,6 +152,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
+	case condNone, condAnd, condOr, condNot, condExists:
 	}
 	switch c.kind {
 	case condNone:

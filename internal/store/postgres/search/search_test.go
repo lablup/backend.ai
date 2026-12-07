@@ -62,6 +62,7 @@ func orderMap() search.OrderMap[orderField] {
 		byName:      search.Col(colName),
 		byRank:      search.Col(colRank),
 		byGroupName: search.Col(colGroupName),
+		byNote:      search.Col(colNote),
 	}
 }
 
@@ -448,11 +449,15 @@ func TestOrderIndexCheck(t *testing.T) {
 	t.Run("indexed orders pass", func(t *testing.T) {
 		m := orderMap()
 		delete(m, byGroupName) // a join order sorts the joined rows
+		delete(m, byNote)      // note has no index
 		searchtest.CheckOrderIndexes(t, pool, s, m)
 	})
 
 	t.Run("an order without an index fails", func(t *testing.T) {
-		m := search.OrderMap[orderField]{byName: search.Col(colName), byNote: search.Col(colNote)}
+		m := orderMap()
+		delete(m, byCreated)
+		delete(m, byRank)
+		delete(m, byGroupName)
 		rec := &recorder{TB: t}
 		searchtest.CheckOrderIndexes(rec, pool, s, m)
 		if len(rec.errors) != 2 {
