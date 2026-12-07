@@ -11,6 +11,7 @@ from typing import Any, Self
 from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
@@ -117,15 +118,15 @@ class CheckPresetsRequest(BaseRequestModel):
         default=None,
         description="Project name in the caller's domain to check resource limits against.",
     )
-    group_id: uuid.UUID | None = Field(
+    project_id: ProjectID | None = Field(
         default=None,
         description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
     )
 
     @model_validator(mode="after")
     def _check_exactly_one_project_ref(self) -> Self:
-        if (self.group is None) == (self.group_id is None):
-            raise ValueError("Give exactly one of group and group_id.")
+        if (self.group is None) == (self.project_id is None):
+            raise ValueError("Give exactly one of group and project_id.")
         return self
 
 

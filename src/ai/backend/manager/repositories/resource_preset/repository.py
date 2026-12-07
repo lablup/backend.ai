@@ -7,6 +7,7 @@ from uuid import UUID
 
 import trafaret as t
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
@@ -152,7 +153,7 @@ class ResourcePresetRepository:
         domain_name: str,
         resource_group: str | None = None,
         *,
-        group_id: UUID | None = None,
+        project_id: ProjectID | None = None,
         is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
@@ -168,7 +169,7 @@ class ResourcePresetRepository:
         db_data = await self._db_source.check_presets_data(
             user_id,
             group_name,
-            group_id,
+            project_id,
             domain_name,
             known_slot_types,
             resource_group,

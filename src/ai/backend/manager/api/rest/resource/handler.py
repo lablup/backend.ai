@@ -144,7 +144,7 @@ class ResourceHandler:
                 domain_name=ctx.user_domain,
                 user_id=ctx.user_uuid,
                 group=params.group,
-                group_id=params.group_id,
+                project_id=params.project_id,
                 resource_group=params.scaling_group,
                 is_superadmin=ctx.is_superadmin,
             )

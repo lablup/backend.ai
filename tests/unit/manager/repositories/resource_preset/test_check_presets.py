@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
@@ -1341,7 +1342,7 @@ class TestCheckPresetsOccupiedSlots:
         """A user of the other domain who is not a member of the project."""
         return await self._create_user(db_with_cleanup, foreign_domain, test_resource_policy_name)
 
-    async def test_superadmin_checks_a_group_id_in_another_domain_without_membership(
+    async def test_superadmin_checks_a_project_id_in_another_domain_without_membership(
         self,
         repository: ResourcePresetRepository,
         foreign_domain: DomainFixtureData,
@@ -1353,7 +1354,7 @@ class TestCheckPresetsOccupiedSlots:
         result = await repository.check_presets(
             user_id=foreign_user,
             group_name=None,
-            group_id=test_group_id,
+            project_id=ProjectID(test_group_id),
             domain_name=foreign_domain.domain_name,
             resource_group=test_scaling_group_name,
             is_superadmin=True,
@@ -1398,7 +1399,7 @@ class TestCheckPresetsOccupiedSlots:
         assert _qty(result.group_limits, "cpu") == Decimal("500")
         assert list(result.resource_groups) == [test_scaling_group_name]
 
-    async def test_user_cannot_check_a_group_id_without_membership(
+    async def test_user_cannot_check_a_project_id_without_membership(
         self,
         repository: ResourcePresetRepository,
         foreign_domain: DomainFixtureData,
@@ -1410,7 +1411,7 @@ class TestCheckPresetsOccupiedSlots:
             await repository.check_presets(
                 user_id=foreign_user,
                 group_name=None,
-                group_id=test_group_id,
+                project_id=ProjectID(test_group_id),
                 domain_name=foreign_domain.domain_name,
                 resource_group=test_scaling_group_name,
             )

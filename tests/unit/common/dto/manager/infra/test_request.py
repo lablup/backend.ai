@@ -9,6 +9,7 @@ import uuid
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.infra.request import (
     CheckPresetsRequest,
     DeleteConfigRequest,
@@ -153,19 +154,19 @@ class TestCheckPresetsRequest:
         req = CheckPresetsRequest(group="g1", scaling_group="sg1")
         assert req.scaling_group == "sg1"
 
-    def test_with_group_id(self) -> None:
-        gid = uuid.uuid4()
-        req = CheckPresetsRequest(group_id=gid)
+    def test_with_project_id(self) -> None:
+        gid = ProjectID(uuid.uuid4())
+        req = CheckPresetsRequest(project_id=gid)
         assert req.group is None
-        assert req.group_id == gid
+        assert req.project_id == gid
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
             CheckPresetsRequest()
 
-    def test_group_and_group_id_together_raise(self) -> None:
+    def test_group_and_project_id_together_raise(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CheckPresetsRequest(group="my-group", group_id=uuid.uuid4())
+            CheckPresetsRequest(group="my-group", project_id=ProjectID(uuid.uuid4()))
 
 
 class TestUsagePerMonthRequest:

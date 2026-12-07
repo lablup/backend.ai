@@ -266,7 +266,7 @@ class ResourcePresetDBSource:
         self,
         user_id: UUID,
         group_name: str | None,
-        group_id: UUID | None,
+        project_id: ProjectID | None,
         domain_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
@@ -277,22 +277,20 @@ class ResourcePresetDBSource:
         Fetch all data needed for checking presets from database.
         This includes resource limits, occupancy, and preset allocatability.
 
-        A `group_name` is looked up in `domain_name`. A `group_id` may be in any domain,
+        A `group_name` is looked up in `domain_name`. A `project_id` may be in any domain,
         and the project's domain replaces `domain_name` for the limits and occupancy.
         """
-        project_id: ProjectID | None = None
-        if group_id is not None:
+        if project_id is not None:
             # Read before `read_ops` takes its connection, so one request holds one at a time.
             async with self._db.begin_readonly_session() as conn:
                 project_domain = await conn.scalar(
-                    sa.select(groups.c.domain_name).where(groups.c.id == group_id)
+                    sa.select(groups.c.domain_name).where(groups.c.id == project_id)
                 )
             if project_domain is None:
-                raise ProjectNotFound(f"Project not found (id: {group_id})")
-            project_id = ProjectID(group_id)
+                raise ProjectNotFound(f"Project not found (id: {project_id})")
             domain_name = project_domain
         elif group_name is None:
-            raise InvalidAPIParameters("Give exactly one of group and group_id.")
+            raise InvalidAPIParameters("Give exactly one of group and project_id.")
         async with self._v2_ops.read_ops() as r:
             domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
             if domain_id is None:

@@ -50370,33 +50370,14 @@
             "title": "Scaling Group"
           },
           "group": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Project name in the caller's domain",
-            "title": "Group"
-          },
-          "group_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Added in 26.10.0. Project ID, in any domain.",
-            "title": "Group Id"
+            "description": "User group name",
+            "title": "Group",
+            "type": "string"
           }
         },
+        "required": [
+          "group"
+        ],
         "title": "CheckPresetsRequest",
         "type": "object"
       },

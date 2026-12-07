@@ -380,7 +380,7 @@ class TestResourcePresetServiceCompatibility:
             targets=[PublicResourcePresetTarget()],
             domain_name="default",
             group="default",
-            group_id=None,
+            project_id=None,
             user_id=uuid.uuid4(),
             resource_group=None,
         )
@@ -676,7 +676,7 @@ class TestResourcePresetServiceCompatibility:
             targets=[PublicResourcePresetTarget()],
             domain_name="default",
             group="default",
-            group_id=None,
+            project_id=None,
             user_id=uuid.uuid4(),
             resource_group=None,
         )
