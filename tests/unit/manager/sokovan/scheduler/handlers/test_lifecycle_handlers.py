@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.check_precondition import (
     CheckPreconditionLifecycleHandler,
 )
@@ -614,11 +616,26 @@ class TestCheckPreconditionLifecycleHandler:
 # =============================================================================
 
 
+@dataclass(frozen=True)
+class _StartErrorCase:
+    start_error: BaseException
+    expected_error_code: str | None
+
+
+@dataclass(frozen=True)
+class _StartFailingOnOneSession:
+    sessions: list[SessionWithKernels]
+    failed_session_id: SessionId
+    started_session_ids: list[SessionId]
+    start_error: BaseException
+    expected_error_code: str | None
+
+
 class TestStartSessionsLifecycleHandler:
     """Tests for StartSessionsLifecycleHandler.
 
-    Verifies the handler correctly starts sessions via launcher
-    and marks all sessions as successful.
+    Verifies the handler starts sessions via launcher, reports the sessions
+    that started as successes and the ones that did not as failures.
     """
 
     @pytest.fixture
@@ -632,6 +649,59 @@ class TestStartSessionsLifecycleHandler:
             launcher=mock_launcher,
             repository=mock_repository,
         )
+
+    @pytest.fixture
+    def start_failing_on_one_session(
+        self,
+        request: pytest.FixtureRequest,
+        mock_launcher: AsyncMock,
+        mock_repository: AsyncMock,
+        prepared_sessions_multiple: list[SessionWithKernels],
+        sessions_for_start_factory: Callable[..., SessionsForStartWithImages],
+    ) -> _StartFailingOnOneSession:
+        case: _StartErrorCase = request.param
+        failed_session, *started_sessions = prepared_sessions_multiple
+        failed_session_id = failed_session.session_info.identity.id
+        mock_repository.search_sessions_with_kernels_and_user.return_value = (
+            sessions_for_start_factory(prepared_sessions_multiple)
+        )
+        mock_launcher.start_sessions_for_handler.return_value = {
+            failed_session_id: case.start_error
+        }
+        return _StartFailingOnOneSession(
+            sessions=prepared_sessions_multiple,
+            failed_session_id=failed_session_id,
+            started_session_ids=[s.session_info.identity.id for s in started_sessions],
+            start_error=case.start_error,
+            expected_error_code=case.expected_error_code,
+        )
+
+    @pytest.mark.parametrize(
+        "start_failing_on_one_session",
+        [
+            _StartErrorCase(
+                start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
+                expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
+            ),
+            _StartErrorCase(start_error=TimeoutError(), expected_error_code=None),
+        ],
+        indirect=True,
+        ids=lambda case: type(case.start_error).__name__,
+    )
+    async def test_a_session_that_did_not_start_is_reported_as_a_failure(
+        self,
+        handler: StartSessionsLifecycleHandler,
+        start_failing_on_one_session: _StartFailingOnOneSession,
+    ) -> None:
+        situation = start_failing_on_one_session
+
+        result = await handler.execute(ResourceGroupID(uuid.uuid4()), situation.sessions)
+
+        assert [s.session_id for s in result.successes] == situation.started_session_ids
+        (failure,) = result.failures
+        assert failure.session_id == situation.failed_session_id
+        assert failure.message == str(situation.start_error)
+        assert failure.error_code == situation.expected_error_code
 
     async def test_all_sessions_started_successfully(
         self,

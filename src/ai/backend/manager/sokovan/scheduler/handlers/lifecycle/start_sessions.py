@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, override
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
+from ai.backend.common.exception import BackendAIError
 from ai.backend.common.types import AccessKey
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.kernel.types import KernelStatus
@@ -144,22 +145,38 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
 
         # Start kernels on agents via Launcher
         # Note: RecorderContext is handled inside Launcher
-        await self._launcher.start_sessions_for_handler(
+        start_errors_by_session = await self._launcher.start_sessions_for_handler(
             sessions_data.sessions,
             sessions_data.image_configs,
         )
 
-        # Mark all sessions as success for status transition
         for session in sessions:
             session_info = session.session_info
-            result.successes.append(
-                SessionTransitionInfo(
-                    session_id=session_info.identity.id,
-                    from_status=session_info.lifecycle.status,
-                    reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,
-                    creation_id=session_info.identity.creation_id,
-                    access_key=AccessKey(session_info.metadata.access_key),
+            start_error = start_errors_by_session.get(session_info.identity.id)
+            if start_error is None:
+                result.successes.append(
+                    SessionTransitionInfo(
+                        session_id=session_info.identity.id,
+                        from_status=session_info.lifecycle.status,
+                        reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,
+                        creation_id=session_info.identity.creation_id,
+                        access_key=AccessKey(session_info.metadata.access_key),
+                    )
                 )
-            )
+            else:
+                result.failures.append(
+                    SessionTransitionInfo(
+                        session_id=session_info.identity.id,
+                        from_status=session_info.lifecycle.status,
+                        message=str(start_error),
+                        error_code=(
+                            str(start_error.error_code())
+                            if isinstance(start_error, BackendAIError)
+                            else None
+                        ),
+                        creation_id=session_info.identity.creation_id,
+                        access_key=AccessKey(session_info.metadata.access_key),
+                    )
+                )
 
         return result
