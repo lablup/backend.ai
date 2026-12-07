@@ -5,6 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.types import AccessKey
 from ai.backend.manager.models.domain.row import domains
@@ -228,7 +229,7 @@ async def query_userinfo(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        session_domain=project_domain,
+        session_domain=DomainName(project_domain),
     )
 
 
@@ -377,5 +378,5 @@ async def query_userinfo_from_session(
         group_id=group_id,
         resource_policy=resource_policy,
         owner_role=actual_owner_role,
-        session_domain=owner_domain,
+        session_domain=DomainName(owner_domain),
     )
