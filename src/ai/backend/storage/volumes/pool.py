@@ -21,7 +21,7 @@ from ai.backend.storage.watcher import WatcherClient
 from .abc import AbstractVolume
 from .noop import init_noop_volume
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _parse_volume_id(volume_name: StorageVolumeName) -> VolumeID | None:

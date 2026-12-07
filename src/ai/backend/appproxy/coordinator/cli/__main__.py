@@ -79,7 +79,7 @@ async def _generate() -> dict[str, Any]:
     from ai.backend.appproxy.coordinator.server import global_subapp_pkgs
 
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -223,25 +223,25 @@ def dbshell(
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.dependencies:cli")
-def dependencies() -> click.Group:  # type: ignore[empty-body]
+def dependencies() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for dependency verification and validation."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.health:cli")
-def health() -> click.Group:  # type: ignore[empty-body]
+def health() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for health checking."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.dbschema:cli")
-def schema() -> click.Group:  # type: ignore[empty-body]
+def schema() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for managing the database schema."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.config:cli")
-def config() -> click.Group:  # type: ignore[empty-body]
+def config() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Configuration management commands."""
     ...
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -30,7 +30,7 @@ class AgentClientPoolDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentClientPoolInput) -> AsyncIterator[AgentClientPool]:
+    async def provide(self, setup_input: AgentClientPoolInput) -> AsyncGenerator[AgentClientPool]:
         """Initialize and provide an agent client pool.
 
         Args:

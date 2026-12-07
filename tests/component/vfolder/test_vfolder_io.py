@@ -55,9 +55,9 @@ def _configure_storage_mock(storage_manager: StorageSessionManager) -> AsyncMock
     Returns the mock client so tests can further configure it.
     """
     mock_client = AsyncMock()
-    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # type: ignore[attr-defined]
-    storage_manager.get_manager_facing_client.return_value = mock_client  # type: ignore[attr-defined]
-    storage_manager.get_client_api_url.return_value = yarl.URL("http://storage-proxy:8080")  # type: ignore[attr-defined]
+    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # ty: ignore[missing-attribute]
+    storage_manager.get_manager_facing_client.return_value = mock_client  # ty: ignore[missing-attribute]
+    storage_manager.get_client_api_url.return_value = yarl.URL("http://storage-proxy:8080")  # ty: ignore[missing-attribute]
 
     # Default return values for all storage proxy client methods
     mock_client.upload_file.return_value = {
@@ -102,17 +102,20 @@ async def no_upload_permission_vfolder(
     host_perms = VFolderHostPermissionMap({"local": restricted})
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(domains)
+            sa
+            .update(domains)
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == "default")
             .values(allowed_vfolder_hosts=host_perms)
         )
@@ -135,17 +138,20 @@ async def no_download_permission_vfolder(
     host_perms = VFolderHostPermissionMap({"local": restricted})
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(domains)
+            sa
+            .update(domains)
             .where(domains.c.name == domain_fixture.domain_name)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == resource_policy_fixture)
             .values(allowed_vfolder_hosts=host_perms)
         )
         await conn.execute(
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .where(keypair_resource_policies.c.name == "default")
             .values(allowed_vfolder_hosts=host_perms)
         )

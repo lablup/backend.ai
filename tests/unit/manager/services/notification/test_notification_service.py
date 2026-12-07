@@ -57,8 +57,8 @@ class TestNotificationService:
         mock_session = MagicMock()
         mock_session.post = MagicMock(return_value=mock_response)
 
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
     @pytest.fixture
@@ -460,8 +460,8 @@ class TestNotificationService:
         mock_session.post = MagicMock(return_value=mock_response)
 
         # Mock the client pool to return our mock session
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
         action = ValidateChannelAction(
@@ -514,7 +514,7 @@ class TestNotificationService:
         # Mock the template environment to return a template that renders correctly
         mock_template = MagicMock()
         mock_template.render = MagicMock(return_value="Session sess-123 started by test_user")
-        notification_service._notification_center._template_env.from_string = MagicMock(  # type: ignore[method-assign]
+        notification_service._notification_center._template_env.from_string = MagicMock(
             return_value=mock_template
         )
 
@@ -528,8 +528,8 @@ class TestNotificationService:
         mock_session.post = MagicMock(return_value=mock_response)
 
         # Mock the client pool to return our mock session
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
         action = ValidateRuleAction(
@@ -581,7 +581,7 @@ class TestNotificationService:
         mock_repository.get_rule_by_id = AsyncMock(return_value=invalid_rule)
 
         # Mock _template_env to raise TemplateError
-        notification_service._notification_center._template_env.from_string = MagicMock(  # type: ignore[method-assign]
+        notification_service._notification_center._template_env.from_string = MagicMock(
             side_effect=jinja2.TemplateError("Template syntax error")
         )
 

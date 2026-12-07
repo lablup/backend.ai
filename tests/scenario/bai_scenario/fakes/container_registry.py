@@ -6,7 +6,7 @@ nothing can be handed in. This swaps that session for one answering with the tag
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Self
@@ -95,14 +95,14 @@ def _replies_for(served: ServedTag) -> dict[str, _Reply]:
 
 
 @contextmanager
-def serving(registry: ContainerRegistryData, served: ServedTag) -> Iterator[None]:
+def serving(registry: ContainerRegistryData, served: ServedTag) -> Generator[None]:
     """Answer the registry's requests with ``served``; any other tag is a 404."""
     session = _RegistrySession(_replies_for(served))
 
     @asynccontextmanager
     async def prepare_client_session(
         _registry: BaseContainerRegistry,
-    ) -> AsyncIterator[tuple[yarl.URL, _RegistrySession]]:
+    ) -> AsyncGenerator[tuple[yarl.URL, _RegistrySession]]:
         yield yarl.URL(registry.url), session
 
     with patch.object(BaseContainerRegistry, "prepare_client_session", prepare_client_session):

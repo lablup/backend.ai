@@ -48,9 +48,11 @@ The deletion flow:
 ```python
 from ai.backend.manager.services.project_resource_policy.service import ProjectResourcePolicyService
 from ai.backend.manager.services.project_resource_policy.actions.create_project_resource_policy import (
-    CreateProjectResourcePolicyAction
+    CreateProjectResourcePolicyAction,
 )
-from ai.backend.manager.repositories.project_resource_policy.creators import ProjectResourcePolicyCreatorSpec
+from ai.backend.manager.repositories.project_resource_policy.creators import (
+    ProjectResourcePolicyCreatorSpec,
+)
 
 # Create action
 action = CreateProjectResourcePolicyAction(
@@ -59,7 +61,7 @@ action = CreateProjectResourcePolicyAction(
         max_vfolder_count=50,
         max_quota_scope_size=10737418240,  # 10GB
         max_vfolder_size=None,  # deprecated
-        max_network_count=10
+        max_network_count=10,
     )
 )
 
@@ -72,7 +74,7 @@ result = await service.create_project_resource_policy(action)
 ```python
 from ai.backend.manager.services.project_resource_policy.actions.modify_project_resource_policy import (
     ModifyProjectResourcePolicyAction,
-    ProjectResourcePolicyModifier
+    ProjectResourcePolicyModifier,
 )
 from ai.backend.manager.types import OptionalState
 
@@ -82,7 +84,7 @@ action = ModifyProjectResourcePolicyAction(
     modifier=ProjectResourcePolicyModifier(
         max_vfolder_count=OptionalState.update(100),
         # Other fields remain unchanged
-    )
+    ),
 )
 
 result = await service.modify_project_resource_policy(action)
@@ -92,7 +94,7 @@ result = await service.modify_project_resource_policy(action)
 
 ```python
 from ai.backend.manager.services.project_resource_policy.actions.purge_project_resource_policy import (
-    PurgeProjectResourcePolicyAction
+    PurgeProjectResourcePolicyAction,
 )
 
 action = PurgeProjectResourcePolicyAction(name="development-policy")

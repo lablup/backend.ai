@@ -106,8 +106,8 @@ class TestSchedulingEventsSubscription:
 
         readable_session.side_effect = read
         info = _info(readable_session)
-        info.context.event_hub.register_event_propagator.side_effect = (
-            lambda *args, **kwargs: order.append("register")
+        info.context.event_hub.register_event_propagator.side_effect = lambda *args, **kwargs: (
+            order.append("register")
         )
         monkeypatch.setattr(scheduler_gql, "AsyncBypassPropagator", lambda: _Propagator([]))
 

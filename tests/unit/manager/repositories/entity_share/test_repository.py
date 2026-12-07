@@ -259,9 +259,8 @@ async def _cap(
     async with database.begin_readonly_session() as session:
         rows = (
             await session.execute(
-                sa.select(
-                    EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id
-                )
+                sa
+                .select(EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id)
                 .join(
                     VirtualEntityRow,
                     VirtualEntityRow.id == EntityMembershipRow.virtual_entity_id,
@@ -293,7 +292,8 @@ async def _belong(database: ExtendedAsyncSAEngine) -> None:
     await _share(database, Permission.NONE)
     async with database.begin_session() as sess:
         await sess.execute(
-            sa.update(EntityMembershipRow)
+            sa
+            .update(EntityMembershipRow)
             .values(capped=False)
             .where(EntityMembershipRow.capped.is_(True))
         )
@@ -455,7 +455,8 @@ class TestCreate:
             joined: list[UUID] = list(
                 (
                     await session.execute(
-                        sa.select(member.entity_id)
+                        sa
+                        .select(member.entity_id)
                         .join(
                             EntityMembershipRow,
                             EntityMembershipRow.member_entity_id == member.id,

@@ -48,7 +48,7 @@ class ServiceDefinition:
     env: Mapping[str, str] = attrs.Factory(dict)
     allowed_envs: list[str] = attrs.Factory(list)
     allowed_arguments: list[str] = attrs.Factory(list)
-    default_arguments: Mapping[str, None | str | list[str]] = attrs.Factory(dict)
+    default_arguments: Mapping[str, str | list[str] | None] = attrs.Factory(dict)
 
 
 class ServiceOptions(TypedDict, total=False):

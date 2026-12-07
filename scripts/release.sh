@@ -67,10 +67,10 @@ else
     done < <(git diff --name-only -z -- 'src/*.py')
     if [ ${#FROZEN[@]} -gt 0 ]; then
         # ruff from the `lint` group of pyproject.toml, in the venv scripts/pre-commit.sh uses
-        uv venv --quiet --allow-existing dist/lint-venv
-        uv pip install --quiet --python dist/lint-venv --group pyproject.toml:lint
-        dist/lint-venv/bin/ruff check --fix --exit-zero --quiet --force-exclude "${FROZEN[@]}"
-        dist/lint-venv/bin/ruff format --quiet --force-exclude "${FROZEN[@]}"
+        uv venv --quiet --allow-existing dist/devtools-venv
+        uv pip install --quiet --python dist/devtools-venv --group pyproject.toml:lint
+        dist/devtools-venv/bin/ruff check --fix --exit-zero --quiet --force-exclude "${FROZEN[@]}"
+        dist/devtools-venv/bin/ruff format --quiet --force-exclude "${FROZEN[@]}"
     fi
 fi
 

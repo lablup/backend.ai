@@ -11,7 +11,7 @@ from ai.backend.common.resilience.policy import Policy
 from ai.backend.common.resilience.resilience import get_current_operation
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 P = ParamSpec("P")
 R = TypeVar("R")

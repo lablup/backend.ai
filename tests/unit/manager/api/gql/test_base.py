@@ -148,7 +148,7 @@ class TestStringMatchSpec:
         """Test that StringMatchSpec is frozen (immutable)."""
         spec = StringMatchSpec(value="test", case_insensitive=False, negated=False)
         with pytest.raises(AttributeError):
-            spec.value = "other"  # type: ignore[misc]
+            spec.value = "other"  # ty: ignore[invalid-assignment]
 
 
 class TestStringFilter:

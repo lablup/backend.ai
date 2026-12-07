@@ -115,7 +115,7 @@ class ConnectionConstructor(Protocol):
     ) -> Connection: ...
 
 
-class AsyncNodeField(NodeField):  # type: ignore[misc]
+class AsyncNodeField(NodeField):
     def wrap_resolve(self, parent_resolver: Callable[..., Any]) -> functools.partial[Any]:
         return functools.partial(self.node_type.node_resolver, get_type(self.field_type))
 
@@ -126,7 +126,7 @@ def _resolve_global_id(global_id: str) -> tuple[str, str]:
     return type_, id_
 
 
-class AsyncNode(Node):  # type: ignore[misc]
+class AsyncNode(Node):
     """
     This GraphQL Relay Node extension is for running asynchronous resolvers and fine-grained handling of global id.
     Refer to: https://github.com/graphql-python/graphene/blob/master/graphene/relay/node.py
@@ -183,7 +183,7 @@ class AsyncNode(Node):  # type: ignore[misc]
         raise Exception(f'ObjectType "{_type}" does not implement `get_node` method.')
 
 
-class Connection(graphene.ObjectType):  # type: ignore[misc]
+class Connection(graphene.ObjectType):
     """
     This GraphQL Relay Connection has been implemented to have additional fields, such as `count`.
     Refer to: https://github.com/graphql-python/graphene/blob/master/graphene/relay/connection.py
@@ -282,7 +282,7 @@ Resolver = (
 )
 
 
-class AsyncListConnectionField(IterableConnectionField):  # type: ignore[misc]
+class AsyncListConnectionField(IterableConnectionField):
     """
     This GraphQL Relay Connection field extension is for getting paginated list data from asynchronous resolvers.
     The resolver function of graphene.relay.Connection is implemented
@@ -403,7 +403,7 @@ def _from_str(value: str) -> ResolvedGlobalID:
     return type_, id_
 
 
-class GlobalIDField(graphene.Scalar):  # type: ignore[misc]
+class GlobalIDField(graphene.Scalar):
     class Meta:
         description = (
             "Added in 24.09.0. Global ID of GQL relay spec. "

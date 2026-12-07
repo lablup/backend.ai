@@ -69,7 +69,7 @@ from ai.backend.manager.services.resource_group.actions.update_fair_share_spec i
 )
 from ai.backend.manager.types import TriState
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 WSPROXY_V1_VERSION = "v1"
 

@@ -78,7 +78,8 @@ class UserUpserter(EntityUpserter[UserRow, UserData]):
         return {
             "uuid": self.id,
             "domain_id": self.domain_id,
-            "domain_name": sa.select(DomainRow.name)
+            "domain_name": sa
+            .select(DomainRow.name)
             .where(DomainRow.id == self.domain_id)
             .scalar_subquery(),
             "password": self.password,
@@ -101,7 +102,8 @@ class UserUpserter(EntityUpserter[UserRow, UserData]):
             "status": self.status,
             "status_info": self.status_info,
             "role": self.role,
-            "resource_policy": sa.select(UserResourcePolicyRow.name)
+            "resource_policy": sa
+            .select(UserResourcePolicyRow.name)
             .where(UserResourcePolicyRow.uuid == self.resource_policy_id)
             .scalar_subquery(),
             "allowed_client_ip": self.allowed_client_ip,

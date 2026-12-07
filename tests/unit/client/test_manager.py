@@ -44,7 +44,7 @@ def test_freeze(mocker: MockerFixture) -> None:
     mocker.patch("ai.backend.client.func.manager.Request", return_value=mock_req_obj)
 
     with Session() as session:
-        session.Manager.freeze()  # type: ignore[unused-coroutine]
+        session.Manager.freeze()  # ty: ignore[unused-awaitable]
         mock_req_obj.fetch.assert_called_once_with()
 
 
@@ -54,7 +54,7 @@ def test_freeze_opt_force_kill(mocker: MockerFixture) -> None:
     mocker.patch("ai.backend.client.func.manager.Request", return_value=mock_req_obj)
 
     with Session() as session:
-        session.Manager.freeze(force_kill=True)  # type: ignore[unused-coroutine]
+        session.Manager.freeze(force_kill=True)  # ty: ignore[unused-awaitable]
         mock_req_obj.fetch.assert_called_once_with()
 
 
@@ -64,5 +64,5 @@ def test_unfreeze(mocker: MockerFixture) -> None:
     mocker.patch("ai.backend.client.func.manager.Request", return_value=mock_req_obj)
 
     with Session() as session:
-        session.Manager.unfreeze()  # type: ignore[unused-coroutine]
+        session.Manager.unfreeze()  # ty: ignore[unused-awaitable]
         mock_req_obj.fetch.assert_called_once_with()

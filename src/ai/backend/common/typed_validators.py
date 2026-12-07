@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import ipaddress
 import os
 import pwd
@@ -46,7 +46,7 @@ from .defs import (
 )
 from .meta import BackendAIConfigMeta, ConfigExample
 
-type TVariousDelta = datetime.timedelta | relativedelta
+type TVariousDelta = dt.timedelta | relativedelta
 
 
 class _TimeDurationPydanticAnnotation:
@@ -60,7 +60,7 @@ class _TimeDurationPydanticAnnotation:
         if not isinstance(value, (int, float, str)):
             raise ValueError("value must be a number or string")
         if isinstance(value, (int, float)):
-            return datetime.timedelta(seconds=value)
+            return dt.timedelta(seconds=value)
         if len(value) == 0:
             raise ValueError("value must not be empty")
 
@@ -70,7 +70,7 @@ class _TimeDurationPydanticAnnotation:
                 t = float(value)
                 if not cls.allow_negative and t < 0:
                     raise ValueError("value must be positive")
-                return datetime.timedelta(seconds=t)
+                return dt.timedelta(seconds=t)
             if value[-2:].isalpha():
                 t = int(value[:-2])
                 if not cls.allow_negative and t < 0:
@@ -88,15 +88,15 @@ class _TimeDurationPydanticAnnotation:
                     raise ValueError("value must be positive")
                 match value[-1]:
                     case "w":
-                        return datetime.timedelta(weeks=t)
+                        return dt.timedelta(weeks=t)
                     case "d":
-                        return datetime.timedelta(days=t)
+                        return dt.timedelta(days=t)
                     case "h":
-                        return datetime.timedelta(hours=t)
+                        return dt.timedelta(hours=t)
                     case "m":
-                        return datetime.timedelta(minutes=t)
+                        return dt.timedelta(minutes=t)
                     case "s":
-                        return datetime.timedelta(seconds=t)
+                        return dt.timedelta(seconds=t)
                     case _:
                         raise ValueError("value is not a known time duration")
         except ValueError as e:
@@ -105,7 +105,7 @@ class _TimeDurationPydanticAnnotation:
     @classmethod
     def time_duration_serializer(cls, value: TVariousDelta) -> float | str:
         match value:
-            case datetime.timedelta():
+            case dt.timedelta():
                 return value.total_seconds()
             case relativedelta():
                 # just like the deserializer, serializing relativedelta is only supported when year or month (not both) is supplied
@@ -144,7 +144,7 @@ class _TimeDurationPydanticAnnotation:
             python_schema=core_schema.union_schema([
                 # check if it's an instance first before doing any further work
                 core_schema.union_schema([
-                    core_schema.is_instance_schema(datetime.timedelta),
+                    core_schema.is_instance_schema(dt.timedelta),
                     core_schema.is_instance_schema(relativedelta),
                 ]),
                 schema,
@@ -360,12 +360,7 @@ def _parse_to_tzinfo(value: Any) -> tzinfo:
 TimeZone = Annotated[
     tzinfo,
     PlainValidator(_parse_to_tzinfo),
-    WithJsonSchema(
-        core_schema.json_or_python_schema(
-            json_schema=core_schema.str_schema(),
-            python_schema=core_schema.str_schema(),
-        ),
-    ),
+    WithJsonSchema({"type": "string"}),
 ]
 
 

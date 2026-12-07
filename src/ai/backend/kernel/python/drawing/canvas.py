@@ -120,7 +120,7 @@ class Canvas:
         self.fgcolor = fgcolor
 
     def update(self) -> None:
-        builtins._sorna_emit(  # type: ignore[attr-defined]
+        builtins._sorna_emit(  # ty: ignore[missing-attribute]
             MediaRecord(
                 "application/x-sorna-drawing",
                 encode_commands(self._cmd_history),

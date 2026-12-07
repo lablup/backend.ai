@@ -30,7 +30,7 @@ from ai.backend.manager.data.session.types import SessionStatus
 from .defs import DEFAULT_METRIC_RANGE_VECTOR_TIMEWINDOW
 from .pglock import PgAdvisoryLock
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _max_cpu_count = os.cpu_count()
 _file_perm = Path(__file__).stat()
@@ -72,7 +72,8 @@ This email is sent from Backend.AI SMTP Reporter.
 """
 
 manager_local_config_iv = (
-    t.Dict({
+    t
+    .Dict({
         t.Key("db"): t.Dict({
             t.Key("type", default="postgresql"): t.Enum("postgresql"),
             t.Key("addr"): tx.HostPortPair,

@@ -121,9 +121,8 @@ async def _rows(
     async with database.begin_readonly_session() as sess:
         rows = (
             await sess.execute(
-                sa.select(
-                    PermissionRow.permission, PermissionRow.all_fields, PermissionFieldRow.path
-                )
+                sa
+                .select(PermissionRow.permission, PermissionRow.all_fields, PermissionFieldRow.path)
                 .select_from(PermissionRow)
                 .outerjoin(PermissionFieldRow, PermissionFieldRow.permission_id == PermissionRow.id)
                 .where(PermissionRow.role_id == role_id)

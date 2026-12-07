@@ -524,7 +524,7 @@ class TestGQLMetricMiddlewareLeafTypeBypass:
         metric_observer: MagicMock,
         span_exporter: InMemorySpanExporter,
     ) -> None:
-        resolve_info.return_type = GraphQLNonNull(GraphQLString)
+        resolve_info.return_type = GraphQLNonNull(GraphQLString)  # ty: ignore[invalid-argument-type]
 
         def sync_resolver(root: Any, info: Any, **kwargs: Any) -> str:
             return "nonnull_scalar"

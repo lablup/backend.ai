@@ -247,7 +247,7 @@ class StorageVolumeGQL(PydanticNodeMixin[StorageVolumeNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -278,7 +278,7 @@ class StorageVolumeEdgeGQL(Edge[StorageVolumeGQL]):
 class StorageVolumeConnectionGQL(Connection[StorageVolumeGQL]):
     # Restated so the schema's edge type is the described one above rather than the
     # one Strawberry would generate from the generic, which carries no version.
-    edges: list[StorageVolumeEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[StorageVolumeEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(description="Total number of storage volumes matching the query.")

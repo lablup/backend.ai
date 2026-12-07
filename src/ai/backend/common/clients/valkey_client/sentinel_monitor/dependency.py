@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -25,7 +25,7 @@ class SentinelMonitorDependency(
     @override
     async def provide(
         self, setup_input: Sequence[ValkeyTarget]
-    ) -> AsyncIterator[SentinelMonitorSet]:
+    ) -> AsyncGenerator[SentinelMonitorSet]:
         monitors = SentinelMonitorSet(setup_input)
         await monitors.start()
         try:

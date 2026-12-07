@@ -21,7 +21,7 @@ from ai.backend.logging.structured import StructuredLogger
 from .config import TOTPConfig
 from .utils import TokenParser
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class TOTPHook(HookPlugin):
@@ -41,7 +41,7 @@ class TOTPHook(HookPlugin):
 
     @override
     def get_handlers(self) -> Sequence[tuple[str, HookHandler]]:
-        return [
+        return [  # ty: ignore[invalid-explicit-return]
             ("POST_AUTHORIZE", self.validate_otp),
         ]
 

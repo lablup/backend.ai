@@ -1,6 +1,6 @@
 import enum
 from abc import abstractmethod
-from collections.abc import Iterator, Mapping, MutableMapping
+from collections.abc import Generator, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TypeVar, final, override
@@ -107,7 +107,7 @@ class BaseTestContext[T]:
     @classmethod
     @final
     @contextmanager
-    def with_current(cls, value: T) -> Iterator[None]:
+    def with_current(cls, value: T) -> Generator[None]:
         """Set the current value in the context"""
         if cls._ctxvar is None:
             raise RuntimeError("Don't use BaseTestContext directly, subclass it instead")

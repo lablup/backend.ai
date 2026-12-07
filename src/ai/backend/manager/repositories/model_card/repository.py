@@ -18,7 +18,7 @@ from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 
 from .db_source.db_source import ModelCardDBSource
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ModelCardRepository:

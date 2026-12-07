@@ -45,7 +45,7 @@ def toml_set(filepath: str, key: str, value: str) -> None:
         # Create a new TOML document
         keytree = key.split(".")
         doc = tomlkit.document()
-        current_table = doc
+        current_table = cast(Any, doc)
         while True:
             k = keytree.pop(0)
             if len(keytree) > 0:
@@ -62,7 +62,7 @@ def toml_set(filepath: str, key: str, value: str) -> None:
         doc = tomlkit.load(file)
         keytree = key.split(".")
         keytree_traversed = keytree[:-1]
-        current_table = doc
+        current_table = cast(Any, doc)
         k = ""
         try:
             while True:

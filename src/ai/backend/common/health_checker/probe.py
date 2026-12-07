@@ -18,7 +18,7 @@ from .abc import ServiceHealthChecker
 from .exceptions import HealthCheckerAlreadyRegistered
 from .types import AllServicesHealth, ProbeKind, ServiceGroup, ServiceHealth
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

@@ -37,7 +37,7 @@
 
 ## Data migration verification
 
-Static analysis (lint, mypy) cannot catch SQL-level errors in data migrations. When a migration goes beyond DDL to perform
+Static analysis (lint, ty) cannot catch SQL-level errors in data migrations. When a migration goes beyond DDL to perform
 value casting/conversion, cross-table joins in backfill queries, or conditional backfill logic, you **must** verify it
 against a local DB before committing.
 

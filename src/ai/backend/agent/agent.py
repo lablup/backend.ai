@@ -301,7 +301,7 @@ from .utils import SECRET_MASK, generate_local_instance_id, get_arch_name
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _sentinel = Sentinel.TOKEN
 
@@ -834,18 +834,18 @@ def _observe_stat_task(
                 pass
             except OSError as e:
                 if e.errno == errno.EMFILE:
-                    log.warning("stat task skipped by fd exhaustion", task_name=func.__name__)
+                    log.warning("stat task skipped by fd exhaustion", task_name=func.__name__)  # ty: ignore[missing-attribute]
                     stat_task_observer.observe_stat_task_failure(
                         agent_id=self.id, stat_scope=stat_scope, exception=e
                     )
                     return
-                log.exception("stat task failed", task_name=func.__name__)
+                log.exception("stat task failed", task_name=func.__name__)  # ty: ignore[missing-attribute]
                 await self.produce_error_event()
                 stat_task_observer.observe_stat_task_failure(
                     agent_id=self.id, stat_scope=stat_scope, exception=e
                 )
             except Exception as e:
-                log.exception("stat task failed", task_name=func.__name__)
+                log.exception("stat task failed", task_name=func.__name__)  # ty: ignore[missing-attribute]
                 await self.produce_error_event()
                 stat_task_observer.observe_stat_task_failure(
                     agent_id=self.id, stat_scope=stat_scope, exception=e
@@ -861,7 +861,7 @@ def _observe_stat_task(
                     elapsed=time.perf_counter() - start,
                 )
 
-        return wrapper  # type: ignore[return-value]
+        return wrapper
 
     return decorator
 
@@ -1712,7 +1712,7 @@ class AbstractAgent[
         ) -> None:
             log.error("lifecycle task failed", exc_info=exc_obj)
 
-        async with aiotools.PersistentTaskGroup(
+        async with aiotools.PersistentTaskGroup(  # ty: ignore[deprecated]
             exception_handler=lifecycle_task_exception_handler,
         ) as tg:
             while True:
@@ -2165,7 +2165,7 @@ class AbstractAgent[
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         """
         Push the given image to the given registry.

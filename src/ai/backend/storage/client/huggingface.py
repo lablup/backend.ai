@@ -35,7 +35,7 @@ from ai.backend.common.events.event_types.artifact.anycast import (
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.storage.errors import HuggingFaceAPIError
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -422,7 +422,7 @@ class HuggingFaceScanner:
                                 download_url=self._client.get_download_url(model, file.path),
                             )
                         case _:
-                            continue  # type: ignore[unreachable]
+                            continue
                     file_infos.append(file_obj)
 
                 except Exception:

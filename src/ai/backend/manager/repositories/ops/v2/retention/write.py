@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any, cast
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy.engine import CursorResult
 
 from ai.backend.common.data.entity.types import EntityType, RuntimeEntityID

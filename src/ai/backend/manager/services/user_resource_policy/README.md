@@ -56,7 +56,9 @@ When a policy is no longer needed:
 from ai.backend.manager.services.user_resource_policy.actions.create_user_resource_policy import (
     CreateUserResourcePolicyAction,
 )
-from ai.backend.manager.repositories.user_resource_policy.creators import UserResourcePolicyCreatorSpec
+from ai.backend.manager.repositories.user_resource_policy.creators import (
+    UserResourcePolicyCreatorSpec,
+)
 
 # Create a new policy with specific limits
 creator = UserResourcePolicyCreatorSpec(

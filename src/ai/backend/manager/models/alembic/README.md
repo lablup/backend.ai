@@ -115,9 +115,7 @@ if "ix_my_table_col" not in indexes:
 
 ```python
 conn = op.get_bind()
-result = conn.exec_driver_sql(
-    "SELECT 1 FROM pg_type WHERE typname = 'myenum'"
-)
+result = conn.exec_driver_sql("SELECT 1 FROM pg_type WHERE typname = 'myenum'")
 if result.fetchone() is None:
     # Create the enum type
     my_enum = sa.Enum("A", "B", name="myenum")

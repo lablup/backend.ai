@@ -1,6 +1,6 @@
 import asyncio
 import textwrap
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import override
 from uuid import UUID
@@ -80,7 +80,7 @@ class SessionTemplateTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         client_session = ClientSessionContext.current()
         # TODO: Inject session type from contextvar
         template = self._build_json_template(session_type="interactive")
@@ -146,7 +146,7 @@ class BatchSessionFromTemplateTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         client_session = ClientSessionContext.current()
@@ -225,7 +225,7 @@ class InteractiveSessionFromTemplateTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         client_session = ClientSessionContext.current()

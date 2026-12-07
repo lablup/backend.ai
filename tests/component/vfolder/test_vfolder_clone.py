@@ -144,8 +144,8 @@ def _configure_clone_storage_mock(storage_manager: StorageSessionManager) -> Asy
     Returns the mock client for further configuration if needed.
     """
     mock_client = AsyncMock()
-    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # type: ignore[attr-defined]
-    storage_manager.get_manager_facing_client.return_value = mock_client  # type: ignore[attr-defined]
+    storage_manager.get_proxy_and_volume.return_value = ("local", "volume1")  # ty: ignore[missing-attribute]
+    storage_manager.get_manager_facing_client.return_value = mock_client  # ty: ignore[missing-attribute]
 
     clone_response = MagicMock()
     clone_response.bgtask_id = TaskID(uuid.uuid4())
@@ -175,7 +175,8 @@ async def _fetch_scope_graph(
         ).scalar_one()
         own_nodes = (
             await conn.execute(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(scopes)
                 .where(
                     scopes.c.entity_type == VFolderEntityType(),
@@ -186,7 +187,8 @@ async def _fetch_scope_graph(
         members = VirtualEntityRow.__table__.alias("member_virtual_entity")
         owner_memberships = (
             await conn.execute(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(
                     memberships.join(scopes, scopes.c.id == memberships.c.virtual_entity_id).join(
                         members, members.c.id == memberships.c.member_entity_id
@@ -236,24 +238,28 @@ async def user_policy_capped_at_1(
     """Set user max_vfolder_count=1 and project max_vfolder_count=100."""
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(UserResourcePolicyRow.__table__)
+            sa
+            .update(UserResourcePolicyRow.__table__)
             .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=1)
         )
         await conn.execute(
-            sa.update(ProjectResourcePolicyRow.__table__)
+            sa
+            .update(ProjectResourcePolicyRow.__table__)
             .where(ProjectResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=100)
         )
     yield
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(UserResourcePolicyRow.__table__)
+            sa
+            .update(UserResourcePolicyRow.__table__)
             .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=0)
         )
         await conn.execute(
-            sa.update(ProjectResourcePolicyRow.__table__)
+            sa
+            .update(ProjectResourcePolicyRow.__table__)
             .where(ProjectResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=0)
         )
@@ -267,19 +273,22 @@ async def user_policy_unlimited_project_capped_at_1(
     """Set user max_vfolder_count=0 (unlimited) and project max_vfolder_count=1."""
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(UserResourcePolicyRow.__table__)
+            sa
+            .update(UserResourcePolicyRow.__table__)
             .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=0)
         )
         await conn.execute(
-            sa.update(ProjectResourcePolicyRow.__table__)
+            sa
+            .update(ProjectResourcePolicyRow.__table__)
             .where(ProjectResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=1)
         )
     yield
     async with db_engine.begin() as conn:
         await conn.execute(
-            sa.update(ProjectResourcePolicyRow.__table__)
+            sa
+            .update(ProjectResourcePolicyRow.__table__)
             .where(ProjectResourcePolicyRow.__table__.c.name == resource_policy_fixture)
             .values(max_vfolder_count=0)
         )

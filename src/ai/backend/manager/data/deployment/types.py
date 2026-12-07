@@ -756,15 +756,13 @@ def _merge_mounts(
         )
     return MountMetadata(
         model_vfolder_id=upper.model_vfolder_id,
-        model_definition_path=upper.model_definition_path
-        if upper.model_definition_path
-        else lower.model_definition_path,
+        model_definition_path=upper.model_definition_path or lower.model_definition_path,
         model_mount_destination=upper.model_mount_destination,
         extra_mounts=list(upper.extra_mounts),
         model_mount_perm=upper.model_mount_perm
         if upper.model_mount_perm is not None
         else lower.model_mount_perm,
-        vfolder_subpath=upper.vfolder_subpath if upper.vfolder_subpath else lower.vfolder_subpath,
+        vfolder_subpath=upper.vfolder_subpath or lower.vfolder_subpath,
     )
 
 

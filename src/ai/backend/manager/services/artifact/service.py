@@ -104,7 +104,7 @@ from ai.backend.manager.services.artifact.actions.upsert_multi import (
     UpsertArtifactsActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ArtifactService:

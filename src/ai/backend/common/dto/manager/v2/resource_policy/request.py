@@ -122,49 +122,49 @@ class CreateKeypairResourcePolicyInput(BaseRequestModel):
 class UpdateKeypairResourcePolicyInput(BaseRequestModel):
     """Input for updating a keypair resource policy. All fields optional for partial update."""
 
-    default_for_unspecified: DefaultForUnspecified | None | Unset = Field(
+    default_for_unspecified: DefaultForUnspecified | Unset | None = Field(
         default=UNSET,
         description="Updated default resource allocation. Omit to leave unchanged.",
     )
-    total_resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    total_resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET,
         description="Updated resource slot limits. Omit to leave unchanged.",
     )
-    max_session_lifetime: int | None | Unset = Field(
+    max_session_lifetime: int | Unset | None = Field(
         default=UNSET,
         description="Updated maximum session lifetime in seconds. Omit to leave unchanged.",
     )
-    max_concurrent_sessions: int | None | Unset = Field(
+    max_concurrent_sessions: int | Unset | None = Field(
         default=UNSET,
         description="Updated maximum concurrent sessions. Omit to leave unchanged.",
     )
-    max_pending_session_count: int | None | Unset = Field(
+    max_pending_session_count: int | Unset | None = Field(
         default=UNSET,
         description="Updated max pending sessions. Omit to leave unchanged; null clears.",
     )
-    max_priority: int | None | Unset = Field(
+    max_priority: int | Unset | None = Field(
         default=UNSET,
         description="Updated max priority. Omit to leave unchanged; null clears.",
     )
-    max_pending_session_resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    max_pending_session_resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET,
         description=(
             "Updated max pending session resource slots. Omit to leave unchanged; null clears."
         ),
     )
-    max_concurrent_sftp_sessions: int | None | Unset = Field(
+    max_concurrent_sftp_sessions: int | Unset | None = Field(
         default=UNSET,
         description="Updated max concurrent SFTP sessions. Omit to leave unchanged.",
     )
-    max_containers_per_session: int | None | Unset = Field(
+    max_containers_per_session: int | Unset | None = Field(
         default=UNSET,
         description="Updated max containers per session. Omit to leave unchanged.",
     )
-    idle_timeout: int | None | Unset = Field(
+    idle_timeout: int | Unset | None = Field(
         default=UNSET,
         description="Updated idle timeout in seconds. Omit to leave unchanged.",
     )
-    allowed_vfolder_hosts: list[VFolderHostPermissionEntryInput] | None | Unset = Field(
+    allowed_vfolder_hosts: list[VFolderHostPermissionEntryInput] | Unset | None = Field(
         default=UNSET,
         description="Updated vfolder host permissions. Omit to leave unchanged.",
     )
@@ -240,11 +240,11 @@ class CreateUserResourcePolicyInput(BaseRequestModel):
 class UpdateUserResourcePolicyInput(BaseRequestModel):
     """Input for updating a user resource policy. All fields optional for partial update."""
 
-    max_vfolder_count: int | None | Unset = Field(
+    max_vfolder_count: int | Unset | None = Field(
         default=UNSET,
         description="Updated max vfolder count. Omit to leave unchanged.",
     )
-    max_concurrent_logins: int | None | Unset = Field(
+    max_concurrent_logins: int | Unset | None = Field(
         default=UNSET,
         ge=1,
         description=(
@@ -253,15 +253,15 @@ class UpdateUserResourcePolicyInput(BaseRequestModel):
             " Distinct from keypair_resource_policies.max_concurrent_sessions which caps compute sessions."
         ),
     )
-    max_quota_scope_size: BinarySizeInput | None | Unset = Field(
+    max_quota_scope_size: BinarySizeInput | Unset | None = Field(
         default=UNSET,
         description="Updated max quota scope size. Omit to leave unchanged.",
     )
-    max_session_count_per_model_session: int | None | Unset = Field(
+    max_session_count_per_model_session: int | Unset | None = Field(
         default=UNSET,
         description="Updated max sessions per model session. Omit to leave unchanged.",
     )
-    max_customized_image_count: int | None | Unset = Field(
+    max_customized_image_count: int | Unset | None = Field(
         default=UNSET,
         description="Updated max customized image count. Omit to leave unchanged.",
     )
@@ -325,15 +325,15 @@ class CreateProjectResourcePolicyInput(BaseRequestModel):
 class UpdateProjectResourcePolicyInput(BaseRequestModel):
     """Input for updating a project resource policy. All fields optional for partial update."""
 
-    max_vfolder_count: int | None | Unset = Field(
+    max_vfolder_count: int | Unset | None = Field(
         default=UNSET,
         description="Updated max vfolder count. Omit to leave unchanged.",
     )
-    max_quota_scope_size: BinarySizeInput | None | Unset = Field(
+    max_quota_scope_size: BinarySizeInput | Unset | None = Field(
         default=UNSET,
         description="Updated max quota scope size. Omit to leave unchanged.",
     )
-    max_network_count: int | None | Unset = Field(
+    max_network_count: int | Unset | None = Field(
         default=UNSET,
         description="Updated max network count. Omit to leave unchanged.",
     )

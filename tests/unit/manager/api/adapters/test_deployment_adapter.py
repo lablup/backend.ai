@@ -481,6 +481,7 @@ class TestFieldBatchLoads:
         node, none = nodes
         assert node is not None and node.id == policy.id
         assert none is None
+        assert processors.deployment.bulk_get_deployment_policies.run.await_args is not None
         action = processors.deployment.bulk_get_deployment_policies.run.await_args.args[0]
         assert list(action.owner_ids()) == [deployment_id, DeploymentID(without_policy)]
 

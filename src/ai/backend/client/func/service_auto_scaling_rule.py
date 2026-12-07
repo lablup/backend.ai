@@ -153,8 +153,8 @@ class ServiceAutoScalingRule(BaseFunction):
         comparator: AutoScalingMetricComparator | Undefined = undefined,
         step_size: int | Undefined = undefined,
         cooldown_seconds: int | Undefined = undefined,
-        min_replicas: int | None | Undefined = undefined,
-        max_replicas: int | None | Undefined = undefined,
+        min_replicas: int | Undefined | None = undefined,
+        max_replicas: int | Undefined | None = undefined,
     ) -> Self:
         q = textwrap.dedent(
             """

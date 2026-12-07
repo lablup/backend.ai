@@ -1990,7 +1990,8 @@ class TestDeploymentRevisionOperations:
         async with db_with_cleanup.begin_session() as db_sess:
             # Current revision now lives on the primary replica group.
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id == test_endpoint_id)
                 .values(current_revision_id=first_revision.id)
             )
@@ -2127,7 +2128,8 @@ class TestDeploymentRevisionOperations:
         async with db_with_cleanup.begin_session() as db_sess:
             # The endpoint's primary group is live and still requesting replicas.
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id == test_endpoint_id)
                 .values(
                     lifecycle=ReplicaGroupLifecycle.ROLLING,
@@ -2162,7 +2164,8 @@ class TestDeploymentRevisionOperations:
                 )
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(sub_step=DeploymentLifecycleSubStep.DEPLOYING_PROVISIONING)
             )
@@ -3641,7 +3644,8 @@ class TestDeploymentRepositoryDuplicateName:
         # Mark the first endpoint as destroyed
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == first_result.id)
                 .values(lifecycle_stage=EndpointLifecycle.DESTROYED)
             )
@@ -3685,7 +3689,8 @@ class TestDeploymentRepositoryDuplicateName:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             session_group = (
                 await db_sess.execute(
-                    sa.select(SessionGroupRow)
+                    sa
+                    .select(SessionGroupRow)
                     .join(
                         ReplicaGroupRow,
                         ReplicaGroupRow.session_group_id == SessionGroupRow.id,

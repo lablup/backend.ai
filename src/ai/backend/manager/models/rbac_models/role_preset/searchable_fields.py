@@ -43,7 +43,8 @@ __all__ = ("RolePresetSearchableFields",)
 
 _SCOPE_TYPE_OR_GLOBAL_ENTITY_NAME = sa.type_coerce(
     sa.func.coalesce(
-        sa.select(GlobalEntityRow.name)
+        sa
+        .select(GlobalEntityRow.name)
         .where(
             RolePresetRow.scope_type == GlobalEntityType(),
             GlobalEntityRow.id == RolePresetRow.scope_id,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -66,7 +66,7 @@ class RepositoriesDependency(DomainDependency[RepositoriesInput, Repositories]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: RepositoriesInput) -> AsyncIterator[Repositories]:
+    async def provide(self, setup_input: RepositoriesInput) -> AsyncGenerator[Repositories]:
         """Initialize and provide Repositories.
 
         Args:

@@ -40,7 +40,7 @@ def vfolder_types() -> None:
     with Session() as session:
         try:
             ret = session.Resource.get_vfolder_types()
-            for t in ret:
+            for t in ret:  # ty: ignore[not-iterable]
                 print(t)
         except Exception as e:
             print_error(e)
@@ -56,7 +56,7 @@ def container_registries() -> None:
     with Session() as session:
         try:
             ret = session.Resource.get_container_registries()
-            for t in ret:
+            for t in ret:  # ty: ignore[not-iterable]
                 print(t)
         except Exception as e:
             print_error(e)
@@ -95,7 +95,7 @@ def usage_per_month(month: str, groups: Sequence[str]) -> None:
 
     with Session() as session:
         ret = session.Resource.usage_per_month(month, list(groups))
-        for item in ret:
+        for item in ret:  # ty: ignore[not-iterable]
             print("Group:", item["g_name"] + " (" + item["g_id"] + ")")
             print("  Domain:", item["domain_name"])
             print(
@@ -153,7 +153,7 @@ def usage_per_period(group: str, start_date: str, end_date: str) -> None:
 
     with Session() as session:
         items = session.Resource.usage_per_period(group, start_date, end_date)
-        for item in items:
+        for item in items:  # ty: ignore[not-iterable]
             print("Project:", item["project_name"] + " (" + item["project_id"] + ")")
             print("  Domain:", item["domain_name"])
             print(

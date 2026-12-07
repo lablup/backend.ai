@@ -31,7 +31,7 @@ class LibraryError(RuntimeError):
 def _load_library(name: str) -> ctypes.CDLL | None:
     try:
         if platform.system() == "Windows":
-            return ctypes.windll.LoadLibrary(name)  # type: ignore[attr-defined]
+            return ctypes.windll.LoadLibrary(name)
         return ctypes.cdll.LoadLibrary(name)
     except OSError:
         pass

@@ -20,7 +20,7 @@ from ai.backend.storage.errors import (
 if TYPE_CHECKING:
     from ai.backend.storage.volumes.abc import AbstractVolume
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VolumeDownloadStreamReader(StreamReader):

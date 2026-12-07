@@ -126,9 +126,9 @@ class ScratchProvisioner(Provisioner[ScratchSpec, ScratchResult]):
         if exit_code < 0:
             raise CalledProcessError(
                 exit_code,
-                proc.args,  # type: ignore[attr-defined]
-                output=proc.stdout,  # type: ignore[arg-type]
-                stderr=proc.stderr,  # type: ignore[arg-type]
+                proc.args,  # ty: ignore[missing-attribute]
+                output=proc.stdout,  # ty: ignore[invalid-argument-type]
+                stderr=proc.stderr,  # ty: ignore[invalid-argument-type]
             )
 
     def _create_sparse_file(self, name: str, size: int) -> None:
@@ -293,9 +293,9 @@ class ScratchProvisioner(Provisioner[ScratchSpec, ScratchResult]):
         if exit_code < 0:
             raise CalledProcessError(
                 exit_code,
-                proc.args,  # type: ignore[attr-defined]
-                output=proc.stdout,  # type: ignore[arg-type]
-                stderr=proc.stderr,  # type: ignore[arg-type]
+                proc.args,  # ty: ignore[missing-attribute]
+                output=proc.stdout,  # ty: ignore[invalid-argument-type]
+                stderr=proc.stderr,  # ty: ignore[invalid-argument-type]
             )
 
     async def _destroy_loop_filesystem(self, resource: ScratchResult) -> None:

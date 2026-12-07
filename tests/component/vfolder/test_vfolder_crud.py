@@ -230,7 +230,8 @@ class TestVFolderCreateErrors:
         # Temporarily cap the user resource policy at 1 vfolder
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(UserResourcePolicyRow.__table__)
+                sa
+                .update(UserResourcePolicyRow.__table__)
                 .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
                 .values(max_vfolder_count=1)
             )
@@ -250,7 +251,8 @@ class TestVFolderCreateErrors:
             # Always restore the policy to unlimited
             async with db_engine.begin() as conn:
                 await conn.execute(
-                    sa.update(UserResourcePolicyRow.__table__)
+                    sa
+                    .update(UserResourcePolicyRow.__table__)
                     .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
                     .values(max_vfolder_count=0)
                 )

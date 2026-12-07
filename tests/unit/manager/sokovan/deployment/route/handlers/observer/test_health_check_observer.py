@@ -99,7 +99,7 @@ class TestRouteHealthObserverCounting:
             statuses={route.route_id: None},
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         result = await observer.observe([route])
 
@@ -124,7 +124,7 @@ class TestRouteHealthObserverCounting:
             statuses=statuses,
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=False)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=False)
 
         await observer.observe([route])
 
@@ -147,7 +147,7 @@ class TestRouteHealthObserverCounting:
             statuses=statuses,
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         await observer.observe([route])
 
@@ -170,7 +170,7 @@ class TestRouteHealthObserverThrottle:
             statuses=statuses,
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         result = await observer.observe([route])
 
@@ -182,7 +182,7 @@ class TestRouteHealthObserverThrottle:
         route = _make_route(ModelHealthCheck(enable=True, interval=10.0))
         valkey = _make_valkey(probe_targets={}, statuses={route.route_id: None})
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         result = await observer.observe([route])
 
@@ -197,7 +197,7 @@ class TestRouteHealthObserverThrottle:
             statuses={route.route_id: None},
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         result = await observer.observe([route])
 
@@ -222,7 +222,7 @@ class TestRouteHealthObserverProbePolicy:
             statuses={route.route_id: None},
         )
         observer = _observer(valkey)
-        observer._http_health_check = AsyncMock(return_value=True)  # type: ignore[method-assign]
+        observer._http_health_check = AsyncMock(return_value=True)
 
         await observer.observe([route])
 

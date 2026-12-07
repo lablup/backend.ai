@@ -23,7 +23,7 @@ from .config import TOTPConfig
 from .exception import AuthorizationFailed, ExpiredToken, InvalidToken
 from .utils import InvalidTokenError, TokenExpired, TokenParser
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @auth_required
@@ -34,7 +34,8 @@ async def initialize_otp_activation(request: web.Request) -> web.Response:
     email = request["user"]["email"]
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -47,7 +48,8 @@ async def initialize_otp_activation(request: web.Request) -> web.Response:
     new_totp_key = pyotp.random_base32()
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": False,
                 "totp_key": new_totp_key,
@@ -78,7 +80,8 @@ async def finalize_otp_activation(request: web.Request, params: Any) -> web.Resp
 
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -95,7 +98,8 @@ async def finalize_otp_activation(request: web.Request, params: Any) -> web.Resp
 
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": True,
             })
@@ -118,7 +122,8 @@ async def deactivate_totp(request: web.Request) -> web.Response:
 
     async with db.begin_readonly() as conn:
         query = (
-            sa.select(users.c.totp_activated, users.c.totp_key)
+            sa
+            .select(users.c.totp_activated, users.c.totp_key)
             .select_from(users)
             .where(users.c.email == email)
         )
@@ -131,7 +136,8 @@ async def deactivate_totp(request: web.Request) -> web.Response:
 
     async with db.begin() as conn:
         update_query = (
-            sa.update(users)
+            sa
+            .update(users)
             .values({
                 "totp_activated": False,
                 "totp_key": "",
@@ -257,8 +263,8 @@ class TOTPWebapp(WebappPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_plugin_config: Mapping[str, Any]) -> None:
-        self.plugin_config = new_plugin_config
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
+        self.plugin_config = plugin_config
         self._plugin_config = TOTPConfig(**self.plugin_config)
         self._token_parser.set_secret(self._plugin_config.token_secret)
         self._token_parser.set_lifetime(self._plugin_config.token_lifetime)

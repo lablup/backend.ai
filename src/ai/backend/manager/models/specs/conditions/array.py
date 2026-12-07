@@ -22,7 +22,7 @@ class ArrayConditions[V]:
     _element_type: sa.types.TypeEngine[V]
 
     def __init__(self, column: FilterColumn, element_type: sa.types.TypeEngine[V]) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
         self._element_type = element_type
 
     def contains(self, value: V) -> QueryCondition:

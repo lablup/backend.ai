@@ -95,7 +95,7 @@ class SweepSessionsLifecycleHandler(SessionLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         sessions: Sequence[SessionWithKernels],
     ) -> SessionExecutionResult:
         """Sweep stale sessions including those with pending timeout.

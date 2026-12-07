@@ -24,7 +24,7 @@ from ai.backend.manager.repositories.auth.repository import AuthRepository
 
 from .utils import deserialize_stoken
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 plugin_config_checker = t.Dict({
     t.Key("auth_token_name", default="sToken"): t.Null | t.String,
@@ -57,7 +57,7 @@ class KeypairAuthHookPlugin(HookPlugin):
 
     @override
     def get_handlers(self) -> Sequence[tuple[str, HookHandler]]:
-        return [
+        return [  # ty: ignore[invalid-explicit-return]
             ("AUTHORIZE", self.authorize),
         ]
 

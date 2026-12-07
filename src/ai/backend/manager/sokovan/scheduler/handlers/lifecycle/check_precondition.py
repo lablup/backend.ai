@@ -123,7 +123,7 @@ class CheckPreconditionLifecycleHandler(SessionLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         sessions: Sequence[SessionWithKernels],
     ) -> SessionExecutionResult:
         """Trigger image pulling for SCHEDULED sessions.

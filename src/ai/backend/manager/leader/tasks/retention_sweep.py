@@ -23,7 +23,7 @@ from ai.backend.manager.data.retention.types import RetentionPurgeResult
 from ai.backend.manager.repositories.project.repository import ProjectRepository
 from ai.backend.manager.repositories.retention.repository import RetentionRepository
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RetentionSweepTask(PeriodicTask):

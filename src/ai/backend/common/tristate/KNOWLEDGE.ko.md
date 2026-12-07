@@ -14,16 +14,14 @@
 
 | 도구 | `str \| None \| MISSING` |
 |---|---|
-| mypy 1.18.2 (현재) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
-| mypy 2.3.1 (최신 release) | 같은 실패 |
-| mypy master (2.4.0+dev) | 통과 |
+| mypy 1.18.2 (`Unset` 을 추가할 때의 CI checker) | `error: Variable "pydantic_core.MISSING" is not valid as a type` |
+| mypy 2.3.1 | 같은 실패 |
+| ty 1.2.0 (현재 CI) | 통과. `value is MISSING` 이 좁혀진다 |
 | pyright 1.1.411 | `enableExperimentalFeatures` 로 통과 |
-
-mypy 는 PEP 661 지원을 병합했지만(`python/mypy#21647`, 2026-08-07) 아직 출시하지 않았다.
 
 그래서 `Unset` 은 정확한 `MISSING` type 대신 값이 속한 실제 class 인 `typing_extensions.Sentinel` 을 참조한다. `isinstance(MISSING, Sentinel)` 이 성립하므로 annotation 은 필요한 것보다 넓지만 거짓이 되지는 않는다. runtime 값은 `MISSING` 으로 남으므로 serialization 동작은 모두 유지된다.
 
-pyright 는 이렇게 넓힌 annotation 을 거부한다. `MISSING` 을 자체 singleton type 으로 다루기 때문이다. `pants check` 는 mypy 만 실행하므로 CI 는 영향을 받지 않는다.
+pyright 는 이렇게 넓힌 annotation 을 거부한다. `MISSING` 을 자체 singleton type 으로 다루기 때문이다. ty 는 받아들인다.
 
 ## `and_optional` / `and_tri` 앞에 명시적 generic 을 두는 이유
 
@@ -39,10 +37,11 @@ error: Type "MISSING" is not assignable to declared type "OptionsReq | Unset | N
 |---|---|---|
 | mypy, 추론 | `OptionalState[OptionsReq]` | `OptionsReq` |
 | mypy, 명시 | `OptionalState[OptionsReq]` | `OptionsReq` |
+| ty, 추론 | `OptionalState[Unknown]` | `Unknown` |
 | pyright, 추론 | `OptionalState[Unknown]` | `Unknown` |
 | pyright, 명시 | `OptionalState[OptionsReq]` | `OptionsReq` |
 
-명시적 generic 은 추론 대신 선언으로 `TVal` 을 고정해 `Unknown` 을 거치지 않는다. 목표는 CI 가 아니라 편집기의 completion 과 검사다.
+명시적 generic 은 추론 대신 선언으로 `TVal` 을 고정해 `Unknown` 을 거치지 않는다. ty 도 pyright 처럼 `Unknown` 으로 추론하므로, CI 가 lambda 본문을 검사하려면 명시적 generic 이 필요하다.
 
 `Unset` 이 `MISSING` 이 되면 이 규칙은 사라진다.
 
@@ -58,18 +57,18 @@ nullable column 하나를 전체로 차지하는 중첩 model 은 분해하지 �
 
 ## `isinstance` 를 사용하는 이유
 
-mypy 는 identity 비교를 `None`, enum member, `Literal` 에 대해서만 좁힌다. `value is UNSET` 은 좁히지 않으므로 `from_unset` 본문의 `cls.update(value)` 는 `TVal | Sentinel` 을 받는다.
+`Unset` 은 `Sentinel` 이고 `value is UNSET` 은 `Sentinel` 을 좁히지 않으므로, `from_unset` 본문의 `cls.update(value)` 는 `TVal | Sentinel` 을 받는다.
 
-## mypy 가 PEP 661 지원을 출시한 뒤
+## `MISSING` 으로 전환
 
-변경되는 곳은 두 곳이다. DTO field 78개와 adapter 는 그대로다.
+ty 가 PEP 661 을 지원하므로 CI 는 더 이상 전환의 걸림돌이 아니다. 변경되는 곳은 두 곳이다. DTO field 78개와 adapter 는 그대로다.
 
 | 위치 | 변경 |
 |---|---|
 | `unset.py` | `Unset: TypeAlias = Sentinel` → `TypeAlias = MISSING` |
 | `manager/types.py` 의 `from_unset` 본문 두 곳 | `isinstance(value, Unset)` → `value is UNSET` |
 
-`Unset` 은 단순 assignment 가 아니라 `TypeAlias` 로 선언해야 한다. PEP 661 을 지원해도 mypy 는 type 위치의 alias 변수에 `Variable ... is not valid as a type` 을 보고한다.
+`Unset` 은 단순 assignment 가 아니라 `TypeAlias` 로 선언해야 한다.
 
 ## 관련 위치
 

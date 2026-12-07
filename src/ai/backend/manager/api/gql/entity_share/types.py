@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, override
+from typing import TYPE_CHECKING, Annotated, Any, override
 from uuid import UUID
 
 import strawberry
@@ -207,7 +207,7 @@ class EntityShareGQL(PydanticNodeMixin[NodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -232,12 +232,12 @@ class EntityShareEdge(Edge[EntityShareGQL]):
 class EntityShareConnection(Connection[EntityShareGQL]):
     # Restated so the schema's edge type is the described one above rather than the
     # one Strawberry would generate from the generic, which carries no version.
-    edges: list[EntityShareEdge] = gql_field(  # type: ignore[assignment]
+    edges: list[EntityShareEdge] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int
 
-    def __init__(self, *args, count: int, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.count = count
 

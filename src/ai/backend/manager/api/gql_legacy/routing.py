@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 __all__ = ("Routing", "RoutingList")
 
 
-class Routing(graphene.ObjectType):  # type: ignore[misc]
+class Routing(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -115,7 +115,8 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
         user_uuid: uuid.UUID | None = None,
     ) -> Sequence[Routing]:
         query = (
-            sa.select(RoutingRow)
+            sa
+            .select(RoutingRow)
             .limit(limit)
             .offset(offset)
             .order_by(sa.desc(RoutingRow.created_at))
@@ -183,7 +184,7 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
         raise DeprecatedAPI(extra_msg="Routing live_stat is no longer supported.")
 
 
-class RoutingList(graphene.ObjectType):  # type: ignore[misc]
+class RoutingList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -23,7 +23,7 @@ class EtcdProvider(DependencyProvider[ServerConfig, TraefikEtcd | None]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ServerConfig) -> AsyncIterator[TraefikEtcd | None]:
+    async def provide(self, setup_input: ServerConfig) -> AsyncGenerator[TraefikEtcd | None]:
         """Create and provide Traefik etcd connection if enabled."""
         if setup_input.proxy_coordinator.enable_traefik:
             traefik_config = setup_input.proxy_coordinator.traefik

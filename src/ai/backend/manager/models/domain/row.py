@@ -43,7 +43,7 @@ from ai.backend.manager.models.rbac.base import (
 )
 from ai.backend.manager.models.rbac.context import ClientContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 __all__: Sequence[str] = ("DomainRow",)

@@ -74,7 +74,7 @@ __all__ = (
     "StatModes",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Valkey expiration (TTL) of stored utilization values is derived from the configured
 # collection interval by this multiplier, so the TTL scales when the interval changes.
@@ -473,10 +473,7 @@ class StatContext:
         if sys.platform == "darwin":
             return
 
-        # mypy evaluates sys.platform at type-check time, so:
-        # - On macOS: code after return appears unreachable (needs type: ignore[unreachable])
-        # - On Linux: type: ignore is unused (needs type: ignore[unused-ignore])
-        if container_id is None:  # type: ignore[unreachable,unused-ignore]
+        if container_id is None:
             log.debug("process metrics removal skipped, no container", kernel_id=kernel_id)
             return
 
@@ -919,10 +916,7 @@ class StatContext:
         if sys.platform == "darwin":
             return
 
-        # mypy evaluates sys.platform at type-check time, so:
-        # - On macOS: code after return appears unreachable (needs type: ignore[unreachable])
-        # - On Linux: type: ignore is unused (needs type: ignore[unused-ignore])
-        kernel_id_map: dict[ContainerId, KernelId] = {}  # type: ignore[unreachable,unused-ignore]
+        kernel_id_map: dict[ContainerId, KernelId] = {}
         for kid, info in self.agent.kernel_registry.items():
             try:
                 cid = info["container_id"]

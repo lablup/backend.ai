@@ -744,7 +744,8 @@ async def _set_project_folder_allowance(
 ) -> None:
     async with db.begin_session() as session:
         await session.execute(
-            sa.update(ProjectResourcePolicyRow)
+            sa
+            .update(ProjectResourcePolicyRow)
             .where(ProjectResourcePolicyRow.name == policy_name)
             .values(max_vfolder_count=allowance)
         )
@@ -1197,7 +1198,8 @@ class TestVfolderRepositoryAllowedVfolderHosts:
     ) -> uuid.UUID:
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(DomainRow)
+                sa
+                .update(DomainRow)
                 .where(DomainRow.name == test_domain.domain_name)
                 .values(allowed_vfolder_hosts={"nfs": ["create-vfolder"]})
             )

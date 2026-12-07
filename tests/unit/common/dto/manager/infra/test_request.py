@@ -55,7 +55,7 @@ class TestGetConfigRequest:
 
     def test_missing_key_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            GetConfigRequest()  # type: ignore[call-arg]
+            GetConfigRequest()  # ty: ignore[missing-argument]
 
     def test_serialization_roundtrip(self) -> None:
         req = GetConfigRequest(key="a/b", prefix=True)
@@ -76,7 +76,7 @@ class TestSetConfigRequest:
 
     def test_missing_key_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            SetConfigRequest(value="val")  # type: ignore[call-arg]
+            SetConfigRequest(value="val")  # ty: ignore[missing-argument]
 
 
 class TestDeleteConfigRequest:
@@ -113,7 +113,7 @@ class TestListScalingGroupsRequest:
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ListScalingGroupsRequest()  # type: ignore[call-arg]
+            ListScalingGroupsRequest()  # ty: ignore[missing-argument]
 
 
 class TestGetWSProxyVersionRequest:
@@ -155,7 +155,7 @@ class TestCheckPresetsRequest:
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CheckPresetsRequest()  # type: ignore[call-arg]
+            CheckPresetsRequest()  # ty: ignore[missing-argument]
 
 
 class TestUsagePerMonthRequest:
@@ -170,7 +170,7 @@ class TestUsagePerMonthRequest:
 
     def test_missing_group_ids_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            UsagePerMonthRequest(month="202006")  # type: ignore[call-arg]
+            UsagePerMonthRequest(month="202006")  # ty: ignore[missing-argument]
 
     def test_invalid_month_pattern(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
@@ -227,7 +227,7 @@ class TestWatcherAgentRequest:
 
     def test_missing_agent_id_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            WatcherAgentRequest()  # type: ignore[call-arg]
+            WatcherAgentRequest()  # ty: ignore[missing-argument]
 
     def test_serialization_roundtrip(self) -> None:
         req = WatcherAgentRequest(agent_id="i-agent003")

@@ -3,7 +3,7 @@
 Validate ANN (flake8-annotations) linter rule compliance.
 
 This script checks if files comply with ANN linter rules by running ruff
-(the `lint` group of pyproject.toml, in `dist/lint-venv`) and parsing the output for ANN violations. It's useful for validating batches
+(the `lint` group of pyproject.toml, in `dist/devtools-venv`) and parsing the output for ANN violations. It's useful for validating batches
 of files during incremental linter rule enablement.
 
 Note: This script uses the ANN rules configured in pyproject.toml. To check
@@ -27,7 +27,7 @@ from pathlib import Path
 
 def run_ruff_check(project_root: Path, path: Path) -> tuple[int, str]:
     """Run ruff check and return (return_code, output)."""
-    venv = project_root / "dist" / "lint-venv"
+    venv = project_root / "dist" / "devtools-venv"
     install_cmds = [
         ["uv", "venv", "--quiet", "--allow-existing", str(venv)],
         ["uv", "pip", "install", "--quiet", "--python", str(venv), "--group", "pyproject.toml:lint"],

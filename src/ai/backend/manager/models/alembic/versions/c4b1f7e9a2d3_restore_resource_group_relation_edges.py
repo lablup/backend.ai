@@ -28,8 +28,10 @@ _READ: Final[int] = 1
 RELATION_SOURCES: Final[tuple[str, ...]] = (
     "SELECT resource_group_id, 'domain', domain_id FROM sgroups_for_domains",
     """SELECT resource_group_id, 'project', "group" FROM sgroups_for_groups""",
-    """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
-    " JOIN keypairs k ON k.access_key = s.access_key",
+    (
+        """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
+        " JOIN keypairs k ON k.access_key = s.access_key"
+    ),
 )
 
 

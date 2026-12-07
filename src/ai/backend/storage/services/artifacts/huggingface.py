@@ -57,7 +57,7 @@ from ai.backend.storage.services.artifacts.types import (
 )
 from ai.backend.storage.storages.storage_pool import StoragePool
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 _DOWNLOAD_PROGRESS_UPDATE_INTERVAL: Final[int] = 30

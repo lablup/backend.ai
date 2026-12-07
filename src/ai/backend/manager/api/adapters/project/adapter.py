@@ -350,7 +350,7 @@ class ProjectAdapter(BaseAdapter):
         return self._to_partial_bulk_payload(result)
 
     async def _apply_deprecated_is_active(
-        self, data: ProjectData, is_active: bool | None | Unset
+        self, data: ProjectData, is_active: bool | Unset | None
     ) -> ProjectData:
         """Soft-delete (``False``) or restore (``True``) the project; nothing when it is
         already there."""

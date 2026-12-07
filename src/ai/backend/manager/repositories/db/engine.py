@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager as actxmgr
 from typing import TYPE_CHECKING, Any
 
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.config.bootstrap import BootstrapConfig
     from ai.backend.manager.config.unified import DatabaseConfig
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def create_async_engine(
@@ -54,7 +54,7 @@ def create_async_engine(
 async def connect_database(
     db_config: DatabaseConfig,
     isolation_level: str = "SERIALIZABLE",
-) -> AsyncIterator[ExtendedAsyncSAEngine]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     db_url = db_config.sqlalchemy_url()
     members = [(addr.host, addr.port) for addr in db_config.addrs]
     tcp_options = TCPOptions(

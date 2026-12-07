@@ -1,7 +1,7 @@
 import sys
 import textwrap
 from collections import defaultdict
-from typing import Any, Union, get_args, get_origin, get_type_hints
+from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from aiohttp import web
 from aiohttp.web_urldispatcher import AbstractResource, DynamicResource
@@ -72,7 +72,7 @@ def generate_openapi(
             if method == "OPTIONS":
                 continue
 
-            operation_id = f"{prefix}.{route.handler.__name__}"
+            operation_id = f"{prefix}.{route.handler.__name__}"  # ty: ignore[missing-attribute]
             if verbose:
                 sys.stderr.write(f"parsing {operation_id}\n")
                 sys.stderr.flush()
@@ -93,7 +93,7 @@ def generate_openapi(
             parameters.extend(get_path_parameters(resource))
             if hasattr(route.handler, "_backend_attrs"):
                 preconds = []
-                handler_attrs = route.handler._backend_attrs
+                handler_attrs = cast(dict[str, Any], route.handler._backend_attrs)
                 if handler_attrs.get("auth_required"):
                     route_def["security"] = [{"X-BackendAI-Token": []}]
                 if auth_scope := handler_attrs.get("auth_scope"):

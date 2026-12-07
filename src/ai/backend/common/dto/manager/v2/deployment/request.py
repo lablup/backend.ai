@@ -558,25 +558,25 @@ class CreateDeploymentInput(BaseRequestModel):
 class UpdateDeploymentInput(BaseRequestModel):
     """Input for updating a deployment."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated deployment name. Omit to leave unchanged."
     )
-    replica_count: NonNegativeInt | None | Unset = Field(
+    replica_count: NonNegativeInt | Unset | None = Field(
         default=UNSET, description="Updated replica count. Omit to leave unchanged."
     )
-    tags: list[str] | None | Unset = Field(
+    tags: list[str] | Unset | None = Field(
         default=UNSET, description="Updated tags. Omit to leave unchanged; null clears."
     )
-    open_to_public: bool | None | Unset = Field(
+    open_to_public: bool | Unset | None = Field(
         default=UNSET, description="Updated network visibility. Omit to leave unchanged."
     )
-    preferred_domain_name: str | None | Unset = Field(
+    preferred_domain_name: str | Unset | None = Field(
         default=UNSET, description="Updated preferred domain name. Omit to leave unchanged."
     )
-    default_deployment_strategy: DeploymentStrategyInput | None | Unset = Field(
+    default_deployment_strategy: DeploymentStrategyInput | Unset | None = Field(
         default=UNSET, description="Updated deployment strategy. Omit to leave unchanged."
     )
-    designated_agent_ids: list[UUID] | None | Unset = Field(
+    designated_agent_ids: list[UUID] | Unset | None = Field(
         default=UNSET,
         description=(
             "Replaces the designated agent UUIDs; an empty list clears them. Each must belong"
@@ -586,7 +586,7 @@ class UpdateDeploymentInput(BaseRequestModel):
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()
@@ -1063,28 +1063,28 @@ class CreateAutoScalingRuleInput(BaseRequestModel):
 class UpdateAutoScalingRuleInput(BaseRequestModel):
     """Input for updating an auto-scaling rule (all fields are optional)."""
 
-    metric_source: AutoScalingMetricSource | None | Unset = Field(
+    metric_source: AutoScalingMetricSource | Unset | None = Field(
         default=UNSET, description="Metric source. Omit to leave unchanged."
     )
-    metric_name: str | None | Unset = Field(
+    metric_name: str | Unset | None = Field(
         default=UNSET, description="Metric name. Omit to leave unchanged."
     )
-    min_threshold: Decimal | None | Unset = Field(
+    min_threshold: Decimal | Unset | None = Field(
         default=UNSET, description="Minimum threshold. Omit to leave unchanged; null clears."
     )
-    max_threshold: Decimal | None | Unset = Field(
+    max_threshold: Decimal | Unset | None = Field(
         default=UNSET, description="Maximum threshold. Omit to leave unchanged; null clears."
     )
-    step_size: int | None | Unset = Field(
+    step_size: int | Unset | None = Field(
         default=UNSET, ge=1, description="Scale step size. Omit to leave unchanged."
     )
-    time_window: int | None | Unset = Field(
+    time_window: int | Unset | None = Field(
         default=UNSET, ge=1, description="Time window in seconds. Omit to leave unchanged."
     )
-    min_replicas: int | None | Unset = Field(
+    min_replicas: int | Unset | None = Field(
         default=UNSET, ge=0, description="Minimum replicas. Omit to leave unchanged; null clears."
     )
-    max_replicas: int | None | Unset = Field(
+    max_replicas: int | Unset | None = Field(
         default=UNSET, ge=1, description="Maximum replicas. Omit to leave unchanged; null clears."
     )
 

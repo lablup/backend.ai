@@ -6,7 +6,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Final, Self, cast
 
-from glide import Batch, ExpirySet, ExpiryType
+from glide import Batch, ExpirySet, ExpiryType, TEncodable
 
 from ai.backend.common.clients.valkey_client.client import (
     AbstractValkeyClient,
@@ -28,7 +28,7 @@ from ai.backend.common.resilience import (
 from ai.backend.common.types import AgentId, ValkeyTarget
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 valkey_storage_volume_resilience = Resilience(
     policies=[
@@ -100,7 +100,7 @@ class ValkeyStorageVolumeClient:
             return {}
         keys = [self._make_volume_declarations_key(agent_id) for agent_id in agent_ids]
         async with self._client.client() as conn:
-            raw_values = await conn.mget(cast(list[str | bytes], keys))
+            raw_values = await conn.mget(cast(list[TEncodable], keys))
         return {
             agent_id: self._deserialize_volume_declarations(raw_declarations)
             for agent_id, raw_declarations in zip(agent_ids, raw_values, strict=True)

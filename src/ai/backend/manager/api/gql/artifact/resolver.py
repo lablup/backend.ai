@@ -759,7 +759,7 @@ async def artifact_status_changed(
 ) -> AsyncGenerator[ArtifactStatusChangedPayload]:
     # TODO: Implement actual subscription logic using pub/sub system
     raise NotImplementedAPI("Subscription not implemented")
-    yield  # type: ignore[unreachable]  # Makes this an async generator
+    yield  # Makes this an async generator
 
 
 @gql_subscription(
@@ -777,4 +777,4 @@ async def artifact_import_progress_updated(
 ) -> AsyncGenerator[ArtifactImportProgressUpdatedPayload]:
     # TODO: Implement actual subscription logic using pub/sub system
     raise NotImplementedAPI("Subscription not implemented")
-    yield  # type: ignore[unreachable]  # Makes this an async generator
+    yield  # Makes this an async generator

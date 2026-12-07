@@ -222,6 +222,7 @@ class TestCreateLegacyDeployment(DeploymentCRUDBaseFixtures):
         await deployment_service.create_legacy_deployment(action)
 
         mock_deployment_controller.add_deployment_revision.assert_awaited_once()
+        assert mock_deployment_controller.add_deployment_revision.await_args is not None
         kwargs = mock_deployment_controller.add_deployment_revision.await_args.kwargs
         assert kwargs["deployment_id"] == endpoint_info.id
         assert kwargs["auto_activate"] is True

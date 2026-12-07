@@ -12,7 +12,7 @@ from ai.backend.common.data.storage.types import ArtifactStorageImportStep
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.storage.data.storage.types import ImportStepContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

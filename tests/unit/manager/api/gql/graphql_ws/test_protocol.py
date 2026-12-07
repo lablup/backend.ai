@@ -75,7 +75,7 @@ def _handler(schema: Any = None) -> GraphQLTransportWSHandler:
 
 
 async def _run(handler: GraphQLTransportWSHandler, ws: FakeWS) -> None:
-    conn = GraphQLWSConnection(ws)  # type: ignore[arg-type]
+    conn = GraphQLWSConnection(ws)  # ty: ignore[invalid-argument-type]
     with patch.object(GraphQLWSConnection, "open", AsyncMock(return_value=conn)):
         await handler.handle(MagicMock())
 

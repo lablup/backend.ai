@@ -26,7 +26,7 @@ from ai.backend.manager.notification.channels.webhook.channel import WebhookChan
 from .channels.base import AbstractNotificationChannel
 from .types import NotificationMessage, ProcessRuleParams, SendResult
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("NotificationCenter",)
 

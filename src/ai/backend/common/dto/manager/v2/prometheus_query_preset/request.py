@@ -93,10 +93,10 @@ class ModifyQueryDefinitionOptionsInput(BaseRequestModel):
     Each field is optional — only provided fields are updated.
     """
 
-    filter_labels: list[str] | None | Unset = Field(
+    filter_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed filter label keys. Omit to leave unchanged."
     )
-    group_labels: list[str] | None | Unset = Field(
+    group_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed group-by label keys. Omit to leave unchanged."
     )
 
@@ -107,41 +107,41 @@ class ModifyQueryDefinitionInput(BaseRequestModel):
     Every field defaults to ``Unset``; only fields the caller sends are updated.
     """
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated human-readable name. Omit to leave unchanged."
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    rank: NonNegativeInt | None | Unset = Field(
+    rank: NonNegativeInt | Unset | None = Field(
         default=UNSET, description="Updated sort rank. Omit to leave unchanged."
     )
-    category_id: UUID | None | Unset = Field(
+    category_id: UUID | Unset | None = Field(
         default=UNSET,
         description="Updated category ID. Omit to leave unchanged; null clears.",
     )
-    metric_name: str | None | Unset = Field(
+    metric_name: str | Unset | None = Field(
         default=UNSET, description="Updated Prometheus metric name. Omit to leave unchanged."
     )
-    query_template: str | None | Unset = Field(
+    query_template: str | Unset | None = Field(
         default=UNSET,
         description=(
             "Updated PromQL template with placeholders (${{labels}}, ${{window}}, ${{group_by}}). "
             "Omit to leave unchanged."
         ),
     )
-    time_window: str | None | Unset = Field(
+    time_window: str | Unset | None = Field(
         default=UNSET,
         description="Updated default time window. Omit to leave unchanged; null clears.",
     )
-    options: ModifyQueryDefinitionOptionsInput | None | Unset = Field(
+    options: ModifyQueryDefinitionOptionsInput | Unset | None = Field(
         default=UNSET, description="Updated query definition options. Omit to leave unchanged."
     )
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()

@@ -465,7 +465,8 @@ def upgrade() -> None:
 
             # Update single-kernel session's kernel
             sess_query = (
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == sa.bindparam("kernel_id"))
                 .values(session_id=sa.bindparam("b_session_id"))
             )
@@ -499,7 +500,8 @@ def upgrade() -> None:
     )
     for offset in range(0, session_cnt, PAGE_SIZE):
         session_id_query = (
-            sa.select(sa.distinct(kernels.c.session_id))
+            sa
+            .select(sa.distinct(kernels.c.session_id))
             .where(kernels.c.cluster_size > 1)
             .order_by(kernels.c.session_id)
             .offset(offset)
@@ -518,7 +520,8 @@ def upgrade() -> None:
     )
     for offset in range(0, kernel_cnt, PAGE_SIZE):
         query = (
-            sa.select(kernels)
+            sa
+            .select(kernels)
             .where(kernels.c.cluster_size == 1)
             .order_by(kernels.c.id)
             .offset(offset)
@@ -631,7 +634,8 @@ def downgrade() -> None:
             if sess_id not in sess_kern_map:
                 sess_kern_map[sess_id] = kern.id
         kern_update_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .where(kernels.c.id == sa.bindparam("kernel_id"))
             .values({kernels.c.session_id: sa.bindparam("session_id")})
         )

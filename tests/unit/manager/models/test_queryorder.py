@@ -158,7 +158,8 @@ async def test_aggregated_foreign_fields(virtual_grid_db: tuple[Any, Any, Any]) 
     })
 
     orig_query = (
-        sa.select(
+        sa
+        .select(
             grid.c.id,
             agg_to_array(foreign_grid.c.name).label("dogs_name"),
         )
@@ -177,7 +178,8 @@ async def test_aggregated_foreign_fields(virtual_grid_db: tuple[Any, Any, Any]) 
 async def test_orm_field_ordering(virtual_grid_db: tuple[Any, Any, Any]) -> None:
     conn, grid, foreign_grid = virtual_grid_db
     first_dog_name = (
-        sa.select(foreign_grid.c.name)
+        sa
+        .select(foreign_grid.c.name)
         .where(foreign_grid.c.user_id == grid.c.id)
         .order_by(foreign_grid.c.name)
         .limit(1)

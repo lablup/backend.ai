@@ -31,7 +31,7 @@ from ai.backend.storage.utils import log_client_api_entry
 if TYPE_CHECKING:
     from ai.backend.storage.context import RootContext
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ReservoirRegistryAPIHandler:

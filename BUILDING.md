@@ -47,11 +47,12 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 
 ### Git Pre-commit Hook (`scripts/pre-commit.sh`)
 - Runs on every `git commit`
-- Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/lint-venv`
+- Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/devtools-venv`
 - Runs `flake8` (the repository rules, see Flake8 below) on the same staged files
+- Runs `./ty check` on the staged `.py` and `.pyi` files; skipped with a warning when the exported `python-default` venv that `[tool.ty.environment] python` names does not exist
 - A file that `ruff format` rewrites blocks the commit; stage it and commit again
 - Visibility rules run only in CI (`pants lint`)
-- CI handles type checking and tests (`ci.yml` lint-and-typecheck and test jobs)
+- CI runs the type check over the whole tree and the tests (`ci.yml` lint-and-typecheck and test jobs)
 - Bypass with `git commit --no-verify` for work-in-progress commits, but not on main or release branches
 
 ### Git Pre-push Hook (`scripts/pre-push.sh`)
@@ -61,7 +62,7 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 
 ### Ruff
 - Runs outside Pants. `pyproject.toml` holds the version (`[dependency-groups] lint`), the rules and the paths (`[tool.ruff]`)
-- CI, the pre-commit hook and `scripts/release.sh` install it with `uv pip install --group pyproject.toml:lint`; the hook and `release.sh` into `dist/lint-venv`
+- CI, the pre-commit hook and `scripts/release.sh` install it with `uv pip install --group pyproject.toml:lint`; the hook and `release.sh` into `dist/devtools-venv`
 - CI checks every file on every run; `pants lint` runs only the visibility rules
 - BUILD files are formatted by ruff and not linted; `pants update-build-files` does not format them
 
@@ -69,6 +70,11 @@ All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 - Runs the repository rules that ruff cannot express (`tools/flake8-plugins/README.md`), outside Pants
 - The `lint` group installs flake8 and the plugin; `[tool.flake8]` in `pyproject.toml` holds the rules that are on and the paths
 - CI checks every file on every run
+
+### Import Linter
+- Checks the layer import contracts of `[tool.importlinter]` in `pyproject.toml`, outside Pants
+- The `lint` group installs import-linter; `./lint-imports` runs it with `PYTHONPATH=src` and `--config pyproject.toml`
+- CI checks every contract on every run; the pre-commit hook does not run it
 
 ## Running Pants Commands
 
@@ -93,23 +99,28 @@ pants {subcommand} {targets} -- {arguments-passed-to-spawned-processes}
 ### Code Quality
 ```bash
 # Install the pinned ruff and flake8
-uv venv --allow-existing dist/lint-venv
-uv pip install --python dist/lint-venv --group pyproject.toml:lint
+uv venv --allow-existing dist/devtools-venv
+uv pip install --python dist/devtools-venv --group pyproject.toml:lint
 
 # Format code (Python and BUILD files)
-dist/lint-venv/bin/ruff format
+./ruff format
 
 # Lint code and fix auto-fixable issues
-dist/lint-venv/bin/ruff check --fix
+./ruff check --fix
 
 # Check the repository rules
-dist/lint-venv/bin/flake8
+dist/devtools-venv/bin/flake8
+
+# Check the import contracts (./lint-imports installs the `lint` group into dist/devtools-venv)
+./lint-imports
 
 # Check the visibility rules
 pants lint --changed-since=HEAD~1
 
-# Type check
-pants check --changed-since=HEAD~1
+# Type check (./ty installs the ty of the `typecheck` group of pyproject.toml into dist/devtools-venv)
+./ty check
+# The same check through Pants (the `ty_check` plugin of tools/pants-plugins), slower
+pants check ::
 
 # Run tests
 pants test tests/manager::
@@ -145,6 +156,10 @@ pants export --resolve=python-default
 
 # Execute Python module in project virtualenv
 ./py -m {module}
+
+# Run the pinned ty and ruff
+./ty check
+./ruff check
 ```
 
 See `.claude/skills/cli-executor/SKILL.md` for detailed operations.

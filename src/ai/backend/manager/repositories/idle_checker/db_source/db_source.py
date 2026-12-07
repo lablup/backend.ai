@@ -88,7 +88,8 @@ class IdleCheckerDBSource:
         session_statuses: Collection[SessionStatus],
     ) -> IdleCheckBatchData:
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.id.label("session_id"),
                 SessionRow.created_at.label("session_created_at"),
                 SessionRow.starts_at.label("session_starts_at"),
@@ -139,7 +140,8 @@ class IdleCheckerDBSource:
         session_statuses: Collection[SessionStatus],
     ) -> ExpiredIdleCheckBatchData:
         check_query = (
-            sa.select(SessionIdleCheckRow)
+            sa
+            .select(SessionIdleCheckRow)
             .join(SessionRow, SessionIdleCheckRow.session_id == SessionRow.id)
             .where(
                 SessionIdleCheckRow.last_status == IdleCheckPhase.IDLE_EXPIRED,
@@ -168,7 +170,8 @@ class IdleCheckerDBSource:
         session_statuses: Collection[SessionStatus],
     ) -> InitialGracePeriodBatchData:
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionIdleCheckRow.session_id,
                 SessionIdleCheckRow.idle_checker_id,
                 SessionIdleCheckRow.updated_at,
@@ -223,7 +226,8 @@ class IdleCheckerDBSource:
             ),
         )
         desired_query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.id,
                 IdleCheckerBindingRow.idle_checker_id,
             )
@@ -244,7 +248,8 @@ class IdleCheckerDBSource:
             .distinct()
         )
         current_query = (
-            sa.select(
+            sa
+            .select(
                 SessionIdleCheckRow.session_id,
                 SessionIdleCheckRow.idle_checker_id,
             )

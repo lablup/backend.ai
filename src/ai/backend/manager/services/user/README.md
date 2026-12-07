@@ -44,7 +44,7 @@ action = CreateUserAction(
         need_password_change=False,
         role=UserRole.USER,
         resource_policy="default-policy",
-    )
+    ),
 )
 
 result = await user_processor.create_user.wait_for_complete(action)
@@ -64,7 +64,7 @@ action = CreateUserAction(
         role=UserRole.ADMIN,
         sudo_session_enabled=True,
         resource_policy="admin-policy",
-    )
+    ),
 )
 ```
 
@@ -82,7 +82,7 @@ action = CreateUserAction(
         container_main_gid=2000,
         container_gids=[2000, 2001],
         allowed_client_ip=["192.168.1.0/24"],
-    )
+    ),
 )
 ```
 
@@ -230,10 +230,14 @@ except Exception as e:
 import pytest
 from tests.manager.services.test_utils import ScenarioBase
 
-@pytest.mark.parametrize("test_scenario", [
-    ScenarioBase.success("User creation success", action, expected_result),
-    ScenarioBase.failure("User creation failure", action, expected_exception),
-])
+
+@pytest.mark.parametrize(
+    "test_scenario",
+    [
+        ScenarioBase.success("User creation success", action, expected_result),
+        ScenarioBase.failure("User creation failure", action, expected_exception),
+    ],
+)
 async def test_user_creation(test_scenario, processors):
     await test_scenario.test(processors.create_user.wait_for_complete)
 ```
@@ -251,12 +255,13 @@ async def test_user_lifecycle(processors, create_user, database_engine):
 ```python
 from unittest.mock import MagicMock
 
+
 @pytest.fixture
 def mock_dependencies():
     return {
-        'storage_manager': MagicMock(),
-        'valkey_client': MagicMock(),
-        'agent_registry': MagicMock(),
+        "storage_manager": MagicMock(),
+        "valkey_client": MagicMock(),
+        "agent_registry": MagicMock(),
     }
 ```
 

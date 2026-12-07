@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
-from typing import override
+from typing import Any, override
 from uuid import UUID
 
 import strawberry
@@ -123,7 +123,7 @@ class RetentionPolicyGQL(PydanticNodeMixin[NodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -147,7 +147,7 @@ RetentionPolicyEdge = Edge[RetentionPolicyGQL]
 class RetentionPolicyConnection(Connection[RetentionPolicyGQL]):
     count: int
 
-    def __init__(self, *args, count: int, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.count = count
 

@@ -43,7 +43,7 @@ __all__ = (
 
 type OwnerBulkLookupProcessor = BulkLookupActionProcessor[Any, BulkFieldOwnerLookupOpsResult[Any]]
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class FieldResultJudge[TResult](ABC):

@@ -4,7 +4,7 @@ from ai.backend.common.configs.wheelhouse import WheelhouseConfig
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.plugin.entrypoint import prepare_wheelhouse
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def load_configured_wheelhouse(wheelhouse_config: WheelhouseConfig) -> None:

@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.sql.selectable
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -653,7 +654,8 @@ class TestBuildSessionQueryUserFilter:
 
         # The full statement (outer join + correlated EXISTS) must compile without raising.
         stmt = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .select_from(query_user_column_selected.select_from)
             .where(query_user_column_selected.conditions[0]())
         )

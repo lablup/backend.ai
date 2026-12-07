@@ -373,13 +373,15 @@ class TestSessionStartService:
         """S-1: Start service 'ttyd' → StartServiceResponse with token and wsproxy_addr."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR, wsproxy_api_token=case.wsproxy_api_token)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -435,13 +437,15 @@ class TestSessionStartService:
         ]
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=service_ports,
@@ -483,13 +487,15 @@ class TestSessionStartService:
         """S-3: Start service with arguments/envs → opts contain parsed arguments and envs."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -539,13 +545,15 @@ class TestSessionStartService:
         """S-4: kernel_host=None → kernel_host extracted from agent_addr hostname."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -599,12 +607,14 @@ class TestSessionStartService:
         """A login session token in the request does not reach the app proxy coordinator."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(service_ports=_SERVICE_PORTS_TTYD, kernel_host="10.0.0.1")
             )
@@ -651,13 +661,15 @@ class TestSessionStartService:
         """S-5: advertise_address=None → fallback to original wsproxy_addr."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -708,13 +720,15 @@ class TestSessionStartServiceFailures:
         """F-BIZ-1: Service name not in service_ports → NotFoundError (AppNotFound)."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -756,13 +770,15 @@ class TestSessionStartServiceFailures:
         ]
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=inference_service_ports,
@@ -794,13 +810,15 @@ class TestSessionStartServiceFailures:
         """F-BIZ-3: Port not in container_ports → InvalidRequestError."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,
@@ -832,7 +850,8 @@ class TestSessionStartServiceFailures:
         # Ensure wsproxy_addr is NULL on the scaling group
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=None)
             )
@@ -855,13 +874,15 @@ class TestSessionStartServiceFailures:
         """F-BIZ-6: Agent returns status='failed' → ServerError (InternalServerError)."""
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(resource_groups)
+                sa
+                .update(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
                 .values(wsproxy_addr=_WSPROXY_ADDR)
             )
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == session_seed.kernel_id)
                 .values(
                     service_ports=_SERVICE_PORTS_TTYD,

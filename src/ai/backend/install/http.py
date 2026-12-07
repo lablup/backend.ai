@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from pathlib import Path
 from typing import Any
@@ -14,7 +14,7 @@ async def request(
     method: str,
     url: str,
     **kwargs: Any,
-) -> AsyncIterator[aiohttp.ClientResponse]:
+) -> AsyncGenerator[aiohttp.ClientResponse]:
     connector = aiohttp.TCPConnector()
     async with aiohttp.ClientSession(connector=connector) as s:
         async with s.request(method, url, **kwargs) as r:
@@ -27,7 +27,7 @@ async def request_unix(
     socket_path: str,
     url: str,
     **kwargs: Any,
-) -> AsyncIterator[aiohttp.ClientResponse]:
+) -> AsyncGenerator[aiohttp.ClientResponse]:
     connector = aiohttp.UnixConnector(socket_path)
     async with aiohttp.ClientSession(connector=connector) as s:
         async with s.request(method, url, **kwargs) as r:

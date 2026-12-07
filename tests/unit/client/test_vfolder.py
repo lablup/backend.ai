@@ -100,11 +100,13 @@ class TestVFolderDownloadReadTimeout:
 
         app = web.Application()
         app.router.add_get("/download", stalled_handler)
-        async with TestServer(app) as server:
-            try:
-                yield server
-            finally:
-                release.set()
+        server = TestServer(app)
+        await server.start_server()
+        try:
+            yield server
+        finally:
+            release.set()
+            await server.close()
 
     @pytest.mark.parametrize("config_source", ["global_config", "api_session"])
     async def test_stalled_storage_proxy_honors_configured_read_timeout(

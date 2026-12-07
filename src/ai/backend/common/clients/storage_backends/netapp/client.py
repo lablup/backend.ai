@@ -66,7 +66,7 @@ from ai.backend.common.dto.clients.storage_backends.netapp.types import (
 from ai.backend.common.types import BinarySize
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _to_volume_info(record: dict[str, Any]) -> NetAppVolumeInfo:
@@ -128,7 +128,7 @@ class NetAppClient:
         path: str,
         params: dict[str, str | int] | None = None,
         data: dict[str, Any] | None = None,
-    ) -> AsyncIterator[aiohttp.ClientResponse]:
+    ) -> AsyncGenerator[aiohttp.ClientResponse]:
         async with self._session.request(method=method, url=path, params=params, json=data) as resp:
             yield resp
 

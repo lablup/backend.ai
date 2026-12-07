@@ -45,9 +45,9 @@ Data class with agent information.
 @dataclass
 class AgentInfo:
     agent_id: AgentId
-    available_slots: ResourceSlot    # Available resources
-    occupied_slots: ResourceSlot     # Resources in use
-    architecture: str                # CPU architecture
+    available_slots: ResourceSlot  # Available resources
+    occupied_slots: ResourceSlot  # Resources in use
+    architecture: str  # CPU architecture
     # ... other attributes
 ```
 
@@ -58,8 +58,8 @@ Defines the resource requirements of a session.
 ```python
 @dataclass
 class ResourceRequirements:
-    requested_slots: ResourceSlot    # Requested resources
-    architecture: str | None         # Required architecture
+    requested_slots: ResourceSlot  # Requested resources
+    architecture: str | None  # Required architecture
     # ... other requirements
 ```
 
@@ -239,6 +239,7 @@ for kernel_idx in range(cluster_size):
 ```python
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.selector import AgentSelector
 
+
 class AffinitySelector(AgentSelector):
     """Image affinity-based selection"""
 
@@ -293,10 +294,7 @@ class WeightedSelector(AgentSelector):
             raise NoAvailableAgentError()
 
         # Calculate score for each agent
-        scored = [
-            (agent, self._calculate_score(agent, requirements))
-            for agent in candidates
-        ]
+        scored = [(agent, self._calculate_score(agent, requirements)) for agent in candidates]
 
         # Select agent with highest score
         best_agent = max(scored, key=lambda x: x[1])[0]

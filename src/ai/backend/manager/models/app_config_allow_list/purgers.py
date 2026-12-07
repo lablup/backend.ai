@@ -59,7 +59,8 @@ class AppConfigAllowListsOfDefinitionPurger(
     @override
     def build_subquery(self) -> sa.sql.Select[tuple[AppConfigAllowListRow]]:
         config_name = (
-            sa.select(AppConfigDefinitionRow.config_name)
+            sa
+            .select(AppConfigDefinitionRow.config_name)
             .where(AppConfigDefinitionRow.id == self.definition_id)
             .scalar_subquery()
         )

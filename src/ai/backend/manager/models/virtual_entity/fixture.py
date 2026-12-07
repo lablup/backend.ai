@@ -141,7 +141,8 @@ async def _provision_table(conn: AsyncConnection, table_name: str, spec: Fixture
         .on_conflict_do_nothing()
     )
     global_nodes = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .join(GlobalEntityRow, VirtualEntityRow.entity_id == GlobalEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),

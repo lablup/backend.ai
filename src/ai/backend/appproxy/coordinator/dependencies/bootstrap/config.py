@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +27,7 @@ class ConfigProvider(NonMonitorableDependencyProvider[ConfigInput, ServerConfig]
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ConfigInput) -> AsyncIterator[ServerConfig]:
+    async def provide(self, setup_input: ConfigInput) -> AsyncGenerator[ServerConfig]:
         """Load and provide server configuration.
 
         Args:

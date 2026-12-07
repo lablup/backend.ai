@@ -22,7 +22,7 @@ from .image_impl import set_image_resource_limit as set_image_resource_limit_imp
 from .image_impl import validate_image_alias as validate_image_alias_impl
 from .image_impl import validate_image_canonical as validate_image_canonical_impl
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @click.group()

@@ -19,7 +19,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .exceptions import InvalidSession
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 SESSION_KEY_EXPIRATION: Final[int] = 3600  # 1 hour

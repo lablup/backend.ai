@@ -31,7 +31,8 @@ class DefaultBootstrapScriptRevisionSearcher(
     @override
     def build_select(self) -> sa.sql.Select[Any]:
         return (
-            sa.select(BootstrapScriptRevisionRow)
+            sa
+            .select(BootstrapScriptRevisionRow)
             .join(BootstrapScriptRow, BootstrapScriptRow.id == BootstrapScriptRevisionRow.script_id)
             .join(
                 UserDefaultBootstrapScriptRow,
@@ -60,7 +61,8 @@ class CurrentBootstrapScriptRevisionSearcher(
     def build_select(self) -> sa.sql.Select[Any]:
         later = aliased(BootstrapScriptRevisionRow)
         latest_number = (
-            sa.select(sa.func.max(later.revision_number))
+            sa
+            .select(sa.func.max(later.revision_number))
             .where(later.script_id == BootstrapScriptRevisionRow.script_id)
             .scalar_subquery()
         )

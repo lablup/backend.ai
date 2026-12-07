@@ -22,7 +22,7 @@ from ai.backend.storage.errors import RegistryNotFoundError, ReservoirStorageCon
 
 _HASH_TYPE = "sha256"
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass

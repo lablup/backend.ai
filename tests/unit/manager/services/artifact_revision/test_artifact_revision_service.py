@@ -1033,8 +1033,8 @@ class TestImportArtifactRevisionAction:
             description="",
             registry_id=uuid.uuid4(),
             source_registry_id=uuid.uuid4(),
-            registry_type="UNKNOWN_TYPE",  # type: ignore[arg-type]
-            source_registry_type="UNKNOWN_TYPE",  # type: ignore[arg-type]
+            registry_type="UNKNOWN_TYPE",  # ty: ignore[invalid-argument-type]
+            source_registry_type="UNKNOWN_TYPE",  # ty: ignore[invalid-argument-type]
             availability=ArtifactAvailability.ALIVE,
             scanned_at=now,
             updated_at=now,

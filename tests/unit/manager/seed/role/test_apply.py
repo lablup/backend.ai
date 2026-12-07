@@ -213,7 +213,8 @@ class TestApply:
     ) -> None:
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RoleRow)
+                sa
+                .update(RoleRow)
                 .where(RoleRow.id == research_member.id)
                 .values(name="edited", auto_assign=False)
             )
@@ -243,7 +244,8 @@ class TestApply:
         edges = await _edges(db, research_member.id)
         async with db.begin_session() as sess:
             await sess.execute(
-                sa.update(RoleRow)
+                sa
+                .update(RoleRow)
                 .where(RoleRow.id == research_member.id)
                 .values(name="edited", status=RoleStatus.DELETED)
             )

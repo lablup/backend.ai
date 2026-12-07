@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import cast
@@ -34,7 +34,7 @@ def propagator() -> WithCachePropagator:
 
 
 @asynccontextmanager
-async def yield_response(response: EventSourceResponse) -> AsyncIterator[EventSourceResponse]:
+async def yield_response(response: EventSourceResponse) -> AsyncGenerator[EventSourceResponse]:
     """``sse_response(request)`` returns an async CM that yields the response."""
     yield response
 

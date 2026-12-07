@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -122,7 +122,7 @@ class SokovanOrchestratorDependency(
     @override
     async def provide(
         self, setup_input: SokovanOrchestratorInput
-    ) -> AsyncIterator[SokovanOrchestrator]:
+    ) -> AsyncGenerator[SokovanOrchestrator]:
         """Initialize and provide sokovan orchestrator.
 
         Args:

@@ -37,7 +37,7 @@ __all__ = (
     "get_wsl_version",
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class CloudProvider(enum.StrEnum):

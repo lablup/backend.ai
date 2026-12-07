@@ -109,7 +109,8 @@ class SessionGroupRetentionUpdater(DataBatchUpdater[SessionGroupRow, SessionGrou
             ReplicaGroupRow.id.in_(self.replica_group_ids)
         )
         live_replica_group = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(
                 ReplicaGroupRow.session_group_id == SessionGroupRow.id,
                 ReplicaGroupRow.lifecycle.not_in(list(ReplicaGroupLifecycle.terminal_statuses())),

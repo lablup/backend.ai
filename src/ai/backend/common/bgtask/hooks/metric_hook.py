@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Protocol, override
 
@@ -38,7 +38,7 @@ class MetricObserverHook(AbstractTaskHook):
 
     @asynccontextmanager
     @override
-    async def apply(self, context: TaskContext) -> AsyncIterator[TaskContext]:
+    async def apply(self, context: TaskContext) -> AsyncGenerator[TaskContext]:
         # Pre-execution: start metric observation
         self._observer.observe_bgtask_started(task_name=context.task_name.value)
         start_time = time.perf_counter()

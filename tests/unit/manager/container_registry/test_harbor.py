@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from unittest.mock import MagicMock, patch
@@ -48,7 +48,7 @@ class TestHarborRegistryV2Untag:
         self, nested_repository_untag: _NestedRepositoryUntag
     ) -> None:
         @asynccontextmanager
-        async def mocked_client_session() -> AsyncIterator[tuple[yarl.URL, MagicMock]]:
+        async def mocked_client_session() -> AsyncGenerator[tuple[yarl.URL, MagicMock]]:
             yield (
                 nested_repository_untag.registry.registry_url,
                 nested_repository_untag.client_session,

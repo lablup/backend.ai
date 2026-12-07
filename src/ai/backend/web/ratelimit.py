@@ -25,7 +25,7 @@ from ai.backend.common.web.session import get_session
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.web.auth import get_client_ip
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _RATELIMIT_WINDOW: Final = 60 * 15
 

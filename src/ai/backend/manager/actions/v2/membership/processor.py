@@ -16,7 +16,7 @@ from ai.backend.manager.actions.v2.membership.validator.base import MembershipAc
 
 __all__ = ("MembershipActionProcessor",)
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class MembershipActionProcessor[TAction: BaseMembershipAction, TResult]:

@@ -38,7 +38,8 @@ async def _find_dependency_sessions(
         raise InvalidSessionData("Invalid session_name type")
 
     kernel_query = (
-        sa.select(
+        sa
+        .select(
             kernels.c.status,
             kernels.c.status_changed,
         )

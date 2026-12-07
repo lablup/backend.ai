@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 
     from .models.utils import ExtendedAsyncSAEngine as SAEngine
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 DEFAULT_CHECK_INTERVAL: Final = 15.0
 # idle checker's remaining time should be -1 when the remaining time is negative
@@ -243,7 +243,8 @@ class IdleCheckerHost:
         self, conn: SAConnection, access_key: AccessKey
     ) -> Row[Any] | None:
         query = (
-            sa.select(
+            sa
+            .select(
                 keypair_resource_policies.c.max_session_lifetime,
                 keypair_resource_policies.c.idle_timeout,
             )
@@ -271,7 +272,8 @@ class IdleCheckerHost:
                 (keypairs.c.user == users.c.uuid) & keypairs.c.is_default,
             )
             query = (
-                sa.select(
+                sa
+                .select(
                     kernels.c.id,
                     kernels.c.access_key,
                     kernels.c.session_id,
@@ -488,7 +490,7 @@ class NewUserGracePeriodChecker(AbstractIdleCheckReporter):
     ).allow_extra("*")
 
     @override
-    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:
+    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:  # ty: ignore[lost-keyword-for-regular-parameter]
         config = self._config_iv.check(raw_config)
         self.user_initial_grace_period = config["user_initial_grace_period"]
         _grace_period = (
@@ -501,7 +503,7 @@ class NewUserGracePeriodChecker(AbstractIdleCheckReporter):
 
     @override
     async def get_extra_info(
-        self, _redis_obj: ValkeyLiveClient, _session_id: SessionId
+        self, redis_obj: ValkeyLiveClient, session_id: SessionId
     ) -> dict[str, Any] | None:
         return None
 
@@ -602,7 +604,7 @@ class NetworkTimeoutIdleChecker(BaseIdleChecker):
         return KernelLifecycleEventReason.IDLE_TIMEOUT
 
     @override
-    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:
+    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:  # ty: ignore[lost-keyword-for-regular-parameter]
         config = self._config_iv.check(raw_config)
         self.idle_timeout = config["threshold"] or DEFAULT_NETWORK_CHECKER_IDLE_TIMEOUT
         log.info(
@@ -612,7 +614,7 @@ class NetworkTimeoutIdleChecker(BaseIdleChecker):
 
     @override
     async def get_extra_info(
-        self, _redis_obj: ValkeyLiveClient, _session_id: SessionId
+        self, redis_obj: ValkeyLiveClient, session_id: SessionId
     ) -> dict[str, Any] | None:
         return None
 
@@ -681,12 +683,12 @@ class SessionLifetimeChecker(BaseIdleChecker):
     extra_info_key: ClassVar[str] = "session_lifetime_extra"
 
     @override
-    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:
+    async def populate_config(self, config: Mapping[str, Any]) -> None:
         pass
 
     @override
     async def get_extra_info(
-        self, _redis_obj: ValkeyLiveClient, _session_id: SessionId
+        self, redis_obj: ValkeyLiveClient, session_id: SessionId
     ) -> dict[str, Any] | None:
         return None
 
@@ -839,7 +841,7 @@ class UtilizationIdleChecker(BaseIdleChecker):
         return KernelLifecycleEventReason.IDLE_UTILIZATION
 
     @override
-    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:
+    async def populate_config(self, raw_config: Mapping[str, Any]) -> None:  # ty: ignore[lost-keyword-for-regular-parameter]
         config = UtilizationConfig(**config_key_to_snake_case(raw_config))
         self.resource_thresholds = config.resource_thresholds
         self.resource_names_to_check: set[str] = set(self.resource_thresholds.keys())
@@ -867,7 +869,7 @@ class UtilizationIdleChecker(BaseIdleChecker):
 
     @classmethod
     @override
-    def get_extra_info_key(cls, session_id: SessionId) -> str | None:
+    def get_extra_info_key(cls, session_id: SessionId) -> str | None:  # ty: ignore[lost-keyword-for-regular-parameter]
         return f"session.{session_id}.{cls.extra_info_key}"
 
     @override

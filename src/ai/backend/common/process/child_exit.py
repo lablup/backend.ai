@@ -19,7 +19,7 @@ import aiotools
 
 from ai.backend.logging.structured import StructuredLogger
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _POLL_INTERVAL: Final[float] = 0.05
 _UNPUBLISHED_PID: Final[int] = 0

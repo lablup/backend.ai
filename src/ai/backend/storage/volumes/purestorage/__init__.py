@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Any, ClassVar, override
@@ -45,7 +45,7 @@ from ai.backend.storage.volumes.abc import AbstractFSOpModel
 from ai.backend.storage.volumes.vfs import BaseFSOpModel, BaseVolume
 from ai.backend.storage.watcher import WatcherClient
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class RapidFileToolsFSOpModel(BaseFSOpModel):
@@ -184,7 +184,7 @@ class FlashBladeVolume(BaseVolume):
             await self._purity_client.aclose()
 
     @asynccontextmanager
-    async def _purity_session(self) -> AsyncIterator[PurityClient]:
+    async def _purity_session(self) -> AsyncGenerator[PurityClient]:
         """Holds the client lock across a login and the calls using it."""
         if self._purity_client is None:
             raise VolumeNotInitializedError("Purity client is not initialized")

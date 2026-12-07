@@ -12,7 +12,7 @@ import shutil
 import tempfile
 import uuid
 from abc import ABCMeta, abstractmethod
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 from contextlib import asynccontextmanager as actxmgr
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -257,7 +257,7 @@ class Context(metaclass=ABCMeta):
 
     @staticmethod
     @contextmanager
-    def resource_path(pkg: str, filename: str) -> Iterator[Path]:
+    def resource_path(pkg: str, filename: str) -> Generator[Path]:
         # pkg_resources is deprecated since .
         # importlib handles zipped resources as well.
         path_provider = importlib.resources.as_file(
@@ -475,7 +475,7 @@ class Context(metaclass=ABCMeta):
             )
 
     @actxmgr
-    async def etcd_ctx(self) -> AsyncIterator[AsyncEtcd]:
+    async def etcd_ctx(self) -> AsyncGenerator[AsyncEtcd]:
         halfstack = self.install_info.halfstack_config
         etcd_config = EtcdConfigData(
             namespace="local",
@@ -1026,8 +1026,10 @@ class Context(metaclass=ABCMeta):
             [
                 (
                     re.compile("^rpc-auth-manager-public-key = .*", flags=re.MULTILINE),
-                    "rpc-auth-manager-public-key = "
-                    f'"{base_path / "fixtures" / "manager" / "manager.key"}"',
+                    (
+                        "rpc-auth-manager-public-key = "
+                        f'"{base_path / "fixtures" / "manager" / "manager.key"}"'
+                    ),
                 ),
                 (
                     re.compile("^rpc-auth-agent-keypair = .*", flags=re.MULTILINE),
@@ -1437,42 +1439,42 @@ class Context(metaclass=ABCMeta):
 
         with coord_conf.open("r") as fp:
             data = tomlkit.load(fp)
-            data["db"]["type"] = "postgresql"  # type: ignore[index]
-            data["db"]["name"] = "appproxy"  # type: ignore[index]
-            data["db"]["user"] = "appproxy"  # type: ignore[index]
-            data["db"]["password"] = "develove"  # type: ignore[index]
-            data["db"]["pool_size"] = 8  # type: ignore[index]
-            data["db"]["max_overflow"] = 64  # type: ignore[index]
-            data["db"]["addr"]["host"] = halfstack.postgres_addr.face.host  # type: ignore[index]
-            data["db"]["addr"]["port"] = halfstack.postgres_addr.face.port  # type: ignore[index]
+            data["db"]["type"] = "postgresql"  # ty: ignore[invalid-assignment]
+            data["db"]["name"] = "appproxy"  # ty: ignore[invalid-assignment]
+            data["db"]["user"] = "appproxy"  # ty: ignore[invalid-assignment]
+            data["db"]["password"] = "develove"  # ty: ignore[invalid-assignment]
+            data["db"]["pool_size"] = 8  # ty: ignore[invalid-assignment]
+            data["db"]["max_overflow"] = 64  # ty: ignore[invalid-assignment]
+            data["db"]["addr"]["host"] = halfstack.postgres_addr.face.host  # ty: ignore[invalid-assignment, not-subscriptable]
+            data["db"]["addr"]["port"] = halfstack.postgres_addr.face.port  # ty: ignore[invalid-assignment, not-subscriptable]
             redis_addr_table = tomlkit.inline_table()
             redis_addr_table["host"] = halfstack.redis_addr.face.host
             redis_addr_table["port"] = halfstack.redis_addr.face.port
-            data["redis"]["addr"] = redis_addr_table  # type: ignore[index]
-            data["secrets"]["api_secret"] = service.appproxy_api_secret  # type: ignore[index]
-            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # type: ignore[index]
-            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # type: ignore[index]
-            data["proxy_coordinator"]["bind_addr"]["host"] = "0.0.0.0"  # type: ignore[index]
-            data["proxy_coordinator"]["bind_addr"]["port"] = (  # type: ignore[index]
+            data["redis"]["addr"] = redis_addr_table  # ty: ignore[invalid-assignment]
+            data["secrets"]["api_secret"] = service.appproxy_api_secret  # ty: ignore[invalid-assignment]
+            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # ty: ignore[invalid-assignment]
+            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # ty: ignore[invalid-assignment]
+            data["proxy_coordinator"]["bind_addr"]["host"] = "0.0.0.0"  # ty: ignore[invalid-assignment, not-subscriptable]
+            data["proxy_coordinator"]["bind_addr"]["port"] = (  # ty: ignore[invalid-assignment, not-subscriptable]
                 service.appproxy_coordinator_addr.bind.port
             )
-            data["proxy_coordinator"]["advertised_addr"]["host"] = apphub_address  # type: ignore[index]
-            data["proxy_coordinator"]["advertised_addr"]["port"] = (  # type: ignore[index]
+            data["proxy_coordinator"]["advertised_addr"]["host"] = apphub_address  # ty: ignore[invalid-assignment, not-subscriptable]
+            data["proxy_coordinator"]["advertised_addr"]["port"] = (  # ty: ignore[invalid-assignment, not-subscriptable]
                 service.appproxy_coordinator_addr.bind.port
             )
             if tls_advertised:
-                data["proxy_coordinator"]["tls_advertised"] = True  # type: ignore[index]
-                data["proxy_coordinator"]["advertised_addr"]["port"] = advertised_port  # type: ignore[index]
-            data["proxy_coordinator"]["metric_access_allowed_hosts"] = (  # type: ignore[index]
+                data["proxy_coordinator"]["tls_advertised"] = True  # ty: ignore[invalid-assignment]
+                data["proxy_coordinator"]["advertised_addr"]["port"] = advertised_port  # ty: ignore[invalid-assignment, not-subscriptable]
+            data["proxy_coordinator"]["metric_access_allowed_hosts"] = (  # ty: ignore[invalid-assignment]
                 self.install_variable.metric_access_cidr
             )
             announce_addr_table = tomlkit.inline_table()
             announce_addr_table["host"] = public_facing_address
             announce_addr_table["port"] = service.appproxy_coordinator_addr.bind.port
-            data["proxy_coordinator"]["announce_addr"] = announce_addr_table  # type: ignore[index]
+            data["proxy_coordinator"]["announce_addr"] = announce_addr_table  # ty: ignore[invalid-assignment]
             if proxy_backend == ProxyBackend.TRAEFIK:
                 # Publish routing rules to etcd for the Traefik dataplane.
-                data["proxy_coordinator"]["enable_traefik"] = True  # type: ignore[index]
+                data["proxy_coordinator"]["enable_traefik"] = True  # ty: ignore[invalid-assignment]
                 traefik_etcd_addr_table = tomlkit.inline_table()
                 traefik_etcd_addr_table["host"] = halfstack.etcd_addr[0].face.host
                 traefik_etcd_addr_table["port"] = halfstack.etcd_addr[0].face.port
@@ -1483,7 +1485,7 @@ class Context(metaclass=ABCMeta):
                 traefik_etcd_table["password"] = halfstack.etcd_password
                 traefik_table = tomlkit.table()
                 traefik_table["etcd"] = traefik_etcd_table
-                data["proxy_coordinator"]["traefik"] = traefik_table  # type: ignore[index]
+                data["proxy_coordinator"]["traefik"] = traefik_table  # ty: ignore[invalid-assignment]
         with coord_conf.open("w") as fp:
             tomlkit.dump(data, fp)
 
@@ -1495,9 +1497,9 @@ class Context(metaclass=ABCMeta):
             redis_addr_table = tomlkit.inline_table()
             redis_addr_table["host"] = halfstack.redis_addr.face.host
             redis_addr_table["port"] = halfstack.redis_addr.face.port
-            data["redis"]["addr"] = redis_addr_table  # type: ignore[index]
+            data["redis"]["addr"] = redis_addr_table  # ty: ignore[invalid-assignment]
 
-            data["proxy_worker"]["coordinator_endpoint"] = (  # type: ignore[index]
+            data["proxy_worker"]["coordinator_endpoint"] = (  # ty: ignore[invalid-assignment]
                 f"http://{service.appproxy_coordinator_addr.bind.host}:{service.appproxy_coordinator_addr.bind.port}"
             )
 
@@ -1505,29 +1507,29 @@ class Context(metaclass=ABCMeta):
             api_bind_addr_table = tomlkit.inline_table()
             api_bind_addr_table["host"] = service.appproxy_worker_addr.bind.host
             api_bind_addr_table["port"] = service.appproxy_worker_addr.bind.port
-            data["proxy_worker"]["api_bind_addr"] = api_bind_addr_table  # type: ignore[index]
+            data["proxy_worker"]["api_bind_addr"] = api_bind_addr_table  # ty: ignore[invalid-assignment]
 
             # api_advertised_addr as inline table
             api_advertised_addr_table = tomlkit.inline_table()
             api_advertised_addr_table["host"] = public_facing_address
             api_advertised_addr_table["port"] = service.appproxy_worker_addr.bind.port
-            data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # type: ignore[index]
+            data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # ty: ignore[invalid-assignment]
 
-            data["secrets"]["api_secret"] = service.appproxy_api_secret  # type: ignore[index]
-            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # type: ignore[index]
-            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # type: ignore[index]
+            data["secrets"]["api_secret"] = service.appproxy_api_secret  # ty: ignore[invalid-assignment]
+            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # ty: ignore[invalid-assignment]
+            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # ty: ignore[invalid-assignment]
 
             # advertise TLS to external clients
             if tls_advertised:
-                data["proxy_worker"]["tls_advertised"] = True  # type: ignore[index]
+                data["proxy_worker"]["tls_advertised"] = True  # ty: ignore[invalid-assignment]
 
             # Configure based on (traffic pattern, dataplane backend).
             if proxy_backend == ProxyBackend.TRAEFIK:
                 # Delegate the dataplane to the halfstack Traefik container;
                 # the traffic pattern becomes Traefik's internal sub-mode.
-                data["proxy_worker"]["frontend_mode"] = "traefik"  # type: ignore[index]
-                if "port_proxy" in data["proxy_worker"]:  # type: ignore[operator]
-                    del data["proxy_worker"]["port_proxy"]
+                data["proxy_worker"]["frontend_mode"] = "traefik"  # ty: ignore[invalid-assignment]
+                if "port_proxy" in data["proxy_worker"]:  # ty: ignore[unsupported-operator]
+                    del data["proxy_worker"]["port_proxy"]  # ty: ignore[not-subscriptable]
                 traefik_table = tomlkit.table()
                 traefik_table["api_port"] = TRAEFIK_API_PORT
                 traefik_table["last_used_time_marker_directory"] = str(self.traefik_marker_dir)
@@ -1549,25 +1551,25 @@ class Context(metaclass=ABCMeta):
                     api_advertised_addr_table = tomlkit.inline_table()
                     api_advertised_addr_table["host"] = app_address
                     api_advertised_addr_table["port"] = advertised_port
-                    data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # type: ignore[index]
+                    data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # ty: ignore[invalid-assignment]
                 else:
                     traefik_table["frontend_mode"] = "port"
                     traefik_port_proxy_table = tomlkit.table()
                     traefik_port_proxy_table["advertised_host"] = public_facing_address
                     traefik_port_proxy_table["port_range"] = list(TRAEFIK_PORT_RANGE)
                     traefik_table["port_proxy"] = traefik_port_proxy_table
-                data["proxy_worker"]["traefik"] = traefik_table  # type: ignore[index]
+                data["proxy_worker"]["traefik"] = traefik_table  # ty: ignore[invalid-assignment]
             elif frontend_mode == FrontendMode.WILDCARD:
-                data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # type: ignore[index]
+                data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # ty: ignore[invalid-assignment]
                 # Remove port_proxy section for wildcard mode
-                if "port_proxy" in data["proxy_worker"]:  # type: ignore[operator]
-                    del data["proxy_worker"]["port_proxy"]
+                if "port_proxy" in data["proxy_worker"]:  # ty: ignore[unsupported-operator]
+                    del data["proxy_worker"]["port_proxy"]  # ty: ignore[not-subscriptable]
 
                 # Override api_advertised_addr with app_address and advertised_port
                 api_advertised_addr_table = tomlkit.inline_table()
                 api_advertised_addr_table["host"] = app_address
                 api_advertised_addr_table["port"] = advertised_port
-                data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # type: ignore[index]
+                data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # ty: ignore[invalid-assignment]
 
                 # Add wildcard_domain section
                 if wildcard_domain:
@@ -1579,12 +1581,12 @@ class Context(metaclass=ABCMeta):
                     wildcard_table["bind_addr"] = bind_addr_table
                     wildcard_table["advertised_port"] = advertised_port
                     wildcard_table.add(tomlkit.nl())  # Add newline before next section
-                    data["proxy_worker"]["wildcard_domain"] = wildcard_table  # type: ignore[index]
+                    data["proxy_worker"]["wildcard_domain"] = wildcard_table  # ty: ignore[invalid-assignment]
             else:
-                data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # type: ignore[index]
+                data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # ty: ignore[invalid-assignment]
                 # update port_proxy.advertised_host
-                data["proxy_worker"]["port_proxy"]["advertised_host"] = public_facing_address  # type: ignore[index]
-            data["proxy_worker"]["metric_access_allowed_hosts"] = (  # type: ignore[index]
+                data["proxy_worker"]["port_proxy"]["advertised_host"] = public_facing_address  # ty: ignore[invalid-assignment, not-subscriptable]
+            data["proxy_worker"]["metric_access_allowed_hosts"] = (  # ty: ignore[invalid-assignment]
                 self.install_variable.metric_access_cidr
             )
         with worker_conf.open("w") as fp:
@@ -1597,38 +1599,38 @@ class Context(metaclass=ABCMeta):
             redis_addr_table = tomlkit.inline_table()
             redis_addr_table["host"] = halfstack.redis_addr.face.host
             redis_addr_table["port"] = halfstack.redis_addr.face.port
-            data["redis"]["addr"] = redis_addr_table  # type: ignore[index]
+            data["redis"]["addr"] = redis_addr_table  # ty: ignore[invalid-assignment]
 
-            data["proxy_worker"]["coordinator_endpoint"] = (  # type: ignore[index]
+            data["proxy_worker"]["coordinator_endpoint"] = (  # ty: ignore[invalid-assignment]
                 f"http://{service.appproxy_coordinator_addr.bind.host}:{service.appproxy_coordinator_addr.bind.port}"
             )
 
             api_bind_addr_table = tomlkit.inline_table()
             api_bind_addr_table["host"] = service.appproxy_tcp_worker_addr.bind.host
             api_bind_addr_table["port"] = service.appproxy_tcp_worker_addr.bind.port
-            data["proxy_worker"]["api_bind_addr"] = api_bind_addr_table  # type: ignore[index]
+            data["proxy_worker"]["api_bind_addr"] = api_bind_addr_table  # ty: ignore[invalid-assignment]
 
             api_advertised_addr_table = tomlkit.inline_table()
             api_advertised_addr_table["host"] = public_facing_address
             api_advertised_addr_table["port"] = service.appproxy_tcp_worker_addr.bind.port
-            data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # type: ignore[index]
+            data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # ty: ignore[invalid-assignment]
 
-            data["secrets"]["api_secret"] = service.appproxy_api_secret  # type: ignore[index]
-            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # type: ignore[index]
-            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # type: ignore[index]
+            data["secrets"]["api_secret"] = service.appproxy_api_secret  # ty: ignore[invalid-assignment]
+            data["secrets"]["jwt_secret"] = service.appproxy_jwt_secret  # ty: ignore[invalid-assignment]
+            data["permit_hash"]["secret"] = service.appproxy_permit_hash_secret  # ty: ignore[invalid-assignment]
 
             if tls_advertised:
-                data["proxy_worker"]["tls_advertised"] = True  # type: ignore[index]
+                data["proxy_worker"]["tls_advertised"] = True  # ty: ignore[invalid-assignment]
 
-            data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # type: ignore[index]
+            data["proxy_worker"]["frontend_mode"] = frontend_mode.value  # ty: ignore[invalid-assignment]
 
             if frontend_mode == FrontendMode.WILDCARD:
-                if "port_proxy" in data["proxy_worker"]:  # type: ignore[operator]
-                    del data["proxy_worker"]["port_proxy"]
+                if "port_proxy" in data["proxy_worker"]:  # ty: ignore[unsupported-operator]
+                    del data["proxy_worker"]["port_proxy"]  # ty: ignore[not-subscriptable]
                 api_advertised_addr_table = tomlkit.inline_table()
                 api_advertised_addr_table["host"] = app_address
                 api_advertised_addr_table["port"] = advertised_port
-                data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # type: ignore[index]
+                data["proxy_worker"]["api_advertised_addr"] = api_advertised_addr_table  # ty: ignore[invalid-assignment]
                 if wildcard_domain:
                     wildcard_table = tomlkit.table()
                     wildcard_table["domain"] = wildcard_domain
@@ -1638,9 +1640,9 @@ class Context(metaclass=ABCMeta):
                     wildcard_table["bind_addr"] = bind_addr_table
                     wildcard_table["advertised_port"] = advertised_port
                     wildcard_table.add(tomlkit.nl())
-                    data["proxy_worker"]["wildcard_domain"] = wildcard_table  # type: ignore[index]
+                    data["proxy_worker"]["wildcard_domain"] = wildcard_table  # ty: ignore[invalid-assignment]
             else:
-                data["proxy_worker"]["port_proxy"]["advertised_host"] = public_facing_address  # type: ignore[index]
+                data["proxy_worker"]["port_proxy"]["advertised_host"] = public_facing_address  # ty: ignore[invalid-assignment, not-subscriptable]
         with tcp_worker_conf.open("w") as fp:
             tomlkit.dump(data, fp)
 
@@ -2065,7 +2067,7 @@ class Context(metaclass=ABCMeta):
         await asyncio.sleep(0)
 
     async def _grant_local_vfolder_host(self) -> None:
-        async with aiotools.closing_async(await self.get_db_connection()) as conn:
+        async with aiotools.closing_async(await self.get_db_connection()) as conn:  # ty: ignore[invalid-context-manager]
             default_vfolder_host_perms = [
                 "create-vfolder",
                 "modify-vfolder",
@@ -2769,7 +2771,8 @@ class DockerContext(Context):
         CUDA accelerator is selected (leaving them keeps the block a comment).
         """
         rendered = (
-            template.replace("{{BASE_PATH}}", str(base_path))
+            template
+            .replace("{{BASE_PATH}}", str(base_path))
             .replace("{{VERSION}}", version)
             .replace("{{UID}}", str(uid))
             .replace("{{GID}}", str(gid))
@@ -2896,8 +2899,10 @@ class DockerContext(Context):
             "storage-proxy",
             "sh",
             "-c",
-            f"mkdir -p {self.VFROOT_VOLUME_PATH} && "
-            f"chown {os.getuid()}:{os.getgid()} {self.VFROOT_VOLUME_PATH}",
+            (
+                f"mkdir -p {self.VFROOT_VOLUME_PATH} && "
+                f"chown {os.getuid()}:{os.getgid()} {self.VFROOT_VOLUME_PATH}"
+            ),
         ])
         if exit_code != 0:
             raise RuntimeError(

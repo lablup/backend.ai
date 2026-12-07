@@ -404,6 +404,7 @@ class V2ReadOps(V2GraphReadOpsBase):
             # Strategy could not derive the count from rows: run the count query.
             total_count = (await self._sess.execute(count_query)).scalar() or 0
         page_info = searcher.pagination.compute_page_info(rows, total_count)
+        items: list[TData]
         if partial is None:
             # build_select selects a single entity, so the row's first element is TRow.
             items = [searcher.to_data(row[0]) for row in page_info.rows]

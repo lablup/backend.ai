@@ -96,7 +96,7 @@ def gql_node_type(
     Use for types that inherit PydanticNodeMixin and implement the Relay Node interface.
     For non-node output types backed by a Pydantic DTO, use gql_pydantic_type instead.
     """
-    return strawberry.type(
+    return strawberry.type(  # ty: ignore[invalid-explicit-return]
         name=name,
         description=_build_description(meta),
         directives=directives,
@@ -119,7 +119,7 @@ def gql_connection_type(
     """Decorator for GQL Connection and Edge types (``Connection[T]`` / ``Edge[T]``
     subclasses). An edge is a type of its own in the schema, so it carries its own
     version the same way."""
-    return strawberry.type(
+    return strawberry.type(  # ty: ignore[invalid-explicit-return]
         name=name,
         description=_build_description(meta),
         directives=directives,
@@ -185,7 +185,7 @@ def gql_pydantic_input(
         directives=directives,
     )
     if not one_of:
-        return apply_input
+        return apply_input  # ty: ignore[invalid-explicit-return]
 
     def decorate(cls: type[T_input]) -> type[T_input]:
         processed = apply_input(cls)
@@ -331,7 +331,7 @@ def gql_resolver(
     deprecation_reason: str | None = None,
 ) -> Callable[[_ResolverFn], _ResolverFn]:
     """Resolver form of ``gql_field``."""
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.field(
             description=description,
@@ -348,7 +348,7 @@ def gql_added_resolver(
     deprecation_reason: str | None = None,
 ) -> Callable[[_ResolverFn], _ResolverFn]:
     """Resolver form of ``gql_added_field``."""
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.field(
             description=_build_description(meta),
@@ -370,7 +370,7 @@ def gql_root_field(
     Use for top-level fields on the Query type that are independently versioned.
     ``directives`` forwards schema directives (e.g. federation ``@override``) onto the field.
     """
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.field(
             description=_build_description(meta),
@@ -390,7 +390,7 @@ def _apply_deprecated_values(
     ``strawberry.enum_value`` cannot be used on ``StrEnum`` members, whose values
     must be strings, so the reasons are written onto the enum definition instead.
     """
-    definition = cast(StrawberryEnumDefinition, enum_cls.__strawberry_definition__)  # type: ignore[attr-defined]
+    definition = cast(StrawberryEnumDefinition, enum_cls.__strawberry_definition__)  # ty: ignore[missing-attribute]
     known_names = {value.name for value in definition.values}
     unknown_names = set(deprecated_values) - known_names
     if unknown_names:
@@ -473,7 +473,7 @@ def gql_mutation(
     rewrites the attribute into a :class:`StrawberryField`, but the
     type-checker only sees the pass-through contract.
     """
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.mutation(
             description=_build_description(meta),
@@ -490,7 +490,7 @@ def gql_subscription(
     deprecation_reason: str | None = None,
 ) -> Callable[[_ResolverFn], _ResolverFn]:
     """Subscription resolver with version metadata."""
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.subscription(
             description=_build_description(meta),

@@ -41,9 +41,9 @@ class PeerInvoker(Peer):
                     "kwargs": kwargs,
                     "metadata": metadata.model_dump(mode="json"),
                 }
-                self.peer.last_used = time.monotonic()  # type: ignore[attr-defined]
+                self.peer.last_used = time.monotonic()  # ty: ignore[missing-attribute]
                 ret = await self.peer.invoke(name, request_body, order_key=self.order_key.get())
-                self.peer.last_used = time.monotonic()  # type: ignore[attr-defined]
+                self.peer.last_used = time.monotonic()  # ty: ignore[missing-attribute]
                 return ret
 
             self._cached_funcs[name] = _wrapped

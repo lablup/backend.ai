@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import ExitStack, contextmanager
 
 from callosum.rpc import RPCMessage
@@ -12,7 +12,7 @@ from ai.backend.logging.structured import LogValue, with_log_context
 
 
 @contextmanager
-def with_rpc_trace(request: RPCMessage, span_name: str) -> Iterator[None]:
+def with_rpc_trace(request: RPCMessage, span_name: str) -> Generator[None]:
     """Open the RPC span under the caller's span when the request carries one.
 
     Reads only the traceparent; ``with_rpc_context`` validates the rest of the metadata.
@@ -25,7 +25,7 @@ def with_rpc_trace(request: RPCMessage, span_name: str) -> Iterator[None]:
 
 
 @contextmanager
-def with_rpc_context(request: RPCMessage, agent_id: AgentId, **fields: LogValue) -> Iterator[None]:
+def with_rpc_context(request: RPCMessage, agent_id: AgentId, **fields: LogValue) -> Generator[None]:
     """Restore the caller's metadata when the request carries it and scope logs to the RPC."""
     with ExitStack() as stack:
         raw_metadata = request.body.get("metadata") if request.body else None

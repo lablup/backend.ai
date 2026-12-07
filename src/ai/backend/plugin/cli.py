@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from ai.backend.logging import AbstractLogger
     from ai.backend.logging.types import LogLevel
 
-log = logging.getLogger(__spec__.name)
+log = logging.getLogger(__spec__.name)  # ty: ignore[missing-union-attribute]
 
 # LogLevel values for click.Choice - avoid importing ai.backend.logging at module level
 _LOG_LEVELS = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE", "NOTSET"]

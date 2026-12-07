@@ -1,6 +1,7 @@
 import uuid
 
 import sqlalchemy as sa
+import sqlalchemy.sql.functions
 
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.role import RoleID

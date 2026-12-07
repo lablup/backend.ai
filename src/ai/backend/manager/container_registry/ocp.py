@@ -13,7 +13,7 @@ from ai.backend.manager.exceptions import ContainerRegistryProjectEmpty
 
 from .base import BaseContainerRegistry
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class OpenShiftPlatformContainerRegistry(BaseContainerRegistry):
@@ -23,7 +23,7 @@ class OpenShiftPlatformContainerRegistry(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         # OpenShift Container Registry uses Docker Registry API v2
         # The credential should have the catalog search privilege.

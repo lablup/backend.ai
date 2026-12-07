@@ -1,4 +1,4 @@
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from ai.backend.agent.resources import AbstractComputeDevice
 
@@ -15,8 +15,8 @@ class AbstractGaudiDevice(AbstractComputeDevice):
         dev_idx: int,
         model_name: str,
         unique_id: str,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.dev_idx = dev_idx

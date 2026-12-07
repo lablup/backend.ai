@@ -13,7 +13,6 @@ import traceback
 import uuid
 from collections.abc import (
     AsyncGenerator,
-    AsyncIterator,
     Callable,
     Mapping,
     MutableMapping,
@@ -140,7 +139,7 @@ from .proxy import (
 )
 from .template import build_template_environment
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 PROXIED_HTTP_METHODS: Final = ("HEAD", "GET", "PUT", "POST", "PATCH", "DELETE")
 
@@ -360,7 +359,7 @@ def build_cors_options(
 ) -> dict[str, aiohttp_cors.ResourceOptions]:
     origins: Sequence[str] = ["*"] if allow_all_origins else allowed_origins
     return {
-        origin: aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        origin: aiohttp_cors.ResourceOptions(
             allow_credentials=True, allow_methods="*", expose_headers="*", allow_headers="*"
         )
         for origin in origins
@@ -1208,7 +1207,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     args: Sequence[Any],
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     config: WebServerUnifiedConfig = args[0]
     web_init_stack = AsyncExitStack()
     init_error: Exception | None = None

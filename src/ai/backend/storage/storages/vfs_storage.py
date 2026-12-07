@@ -34,7 +34,7 @@ from ai.backend.storage.errors import (
 )
 from ai.backend.storage.utils import normalize_filepath
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFSFileDownloadServerStreamReader(StreamReader):

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from aiohttp.typedefs import Middleware
 from ai.backend.manager.errors.api import RateLimitExceeded
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _RATELIMIT_WINDOW_SECONDS: Final = 60 * 15
 _ANONYMOUS_RATELIMIT: Final = 1000

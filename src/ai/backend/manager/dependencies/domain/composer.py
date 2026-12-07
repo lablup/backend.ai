@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -84,7 +84,7 @@ class DomainComposer(DependencyComposer[DomainInput, DomainResources]):
         self,
         stack: DependencyStack,
         setup_input: DomainInput,
-    ) -> AsyncIterator[DomainResources]:
+    ) -> AsyncGenerator[DomainResources]:
         """Compose domain dependencies in order.
 
         Args:

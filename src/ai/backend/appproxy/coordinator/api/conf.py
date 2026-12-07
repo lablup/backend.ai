@@ -16,7 +16,7 @@ from ai.backend.appproxy.coordinator.types import RootContext
 from ai.backend.common.types import BackendAISchema
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class TokenResponseModel(BackendAISchema):

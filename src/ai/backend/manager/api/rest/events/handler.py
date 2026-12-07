@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.project.processors import ProjectProcessors
     from ai.backend.manager.services.session.processors import SessionProcessors
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @attrs.define(slots=True, auto_attribs=True)

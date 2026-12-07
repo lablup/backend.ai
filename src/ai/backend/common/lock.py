@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Mapping
 from io import IOBase
 from pathlib import Path
+from types import TracebackType
 from typing import Any, ClassVar, override
 
 import trafaret as t
@@ -29,7 +30,7 @@ from ai.backend.logging.structured import StructuredLogger
 
 from .etcd import AsyncEtcd
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AbstractDistributedLock(metaclass=abc.ABCMeta):
@@ -46,7 +47,12 @@ class AbstractDistributedLock(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         raise NotImplementedError
 
 
@@ -135,7 +141,12 @@ class FileLock(AbstractDistributedLock):
         return self
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         self.release()
         return None
 
@@ -198,10 +209,15 @@ class EtcdLock(AbstractDistributedLock):
         return etcd_communicator
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         if self._etcd_client is None:
             raise RuntimeError("Etcd client is not initialized")
-        await self._etcd_client.__aexit__(*exc_info)
+        await self._etcd_client.__aexit__(exc_type, exc_val, exc_tb)
 
         if self._debug:
             log.debug("etcd lock released")
@@ -265,7 +281,12 @@ class RedisLock(AbstractDistributedLock):
             log.debug("redis lock acquired")
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         if self._token is None:
             raise RuntimeError("Lock is not initialized")
         token, self._token = self._token, None

@@ -379,7 +379,8 @@ async def _grant_permission(
         domain_id = DomainID(uuid.uuid4())
         db_sess.add(DomainRow(id=domain_id, name=domain_name, total_resource_slots=ResourceSlot()))
         await db_sess.execute(
-            sa.update(RoleRow)
+            sa
+            .update(RoleRow)
             .where(RoleRow.id == role_id)
             .values(scope_type=EntityType(str(scope_type)), scope_id=scope_id)
         )

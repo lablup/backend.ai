@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 from graphql import GraphQLError
 from pydantic import BaseModel, ValidationError
 from strawberry.schema.exceptions import InvalidOperationTypeError
@@ -161,7 +162,7 @@ class TestOnStreamResult:
             self._stream(extension, result)
         logged = [record for record in caplog.records if record.exc_info is not None]
         assert [record.exc_info[1] for record in logged if record.exc_info] == [exc]
-        assert logged[0].exc_info is not None
+        assert logged[0].exc_info
         assert logged[0].exc_info[2] is not None
 
     def test_a_validation_error_raised_while_streaming_stays_a_client_error(

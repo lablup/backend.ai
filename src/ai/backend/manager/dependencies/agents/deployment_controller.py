@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -54,7 +54,7 @@ class DeploymentControllerDependency(
     @override
     async def provide(
         self, setup_input: DeploymentControllerInput
-    ) -> AsyncIterator[DeploymentController]:
+    ) -> AsyncGenerator[DeploymentController]:
         """Initialize and provide a deployment controller.
 
         Args:

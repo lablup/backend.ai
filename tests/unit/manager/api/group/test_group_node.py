@@ -103,12 +103,12 @@ class TestCreateGroupMutation:
     def mutation_schema(self) -> graphene.Schema:
         """Create GraphQL schema with CreateGroup mutation."""
 
-        class Query(graphene.ObjectType):  # type: ignore[misc]
+        class Query(graphene.ObjectType):
             """Dummy query required by graphene.Schema."""
 
             ok = graphene.Boolean(default_value=True)
 
-        class Mutation(graphene.ObjectType):  # type: ignore[misc]
+        class Mutation(graphene.ObjectType):
             create_group = CreateGroup.Field()
 
         return graphene.Schema(query=Query, mutation=Mutation)
@@ -119,7 +119,7 @@ class TestCreateGroupMutation:
         aiohttp_client: Any,
         mutation_schema: graphene.Schema,
         mock_graph_ctx: MagicMock,
-    ) -> TestClient[Any]:  # type: ignore[type-arg]
+    ) -> TestClient[Any]:  # ty: ignore[invalid-type-arguments]
         """Create test client with GraphQL endpoint."""
 
         async def graphql_handler(request: web.Request) -> web.Response:
@@ -147,12 +147,12 @@ class TestCreateGroupMutation:
         app = web.Application()
         app.router.add_post("/graphql", graphql_handler)
 
-        client: TestClient[Any] = await aiohttp_client(app)  # type: ignore[type-arg]
+        client: TestClient[Any] = await aiohttp_client(app)  # ty: ignore[invalid-type-arguments]
         return client
 
     async def test_create_group_response_is_json_serializable(
         self,
-        graphql_client: TestClient[Any],  # type: ignore[type-arg]
+        graphql_client: TestClient[Any],  # ty: ignore[invalid-type-arguments]
     ) -> None:
         """CreateGroup mutation response should have JSON-serializable allowed_vfolder_hosts."""
         # Act: Make HTTP POST request to GraphQL endpoint
@@ -222,7 +222,7 @@ class TestGroupNodeQuery:
     def query_schema(self, group_data: ProjectData) -> graphene.Schema:
         """Create GraphQL schema with GroupNode query."""
 
-        class Query(graphene.ObjectType):  # type: ignore[misc]
+        class Query(graphene.ObjectType):
             group_node = graphene.Field(GroupNode, id=graphene.String(required=True))
 
             async def resolve_group_node(self, info: graphene.ResolveInfo, id: str) -> GroupNode:
@@ -235,7 +235,7 @@ class TestGroupNodeQuery:
         self,
         aiohttp_client: Any,
         query_schema: graphene.Schema,
-    ) -> TestClient[Any]:  # type: ignore[type-arg]
+    ) -> TestClient[Any]:  # ty: ignore[invalid-type-arguments]
         """Create test client with GraphQL endpoint."""
         mock_ctx = MagicMock()
 
@@ -261,12 +261,12 @@ class TestGroupNodeQuery:
         app = web.Application()
         app.router.add_post("/graphql", graphql_handler)
 
-        client: TestClient[Any] = await aiohttp_client(app)  # type: ignore[type-arg]
+        client: TestClient[Any] = await aiohttp_client(app)  # ty: ignore[invalid-type-arguments]
         return client
 
     async def test_group_node_response_is_json_serializable(
         self,
-        graphql_client: TestClient[Any],  # type: ignore[type-arg]
+        graphql_client: TestClient[Any],  # ty: ignore[invalid-type-arguments]
     ) -> None:
         """GroupNode query response should have JSON-serializable allowed_vfolder_hosts."""
         # Act: Make HTTP POST request to GraphQL endpoint

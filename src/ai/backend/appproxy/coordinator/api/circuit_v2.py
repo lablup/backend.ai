@@ -95,7 +95,8 @@ async def delete_circuit_bulk(
 
     async def _update(sess: SASession) -> Sequence[Circuit]:
         query = (
-            sa.select(Circuit)
+            sa
+            .select(Circuit)
             .where(Circuit.id.in_(params.circuit_ids))
             .options(selectinload(Circuit.worker_row))
         )

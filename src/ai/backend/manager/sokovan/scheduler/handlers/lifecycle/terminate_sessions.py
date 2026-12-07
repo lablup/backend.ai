@@ -98,7 +98,7 @@ class TerminateSessionsLifecycleHandler(SessionLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         sessions: Sequence[SessionWithKernels],
     ) -> SessionExecutionResult:
         """Send termination RPC calls for TERMINATING sessions.

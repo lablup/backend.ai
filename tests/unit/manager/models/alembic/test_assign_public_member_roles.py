@@ -181,7 +181,8 @@ async def _grants(db: ExtendedAsyncSAEngine) -> set[tuple[uuid.UUID, uuid.UUID]]
 async def _stop_assigning(db: ExtendedAsyncSAEngine) -> None:
     async with db.begin_session() as session:
         await session.execute(
-            sa.update(RoleRow)
+            sa
+            .update(RoleRow)
             .where(RoleRow.role_preset_id == _PRESET_UUID)
             .values(auto_assign=False)
         )

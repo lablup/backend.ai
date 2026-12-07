@@ -100,7 +100,7 @@ class WebSocketProxy:
             await self.down_conn.close()
 
     async def close_upstream(self) -> None:
-        if not self.upstream_buffer_task.done():
+        if self.upstream_buffer_task is not None and not self.upstream_buffer_task.done():
             self.upstream_buffer_task.cancel()
             await self.upstream_buffer_task
         if not self.up_conn.closed:

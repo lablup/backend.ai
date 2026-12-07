@@ -26,7 +26,7 @@ class PasswordColumn(TypeDecorator[str]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: Any, _dialect: Any) -> str | None:
+    def process_bind_param(self, value: Any, dialect: Any) -> str | None:
         if value is None:
             return None
 

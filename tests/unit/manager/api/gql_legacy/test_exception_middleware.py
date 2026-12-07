@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 from graphql import GraphQLError
 
 from ai.backend.manager.api.gql_legacy.schema import GQLExceptionMiddleware

@@ -92,7 +92,7 @@ from ai.backend.manager.services.image.actions.update_image import (
     UpdateImageActionUnknownImageReferenceError,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ImageService:

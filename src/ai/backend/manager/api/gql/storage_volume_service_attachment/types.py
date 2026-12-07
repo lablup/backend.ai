@@ -157,7 +157,7 @@ class StorageVolumeServiceAttachmentGQL(PydanticNodeMixin[StorageVolumeServiceAt
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -186,7 +186,7 @@ class StorageVolumeServiceAttachmentEdgeGQL(Edge[StorageVolumeServiceAttachmentG
     name="StorageVolumeServiceAttachmentConnection",
 )
 class StorageVolumeServiceAttachmentConnectionGQL(Connection[StorageVolumeServiceAttachmentGQL]):
-    edges: list[StorageVolumeServiceAttachmentEdgeGQL] = gql_field(  # type: ignore[assignment]
+    edges: list[StorageVolumeServiceAttachmentEdgeGQL] = gql_field(  # ty: ignore[incompatible-attribute-override]
         description="Contains the nodes in this connection."
     )
     count: int = gql_field(

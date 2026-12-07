@@ -13,6 +13,7 @@ from typing import (
 )
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 import trafaret as t
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
@@ -63,7 +64,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.models.rbac.base import ContainerRegistryScope
     from ai.backend.manager.models.resource_policy.row import ProjectResourcePolicyRow
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _get_association_container_registries_groups_join_condition() -> sa.ColumnElement[bool]:

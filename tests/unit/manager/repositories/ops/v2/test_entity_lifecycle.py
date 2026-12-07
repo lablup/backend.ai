@@ -440,7 +440,8 @@ async def _virtual_entity_id(
 
 def _node_id(scope_type: EntityType, scope_id: UUID) -> sa.ScalarSelect[Any]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == scope_type,
             VirtualEntityRow.entity_id == scope_id,
@@ -484,7 +485,8 @@ async def _parent_membership_entity_ids(
     member = aliased(VirtualEntityRow)
     async with database.begin_readonly_session() as sess:
         rows = await sess.scalars(
-            sa.select(member.entity_id)
+            sa
+            .select(member.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == member.id)
             .where(
                 EntityMembershipRow.virtual_entity_id == _node_id(_PARENT_SCOPE_TYPE, parent_id),
@@ -512,7 +514,8 @@ async def _govern_count(database: ExtendedAsyncSAEngine, scope_id: UUID) -> int:
     async with database.begin_readonly_session() as sess:
         return (
             await sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ScopeBindingRow)
                 .where(ScopeBindingRow.virtual_entity_id == _node_id(_SCOPE_TYPE, scope_id))
             )
@@ -534,7 +537,8 @@ async def _scope_roles(database: ExtendedAsyncSAEngine, scope_id: UUID) -> dict[
     async with database.begin_readonly_session() as sess:
         rows = (
             await sess.execute(
-                sa.select(
+                sa
+                .select(
                     RoleRow.name,
                     RoleRow.id,
                     RoleRow.source,
@@ -626,7 +630,8 @@ class TestEntityCreate:
         async with database.begin_readonly_session() as sess:
             assert (
                 await sess.scalar(
-                    sa.select(sa.func.count())
+                    sa
+                    .select(sa.func.count())
                     .select_from(VirtualEntityRow)
                     .where(VirtualEntityRow.entity_type != GlobalEntityType())
                 )

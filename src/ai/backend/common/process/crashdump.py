@@ -10,7 +10,7 @@ from typing import IO, Final
 
 from ai.backend.logging.structured import StructuredLogger
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # faulthandler writes through a raw file descriptor, so the file object must outlive the call.
 _dump_file: IO[str] | None = None

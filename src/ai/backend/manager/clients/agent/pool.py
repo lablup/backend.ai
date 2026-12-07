@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -29,7 +29,7 @@ from .types import AgentPoolSpec
 if TYPE_CHECKING:
     from ai.backend.manager.agent_cache import AgentRPCCache
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Connection-related error types
 CONNECTION_ERRORS = (
@@ -94,7 +94,7 @@ class AgentClientPool:
             self._entries.clear()
 
     @asynccontextmanager
-    async def acquire(self, agent_id: AgentId) -> AsyncIterator[AgentClient]:
+    async def acquire(self, agent_id: AgentId) -> AsyncGenerator[AgentClient]:
         """
         Acquire an agent client for use.
 

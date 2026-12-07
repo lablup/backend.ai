@@ -59,7 +59,8 @@ class V2GraphReadOpsBase(V2OpsBase):
         scope = VirtualEntityRow.__table__.alias("owning_scope_node")
         member = VirtualEntityRow.__table__.alias("owned_entity_node")
         return (
-            sa.select(scope.c.entity_id)
+            sa
+            .select(scope.c.entity_id)
             .select_from(membership)
             .join(scope, membership.c.virtual_entity_id == scope.c.id)
             .join(member, membership.c.member_entity_id == member.c.id)

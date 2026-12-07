@@ -58,7 +58,7 @@ from .exceptions import (
 from .models.utils import connect_database
 from .types import AppCreator, EventLoopType, WebRequestHandler
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = BraceStyleAdapter(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 global_subapp_pkgs: Final[tuple[str, ...]] = (
@@ -84,7 +84,7 @@ async def api_middleware(request: web.Request, handler: WebRequestHandler) -> we
         raise ex
     request_id = request.headers.get("X-BackendAI-RequestID", str(uuid.uuid4()))
     request["request_id"] = request_id
-    request["log"] = BraceStyleAdapter(logging.getLogger(f"{__spec__.name} - #{request_id}"))
+    request["log"] = BraceStyleAdapter(logging.getLogger(f"{__spec__.name} - #{request_id}"))  # ty: ignore[missing-union-attribute]
     return await _handler(request)
 
 
@@ -142,15 +142,12 @@ def handle_loop_error(
     exception = context.get("exception")
     msg = context.get("message", "(empty message)")
     if exception is not None:
-        if sys.exc_info()[0] is not None:
-            log.exception("Error inside event loop: {0}", msg)
-        else:
-            exc_info = (type(exception), exception, exception.__traceback__)
-            log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
+        exc_info = (type(exception), exception, exception.__traceback__)
+        log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
 
 
 @actxmgr
-async def database_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def database_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     async with connect_database(root_ctx.local_config) as db:
         root_ctx.db = db
         yield
@@ -207,7 +204,7 @@ def build_root_app(
     root_ctx.local_config = local_config
     root_ctx.pidx = pidx
     root_ctx.cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -234,7 +231,9 @@ def build_root_app(
         except Exception as e:
             exc_info = (type(e), e, e.__traceback__)
             log.exception(
-                "Error initializing cleanup_contexts: {0}", cctx.__name__, exc_info=exc_info
+                "Error initializing cleanup_contexts: {0}",
+                cctx.__name__,  # ty: ignore[missing-attribute]
+                exc_info=exc_info,
             )
 
     async def _call_cleanup_context_shutdown_handlers(app: web.Application) -> None:
@@ -271,7 +270,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     _args: Sequence[Any],
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     root_app = build_root_app(pidx, _args[0], _subapp_pkgs=global_subapp_pkgs)
     internal_app = build_internal_app()
     root_ctx: RootContext = root_app["_root.context"]
@@ -436,7 +435,7 @@ def main(
         ipc_base_path.mkdir(exist_ok=True, parents=True)
         log_sockpath = ipc_base_path / f"account-manager-logger-{os.getpid()}.sock"
         log_endpoint = f"ipc://{log_sockpath}"
-        logging_config = server_config.logging  # type: ignore[attr-defined]
+        logging_config = server_config.logging  # ty: ignore[missing-attribute]
         try:
             logger = Logger(
                 logging_config,

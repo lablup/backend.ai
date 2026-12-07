@@ -50,7 +50,7 @@ async def mock_metrics_server() -> AsyncIterator[int]:
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", 0)
     await site.start()
-    port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+    port = site._server.sockets[0].getsockname()[1]  # ty: ignore[missing-attribute]
     try:
         yield port
     finally:
@@ -89,7 +89,7 @@ async def mock_sd_server(mock_metrics_server: int) -> AsyncIterator[int]:
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", 0)
     await site.start()
-    port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+    port = site._server.sockets[0].getsockname()[1]  # ty: ignore[missing-attribute]
     try:
         yield port
     finally:

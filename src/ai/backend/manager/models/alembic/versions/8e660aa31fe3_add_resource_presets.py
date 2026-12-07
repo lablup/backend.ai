@@ -88,7 +88,8 @@ def upgrade() -> None:
             ))
     for name, slots in updates:
         update_query = (
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .values(total_resource_slots=slots)
             .where(keypair_resource_policies.c.name == name)
         )

@@ -28,14 +28,12 @@ __all__ = (
 )
 
 
-def parse_version(expr: str) -> tuple[int | str, ...]:
-    result: list[int | str] = []
-    for part in expr.split("."):
-        try:
-            result.append(int(part))
-        except ValueError:
-            result.append(part)
-    return tuple(result)
+def parse_version(expr: str) -> tuple[int, ...]:
+    """Parse the leading numeric parts of a version, such as ``(18, 6, 1)`` from ``18.06.1-ce``."""
+    m = re.match(r"\d+(?:\.\d+)*", expr)
+    if m is None:
+        raise PrerequisiteError(f"Failed to parse the version {expr!r}")
+    return tuple(int(part) for part in m.group(0).split("."))
 
 
 def get_build_root() -> Path:

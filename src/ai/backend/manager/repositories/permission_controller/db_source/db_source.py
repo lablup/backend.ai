@@ -47,7 +47,7 @@ from ai.backend.manager.models.specs.permission import PermissionEntry
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.permission.provider import PermissionOpsProvider
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class PermissionDBSource:
@@ -149,7 +149,8 @@ class PermissionDBSource:
         """
         async with self._db.begin_session() as db_session:
             user_role_row = await db_session.scalar(
-                sa.select(UserRoleRow)
+                sa
+                .select(UserRoleRow)
                 .where(UserRoleRow.user_id == data.user_id)
                 .where(UserRoleRow.role_id == data.role_id)
             )
@@ -169,7 +170,8 @@ class PermissionDBSource:
             )
             rows = (
                 await db_session.execute(
-                    sa.select(RoleRow.scope_id, sa.func.count(UserRoleRow.id))
+                    sa
+                    .select(RoleRow.scope_id, sa.func.count(UserRoleRow.id))
                     .outerjoin(
                         UserRoleRow,
                         (UserRoleRow.role_id == RoleRow.id) & (UserRoleRow.user_id == data.user_id),
@@ -310,7 +312,8 @@ class PermissionDBSource:
                 try:
                     async with db_session.begin_nested():
                         stmt = (
-                            sa.select(UserRoleRow)
+                            sa
+                            .select(UserRoleRow)
                             .where(UserRoleRow.user_id == user_id)
                             .where(UserRoleRow.role_id == data.role_id)
                         )

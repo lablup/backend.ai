@@ -862,7 +862,7 @@ class MountExpression:
                 for raw, alternative in self.escape_map.items():
                     if raw in value:
                         result[key] = value.replace(raw, alternative)
-        return MountPoint(**result).model_dump()  # type: ignore[arg-type]
+        return MountPoint(**result).model_dump()
 
 
 class HostPortPair(namedtuple("HostPortPair", "host port")):
@@ -1153,12 +1153,12 @@ class ResourceSlot(UserDict[str, Decimal]):
         return v
 
     @override
-    def __setitem__(self, key: str | SlotName, value: RawResourceValue | None) -> None:
+    def __setitem__(self, key: str | SlotName, item: RawResourceValue | None) -> None:
         normalized_key = str(key)
-        if value is None:
+        if item is None:
             self.data.pop(normalized_key, None)
             return
-        self.data[normalized_key] = self._process_raw_value(normalized_key, value)
+        self.data[normalized_key] = self._process_raw_value(normalized_key, item)
 
     @override
     def __getitem__(self, key: str | SlotName) -> Decimal:
@@ -1758,7 +1758,7 @@ class VFolderHostPermissionMap(dict[str, set[VFolderHostPermission]], JSONSerial
     @overload
     def __or__(
         self, value: dict[str, set[VFolderHostPermission]], /
-    ) -> dict[str, set[VFolderHostPermission]]: ...
+    ) -> VFolderHostPermissionMap: ...
 
     @overload
     def __or__[T1, T2](
@@ -1882,6 +1882,7 @@ class ContainerSSHKeyPair:
 class ComputedDeviceCapacity(TypedDict):
     mem: NotRequired[BinarySize]
     proc: NotRequired[int]
+    cores: NotRequired[int]
 
 
 class DeviceModelInfo(TypedDict):

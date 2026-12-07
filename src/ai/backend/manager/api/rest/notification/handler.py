@@ -72,7 +72,7 @@ from ai.backend.manager.services.notification.processors import NotificationProc
 
 from .adapter import NotificationChannelAdapter, NotificationRuleAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class NotificationHandler:

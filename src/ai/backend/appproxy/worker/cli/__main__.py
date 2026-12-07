@@ -66,7 +66,7 @@ async def _generate() -> dict[str, Any]:
     from ai.backend.appproxy.worker.server import global_subapp_pkgs
 
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -103,19 +103,19 @@ def generate_openapi_spec(output: Path | None) -> None:
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.dependencies:cli")
-def dependencies() -> click.Group:  # type: ignore[empty-body]
+def dependencies() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for dependency verification and validation."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.health:cli")
-def health() -> click.Group:  # type: ignore[empty-body]
+def health() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for health checking."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.config:cli")
-def config() -> click.Group:  # type: ignore[empty-body]
+def config() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Configuration management commands."""
     ...
 

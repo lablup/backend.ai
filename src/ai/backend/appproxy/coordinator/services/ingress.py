@@ -117,7 +117,11 @@ class IngressService:
         for worker_service in worker_services:
             delivery_mode = worker_service.labels.get(WORKER_INGRESS_DELIVERY_MODE_LABEL)
             authority = worker_service.labels.get(WORKER_AUTHORITY_LABEL)
-            if delivery_mode == IngressDeliveryMode.API and authority in requested_authorities:
+            if (
+                delivery_mode == IngressDeliveryMode.API
+                and authority is not None
+                and authority in requested_authorities
+            ):
                 worker_addrs[IngressAuthority(authority)].append(
                     HostPortPair(
                         host=worker_service.endpoint.address, port=worker_service.endpoint.port

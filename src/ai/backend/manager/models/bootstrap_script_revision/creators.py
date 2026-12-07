@@ -47,7 +47,8 @@ class BootstrapScriptRevisionCreator(
         return BootstrapScriptRevisionRow(
             script_id=self.script_id,
             revision_number=(
-                sa.select(
+                sa
+                .select(
                     sa.func.coalesce(sa.func.max(BootstrapScriptRevisionRow.revision_number), 0) + 1
                 )
                 .where(BootstrapScriptRevisionRow.script_id == self.script_id)

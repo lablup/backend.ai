@@ -59,7 +59,8 @@ class RecipientUserEntityShareTarget(EntityShareTarget):
             return sa.or_(
                 EntityShareRow.recipient_email
                 == (
-                    sa.select(UserRow.email)
+                    sa
+                    .select(UserRow.email)
                     .where(UserRow.uuid == recipient_user_id)
                     .scalar_subquery()
                 ),

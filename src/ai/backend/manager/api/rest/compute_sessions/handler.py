@@ -28,7 +28,7 @@ from ai.backend.manager.services.session.processors import SessionProcessors
 
 from .adapter import ComputeSessionsAdapter
 
-log: Final = StructuredLogger(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ComputeSessionsHandler:

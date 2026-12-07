@@ -449,12 +449,12 @@ class GroupLook:
 
     started: datetime
     named: str | Kept = KEPT
-    described: str | None | Kept = KEPT
+    described: str | Kept | None = KEPT
     is_active: bool | Kept = KEPT
     is_public: bool | Kept = KEPT
     is_default: bool | Kept = KEPT
     scheduler_type: SchedulerTypeDTO | Kept = KEPT
-    wsproxy_addr: str | None | Kept = KEPT
+    wsproxy_addr: str | Kept | None = KEPT
     use_host_network: bool | Kept = KEPT
     preemption_enabled: bool | Kept = KEPT
     preemptible_priority: int | Kept = KEPT
@@ -464,7 +464,7 @@ class GroupLook:
     victim_scope: PreemptionVictimScope | Kept = KEPT
     allowed_session_types: list[SessionTypes] | Kept = KEPT
     pending_timeout: float | Kept = KEPT
-    num_retries_to_skip: int | None | Kept = KEPT
+    num_retries_to_skip: int | Kept | None = KEPT
     agent_selection_strategy: AgentSelectionStrategy | Kept = KEPT
     allow_fractional_resource_fragmentation: bool | Kept = KEPT
     route_cleanup_target_statuses: list[RouteHealthStatus] | Kept = KEPT

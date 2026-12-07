@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -47,7 +47,7 @@ def _make_session(
     session.close = AsyncMock()
 
     @asynccontextmanager
-    async def fake_get(_path: str) -> AsyncIterator[MagicMock]:
+    async def fake_get(_path: str) -> AsyncGenerator[MagicMock]:
         if probe_error is not None:
             raise probe_error
         response = MagicMock()
@@ -69,7 +69,7 @@ def _make_session_factory(
 @asynccontextmanager
 async def _running_pool(
     pool: HealthyEndpointPool,
-) -> AsyncIterator[HealthyEndpointPool]:
+) -> AsyncGenerator[HealthyEndpointPool]:
     try:
         yield pool
     finally:

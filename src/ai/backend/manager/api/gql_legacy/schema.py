@@ -318,7 +318,7 @@ from .vfolder import (
 )
 from .viewer import Viewer
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_legacy_mutation(mutation_cls: Any) -> bool:
@@ -359,7 +359,7 @@ class GraphQueryContext:
     network_repository: OpsRepository[NetworkData]
 
 
-class Mutation(graphene.ObjectType):  # type: ignore[misc]
+class Mutation(graphene.ObjectType):
     """
     All available GraphQL mutations.
     Type name changed from 'Mutations' to 'Mutation' in 25.13.0
@@ -543,7 +543,7 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
     delete_network = DeleteNetwork.Field()
 
 
-class Query(graphene.ObjectType):  # type: ignore[misc]
+class Query(graphene.ObjectType):
     """
     All available GraphQL queries.
     Type name changed from 'Queries' to 'Query' in 25.14.0
@@ -2674,7 +2674,8 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         result: list[ComputeSessionNode] = []
         async with graph_ctx.db.begin_readonly_session() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(pending_sessions))
                 .options(selectinload(SessionRow.kernels), joinedload(SessionRow.user))
             )
@@ -3445,7 +3446,7 @@ class GQLExceptionMiddleware:
         except BackendAIError as e:
             raise self._wrap_backend_error(e) from e
         except Exception as e:
-            raise self._wrap_backend_error(InternalServerError()) from e
+            raise self._wrap_backend_error(InternalServerError(), cause=e) from e
         if asyncio.iscoroutine(res):
             # Async resolvers raise while being awaited by graphql-core,
             # outside this try block; wrap the coroutine to catch them.
@@ -3462,18 +3463,21 @@ class GQLExceptionMiddleware:
         except BackendAIError as e:
             raise self._wrap_backend_error(e) from e
         except BaseException as e:
-            raise self._wrap_backend_error(InternalServerError()) from e
+            raise self._wrap_backend_error(InternalServerError(), cause=e) from e
 
     def _wrap_integrity_error(self, e: RepositoryIntegrityError) -> GraphQLError:
         # Its message carries the PostgreSQL diagnostic; answer with the title only.
         log.trace("graphql client error", error_code=str(e.error_code()), error_message=str(e))
         return GraphQLError(message=e.error_title, extensions={"code": str(e.error_code())})
 
-    def _wrap_backend_error(self, e: BackendAIError) -> GraphQLError:
+    def _wrap_backend_error(
+        self, e: BackendAIError, cause: BaseException | None = None
+    ) -> GraphQLError:
         if e.is_client_error():
             log.trace("graphql client error", error_code=str(e.error_code()), error_message=str(e))
             return GraphQLError(message=str(e), extensions={"code": str(e.error_code())})
-        log.exception("graphql server error", error_code=str(e.error_code()))
+        # `cause` is the exception `e` replaces, for the traceback.
+        log.error("graphql server error", error_code=str(e.error_code()), exc_info=cause or e)
         return GraphQLError(message=e.error_title, extensions={"code": str(e.error_code())})
 
 

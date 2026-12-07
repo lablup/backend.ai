@@ -22,7 +22,7 @@ from ai.backend.manager.services.vfs_storage.actions.unset_quota_scope import (
     UnsetQuotaScopeActionResult,
 )
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFSStorageService:

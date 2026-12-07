@@ -182,7 +182,8 @@ class ModelServingRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             stmt = (
-                sa.select(EndpointRow.session_owner, EndpointRow.domain, UserRow.role)
+                sa
+                .select(EndpointRow.session_owner, EndpointRow.domain, UserRow.role)
                 .outerjoin(UserRow, UserRow.uuid == EndpointRow.session_owner)
                 .where(EndpointRow.id == endpoint_id)
             )
@@ -341,7 +342,8 @@ class ModelServingRepository:
                 return None
 
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(RoutingRow.id == route_id)
                 .values({"traffic_ratio": traffic_ratio})
             )
@@ -370,7 +372,8 @@ class ModelServingRepository:
                 return False
 
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == service_id)
                 .values({"replicas": endpoint.replicas - 1})
             )
@@ -403,7 +406,8 @@ class ModelServingRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
+                sa
+                .select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
                 .select_from(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
             )
@@ -623,7 +627,8 @@ class ModelServingRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(UserRow)
+                sa
+                .select(UserRow)
                 .select_from(sa.join(UserRow, KeyPairRow, KeyPairRow.user == UserRow.uuid))
                 .where(UserRow.uuid == user_id)
             )
@@ -649,7 +654,8 @@ class ModelServingRepository:
                 return False
 
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values({"replicas": replicas})
             )
@@ -735,7 +741,8 @@ class ModelServingRepository:
         async with self._db.begin_readonly_session() as session:
             # Validate lifecycle stage before update
             lifecycle_stage = await session.scalar(
-                sa.select(EndpointRow.lifecycle_stage)
+                sa
+                .select(EndpointRow.lifecycle_stage)
                 .join(
                     EndpointAutoScalingRuleRow,
                     EndpointAutoScalingRuleRow.endpoint == EndpointRow.id,

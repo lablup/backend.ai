@@ -133,7 +133,8 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
         """
         allowance = self._allowance()
         held = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(VFolderRow)
             .where(
                 self._owned_folders_condition(),
@@ -217,7 +218,8 @@ class PersonalVFolderCreator(VFolderBaseCreator):
         return self._build_row(
             VFolderOwnershipType.USER,
             self.user,
-            sa.select(ProjectRow.id)
+            sa
+            .select(ProjectRow.id)
             .where(
                 ProjectRow.creator_id == self.user,
                 ProjectRow.type == ProjectType.PERSONAL,
@@ -232,7 +234,8 @@ class PersonalVFolderCreator(VFolderBaseCreator):
     @override
     def _allowance(self) -> sa.sql.expression.ColumnElement[int]:
         return (
-            sa.select(UserResourcePolicyRow.max_vfolder_count)
+            sa
+            .select(UserResourcePolicyRow.max_vfolder_count)
             .select_from(UserRow)
             .join(
                 UserResourcePolicyRow,
@@ -313,7 +316,8 @@ class ProjectVFolderCreator(VFolderBaseCreator):
     @override
     def _allowance(self) -> sa.sql.expression.ColumnElement[int]:
         return (
-            sa.select(ProjectResourcePolicyRow.max_vfolder_count)
+            sa
+            .select(ProjectResourcePolicyRow.max_vfolder_count)
             .select_from(ProjectRow)
             .join(
                 ProjectResourcePolicyRow,

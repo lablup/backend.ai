@@ -39,7 +39,7 @@ class TestValkeyDependency:
 
         # Create minimal ManagerUnifiedConfig with just redis settings
         etcd_config = EtcdConfig.model_validate({"user": "test", "password": "test"})
-        return ManagerUnifiedConfig(redis=redis_config, etcd=etcd_config)  # type: ignore[call-arg]
+        return ManagerUnifiedConfig(redis=redis_config, etcd=etcd_config)
 
     async def test_provide_valkey_clients(
         self,

@@ -73,7 +73,8 @@ class DeploymentRevisionCreator(
 
     def _next_revision_number(self, owner_id: DeploymentID) -> Any:
         return (
-            sa.select(sa.func.coalesce(sa.func.max(DeploymentRevisionRow.revision_number), 0) + 1)
+            sa
+            .select(sa.func.coalesce(sa.func.max(DeploymentRevisionRow.revision_number), 0) + 1)
             .where(DeploymentRevisionRow.endpoint == owner_id)
             .scalar_subquery()
         )

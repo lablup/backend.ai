@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -20,7 +20,7 @@ class RedisConfigDependency(NonMonitorableDependencyProvider[AgentUnifiedConfig,
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncIterator[RedisConfig]:
+    async def provide(self, setup_input: AgentUnifiedConfig) -> AsyncGenerator[RedisConfig]:
         if setup_input.redis is None:
             raise ConfigurationError({"redis": "Redis configuration is missing."})
         yield setup_input.redis

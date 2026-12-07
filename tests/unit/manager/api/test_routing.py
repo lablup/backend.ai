@@ -37,7 +37,7 @@ from ai.backend.manager.api.rest.types import CORSOptions
 @pytest.fixture
 def cors_options() -> CORSOptions:
     return {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False,
             expose_headers="*",
             allow_headers="*",
@@ -254,7 +254,7 @@ class TestApplyRouteMiddlewares:
             return wrapped
 
         wrapped = _apply_route_middlewares(_raw_web_handler, [attr_setting_middleware])
-        assert wrapped.__name__ == _raw_web_handler.__name__
+        assert wrapped.__name__ == _raw_web_handler.__name__  # ty: ignore[missing-attribute]
 
 
 class TestAuthMiddlewareImportability:

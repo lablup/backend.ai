@@ -36,7 +36,7 @@ from ai.backend.manager.errors.base.field import FieldNotFoundError
 
 __all__ = ("NestedFieldSearchActionProcessor", "SingleFieldActionProcessor")
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 type OwnerLookupProcessor = LookupActionProcessor[Any, FieldOwnerLookupOpsResult]
 """The step every single-field operation runs first.

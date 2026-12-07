@@ -208,7 +208,7 @@ async def _select_kernel_row(
 ) -> Row[Any]:
     query = kernels.select().select_from(kernels).where(kernels.c.session_id == session_id)
     result = await conn.execute(query)
-    return result.first()  # type: ignore[no-any-return]
+    return result.first()
 
 
 async def test_sql_json_merge__default(session_info: tuple[str, Any]) -> None:
@@ -231,7 +231,8 @@ async def test_sql_json_merge__deeper_object(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -264,7 +265,8 @@ async def test_sql_json_merge__append_values(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -279,7 +281,8 @@ async def test_sql_json_merge__append_values(session_info: tuple[str, Any]) -> N
     )
     await conn.execute(query)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -308,7 +311,8 @@ async def test_sql_json_merge__kernel_status_history(session_info: tuple[str, An
         "TERMINATED": timestamp,
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -323,7 +327,8 @@ async def test_sql_json_merge__kernel_status_history(session_info: tuple[str, An
     )
     await conn.execute(query)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -352,7 +357,8 @@ async def test_sql_json_merge__mixed_formats(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -367,7 +373,8 @@ async def test_sql_json_merge__mixed_formats(session_info: tuple[str, Any]) -> N
     await conn.execute(query)
     await _select_kernel_row(conn, session_id)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -401,7 +408,8 @@ async def test_sql_json_merge__json_serializable_types(session_info: tuple[str, 
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -456,7 +464,8 @@ async def test_agg_to_str(session_info: tuple[str, Any]) -> None:
 
     # Fetch Session's kernel and check `kernels_tag` field
     query = (
-        sa.select(SessionRow, agg_to_str(KernelRow.tag).label("kernels_tag"))
+        sa
+        .select(SessionRow, agg_to_str(KernelRow.tag).label("kernels_tag"))
         .select_from(sa.join(SessionRow, KernelRow))
         .where(SessionRow.id == session_id)
         .group_by(*SessionRow.__table__.c)
@@ -518,7 +527,8 @@ async def test_agg_to_array(session_info: tuple[str, Any]) -> None:
 
     # Fetch Session's kernel and check `kernels_tag` field
     query = (
-        sa.select(SessionRow, agg_to_array(KernelRow.tag).label("kernels_tag"))
+        sa
+        .select(SessionRow, agg_to_array(KernelRow.tag).label("kernels_tag"))
         .select_from(sa.join(SessionRow, KernelRow))
         .where(SessionRow.id == session_id)
         .group_by(*SessionRow.__table__.c)

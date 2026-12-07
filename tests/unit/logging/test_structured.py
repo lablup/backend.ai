@@ -156,7 +156,7 @@ class TestStructuredLogger:
 
         record = _record(capture_info)
         assert record.levelno == logging.ERROR
-        assert record.exc_info is not None
+        assert record.exc_info
         assert record.exc_info[0] is ZeroDivisionError
         assert record.__dict__["log_tag_kernel_id"] == "kernel-1"
         assert "Traceback (most recent call last):" in capture_info.text

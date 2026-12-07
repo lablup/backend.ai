@@ -108,9 +108,7 @@ def generate_user_data(
     # Generate username.
     email = token["email"]
     # Generate password.
-    password = None
-    if not password:
-        password = generate_random_string()
+    password = generate_random_string()
 
     full_name = token["name"]
     domain_name = "default"
@@ -253,9 +251,9 @@ class OIDCWebAppPlugin(WebappPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_etcd_config: Mapping[str, Any]) -> None:
-        self.plugin_config = new_etcd_config
-        self._config = OIDCWebAppConfig(**new_etcd_config)
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
+        self.plugin_config = plugin_config
+        self._config = OIDCWebAppConfig(**plugin_config)
 
     async def _webapp_init(self, app: web.Application) -> None:
         openid_config = self._config.openid

@@ -105,7 +105,8 @@ class ReplicaGroupQueryOps(V2OpsBase):
         if not group_ids:
             return {}
         query = (
-            sa.select(ReplicaGroupHistoryRow)
+            sa
+            .select(ReplicaGroupHistoryRow)
             .where(
                 ReplicaGroupHistorySearchableFields.own.replica_group_id.filter.in_(
                     UUIDInMatchSpec(values=list(group_ids), negated=False)
@@ -134,7 +135,8 @@ class ReplicaGroupQueryOps(V2OpsBase):
         serving = _serving_predicate()
         live = _live_predicate()
         query = (
-            sa.select(
+            sa
+            .select(
                 RoutingRow.replica_group_id,
                 RoutingRow.revision,
                 sa.func.count().filter(live).label("live"),
@@ -215,7 +217,8 @@ class ReplicaGroupQueryOps(V2OpsBase):
         PROVISIONING routes drain before serving RUNNING routes, RUNNING by health.
         """
         query = (
-            sa.select(RoutingRow.id)
+            sa
+            .select(RoutingRow.id)
             .where(
                 RoutingRow.replica_group_id == replica_group_id,
                 RoutingRow.revision == revision_id,

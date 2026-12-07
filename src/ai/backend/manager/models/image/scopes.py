@@ -196,7 +196,8 @@ class PublicImageTarget(ImageTarget):
     def to_condition(self) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             return sa.exists(
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(ContainerRegistryRow)
                 .where(
                     ContainerRegistryRow.id == ImageRow.registry_id,

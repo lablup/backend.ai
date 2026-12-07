@@ -5,7 +5,7 @@ from typing import Any, override
 
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.types import (
-    LegacyResourceSlotState as ResourceSlotState,
+    LegacyResourceSlotState as ResourceSlotState,  # ty: ignore[deprecated]
 )
 from ai.backend.common.types import SlotQuantity
 from ai.backend.manager.actions.types import ActionOperationType
@@ -49,7 +49,7 @@ class CheckResourcePresetsActionResult(BaseScopeActionResult):
     group_using: list[SlotQuantity]
     group_remaining: list[SlotQuantity]
     resource_group_remaining: list[SlotQuantity]
-    resource_groups: Mapping[str, Mapping[ResourceSlotState, list[SlotQuantity]]]
+    resource_groups: Mapping[str, Mapping[ResourceSlotState, list[SlotQuantity]]]  # ty: ignore[deprecated]
 
     # TODO: Should return preset row ids after changing to batching.
 

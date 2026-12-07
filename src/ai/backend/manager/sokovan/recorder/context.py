@@ -42,7 +42,7 @@ class RecorderContext[EntityIdT: UUID]:
             results = pool.get_all_records()
     """
 
-    _pool_context: ClassVar[ContextVar[RecordPool]] = ContextVar("recorder_pool")  # type: ignore[type-arg]
+    _pool_context: ClassVar[ContextVar[RecordPool]] = ContextVar("recorder_pool")  # ty: ignore[missing-type-argument]
 
     @classmethod
     @contextmanager

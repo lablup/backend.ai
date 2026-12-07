@@ -79,16 +79,16 @@ class CreateProjectInput(BaseRequestModel):
 class UpdateProjectInput(BaseRequestModel):
     """Input for updating group information. All fields optional — only provided fields will be updated."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET,
         description="New group name. Omit to leave unchanged.",
         max_length=64,
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated group description. Omit to leave unchanged; null clears.",
     )
-    is_active: bool | None | Unset = Field(
+    is_active: bool | Unset | None = Field(
         default=UNSET,
         description=(
             f"Deprecated since {NEXT_RELEASE_VERSION}. Use the project delete and restore "
@@ -98,11 +98,11 @@ class UpdateProjectInput(BaseRequestModel):
         ),
         deprecated=True,
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration identifier. Omit to leave unchanged; null clears.",
     )
-    resource_policy: str | None | Unset = Field(
+    resource_policy: str | Unset | None = Field(
         default=UNSET,
         description="Name of the updated resource policy to apply to this group. Omit to leave unchanged.",
     )

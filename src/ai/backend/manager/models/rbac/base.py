@@ -5,7 +5,7 @@ import uuid
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Self, TypeVar, cast, override
+from typing import Any, Self, TypeVar, override
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,11 +85,12 @@ async def _calculate_role_in_scope_for_suadmin(
             return frozenset([PredefinedRole.ADMIN])
         case DomainScope(domain_name):
             stmt = (
-                sa.select(DomainRow)
+                sa
+                .select(DomainRow)
                 .where(DomainRow.name == domain_name)
                 .options(load_only(DomainRow.name))
             )
-            domain_row = cast(DomainRow | None, await db_session.scalar(stmt))
+            domain_row = await db_session.scalar(stmt)
             if domain_row is not None:
                 return frozenset([PredefinedRole.ADMIN])
             return _EMPTY_FSET
@@ -110,7 +111,7 @@ async def _calculate_role_in_scope_for_suadmin(
             user_stmt = (
                 sa.select(UserRow).where(UserRow.uuid == user_id).options(load_only(UserRow.uuid))
             )
-            user_row = cast(UserRow | None, await db_session.scalar(user_stmt))
+            user_row = await db_session.scalar(user_stmt)
             if user_row is not None:
                 return frozenset([PredefinedRole.ADMIN])
             return _EMPTY_FSET
@@ -129,11 +130,12 @@ async def _calculate_role_in_scope_for_monitor(
             return frozenset([PredefinedRole.MONITOR])
         case DomainScope(domain_name):
             stmt = (
-                sa.select(DomainRow)
+                sa
+                .select(DomainRow)
                 .where(DomainRow.name == domain_name)
                 .options(load_only(DomainRow.name))
             )
-            domain_row = cast(DomainRow | None, await db_session.scalar(stmt))
+            domain_row = await db_session.scalar(stmt)
             if domain_row is not None:
                 return frozenset([PredefinedRole.MONITOR])
             return _EMPTY_FSET
@@ -157,7 +159,7 @@ async def _calculate_role_in_scope_for_monitor(
             user_stmt = (
                 sa.select(UserRow).where(UserRow.uuid == user_id).options(load_only(UserRow.uuid))
             )
-            user_row = cast(UserRow | None, await db_session.scalar(user_stmt))
+            user_row = await db_session.scalar(user_stmt)
             if user_row is not None:
                 return frozenset([PredefinedRole.MONITOR])
             return _EMPTY_FSET
@@ -198,11 +200,12 @@ async def _calculate_role_in_scope_for_admin(
                 _domain_name = domain_name
             else:
                 user_stmt = (
-                    sa.select(UserRow)
+                    sa
+                    .select(UserRow)
                     .where(UserRow.uuid == user_id)
                     .options(load_only(UserRow.domain_name))
                 )
-                user_row = cast(UserRow | None, await db_session.scalar(user_stmt))
+                user_row = await db_session.scalar(user_stmt)
                 if user_row is None:
                     return _EMPTY_FSET
                 _domain_name = user_row.domain_name
@@ -671,8 +674,8 @@ T_RBACModel = TypeVar("T_RBACModel", bound=RBACModel[Any])
 T_PropertyReturn = TypeVar("T_PropertyReturn")
 
 
-def required_permission[PermissionType: BasePermission](
-    permission: PermissionType,
+def required_permission(
+    permission: BasePermission,
 ) -> Callable[
     [Callable[[T_RBACModel], T_PropertyReturn]], Callable[[T_RBACModel], T_PropertyReturn | None]
 ]:

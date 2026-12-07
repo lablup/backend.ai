@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 import janus
 import msgpack
 import zmq
+import zmq.asyncio
 from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
@@ -130,9 +131,7 @@ def promote_path(path_env: str, path_to_promote: Path | str | None) -> str:
 
 class BaseRunner(metaclass=ABCMeta):
     log_prefix: ClassVar[str] = "generic-kernel"
-    log_queue: janus.Queue[
-        logging.LogRecord
-    ]  # Actually contains tuples due to LogQHandler transformation
+    log_queue: janus.Queue[tuple[bytes, bytes]]
     task_queue: asyncio.Queue[Any]  # Contains partial functions returning Coroutines
     default_runtime_path: ClassVar[str | os.PathLike[str]] = "/bin/true"
     default_child_env: ClassVar[dict[str, str]] = {
@@ -789,7 +788,6 @@ class BaseRunner(metaclass=ABCMeta):
                 # If started is True, model_service_info is guaranteed to be non-None
                 if model_service_info is None:
                     raise RuntimeError("model_service_info is None despite service being started")
-                model_service_info = cast(Mapping[str, Any], model_service_info)
                 health_check_info = model_service_info.get("health_check")
                 if health_check_info and health_check_info.get("enable"):
                     self._health_check_task = asyncio.create_task(
@@ -1146,7 +1144,7 @@ class BaseRunner(metaclass=ABCMeta):
         try:
             while True:
                 rec = await log_queue.get()
-                await self.outsock.send_multipart(rec)  # type: ignore[arg-type]
+                await self.outsock.send_multipart(rec)
                 log_queue.task_done()
         except asyncio.CancelledError:
             self.log_queue.close()
@@ -1228,7 +1226,7 @@ class BaseRunner(metaclass=ABCMeta):
         results = await asyncio.gather(*intrinsic_spawn_coros, return_exceptions=True)
         for result in results:
             if isinstance(result, Exception):
-                log.exception(
+                log.error(
                     "error during starting intrinsic services",
                     exc_info=result,
                 )

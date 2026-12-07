@@ -38,7 +38,7 @@ from ai.backend.storage.watcher import WatcherClient
 
 _CURRENT_DIR: Final = PurePosixPath(".")
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AbstractQuotaModel(metaclass=ABCMeta):

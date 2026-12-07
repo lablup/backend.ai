@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 _DEFAULT_CONTENT_TYPE: Final[str] = "application/octet-stream"
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class VFSStorageAPIHandler:

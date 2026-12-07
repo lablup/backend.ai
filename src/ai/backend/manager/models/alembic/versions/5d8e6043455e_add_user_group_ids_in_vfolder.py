@@ -71,7 +71,8 @@ def upgrade() -> None:
     updates = [{"vid": row.id, "user": row.user} for row in results]
     if updates:
         update_query = (
-            sa.update(vfolders)
+            sa
+            .update(vfolders)
             .values(user=bindparam("user"))
             .where(vfolders.c.id == bindparam("vid"))
         )
@@ -93,7 +94,8 @@ def upgrade() -> None:
     ]
     if updates:
         update_query = (
-            sa.update(vfolder_permissions)
+            sa
+            .update(vfolder_permissions)
             .values(user=bindparam("_user"))
             .where(vfolder_permissions.c.vfolder == bindparam("_vfolder"))
             .where(vfolder_permissions.c.access_key == bindparam("_access_key"))
@@ -171,7 +173,8 @@ def downgrade() -> None:
     updates = [{"vid": row.id, "belongs_to": row.access_key} for row in results]
     if updates:
         update_query = (
-            sa.update(vfolders)
+            sa
+            .update(vfolders)
             .values(belongs_to=bindparam("belongs_to"))
             .where(vfolders.c.id == bindparam("vid"))
         )
@@ -191,7 +194,8 @@ def downgrade() -> None:
     ]
     if updates:
         update_query = (
-            sa.update(vfolder_permissions)
+            sa
+            .update(vfolder_permissions)
             .values(access_key=bindparam("_access_key"))
             .where(vfolder_permissions.c.vfolder == bindparam("_vfolder"))
             .where(vfolder_permissions.c.user == bindparam("_user"))

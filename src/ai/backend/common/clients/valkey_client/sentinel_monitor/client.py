@@ -24,7 +24,7 @@ from ai.backend.common.clients.valkey_client.sentinel_monitor.types import (
 from ai.backend.common.types import HostPortPair
 from ai.backend.logging.structured import StructuredLogger
 
-log = StructuredLogger(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _SWITCH_MASTER_CHANNEL: Final[str] = "+switch-master"
 _HEALTH_CHECK_INTERVAL: Final[float] = 5.0

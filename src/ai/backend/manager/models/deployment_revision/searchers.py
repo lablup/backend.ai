@@ -54,7 +54,8 @@ class ServingRevisionsReferencingVFolderSearcher(
     @override
     def build_select(self) -> sa.sql.Select[Any]:
         return (
-            sa.select(DeploymentRevisionRow)
+            sa
+            .select(DeploymentRevisionRow)
             .join(EndpointRow, EndpointRow.id == DeploymentRevisionRow.endpoint)
             .where(
                 EndpointRow.lifecycle_stage.in_(EndpointLifecycle.active_states()),

@@ -277,7 +277,8 @@ class SessionConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             # Subquery: check if any kernel is NOT in the specified statuses
             kernel_not_in_statuses = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(KernelRow)
                 .where(
                     KernelRow.session_id == SessionRow.id,
@@ -287,7 +288,8 @@ class SessionConditions:
             )
             # Subquery: check if session has at least one kernel
             has_kernels = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(KernelRow)
                 .where(KernelRow.session_id == SessionRow.id)
                 .exists()
@@ -307,7 +309,8 @@ class SessionConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             # Subquery: check if any kernel is in the specified statuses
             return (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(KernelRow)
                 .where(
                     KernelRow.session_id == SessionRow.id,
@@ -329,7 +332,8 @@ class SessionConditions:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             # Subquery: check if any kernel is in the specified statuses
             kernel_in_statuses = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(KernelRow)
                 .where(
                     KernelRow.session_id == SessionRow.id,
@@ -339,7 +343,8 @@ class SessionConditions:
             )
             # Subquery: check if session has at least one kernel
             has_kernels = (
-                sa.select(sa.literal(1))
+                sa
+                .select(sa.literal(1))
                 .select_from(KernelRow)
                 .where(KernelRow.session_id == SessionRow.id)
                 .exists()
@@ -690,7 +695,8 @@ class KernelConditions:
             # Subquery to get lookback_days from resource_group's fair_share_spec
             # Falls back to DEFAULT_LOOKBACK_DAYS if not set
             lookback_days_subquery = (
-                sa.select(
+                sa
+                .select(
                     sa.func.coalesce(
                         sa.cast(
                             ResourceGroupRow.fair_share_spec["lookback_days"].as_string(),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -33,11 +33,11 @@ def _make_mock_db(mock_session: AsyncMock) -> MagicMock:
     mock_db = MagicMock()
 
     @asynccontextmanager
-    async def _begin_readonly_session(**kwargs: Any) -> AsyncIterator[AsyncMock]:
+    async def _begin_readonly_session(**kwargs: Any) -> AsyncGenerator[AsyncMock]:
         yield mock_session
 
     @asynccontextmanager
-    async def _begin_session(**kwargs: Any) -> AsyncIterator[AsyncMock]:
+    async def _begin_session(**kwargs: Any) -> AsyncGenerator[AsyncMock]:
         yield mock_session
 
     mock_db.begin_readonly_session = _begin_readonly_session
@@ -53,7 +53,7 @@ _DEFAULT_CALLBACK_URL = yarl.URL("https://example.com/callback")
 def _make_mock_session_row(
     *,
     session_type: SessionTypes = SessionTypes.BATCH,
-    callback_url: yarl.URL | None | object = _SENTINEL,
+    callback_url: yarl.URL | object | None = _SENTINEL,
     status_history: dict[str, Any] | None = None,
     result: SessionResult | None = SessionResult.SUCCESS,
     status_data: dict[str, Any] | None = None,

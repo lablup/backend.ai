@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from pprint import pformat
 from typing import TYPE_CHECKING, Any, Self
@@ -72,7 +72,7 @@ class CLIContext:
 
 
 @contextlib.asynccontextmanager
-async def etcd_ctx(cli_ctx: CLIContext) -> AsyncIterator[AsyncEtcd]:
+async def etcd_ctx(cli_ctx: CLIContext) -> AsyncGenerator[AsyncEtcd]:
     from ai.backend.common.etcd import AsyncEtcd
 
     bootstrap_config = await cli_ctx.get_bootstrap_config()
@@ -81,7 +81,7 @@ async def etcd_ctx(cli_ctx: CLIContext) -> AsyncIterator[AsyncEtcd]:
 
 
 @contextlib.asynccontextmanager
-async def config_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerUnifiedConfig]:
+async def config_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ManagerUnifiedConfig]:
     from ai.backend.common.etcd import AsyncEtcd
     from ai.backend.manager.config.loader.legacy_etcd_loader import LegacyEtcdLoader
     from ai.backend.manager.config.unified import ManagerUnifiedConfig
@@ -98,7 +98,7 @@ async def config_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerUnifiedConfig]
 
 
 @contextlib.asynccontextmanager
-async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfigProvider]:
+async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ManagerConfigProvider]:
     """Build a full ManagerConfigProvider for one-shot CLI commands.
 
     Mirrors ``dependencies.config.provider.ConfigProviderDependency`` so CLI
@@ -150,7 +150,7 @@ async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfi
 
 
 @contextlib.asynccontextmanager
-async def db_ctx(cli_ctx: CLIContext) -> AsyncIterator[ExtendedAsyncSAEngine]:
+async def db_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     """Connect to the manager DB and load the global entity ids, as the server DI does."""
     from ai.backend.manager.repositories.db.engine import connect_database
     from ai.backend.manager.repositories.global_entity.loader import GlobalEntityIDLoader
@@ -162,7 +162,7 @@ async def db_ctx(cli_ctx: CLIContext) -> AsyncIterator[ExtendedAsyncSAEngine]:
 
 
 @contextlib.asynccontextmanager
-async def redis_ctx(cli_ctx: CLIContext) -> AsyncIterator[RedisConnectionSet]:
+async def redis_ctx(cli_ctx: CLIContext) -> AsyncGenerator[RedisConnectionSet]:
     from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import (
         SentinelMonitorSet,
     )
