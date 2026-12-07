@@ -356,3 +356,108 @@ func idStrings2(ids ...noteID) []string {
 	slices.Sort(out)
 	return out
 }
+
+type endsPair struct{ from, to entity.DomainID }
+
+func newPair() endsPair { return endsPair{from: newID(), to: newID()} }
+
+// relationBulkRun runs a RelationBulk of pairs. The body writes the pair and fails for the
+// pairs in failing.
+func relationBulkRun(ctx context.Context, h *harness, pairs []endsPair, failing ...endsPair) (query.Partial[endsPair, endsPair], error) {
+	return operate.RelationBulk(ctx, h.env, operate.RelationBulkCall[endsPair, endsPair]{
+		Op:    rbac.BulkOp{Operation: op()},
+		Items: pairs,
+		Ends:  func(p endsPair) [2]entity.RuntimeID { return [2]entity.RuntimeID{p.from.Runtime(), p.to.Runtime()} },
+		Apply: func(ctx context.Context, tx pgx.Tx, p endsPair) (endsPair, error) {
+			if _, err := tx.Exec(ctx, `INSERT INTO probe (v) VALUES ($1)`, p.from.String()+p.to.String()); err != nil {
+				return p, err
+			}
+			if slices.Contains(failing, p) {
+				return p, ErrBody
+			}
+			return p, nil
+		},
+	})
+}
+
+func pairStrings(pairs ...endsPair) []string {
+	out := make([]string, len(pairs))
+	for i, p := range pairs {
+		out[i] = p.from.String() + p.to.String()
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestRelationBulk(t *testing.T) {
+	t.Run("success keeps the request order and writes one relation row per pair with both ends as scopes", func(t *testing.T) {
+		h := newHarness(t)
+		pairs := []endsPair{newPair(), newPair(), newPair()}
+		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, pairs)
+		if err != nil || !slices.Equal(res.Successes, pairs) || len(res.Failed) != 0 {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		wantWrites(t, h, pairStrings(pairs...)...)
+		wantResults(t, h, audit.Succeeded, audit.Succeeded, audit.Succeeded)
+		rows := wantLogCount(t, h, 3)
+		for i, row := range rows {
+			wantRow(t, row, "relation", "success")
+			wantNoEntity(t, row, "")
+			if row.ActionID != h.rec.entries[0].ActionID {
+				t.Fatalf("the rows of one run have the action ids %s and %s", row.ActionID, h.rec.entries[0].ActionID)
+			}
+			if len(h.rec.entries[i].Targets) != 0 || len(h.rec.entries[i].Scopes) != 2 {
+				t.Fatalf("entry %d = %+v", i, h.rec.entries[i])
+			}
+		}
+	})
+	t.Run("a failed pair is undone and the others stay", func(t *testing.T) {
+		h := newHarness(t)
+		pairs := []endsPair{newPair(), newPair(), newPair()}
+		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, pairs, pairs[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(res.Successes, []endsPair{pairs[0], pairs[2]}) || len(res.Failed) != 1 || res.Failed[0].ID != pairs[1] || !errors.Is(res.Failed[0].Err, ErrBody) {
+			t.Fatalf("got %+v", res)
+		}
+		wantWrites(t, h, pairStrings(pairs[0], pairs[2])...)
+		wantResults(t, h, audit.Succeeded, audit.Failed, audit.Succeeded)
+	})
+	t.Run("a pair with one denied end is a refusal and the others run", func(t *testing.T) {
+		h := newHarness(t)
+		pairs := []endsPair{newPair(), newPair(), newPair()}
+		for _, i := range []int{0, 2} {
+			h.grants.owned[pairs[i].from.Runtime()] = rbac.PermissionUpdate
+			h.grants.owned[pairs[i].to.Runtime()] = rbac.PermissionUpdate
+		}
+		h.grants.owned[pairs[1].from.Runtime()] = rbac.PermissionUpdate
+		res, err := relationBulkRun(ctxOf(rbac.User), h, pairs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(res.Successes, []endsPair{pairs[0], pairs[2]}) || len(res.Failed) != 1 || res.Failed[0].ID != pairs[1] {
+			t.Fatalf("got %+v", res)
+		}
+		wantCode(t, res.Failed[0].Err, "domain_update_forbidden")
+		wantWrites(t, h, pairStrings(pairs[0], pairs[2])...)
+		wantResults(t, h, audit.Succeeded, audit.Refused, audit.Succeeded)
+		wantLogCount(t, h, 3)
+	})
+	t.Run("a pair named twice is an input error with no entry and no write", func(t *testing.T) {
+		h := newHarness(t)
+		p := newPair()
+		_, err := relationBulkRun(ctxOf(rbac.Superadmin), h, []endsPair{p, newPair(), p})
+		wantCode(t, err, "domain_update_bad-request")
+		wantWrites(t, h)
+		wantLogCount(t, h, 0)
+	})
+	t.Run("no pair is an empty result with no entry", func(t *testing.T) {
+		h := newHarness(t)
+		res, err := relationBulkRun(ctxOf(rbac.Superadmin), h, nil)
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		wantLogCount(t, h, 0)
+	})
+}
