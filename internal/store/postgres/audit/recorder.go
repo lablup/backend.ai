@@ -2,7 +2,10 @@ package audit
 
 import (
 	"context"
+	"net/netip"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -19,15 +22,40 @@ const (
 	Failed
 )
 
+// ActionKind is the shape of an operation, the action_kind of the record.
+type ActionKind string
+
+// The action kinds.
+const (
+	KindSingleEntity ActionKind = "single_entity"
+	KindBulk         ActionKind = "bulk"
+	KindScope        ActionKind = "scope"
+	KindRelation     ActionKind = "relation"
+	KindGlobal       ActionKind = "global"
+)
+
 // Entry is one operation to record.
 type Entry struct {
 	// Operation names the operation. Operation.ActionName is the action_name of the record.
 	Operation rbac.Operation
-	// Targets are the entities the operation named.
+	Kind      ActionKind
+	// ActionID is the id of the run, one per run. The entries of a bulk run share it.
+	ActionID  uuid.UUID
+	StartedAt time.Time
+	Duration  time.Duration
+	// Actor is the user who made the request.
+	Actor     entity.UserID
+	RequestID string
+	ClientIP  netip.Addr
+	// Targets are the entities the operation named or reached: one record each.
 	Targets []entity.RuntimeID
-	Result  Result
+	// Scopes are the scopes the operation covered: every record names them.
+	Scopes []entity.RuntimeID
+	Result Result
 	// Err is the error of a refused or failed operation.
 	Err error
+	// Description is how the operation ended, as the record shows it.
+	Description string
 }
 
 // Recorder records an operation, whether it succeeded, was refused or failed. An entity

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 func do(h http.Handler, header map[string]string) *httptest.ResponseRecorder {
@@ -30,7 +32,7 @@ func do(h http.Handler, header map[string]string) *httptest.ResponseRecorder {
 func TestRequestID(t *testing.T) {
 	var seen string
 	h := middleware.RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = middleware.RequestIDFrom(r.Context())
+		seen, _ = requestctx.RequestIDFrom(r.Context())
 	}))
 	rec := do(h, map[string]string{middleware.RequestIDHeader: "abc"})
 	if seen != "abc" || rec.Header().Get(middleware.RequestIDHeader) != "abc" {
@@ -166,5 +168,44 @@ func TestChainOrder(t *testing.T) {
 	do(h, nil)
 	if strings.Join(order, ",") != "a,b,handler" {
 		t.Fatalf("order = %v", order)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	cases := []struct {
+		name    string
+		trusted []netip.Prefix
+		remote  string
+		xff     string
+		want    string
+	}{
+		{"peer without the header", nil, "192.0.2.7:5000", "", "192.0.2.7"},
+		{"first address of the header without trusted proxies", nil, "10.0.0.1:5000", "203.0.113.9, 10.0.0.2", "203.0.113.9"},
+		{"unparsable entry is skipped", nil, "192.0.2.7:5000", "garbage, 203.0.113.9", "203.0.113.9"},
+		{"mapped IPv4 is unmapped", nil, "[::ffff:192.0.2.7]:5000", "", "192.0.2.7"},
+		{"trusted chain gives the first untrusted address", trusted, "10.0.0.1:5000", "203.0.113.9, 10.0.0.2", "203.0.113.9"},
+		{"forged header from a direct peer is caught by the peer", trusted, "192.0.2.7:5000", "198.51.100.1", "192.0.2.7"},
+		{"only trusted hops gives the first address", trusted, "10.0.0.1:5000", "10.0.0.5", "10.0.0.5"},
+		{"no address", nil, "garbage", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got string
+			h := middleware.ClientIP(c.trusted)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				if ip, ok := requestctx.ClientIPFrom(r.Context()); ok {
+					got = ip.String()
+				}
+			}))
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+			req.RemoteAddr = c.remote
+			if c.xff != "" {
+				req.Header.Set("X-Forwarded-For", c.xff)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			if got != c.want {
+				t.Fatalf("client ip = %q, want %q", got, c.want)
+			}
+		})
 	}
 }

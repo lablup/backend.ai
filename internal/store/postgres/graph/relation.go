@@ -26,6 +26,7 @@ type Move struct {
 // RemovedFrom makes each scope stop owning and governing the entity. It is the reverse of
 // CreatedIn and does nothing where a scope never did or where a node is missing.
 func (w *Writer) RemovedFrom(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, scopes []entity.RuntimeID) error {
+	markChanged(ctx)
 	for _, s := range uniqueIDs(scopes) {
 		p := sqlgen.DeleteGraphOwnParams{ScopeType: string(s.Type), ScopeID: s.UUID, EntityType: string(id.Type), EntityID: id.UUID}
 		if err := w.q.DeleteGraphOwn(ctx, tx, p); err != nil {
@@ -41,6 +42,7 @@ func (w *Writer) RemovedFrom(ctx context.Context, tx pgx.Tx, id entity.RuntimeID
 // Transfer moves the entity: the scopes in m.From stop owning and governing it, and the
 // scopes in m.To own and govern it as if it had been created there.
 func (w *Writer) Transfer(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, m Move) error {
+	markChanged(ctx)
 	if err := w.RemovedFrom(ctx, tx, id, m.From); err != nil {
 		return err
 	}
@@ -50,6 +52,7 @@ func (w *Writer) Transfer(ctx context.Context, tx pgx.Tx, id entity.RuntimeID, m
 // AddMembership makes each scope own and govern every entity named, beside the scopes
 // that already hold them. It is idempotent.
 func (w *Writer) AddMembership(ctx context.Context, tx pgx.Tx, scopes, entities []entity.RuntimeID) error {
+	markChanged(ctx)
 	for _, e := range uniqueIDs(entities) {
 		if err := w.CreatedIn(ctx, tx, e, scopes); err != nil {
 			return err
@@ -60,6 +63,7 @@ func (w *Writer) AddMembership(ctx context.Context, tx pgx.Tx, scopes, entities 
 
 // RemoveMembership makes each scope stop owning and governing every entity named.
 func (w *Writer) RemoveMembership(ctx context.Context, tx pgx.Tx, scopes, entities []entity.RuntimeID) error {
+	markChanged(ctx)
 	for _, e := range uniqueIDs(entities) {
 		if err := w.RemovedFrom(ctx, tx, e, scopes); err != nil {
 			return err
@@ -71,6 +75,7 @@ func (w *Writer) RemoveMembership(ctx context.Context, tx pgx.Tx, scopes, entiti
 // Govern makes the scope govern the entity, bounded by cap. A scope that already governs
 // it keeps its cap. Both need a node.
 func (w *Writer) Govern(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Permission) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	nodes, err := w.nodeIDs(ctx, tx, []entity.RuntimeID{id, scope})
 	if err != nil {
@@ -85,6 +90,7 @@ func (w *Writer) Govern(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Permiss
 // Ungovern makes the scope stop governing the entity. It does nothing where it never did
 // or where a node is missing.
 func (w *Writer) Ungovern(ctx context.Context, tx pgx.Tx, l Link) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	err := w.q.DeleteGraphGovern(ctx, tx, sqlgen.DeleteGraphGovernParams{
 		EntityType: string(id.Type), EntityID: id.UUID, ScopeType: string(scope.Type), ScopeID: scope.UUID,
@@ -96,6 +102,7 @@ func (w *Writer) Ungovern(ctx context.Context, tx pgx.Tx, l Link) error {
 // and never takes away: a share is opened when there is none, and an entity the scope owns
 // stays as it is. Both need a node.
 func (w *Writer) WidenShare(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Permission) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	bits := bitsOf(cap)
 	if len(bits) == 0 {
@@ -122,6 +129,7 @@ func (w *Writer) WidenShare(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Per
 // NarrowShare takes the bits of cap back from the share, never the share itself. It does
 // nothing on a bit never lent, on what the scope owns and on what was never shared.
 func (w *Writer) NarrowShare(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Permission) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	bits := bitsOf(cap)
 	if len(bits) == 0 {
@@ -136,6 +144,7 @@ func (w *Writer) NarrowShare(ctx context.Context, tx pgx.Tx, l Link, cap rbac.Pe
 // Unshare takes the entity back from the scope, with the cap rows of the share. What the
 // scope owns is not a share and stays.
 func (w *Writer) Unshare(ctx context.Context, tx pgx.Tx, l Link) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	err := w.q.DeleteGraphShare(ctx, tx, sqlgen.DeleteGraphShareParams{
 		ScopeType: string(scope.Type), ScopeID: scope.UUID, EntityType: string(id.Type), EntityID: id.UUID,
@@ -145,6 +154,7 @@ func (w *Writer) Unshare(ctx context.Context, tx pgx.Tx, l Link) error {
 
 // UnshareIfEmpty removes the share of the entity to the scope when it holds no cap row.
 func (w *Writer) UnshareIfEmpty(ctx context.Context, tx pgx.Tx, l Link) error {
+	markChanged(ctx)
 	id, scope := l.Entity, l.Scope
 	err := w.q.DeleteEmptyGraphShare(ctx, tx, sqlgen.DeleteEmptyGraphShareParams{
 		ScopeType: string(scope.Type), ScopeID: scope.UUID, EntityType: string(id.Type), EntityID: id.UUID,

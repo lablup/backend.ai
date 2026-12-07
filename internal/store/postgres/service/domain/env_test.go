@@ -3,6 +3,7 @@ package domainstore_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -16,11 +17,13 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 // recorder writes the audit entries into the table audit_probe with the transaction of
@@ -62,7 +65,9 @@ type env struct {
 }
 
 func principalCtx(role rbac.SystemRole) context.Context {
-	return rbac.WithPrincipal(context.Background(), rbac.Principal{
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	return rbac.WithPrincipal(ctx, rbac.Principal{
 		UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 		Role:   role,
 	})
@@ -82,11 +87,12 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
-		Pool:    pool,
-		Gate:    rbacstore.NewGate(rbacstore.NewReader(), globalID),
-		Audit:   rec,
-		Graph:   graph.New(),
-		History: history.New(),
+		Pool:      pool,
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), globalID),
+		Audit:     rec,
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

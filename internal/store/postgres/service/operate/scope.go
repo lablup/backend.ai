@@ -1,0 +1,69 @@
+package operate
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/postgres/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+)
+
+// ScopeCall is an operation on the entities within scopes. TargetsOf names the entities
+// the body affected, from its result; it may be nil.
+type ScopeCall[T any] struct {
+	Op        rbac.ScopeOp
+	Scopes    []entity.RuntimeID
+	TargetsOf func(T) []entity.RuntimeID
+	Body      Body[T]
+}
+
+// RelationCall is an operation that relates two entities.
+type RelationCall[T any] struct {
+	Op   rbac.RelationOp
+	Pair rbacstore.Pair
+	Body Body[T]
+}
+
+// Scope runs the operation within scopes: the gate, the body and the audit entries, as
+// one transaction. One scope the principal does not govern refuses all. The entries name
+// each entity of TargetsOf, or one entry with no entity (the entity type of the operation)
+// when there is none, and every entry names every scope. No scope is an error.
+func Scope[T any](ctx context.Context, env Env, c ScopeCall[T]) (T, error) {
+	var zero T
+	r, err := begin(ctx, c.Op.Operation, audit.KindScope)
+	if err != nil {
+		return zero, err
+	}
+	if len(c.Scopes) == 0 {
+		return zero, invalidInput(c.Op.Operation, "no scope is named")
+	}
+	return write(ctx, env, r, step[T]{
+		scopes:    c.Scopes,
+		targetsOf: c.TargetsOf,
+		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
+			return env.Gate.Scope(ctx, tx, c.Op, c.Scopes)
+		},
+		body: c.Body,
+	})
+}
+
+// Relation runs the operation that relates the two ends of the pair: the gate (both ends
+// need the bit), the body and one audit entry that names no entity and names the two ends
+// as its scopes, as one transaction.
+func Relation[T any](ctx context.Context, env Env, c RelationCall[T]) (T, error) {
+	r, err := begin(ctx, c.Op.Operation, audit.KindRelation)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return write(ctx, env, r, step[T]{
+		scopes: []entity.RuntimeID{c.Pair.From, c.Pair.To},
+		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
+			return env.Gate.Relation(ctx, tx, c.Op, c.Pair)
+		},
+		body: c.Body,
+	})
+}

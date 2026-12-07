@@ -2,82 +2,118 @@ package operate
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 // BulkCall is a partial bulk operation: the ids in request order and the body of one id.
-// The ids are validated before the call.
+// The ids are validated before the call: at least one and each once.
 type BulkCall[I ID, T any] struct {
 	Op    rbac.BulkOp
 	IDs   []I
 	Apply func(ctx context.Context, tx pgx.Tx, id I) (T, error)
 }
 
+// AtomicBulkCall is an operation on every entity of a list that stands or falls as one.
+// The ids are validated before the call: at least one and each once.
+type AtomicBulkCall[I ID, T any] struct {
+	Op   rbac.BulkOp
+	IDs  []I
+	Body Body[T]
+}
+
 // Bulk runs a partial bulk operation as one transaction. Gate.Bulk decides every item
 // first; a denied item is a failure with a Forbidden error and its body does not run. Each
 // other item runs in its own savepoint, so its failure undoes only its own writes. Every
-// item gets an audit entry of how it ended. A principal-less context or a failure of the
-// transaction is an error of the whole operation.
+// item gets an audit entry of how it ended, and the entries share the action id. A failure
+// of an item is not an error of the call; a context without a principal or a failure of
+// the transaction is. No id is an error.
 func Bulk[I ID, T any](ctx context.Context, env Env, c BulkCall[I, T]) (query.Partial[I, T], error) {
-	return postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (query.Partial[I, T], error) {
-		var res query.Partial[I, T]
+	var res query.Partial[I, T]
+	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)
+	if err != nil {
+		return res, err
+	}
+	if len(c.IDs) == 0 {
+		return res, invalidInput(c.Op.Operation, "no entity is named")
+	}
+	var changed bool
+	res, err = postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (query.Partial[I, T], error) {
+		var out query.Partial[I, T]
 		keys := make([]entity.RuntimeID, len(c.IDs))
 		for i, id := range c.IDs {
 			keys[i] = id.Runtime()
 		}
-		decision, err := env.Gate.Bulk(ctx, tx, c.Op, keys)
+		denied, err := env.denied(ctx, tx, c.Op, keys)
 		if err != nil {
-			return res, err
-		}
-		denied := make(map[entity.RuntimeID]struct{}, len(decision.Denied))
-		for _, k := range decision.Denied {
-			denied[k] = struct{}{}
+			return out, err
 		}
 		for _, id := range c.IDs {
 			key := id.Runtime()
-			done := attempted[T]{result: audit.Refused}
+			var done attempted[T]
 			if _, no := denied[key]; no {
-				done.err = errcode.NewEntity(c.Op.EntityType, c.Op.CodeOperation, errcode.Forbidden)
+				done = attempted[T]{outcome: outcome{result: audit.Refused, err: forbidden(c.Op.Operation), started: time.Now()}}
 			} else {
 				done = attemptItem(ctx, tx, c.Apply, id)
 			}
-			entry := audit.Entry{Operation: c.Op.Operation, Targets: []entity.RuntimeID{key}, Result: done.result, Err: done.err}
-			if err := env.Audit.Record(ctx, tx, entry); err != nil {
-				return res, err
+			changed = changed || done.graphChanged
+			if err := env.Audit.Record(ctx, tx, r.entry(done.outcome, []entity.RuntimeID{key}, nil, "")); err != nil {
+				return out, err
 			}
 			if done.err != nil {
-				res.Failed = append(res.Failed, query.Failure[I]{ID: id, Err: done.err})
+				out.Failed = append(out.Failed, query.Failure[I]{ID: id, Err: done.err})
 				continue
 			}
-			res.Successes = append(res.Successes, done.value)
+			out.Successes = append(out.Successes, done.value)
 		}
-		return res, nil
+		return out, nil
 	})
+	if err != nil {
+		return query.Partial[I, T]{}, err
+	}
+	env.Positions.Record(ctx, env.Pool, writepos.Written{User: r.actor, Permission: changed})
+	return res, nil
 }
 
-// attemptItem runs an item in a savepoint.
-func attemptItem[I ID, T any](ctx context.Context, tx pgx.Tx, apply func(context.Context, pgx.Tx, I) (T, error), id I) attempted[T] {
-	a := attempted[T]{result: audit.Failed}
-	a.err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		v, err := apply(ctx, sp, id)
-		if err != nil {
-			return err
-		}
-		a.value = v
-		a.result = audit.Succeeded
-		return nil
-	})
-	if a.err != nil {
+// AtomicBulk runs an operation on every entity of the list as one: Gate.Bulk decides
+// every id and one denied id refuses all, so the body does not run. The body runs once in
+// the savepoint. Every id gets an audit entry that ends the same way, and the entries are
+// one run. The error of the gate or the body is returned after the commit. No id is an
+// error.
+func AtomicBulk[I ID, T any](ctx context.Context, env Env, c AtomicBulkCall[I, T]) (T, error) {
+	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)
+	if err != nil {
 		var zero T
-		a.value, a.result = zero, audit.Failed
+		return zero, err
 	}
-	return a
+	if len(c.IDs) == 0 {
+		var zero T
+		return zero, invalidInput(c.Op.Operation, "no entity is named")
+	}
+	keys := make([]entity.RuntimeID, len(c.IDs))
+	for i, id := range c.IDs {
+		keys[i] = id.Runtime()
+	}
+	return write(ctx, env, r, step[T]{
+		targets: keys,
+		gate: func(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID) error {
+			decision, err := env.Gate.Bulk(ctx, tx, c.Op, targets)
+			if err != nil {
+				return err
+			}
+			if len(decision.Denied) > 0 {
+				return forbidden(c.Op.Operation)
+			}
+			return nil
+		},
+		body: c.Body,
+	})
 }

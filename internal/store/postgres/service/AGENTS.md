@@ -8,6 +8,30 @@
 | 2 | Reads, calls the rule functions of `internal/domain/<entity>` and writes | `internal/sqlgen` |
 | 3 | A create makes the permission graph node and a purge removes it | `graph` (`graph/AGENTS.md`) |
 | 4 | Writes the history only when `desired_state` changed | `history` (`history/AGENTS.md`) |
-| 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits. A read (get, search) records none. `operate` runs steps 1 and 5: the gate first, then the body in the savepoint, then the audit entry | `audit` (`audit/AGENTS.md`), `operate` (`operate/doc.go`) |
+| 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits. A read records none | `audit` (`audit/AGENTS.md`), `operate` |
 
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
+- An entity store method calls one `operate` function and passes the typed operation, the ids and the body. It does not call `Gate` or `audit.Recorder`.
+
+## operate
+
+| Function | Operation type | Gate | Audit rows (`action_kind`) |
+|---|---|---|---|
+| `Single` | `SingleOp` | `Single`: the id | one row of the id (`single_entity`) |
+| `Bulk` | `BulkOp` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
+| `AtomicBulk` | `BulkOp` | `Bulk`: one denied id rejects all | one row per id, all of one status (`bulk`) |
+| `Global` | `GlobalOp` | `Global` | one row per entity of `TargetsOf`, or one row with no entity that names the entity type of the operation (`global`) |
+| `Scope` | `ScopeOp` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `TargetsOf`, or one row with no entity and the entity type of the operation; every row names every scope (`scope`) |
+| `Relation` | `RelationOp` | `Relation`: both ends | one row with no entity and no type, naming the two ends as scopes (`relation`) |
+| `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
+| `FieldBulk` | `BulkOp` | owners first; then `Bulk` on the distinct owners | one row per row that has an owner, the field row in the description (`bulk`) |
+| `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
+| `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
+
+- A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.
+- A context without a principal is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
+- Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
+- A bulk call takes ids the caller validated: at least one and each once. No id is `InvalidInput`; a repeated id runs again.
+- A lookup answers a key that names nothing and a key the principal may not read with the same `InvalidInput`. A superadmin gets the miss as `NotFound`.
+- After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `operate` passes to the body (`graph/AGENTS.md`).
+- Not here yet: the membership shape, the used_by check of a scope read, an operation with no gate and the search of nested field rows.

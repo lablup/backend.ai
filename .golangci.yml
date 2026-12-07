@@ -45,13 +45,14 @@ linters:
           - forbidigo
         text: error boundaries
         # internal/store/postgres: TranslateError turns driver errors into errcode errors.
+        # internal/store/postgres/service/operate: tells a refusal from another error of the decision and a miss from another error of a lookup.
         # internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware: map an
         # errcode error to a response (Authenticate answers 401 for an error without a kind).
         # internal/domain/errcode: defines the error type and its Is, As helpers.
         # internal/routine: cancellation handling.
         # internal/dbtest: test support that probes the database.
         # internal/manager/app, internal/worker/app: server shutdown and flag.ErrHelp at the process edge.
-        path: ^internal/(store/postgres|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
+        path: ^internal/(store/postgres|store/postgres/service/operate|api/rest/problem|api/middleware|api/graphql/resolver|domain/errcode|routine|dbtest|manager/app|worker/app)/[^/]+$
       # A switch of tools/ handles some members of an enum of an external library.
       - linters:
           - exhaustive

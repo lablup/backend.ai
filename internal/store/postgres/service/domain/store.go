@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -24,6 +25,8 @@ type Deps struct {
 	Audit   audit.Recorder
 	Graph   *graph.Writer
 	History *history.Writer
+	// Positions records the write positions after the commit of a write.
+	Positions *writepos.Recorder
 }
 
 // Store runs the operations of the domain entity. Build it with New.
@@ -50,6 +53,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("domain store: Graph is required")
 	case d.History == nil:
 		return nil, errors.New("domain store: History is required")
+	case d.Positions == nil:
+		return nil, errors.New("domain store: Positions is required")
 	}
 	spec, err := search.NewSpec(schema.Domains,
 		search.WithEntity(domain.Type()),
@@ -60,7 +65,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env:      operate.Env{Pool: d.Pool, Gate: d.Gate, Audit: d.Audit},
+		env:      operate.Env{Pool: d.Pool, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		graph:    d.Graph,
 		history:  d.History,
 		q:        sqlgen.New(),

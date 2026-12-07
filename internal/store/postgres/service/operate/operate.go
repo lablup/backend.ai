@@ -11,13 +11,15 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 // Env is what the operations run with.
 type Env struct {
-	Pool  *pgxpool.Pool
-	Gate  *rbacstore.Gate
-	Audit audit.Recorder
+	Pool      *pgxpool.Pool
+	Gate      *rbacstore.Gate
+	Audit     audit.Recorder
+	Positions *writepos.Recorder
 }
 
 // ID is the id type of an entity.
@@ -44,42 +46,37 @@ type GlobalCall[T any] struct {
 	Body      Body[T]
 }
 
-// step is one operation as the runner sees it.
-type step[T any] struct {
-	op        rbac.Operation
-	targets   []entity.RuntimeID
-	targetsOf func(T) []entity.RuntimeID
-	// gate decides the operation. An error of it is a refusal.
-	gate func(ctx context.Context, tx pgx.Tx) error
-	body Body[T]
-}
-
-// attempted is how a step ended.
-type attempted[T any] struct {
-	value  T
-	result audit.Result
-	err    error
-}
-
 // Single runs the operation on one entity: the gate, the body and one audit entry, as
 // one transaction. The error of the gate or the body is returned after the commit.
 func Single[I ID, T any](ctx context.Context, env Env, c SingleCall[I, T]) (T, error) {
-	id := c.ID.Runtime()
-	return write(ctx, env, step[T]{
-		op:      c.Op.Operation,
-		targets: []entity.RuntimeID{id},
-		gate:    func(ctx context.Context, tx pgx.Tx) error { return env.Gate.Single(ctx, tx, c.Op, id) },
-		body:    c.Body,
+	r, err := begin(ctx, c.Op.Operation, audit.KindSingleEntity)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return write(ctx, env, r, step[T]{
+		targets: []entity.RuntimeID{c.ID.Runtime()},
+		gate: func(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID) error {
+			return env.Gate.Single(ctx, tx, c.Op, targets[0])
+		},
+		body: c.Body,
 	})
 }
 
-// Global runs the operation on the entity as a whole, like Single.
+// Global runs the operation on the entity as a whole, like Single. The entry names the
+// entities of TargetsOf, or none, and then the entity type of the operation.
 func Global[T any](ctx context.Context, env Env, c GlobalCall[T]) (T, error) {
-	return write(ctx, env, step[T]{
-		op:        c.Op.Operation,
+	r, err := begin(ctx, c.Op.Operation, audit.KindGlobal)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return write(ctx, env, r, step[T]{
 		targetsOf: c.TargetsOf,
-		gate:      func(ctx context.Context, tx pgx.Tx) error { return env.Gate.Global(ctx, tx, c.Op) },
-		body:      c.Body,
+		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
+			return env.Gate.Global(ctx, tx, c.Op)
+		},
+		body: c.Body,
 	})
 }
 
@@ -95,31 +92,9 @@ func ReadGlobal[T any](ctx context.Context, env Env, op rbac.GlobalOp, body Body
 	return read(ctx, env, func(ctx context.Context, tx pgx.Tx) error { return env.Gate.Global(ctx, tx, op) }, body)
 }
 
-// write runs the step as one transaction: the gate, the body, then the audit entry of how
-// it ended. The gate and the body run in a savepoint, so a refusal or a failure leaves no
-// write of the body and the audit entry still commits. The error of the step is returned
-// after the commit.
-func write[T any](ctx context.Context, env Env, st step[T]) (T, error) {
-	var stepErr error
-	value, err := postgres.InTxValue(ctx, env.Pool, func(tx pgx.Tx) (T, error) {
-		a := attempt(ctx, tx, st)
-		targets := st.targets
-		if a.err == nil && st.targetsOf != nil {
-			targets = append(targets, st.targetsOf(a.value)...)
-		}
-		entry := audit.Entry{Operation: st.op, Targets: targets, Result: a.result, Err: a.err}
-		if err := env.Audit.Record(ctx, tx, entry); err != nil {
-			var zero T
-			return zero, err
-		}
-		stepErr = a.err
-		return a.value, nil
-	})
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return value, stepErr
+// ReadPublic runs a read open to every authenticated user, like ReadSingle.
+func ReadPublic[T any](ctx context.Context, env Env, op rbac.PublicOp, body Body[T]) (T, error) {
+	return read(ctx, env, func(ctx context.Context, _ pgx.Tx) error { return env.Gate.Public(ctx, op) }, body)
 }
 
 func read[T any](ctx context.Context, env Env, gate func(ctx context.Context, tx pgx.Tx) error, body Body[T]) (T, error) {
@@ -130,27 +105,4 @@ func read[T any](ctx context.Context, env Env, gate func(ctx context.Context, tx
 		}
 		return body(ctx, tx)
 	})
-}
-
-func attempt[T any](ctx context.Context, tx pgx.Tx, st step[T]) attempted[T] {
-	a := attempted[T]{result: audit.Failed}
-	a.err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		if err := st.gate(ctx, sp); err != nil {
-			a.result = audit.Refused
-			return err
-		}
-		v, err := st.body(ctx, sp)
-		if err != nil {
-			return err
-		}
-		a.value = v
-		a.result = audit.Succeeded
-		return nil
-	})
-	if a.err != nil && a.result == audit.Succeeded {
-		// The savepoint did not release: nothing of the body stays.
-		var zero T
-		a.value, a.result = zero, audit.Failed
-	}
-	return a
 }
