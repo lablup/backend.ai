@@ -4,11 +4,13 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
@@ -357,5 +359,48 @@ func TestConcurrentRequestsWriteOneHistoryRow(t *testing.T) {
 	}
 	if st := e.stored(t, d.ID); st.life() != lifeDeleted || !st.deleted {
 		t.Errorf("stored = %+v", st)
+	}
+}
+
+// A restore that overlaps a soft delete of the same domain waits for the row lock, and then
+// sees the state the soft delete committed: it restores the domain instead of a conflict.
+func TestRestoreOverlappingSoftDeleteSeesCommittedState(t *testing.T) {
+	e := newEnv(t)
+	d := e.create(t, "target")
+	first, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(t.Context()) }()
+	second, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Rollback(t.Context()) }()
+
+	if _, found, err := e.store.UpdateLifetime(t.Context(), first, "delete", d.ID); err != nil || !found {
+		t.Fatalf("soft delete: found = %v, err = %v", found, err)
+	}
+	type result struct {
+		got   domain.Domain
+		found bool
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		got, found, err := e.store.UpdateLifetime(t.Context(), second, "restore", d.ID)
+		done <- result{got, found, err}
+	}()
+	select {
+	case r := <-done:
+		t.Fatalf("the restore did not wait for the row lock: %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := first.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || !r.found || r.got.State != lifecycle.StateReady {
+		t.Errorf("restore = %+v, want the domain restored to ready", r)
 	}
 }

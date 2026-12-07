@@ -111,6 +111,18 @@ type lifetimeSpec struct {
 }
 
 func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+	// The row lock serializes the lifetime requests of one domain: the statement and the
+	// decision below see the state the request that held the lock left.
+	cur, found, err := postgres.Optional(l.q.LockDomain(ctx, tx, l.id))
+	if err != nil {
+		return domain.Domain{}, false, postgres.TranslateError(err, domain.Type(), l.op)
+	}
+	if !found {
+		return domain.Domain{}, false, nil
+	}
+	if d := toDomain(sqlgen.GetDomainRow(cur)); l.already(d) {
+		return d, true, nil
+	}
 	row, found, err := postgres.Optional(l.change(ctx, tx, l.id))
 	if err != nil {
 		return domain.Domain{}, false, postgres.TranslateError(err, domain.Type(), l.op)
@@ -119,18 +131,8 @@ func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bo
 		l.changed = true
 		return toDomain(row), true, nil
 	}
-	cur, found, err := postgres.Optional(l.q.GetDomain(ctx, tx, l.id))
-	if err != nil {
-		return domain.Domain{}, false, postgres.TranslateError(err, domain.Type(), l.op)
-	}
-	if !found {
-		return domain.Domain{}, false, nil
-	}
-	if d := toDomain(cur); l.already(d) {
-		return d, true, nil
-	}
-	// The row exists in a state the statement does not accept, as when another request
-	// committed first: the conflict of the guard, not a miss.
+	// The row exists in a state the statement does not accept: the conflict of the guard,
+	// not a miss.
 	return domain.Domain{}, false, l.guard.Err
 }
 

@@ -8,6 +8,12 @@ SELECT id, name, description, is_default, desired_state, state, created_at, upda
 FROM domains
 WHERE id = @id;
 
+-- name: LockDomain :one
+SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
+FROM domains
+WHERE id = @id
+FOR UPDATE;
+
 -- name: UpdateDomain :one
 UPDATE domains
 SET name = COALESCE(sqlc.narg(name)::varchar, name),
@@ -56,9 +62,3 @@ WHERE domain_id = @domain_id AND container_registry_id = @container_registry_id;
 SELECT id
 FROM container_registries
 WHERE id = ANY(@ids::uuid[]);
-
--- name: LockDomain :one
-SELECT id
-FROM domains
-WHERE id = @id
-FOR UPDATE;

@@ -176,17 +176,37 @@ func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uui
 }
 
 const lockDomain = `-- name: LockDomain :one
-SELECT id
+SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains
 WHERE id = $1
 FOR UPDATE
 `
 
-func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (entity.DomainID, error) {
+type LockDomainRow struct {
+	ID           entity.DomainID
+	Name         entity.DomainName
+	Description  pgtype.Text
+	IsDefault    bool
+	DesiredState pgtype.Text
+	State        string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) LockDomain(ctx context.Context, db DBTX, id entity.DomainID) (LockDomainRow, error) {
 	row := db.QueryRow(ctx, lockDomain, id)
-	var id_2 entity.DomainID
-	err := row.Scan(&id_2)
-	return id_2, err
+	var i LockDomainRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.IsDefault,
+		&i.DesiredState,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const requestPurgeDomain = `-- name: RequestPurgeDomain :one
