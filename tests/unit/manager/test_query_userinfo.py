@@ -469,42 +469,6 @@ class TestQueryUserinfo:
             await sess.commit()
         yield ExtraUserData(user_uuid=user_uuid, access_key=ak)
 
-<<<<<<< HEAD
-    @pytest.fixture
-    async def superadmin(
-        self, db: ExtendedAsyncSAEngine, seed: SeedData
-    ) -> AsyncGenerator[ExtraUserData, None]:
-        """A superadmin in the same domain as seed."""
-        admin_uuid = uuid.uuid4()
-        admin_ak = AccessKey(f"AK{uuid.uuid4().hex[:16]}")
-        async with db.begin_session() as sess:
-            admin_email = f"admin-{uuid.uuid4().hex[:8]}@test.io"
-            sess.add(
-                UserRow(
-                    uuid=admin_uuid,
-                    username=f"admin-{uuid.uuid4().hex[:8]}",
-                    email=admin_email,
-                    domain_name=seed.domain_name,
-                    role=UserRole.SUPERADMIN,
-                    resource_policy=seed.user_policy_name,
-                    domain_id=seed.domain_id,
-                )
-            )
-            await sess.flush()
-            sess.add(
-                KeyPairRow(
-                    access_key=admin_ak,
-                    secret_key=SecretValue("secret"),
-                    user=admin_uuid,
-                    is_active=True,
-                    resource_policy=seed.kp_policy_name,
-                )
-            )
-            await sess.commit()
-        yield ExtraUserData(user_uuid=admin_uuid, access_key=admin_ak)
-
-=======
->>>>>>> 023808b2 (fix(BAI-2005): let a superadmin create their own session in any project (#17577))
     # -- success cases --
 
     async def test_success_with_group_name(self, db: ExtendedAsyncSAEngine, seed: SeedData) -> None:
