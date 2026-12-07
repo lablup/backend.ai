@@ -18,6 +18,7 @@ from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.types import EntityIdentifier
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderEntityType, VFolderUUID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.types import (
@@ -68,6 +69,9 @@ from ai.backend.manager.models.vfolder.row import (
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
+from ai.backend.manager.repositories.rbac.permission_check_repository import (
+    RbacPermissionCheckRepository,
+)
 from ai.backend.manager.repositories.vfolder.mount import prepare_vfolder_mounts
 from ai.backend.manager.types import UserScope
 from ai.backend.testutils.db import with_tables
@@ -132,10 +136,16 @@ class _UnmanagedVFolderOfUser:
 
 
 async def _held_in_full(
-    vfolder_ids: Sequence[VFolderUUID],
+    user_id: UserID, vfolder_ids: Sequence[VFolderUUID]
 ) -> Mapping[EntityIdentifier, Permission]:
     """Every bit on every folder: what is resolved is under test, not the permission."""
     return dict.fromkeys(vfolder_ids, Permission.full())
+
+
+def _permission_check_holding_in_full() -> RbacPermissionCheckRepository:
+    permission_check = MagicMock(spec=RbacPermissionCheckRepository)
+    permission_check.held_permissions = AsyncMock(side_effect=_held_in_full)
+    return permission_check
 
 
 def _password_info() -> PasswordInfo:
@@ -182,7 +192,7 @@ class TestPrepareVFolderMountsSubpathValidation:
                         options=VFolderMountOptions(subpath=bad_subpath),
                     ),
                 ],
-                held_permissions=AsyncMock(),
+                permission_check=MagicMock(spec=RbacPermissionCheckRepository),
             )
 
 
@@ -382,7 +392,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=vfolder_id,
@@ -425,7 +435,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=vfolder_id,
@@ -462,7 +472,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=vfolder_id,
@@ -511,7 +521,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=vfolder_id,
@@ -613,7 +623,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=same_named_vfolders.vfolder_ids[requested.owner],
@@ -656,7 +666,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                     resource_policy={
                         "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                     },
-                    held_permissions=_held_in_full,
+                    permission_check=_permission_check_holding_in_full(),
                     mount_requests=[
                         VFolderMountRequest(
                             ref=vfolder_id,
@@ -724,7 +734,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=unmanaged_vfolder_of_user.vfolder_id,
@@ -830,7 +840,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[VFolderMountRequest(ref=vfolder_id, dst_path="/home/work/data")],
             )
 
@@ -908,7 +918,7 @@ class TestPrepareVFolderMountsPolicy(TestPrepareVFolderMountsSubpathFlow):
                 resource_policy={
                     "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
                 },
-                held_permissions=_held_in_full,
+                permission_check=_permission_check_holding_in_full(),
                 mount_requests=[
                     VFolderMountRequest(
                         ref=vfolder_id,

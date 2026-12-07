@@ -14,7 +14,10 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.repositories.vfolder.mount import HeldPermissions, prepare_vfolder_mounts
+from ai.backend.manager.repositories.rbac.permission_check_repository import (
+    RbacPermissionCheckRepository,
+)
+from ai.backend.manager.repositories.vfolder.mount import prepare_vfolder_mounts
 from ai.backend.manager.types import MountOptionModel, UserScope
 
 __all__: Sequence[str] = ("check_extra_mounts",)
@@ -29,7 +32,7 @@ async def check_extra_mounts(
     extra_mounts: dict[UUID, MountOptionModel],
     user_scope: UserScope,
     resource_policy: dict[str, Any],
-    held_permissions: HeldPermissions,
+    permission_check: RbacPermissionCheckRepository,
 ) -> Sequence[VFolderMount]:
     """
     check if user is allowed to access every folders eagering to mount (other than model VFolder)
@@ -60,7 +63,7 @@ async def check_extra_mounts(
         user_scope,
         resource_policy,
         mount_requests,
-        held_permissions,
+        permission_check,
     )
 
     for vfolder in vfolder_mounts:

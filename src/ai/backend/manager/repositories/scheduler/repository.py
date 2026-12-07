@@ -6,7 +6,6 @@ import logging
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime
-from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -472,7 +471,7 @@ class SchedulerRepository:
                         user_scope_for_mounts,
                         resource_policy_dict,
                         per_group_requests,
-                        partial(self._permission_check.held_permissions, UserID(user_uuid)),
+                        self._permission_check,
                         auto_mounts,
                     )
                 )
