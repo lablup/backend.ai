@@ -11,11 +11,7 @@ from pathlib import Path
 from subprocess import CalledProcessError
 from typing import override
 
-<<<<<<< HEAD
-=======
 from ai.backend.agent.scratch.utils import force_rmtree
-from ai.backend.common.asyncio import run_in_executor_with_context
->>>>>>> ca6c78544 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
 from ai.backend.common.docker import KernelFeatures
 from ai.backend.common.stage.types import (
     ArgsSpecGenerator,
@@ -270,21 +266,12 @@ class ScratchProvisioner(Provisioner[ScratchSpec, ScratchResult]):
             if sys.platform.startswith("linux") and resource.scratch_type == "memory":
                 await self._destroy_scratch_filesystem(scratch_dir)
                 await self._destroy_scratch_filesystem(tmp_dir)
-<<<<<<< HEAD
-                await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
-                await loop.run_in_executor(None, shutil.rmtree, tmp_dir)
+                await loop.run_in_executor(None, force_rmtree, scratch_dir)
+                await loop.run_in_executor(None, force_rmtree, tmp_dir)
             elif sys.platform.startswith("linux") and resource.scratch_type == "hostfile":
                 await self._destroy_loop_filesystem(resource)
             else:
-                await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
-=======
-                await run_in_executor_with_context(None, force_rmtree, scratch_dir)
-                await run_in_executor_with_context(None, force_rmtree, tmp_dir)
-            elif sys.platform.startswith("linux") and resource.scratch_type == "hostfile":
-                await self._destroy_loop_filesystem(resource)
-            else:
-                await run_in_executor_with_context(None, force_rmtree, scratch_dir)
->>>>>>> ca6c78544 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
+                await loop.run_in_executor(None, force_rmtree, scratch_dir)
         except CalledProcessError:
             pass
         except FileNotFoundError:

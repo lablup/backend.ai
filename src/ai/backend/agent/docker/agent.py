@@ -98,10 +98,7 @@ from ai.backend.agent.resources import (
     known_slot_types,
 )
 from ai.backend.agent.scratch import create_loop_filesystem, destroy_loop_filesystem
-<<<<<<< HEAD
-=======
-from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
->>>>>>> ca6c78544 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
+from ai.backend.agent.scratch.utils import force_rmtree
 from ai.backend.agent.types import (
     AgentEventData,
     Container,
@@ -407,21 +404,12 @@ async def _clean_scratch(
         if sys.platform.startswith("linux") and scratch_type == "memory":
             await destroy_scratch_filesystem(scratch_dir)
             await destroy_scratch_filesystem(tmp_dir)
-<<<<<<< HEAD
-            await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
-            await loop.run_in_executor(None, shutil.rmtree, tmp_dir)
+            await loop.run_in_executor(None, force_rmtree, scratch_dir)
+            await loop.run_in_executor(None, force_rmtree, tmp_dir)
         elif sys.platform.startswith("linux") and scratch_type == "hostfile":
             await destroy_loop_filesystem(scratch_root, kernel_id)
         else:
-            await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
-=======
-            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
-            await run_in_executor_with_context(None, force_rmtree, tmp_dir)
-        elif sys.platform.startswith("linux") and scratch_type == "hostfile":
-            await destroy_loop_filesystem(scratch_root, kernel_id)
-        else:
-            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
->>>>>>> ca6c78544 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
+            await loop.run_in_executor(None, force_rmtree, scratch_dir)
     except CalledProcessError:
         pass
     except FileNotFoundError:
