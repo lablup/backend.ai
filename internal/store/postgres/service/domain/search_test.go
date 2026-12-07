@@ -52,23 +52,34 @@ func TestSearchFilters(t *testing.T) {
 	id := func(n string) uuid.UUID { return all[n].ID.UUID() }
 	at := all["delta"].CreatedAt
 
-	ready := []lifecycle.State{lifecycle.StateReady}
+	ready := &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateReady)}
+	anyState := &query.EnumFilter[lifecycle.State]{NotEquals: new(lifecycle.StatePurging)}
 	cases := []struct {
 		name   string
 		filter domain.Filter
 		want   []string // in the default order, created_at descending
 	}{
-		{"no filter adds no condition", domain.Filter{}, []string{"zeta", "epsilon", "delta", "gamma", "beta", "alpha"}},
+		{"no filter returns the ready domains", domain.Filter{}, []string{"delta", "beta", "alpha"}},
+		{"a filter with no state returns the ready domains", domain.Filter{Name: &query.StringFilter{Contains: new("a")}}, []string{"delta", "beta", "alpha"}},
+		{"state in", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateDeleted, lifecycle.StatePurging}}}, []string{"zeta", "epsilon", "gamma"}},
+		{"state not equals", domain.Filter{State: &query.EnumFilter[lifecycle.State]{NotEquals: new(lifecycle.StateReady)}}, []string{"zeta", "epsilon", "gamma"}},
+		{"state not in", domain.Filter{State: &query.EnumFilter[lifecycle.State]{NotIn: []lifecycle.State{lifecycle.StateReady}}}, []string{"zeta", "epsilon", "gamma"}},
+		{"state operators apply together", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}, NotEquals: new(lifecycle.StateReady)}}, []string{"zeta", "epsilon", "gamma"}},
+		{"desired state equals purged", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}, DesiredState: &query.EnumFilter[lifecycle.DesiredState]{Equals: new(lifecycle.DesiredPurged)}}, []string{"zeta"}},
+		{"desired state in purged", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}, DesiredState: &query.EnumFilter[lifecycle.DesiredState]{In: []lifecycle.DesiredState{lifecycle.DesiredPurged}}}, []string{"zeta"}},
+		{"desired state not equals purged keeps the domains with no request", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}, DesiredState: &query.EnumFilter[lifecycle.DesiredState]{NotEquals: new(lifecycle.DesiredPurged)}}, []string{"epsilon", "delta", "gamma", "beta", "alpha"}},
+		{"desired state not in purged keeps the domains with no request", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}, DesiredState: &query.EnumFilter[lifecycle.DesiredState]{NotIn: []lifecycle.DesiredState{lifecycle.DesiredPurged}}}, []string{"epsilon", "delta", "gamma", "beta", "alpha"}},
+		{"a nested state in not turns the default off", domain.Filter{Not: []domain.Filter{{State: ready}}}, []string{"zeta", "epsilon", "gamma"}},
 		{"ready only", domain.Filter{State: ready}, []string{"delta", "beta", "alpha"}},
-		{"deleted", domain.Filter{State: []lifecycle.State{lifecycle.StateDeleted}}, []string{"zeta", "epsilon", "gamma"}},
+		{"deleted", domain.Filter{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)}}, []string{"zeta", "epsilon", "gamma"}},
 		{"deleted with a purge request", domain.Filter{
-			State:        []lifecycle.State{lifecycle.StateDeleted},
-			DesiredState: []lifecycle.DesiredState{lifecycle.DesiredPurged},
+			State:        &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)},
+			DesiredState: &query.EnumFilter[lifecycle.DesiredState]{Equals: new(lifecycle.DesiredPurged)},
 		}, []string{"zeta"}},
-		{"purge requested", domain.Filter{DesiredState: []lifecycle.DesiredState{lifecycle.DesiredPurged}}, []string{"zeta"}},
-		{"ready or deleted", domain.Filter{State: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}},
+		{"purge requested with no state is of the ready domains", domain.Filter{DesiredState: &query.EnumFilter[lifecycle.DesiredState]{Equals: new(lifecycle.DesiredPurged)}}, []string{}},
+		{"ready or deleted", domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}},
 			[]string{"zeta", "epsilon", "delta", "gamma", "beta", "alpha"}},
-		{"purging", domain.Filter{State: []lifecycle.State{lifecycle.StatePurging}}, []string{}},
+		{"purging", domain.Filter{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StatePurging)}}, []string{}},
 		{"name contains", domain.Filter{Name: &query.StringFilter{Contains: new("lt")}}, []string{"delta"}},
 		{"name contains ignoring case", domain.Filter{Name: &query.StringFilter{IContains: new("BETA")}}, []string{"beta"}},
 		{"name contains is case sensitive", domain.Filter{Name: &query.StringFilter{Contains: new("BETA")}}, []string{}},
@@ -76,21 +87,21 @@ func TestSearchFilters(t *testing.T) {
 		{"name starts with and does not end with", domain.Filter{Name: &query.StringFilter{IStartsWith: new("a"), NotEndsWith: new("a")}}, []string{}},
 		{"description contains", domain.Filter{Description: &query.StringFilter{Contains: new("about")}, State: ready}, []string{"alpha"}},
 		{"entity id equals", domain.Filter{EntityID: &query.UUIDFilter{Equals: new(id("beta"))}}, []string{"beta"}},
-		{"entity id in", domain.Filter{EntityID: &query.UUIDFilter{In: []uuid.UUID{id("beta"), id("delta"), id("gamma")}}}, []string{"delta", "gamma", "beta"}},
-		{"entity id not equals", domain.Filter{EntityID: &query.UUIDFilter{NotEquals: new(id("beta"))}}, []string{"zeta", "epsilon", "delta", "gamma", "alpha"}},
-		{"entity id not in", domain.Filter{EntityID: &query.UUIDFilter{NotIn: []uuid.UUID{id("beta"), id("delta")}}}, []string{"zeta", "epsilon", "gamma", "alpha"}},
-		{"created before", domain.Filter{CreatedAt: &query.TimeFilter{Before: &at}}, []string{"gamma", "beta", "alpha"}},
-		{"created after", domain.Filter{CreatedAt: &query.TimeFilter{After: &at}, State: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}, []string{"zeta", "epsilon"}},
+		{"entity id in", domain.Filter{State: anyState, EntityID: &query.UUIDFilter{In: []uuid.UUID{id("beta"), id("delta"), id("gamma")}}}, []string{"delta", "gamma", "beta"}},
+		{"entity id not equals", domain.Filter{State: anyState, EntityID: &query.UUIDFilter{NotEquals: new(id("beta"))}}, []string{"zeta", "epsilon", "delta", "gamma", "alpha"}},
+		{"entity id not in", domain.Filter{State: anyState, EntityID: &query.UUIDFilter{NotIn: []uuid.UUID{id("beta"), id("delta")}}}, []string{"zeta", "epsilon", "gamma", "alpha"}},
+		{"created before", domain.Filter{State: anyState, CreatedAt: &query.TimeFilter{Before: &at}}, []string{"gamma", "beta", "alpha"}},
+		{"created after", domain.Filter{CreatedAt: &query.TimeFilter{After: &at}, State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}}}, []string{"zeta", "epsilon"}},
 		{"created equals", domain.Filter{CreatedAt: &query.TimeFilter{Equals: &at}}, []string{"delta"}},
 		{"updated after the last update", domain.Filter{UpdatedAt: &query.TimeFilter{After: new(all["delta"].UpdatedAt)}, State: ready}, []string{"alpha"}},
-		{"conditions apply together", domain.Filter{Name: &query.StringFilter{IContains: new("a")}, CreatedAt: &query.TimeFilter{Before: &at}}, []string{"gamma", "beta", "alpha"}},
+		{"conditions apply together", domain.Filter{State: anyState, Name: &query.StringFilter{IContains: new("a")}, CreatedAt: &query.TimeFilter{Before: &at}}, []string{"gamma", "beta", "alpha"}},
 		{"and", domain.Filter{And: []domain.Filter{
 			{Name: &query.StringFilter{Contains: new("a")}}, {Name: &query.StringFilter{Contains: new("l")}},
 		}}, []string{"delta", "alpha"}},
 		{"or", domain.Filter{Or: []domain.Filter{
 			{Name: &query.StringFilter{Equals: new("alpha")}}, {Name: &query.StringFilter{Equals: new("delta")}},
 		}}, []string{"delta", "alpha"}},
-		{"not is none of", domain.Filter{Not: []domain.Filter{
+		{"not is none of", domain.Filter{State: anyState, Not: []domain.Filter{
 			{Name: &query.StringFilter{Equals: new("alpha")}}, {Name: &query.StringFilter{Equals: new("delta")}},
 		}}, []string{"zeta", "epsilon", "gamma", "beta"}},
 		{"nested", domain.Filter{
@@ -98,7 +109,7 @@ func TestSearchFilters(t *testing.T) {
 			Not: []domain.Filter{{Not: []domain.Filter{{Name: &query.StringFilter{Equals: new("delta")}}}}},
 		}, []string{"delta"}},
 		{"a nested state is a condition of its own", domain.Filter{
-			Or: []domain.Filter{{State: []lifecycle.State{lifecycle.StateDeleted}}, {Name: &query.StringFilter{Equals: new("alpha")}}},
+			Or: []domain.Filter{{State: &query.EnumFilter[lifecycle.State]{Equals: new(lifecycle.StateDeleted)}}, {Name: &query.StringFilter{Equals: new("alpha")}}},
 		}, []string{"zeta", "epsilon", "gamma", "alpha"}},
 		{"a nested state with the top one", domain.Filter{
 			State: ready,
@@ -125,7 +136,7 @@ func TestSearchReturnsTheFieldsOfTheDomain(t *testing.T) {
 	e := newEnv(t)
 	all := seedSearch(t, e)
 	res, err := e.store.AdminSearch(e.admin, domain.SearchInput{Filter: domain.Filter{
-		State: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted},
+		State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{lifecycle.StateReady, lifecycle.StateDeleted}},
 		Name:  &query.StringFilter{Equals: new("gamma")},
 	}})
 	if err != nil {
@@ -148,7 +159,7 @@ func TestSearchReturnsTheFieldsOfTheDomain(t *testing.T) {
 func TestSearchOrder(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	every := domain.Filter{}
+	every := domain.Filter{State: &query.EnumFilter[lifecycle.State]{NotEquals: new(lifecycle.StatePurging)}}
 	order := func(f domain.OrderField, d query.Direction) []query.Order[domain.OrderField] {
 		return []query.Order[domain.OrderField]{{Field: f, Direction: d}}
 	}
@@ -186,7 +197,7 @@ func TestSearchOrder(t *testing.T) {
 func TestSearchPage(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	every := domain.Filter{}
+	every := domain.Filter{State: &query.EnumFilter[lifecycle.State]{NotEquals: new(lifecycle.StatePurging)}}
 	cases := []struct {
 		name     string
 		page     query.Page
@@ -205,7 +216,8 @@ func TestSearchPage(t *testing.T) {
 		{"limit zero reads no row and counts", query.Page{Limit: new(0)}, every, []string{}, 6, true, false},
 		{"the maximum limit", query.Page{Limit: new(100)}, every, []string{"zeta", "epsilon", "delta", "gamma", "beta", "alpha"}, 6, false, false},
 		{"no match", query.Page{}, domain.Filter{Name: &query.StringFilter{Equals: new("none")}}, []string{}, 0, false, false},
-		{"the count covers every state", query.Page{Limit: new(1)}, domain.Filter{}, []string{"zeta"}, 6, true, false},
+		{"the count covers every state", query.Page{Limit: new(1)}, every, []string{"zeta"}, 6, true, false},
+		{"the count of no state is of the ready domains", query.Page{Limit: new(1)}, domain.Filter{}, []string{"delta"}, 3, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -237,8 +249,11 @@ func TestSearchRejectsABadRequest(t *testing.T) {
 		{"an order field twice", domain.SearchInput{Order: []query.Order[domain.OrderField]{{Field: domain.OrderName}, {Field: domain.OrderName, Direction: query.Desc}}}},
 		{"an unknown order field", domain.SearchInput{Order: []query.Order[domain.OrderField]{{Field: 99}}}},
 		{"empty entity id list", domain.SearchInput{Filter: domain.Filter{EntityID: &query.UUIDFilter{In: []uuid.UUID{}}}}},
-		{"empty state list", domain.SearchInput{Filter: domain.Filter{State: []lifecycle.State{}}}},
-		{"empty desired state list", domain.SearchInput{Filter: domain.Filter{DesiredState: []lifecycle.DesiredState{}}}},
+		{"empty state list", domain.SearchInput{Filter: domain.Filter{State: &query.EnumFilter[lifecycle.State]{In: []lifecycle.State{}}}}},
+		{"empty desired state list", domain.SearchInput{Filter: domain.Filter{DesiredState: &query.EnumFilter[lifecycle.DesiredState]{In: []lifecycle.DesiredState{}}}}},
+		{"empty state filter", domain.SearchInput{Filter: domain.Filter{State: &query.EnumFilter[lifecycle.State]{}}}},
+		{"empty desired state filter", domain.SearchInput{Filter: domain.Filter{DesiredState: &query.EnumFilter[lifecycle.DesiredState]{}}}},
+		{"empty not in state list", domain.SearchInput{Filter: domain.Filter{State: &query.EnumFilter[lifecycle.State]{NotIn: []lifecycle.State{}}}}},
 		{"empty string filter", domain.SearchInput{Filter: domain.Filter{Name: &query.StringFilter{}}}},
 		{"empty time filter", domain.SearchInput{Filter: domain.Filter{CreatedAt: &query.TimeFilter{}}}},
 		{"empty or", domain.SearchInput{Filter: domain.Filter{Or: []domain.Filter{}}}},

@@ -143,25 +143,36 @@ func TestPartialBulkInputs(t *testing.T) {
 	}
 }
 
-// An empty state or desiredState list matches nothing, so the filter rejects it.
-func TestFilterRejectsEmptyStateLists(t *testing.T) {
+// The `in` and `not_in` of an enum filter hold at least one value, so a filter that matches
+// nothing is rejected.
+func TestEnumFilterRejectsEmptyLists(t *testing.T) {
 	purged := gen.Purged
 	ready := gen.Ready
+	states := func(f gen.DomainStateEnumFilter) gen.AdminDomainFilter { return gen.AdminDomainFilter{State: &f} }
+	desired := func(f gen.DomainDesiredStateEnumFilter) gen.AdminDomainFilter {
+		return gen.AdminDomainFilter{DesiredState: &f}
+	}
 	cases := []struct {
 		name string
 		in   gen.AdminDomainFilter
 		ok   bool
 	}{
 		{"unset", gen.AdminDomainFilter{}, true},
-		{"one desired state", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{purged}}, true},
-		{"one state", gen.AdminDomainFilter{State: &[]gen.DomainState{ready}}, true},
-		{"empty state", gen.AdminDomainFilter{State: &[]gen.DomainState{}}, false},
-		{"empty desired state", gen.AdminDomainFilter{DesiredState: &[]gen.DomainDesiredState{}}, false},
+		{"state equals", states(gen.DomainStateEnumFilter{Equals: &ready}), true},
+		{"state not equals", states(gen.DomainStateEnumFilter{NotEquals: &ready}), true},
+		{"state in one", states(gen.DomainStateEnumFilter{In: &[]gen.DomainState{ready}}), true},
+		{"state not in one", states(gen.DomainStateEnumFilter{NotIn: &[]gen.DomainState{ready}}), true},
+		{"empty state in", states(gen.DomainStateEnumFilter{In: &[]gen.DomainState{}}), false},
+		{"empty state not in", states(gen.DomainStateEnumFilter{NotIn: &[]gen.DomainState{}}), false},
+		{"desired state equals", desired(gen.DomainDesiredStateEnumFilter{Equals: &purged}), true},
+		{"desired state in one", desired(gen.DomainDesiredStateEnumFilter{In: &[]gen.DomainDesiredState{purged}}), true},
+		{"empty desired state in", desired(gen.DomainDesiredStateEnumFilter{In: &[]gen.DomainDesiredState{}}), false},
+		{"empty desired state not in", desired(gen.DomainDesiredStateEnumFilter{NotIn: &[]gen.DomainDesiredState{}}), false},
 		{"AND of one", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{{}}}, true},
 		{"empty AND", gen.AdminDomainFilter{AND: &[]gen.AdminDomainFilter{}}, false},
 		{"empty OR", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{}}, false},
 		{"empty NOT", gen.AdminDomainFilter{NOT: &[]gen.AdminDomainFilter{}}, false},
-		{"empty desired state in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{{DesiredState: &[]gen.DomainDesiredState{}}}}, false},
+		{"empty state in in a nested filter", gen.AdminDomainFilter{OR: &[]gen.AdminDomainFilter{states(gen.DomainStateEnumFilter{In: &[]gen.DomainState{}})}}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {
@@ -173,16 +184,21 @@ func TestFilterRejectsEmptyStateLists(t *testing.T) {
 	}
 }
 
-// DomainFilter, the filter a nested list takes, rejects an empty state list as well.
-func TestDomainFilterRejectsEmptyStateLists(t *testing.T) {
+// DomainFilter, the filter a nested list takes, rejects an empty list in an enum filter
+// as well.
+func TestDomainFilterRejectsEmptyEnumLists(t *testing.T) {
 	v := validate.New()
-	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{}}); err == nil {
-		t.Fatal("an empty desired_state passed")
+	if err := v.Struct(gen.DomainFilter{DesiredState: &gen.DomainDesiredStateEnumFilter{In: &[]gen.DomainDesiredState{}}}); err == nil {
+		t.Fatal("an empty desired_state.in passed")
 	}
-	if err := v.Struct(gen.DomainFilter{State: &[]gen.DomainState{}}); err == nil {
-		t.Fatal("an empty state passed")
+	if err := v.Struct(gen.DomainFilter{State: &gen.DomainStateEnumFilter{NotIn: &[]gen.DomainState{}}}); err == nil {
+		t.Fatal("an empty state.not_in passed")
 	}
-	if err := v.Struct(gen.DomainFilter{DesiredState: &[]gen.DomainDesiredState{gen.Purged}, State: &[]gen.DomainState{gen.Deleted}}); err != nil {
+	ok := gen.DomainFilter{
+		DesiredState: &gen.DomainDesiredStateEnumFilter{In: &[]gen.DomainDesiredState{gen.Purged}},
+		State:        &gen.DomainStateEnumFilter{NotIn: &[]gen.DomainState{gen.Deleted}},
+	}
+	if err := v.Struct(ok); err != nil {
 		t.Fatal(err)
 	}
 }
