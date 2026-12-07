@@ -1,0 +1,368 @@
+components:
+  schemas:
+    AdminSearchTransitionHistoryInput:
+      description: The filter and the page of the search of all records. The order is fixed to created_at descending.
+      properties:
+        after:
+          description: The cursor of the last record of the previous page. Leave it out for the first page.
+          type: string
+        filter:
+          $ref: '#/components/schemas/AdminTransitionHistoryFilter'
+        limit:
+          description: The number of records of the page. At least 1 and at most 100. With no limit the page has 10 records.
+          type: integer
+      type: object
+    AdminTransitionHistoryFilter:
+      allOf:
+      - $ref: '#/components/schemas/TransitionHistoryFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/AdminTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the search of all records: the properties of TransitionHistoryFilter, and AND, OR, NOT.'
+    PageInfo:
+      description: Position of a page of a cursor search.
+      properties:
+        end_cursor:
+          description: Cursor of the last item of the page, to send as after for the next page. Absent for an empty page.
+          nullable: true
+          type: string
+        has_next_page:
+          description: Whether a record follows the page.
+          type: boolean
+        has_previous_page:
+          description: 'Always false: a cursor search reads forward only.'
+          type: boolean
+        start_cursor:
+          description: Cursor of the first item of the page. Absent for an empty page.
+          nullable: true
+          type: string
+      required:
+      - has_next_page
+      - has_previous_page
+      type: object
+    ScopedSearchTransitionHistoryInput:
+      description: The target, the filter and the page of the search of the records of one target. The order is fixed to created_at descending.
+      properties:
+        after:
+          description: The cursor of the last record of the previous page. Leave it out for the first page.
+          type: string
+        filter:
+          $ref: '#/components/schemas/ScopedTransitionHistoryFilter'
+        limit:
+          description: The number of records of the page. At least 1 and at most 100. With no limit the page has 10 records.
+          type: integer
+        target:
+          $ref: '#/components/schemas/TransitionHistoryTargetInput'
+      required:
+      - target
+      type: object
+    ScopedTransitionHistoryFilter:
+      allOf:
+      - $ref: '#/components/schemas/TransitionHistoryFilter'
+      - properties:
+          AND:
+            description: All of these conditions apply. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          NOT:
+            description: None of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+          OR:
+            description: At least one of these conditions applies. At least one condition.
+            items:
+              $ref: '#/components/schemas/ScopedTransitionHistoryFilter'
+            minItems: 1
+            type: array
+            x-oapi-codegen-extra-tags:
+              validate: omitnil,min=1,dive
+        type: object
+      description: 'Filter for the search of the records of one target: the properties of TransitionHistoryFilter, and AND, OR, NOT.'
+    TransitionHistory:
+      description: A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
+      properties:
+        actor_id:
+          description: UUID of the user that made the change. Absent for the worker and when no actor is known.
+          format: uuid
+          nullable: true
+          type: string
+        actor_type:
+          allOf:
+          - $ref: '#/components/schemas/TransitionHistoryActorType'
+          description: Who made the change. Absent when no actor is known.
+          nullable: true
+        attempts:
+          description: Number of repeated failures merged into this record. At least 1.
+          type: integer
+        category:
+          $ref: '#/components/schemas/TransitionHistoryCategory'
+        created_at:
+          description: Time the record was created. The records are ordered by it, newest first.
+          format: date-time
+          type: string
+        error_code:
+          description: Error code of a failure.
+          nullable: true
+          type: string
+        from_state:
+          description: State before the change. Absent for the first state of the target.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the record.
+          format: uuid
+          type: string
+        message:
+          description: Reason of a failure.
+          nullable: true
+          type: string
+        phase:
+          description: Processing stage of the change.
+          nullable: true
+          type: string
+        result:
+          $ref: '#/components/schemas/TransitionHistoryResult'
+        target_id:
+          description: 'UUID of the target. The target has no foreign key: the record stays when the target is purged.'
+          format: uuid
+          type: string
+        target_type:
+          description: Entity type of the target, for example domain.
+          type: string
+        to_state:
+          description: State after the change.
+          type: string
+        updated_at:
+          description: 'Time the record was last updated: the last merged repeated failure.'
+          format: date-time
+          type: string
+      required:
+      - id
+      - target_type
+      - target_id
+      - category
+      - to_state
+      - result
+      - attempts
+      - created_at
+      - updated_at
+      type: object
+    TransitionHistoryActorType:
+      description: 'Who made a change: user or worker.'
+      enum:
+      - user
+      - worker
+      type: string
+    TransitionHistoryCategory:
+      description: 'What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.'
+      enum:
+      - request
+      - lifecycle
+      - health
+      type: string
+    TransitionHistoryCategoryEnumFilter:
+      description: 'Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/TransitionHistoryCategory'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryCategory'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/TransitionHistoryCategory'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryCategory'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    TransitionHistoryConnection:
+      description: One page of the records of a cursor search. The page has no total count.
+      properties:
+        edges:
+          description: The records of the page, newest first.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryEdge'
+          type: array
+        page_info:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+      - edges
+      - page_info
+      type: object
+    TransitionHistoryEdge:
+      description: A record with the cursor of its position.
+      properties:
+        cursor:
+          description: Position of the record. Send it as after to read the records after it.
+          type: string
+        node:
+          $ref: '#/components/schemas/TransitionHistory'
+      required:
+      - node
+      - cursor
+      type: object
+    TransitionHistoryFilter:
+      description: Filter on the fields of a transition history record. The conditions that are set apply together.
+      properties:
+        actor_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        category:
+          $ref: '#/components/schemas/TransitionHistoryCategoryEnumFilter'
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        from_state:
+          $ref: '#/components/schemas/StringFilter'
+        result:
+          $ref: '#/components/schemas/TransitionHistoryResultEnumFilter'
+        target_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        target_type:
+          $ref: '#/components/schemas/StringFilter'
+        to_state:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    TransitionHistoryResult:
+      description: 'Outcome of a change: success or failure.'
+      enum:
+      - success
+      - failure
+      type: string
+    TransitionHistoryResultEnumFilter:
+      description: 'Filter for TransitionHistoryResult: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/TransitionHistoryResult'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryResult'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/TransitionHistoryResult'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryResult'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
+    TransitionHistoryTargetInput:
+      description: The entity whose records a search reads.
+      properties:
+        id:
+          description: UUID of the target.
+          format: uuid
+          type: string
+        type:
+          description: Entity type of the target, for example domain. 1 to 64 characters.
+          maxLength: 64
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=64
+      required:
+      - type
+      - id
+      type: object
+paths:
+  /v2/transition-history/scoped/search/cursor:
+    post:
+      operationId: scopedSearchTransitionHistoryCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchTransitionHistoryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitionHistoryConnection'
+          description: A page of the records of the target, newest first.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the limit is out of range, the cursor is malformed, or the caller may not read the target (the same answer as a target that does not exist).
+      summary: Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records.
+      tags:
+      - transition-history
+  /v2/transition-history/search/cursor:
+    post:
+      operationId: adminSearchTransitionHistoryCursor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchTransitionHistoryInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitionHistoryConnection'
+          description: A page of records, newest first.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the limit is out of range, or the cursor is malformed.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller has no global read of the records.
+      summary: Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. With no limit the page has 10 records.
+      tags:
+      - transition-history
