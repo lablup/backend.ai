@@ -126,7 +126,6 @@ def action() -> EnqueueSessionAction:
         user_role=UserRole.USER,
         access_key=AccessKey("AKREQUESTER"),
         domain_name="default",
-        group_id=_PROJECT_ID,
         owner_id=_OWNER_ID,
     )
 

@@ -22,7 +22,6 @@ from ai.backend.common.asyncio import IgnoreTaskExceptionHandler
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
 from ai.backend.common.contexts.user import triggered_user
 from ai.backend.common.data.entity.image import ImageID
-from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_slot import ResourceSlotName
 from ai.backend.common.data.entity.session import SessionID
@@ -1615,7 +1614,7 @@ class SessionService:
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
         domain_id, domain_name = await self._scheduler_repository.get_project_domain(
-            ProjectID(action.group_id)
+            action.project_id
         )
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
@@ -1630,7 +1629,7 @@ class SessionService:
         else:
             resource_group_id = await self._scheduler_repository.pick_default_resource_group(
                 domain_id=domain_id,
-                project_id=ProjectID(action.group_id),
+                project_id=action.project_id,
                 user_id=UserID(user_id),
             )
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1701,7 +1700,7 @@ class SessionService:
             scope=SessionScopeDraft(
                 domain_id=domain_id,
                 domain_name=domain_name,
-                project_id=ProjectID(action.group_id),
+                project_id=action.project_id,
                 resource_group_id=resource_group_id,
                 resource_group_name=resource_group_name,
                 session_group_id=action.session_group_id,

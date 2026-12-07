@@ -88,7 +88,6 @@ def action() -> EnqueueSessionAction:
         user_role=UserRole.SUPERADMIN,
         access_key=AccessKey("AKREQUESTER"),
         domain_name="default",
-        group_id=_PROJECT_ID,
     )
 
 

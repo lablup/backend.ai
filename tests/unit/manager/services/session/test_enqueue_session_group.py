@@ -109,7 +109,6 @@ def action() -> EnqueueSessionAction:
         user_id=_USER_ID,
         access_key=AccessKey("AKTEST"),
         domain_name="default",
-        group_id=_PROJECT_ID,
     )
 
 
