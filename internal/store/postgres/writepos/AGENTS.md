@@ -2,7 +2,9 @@
 
 `writepos` records the WAL position (LSN) of a committed write, for BEP-1094. Tables: `user_write_positions` (one row per user, removed with the user) and `permission_write_position` (one row, seeded with `0/0`).
 
-`Recorder.Record(ctx, db, Written)` is the only public function. After the commit, on the primary, it reads `pg_current_wal_lsn()` and stores it as the user position and, with `Written.Permission`, as the permission position, each only when greater than the stored one. A failure is logged and not returned: the write already succeeded.
+`Recorder` has two public methods: `Record` records the position after a commit and `Read` reads the positions of a user for a request after authentication.
+
+`Recorder.Record(ctx, db, Written)`: after the commit, on the primary, it reads `pg_current_wal_lsn()` and stores it as the user position and, with `Written.Permission`, as the permission position, each only when greater than the stored one. A failure is logged and not returned: the write already succeeded.
 
 - Call `Record` after the transaction commits, never inside it, and with the primary pool.
 - `service/operate` calls `Record` after the commit of every write, with the user of the principal and the permission mark of the graph (`graph/AGENTS.md`). A write that rolls back records nothing.
