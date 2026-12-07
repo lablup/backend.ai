@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/writepos/internal/sqlgen"
@@ -195,5 +196,40 @@ func TestUserPositionIsRemovedWithTheUser(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("rows after the user is deleted = %d, want 0", n)
+	}
+}
+
+func TestReadReturnsTheUserAndThePermissionPosition(t *testing.T) {
+	pool := dbtest.New(t)
+	w := writepos.New()
+	alice := newUser(t, pool, "alice")
+	bob := newUser(t, pool, "bob")
+	ctx := t.Context()
+
+	got, err := w.Read(ctx, pool, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (requestctx.WritePositions{}) {
+		t.Errorf("positions of a user without a row = %+v, want both 0", got)
+	}
+
+	if err := w.RecordUser(ctx, pool, alice, 111); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.RecordPermission(ctx, pool, 333); err != nil {
+		t.Fatal(err)
+	}
+	for user, want := range map[entity.UserID]requestctx.WritePositions{
+		alice: {User: 111, Permission: 333},
+		bob:   {User: 0, Permission: 333},
+	} {
+		got, err := w.Read(ctx, pool, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("positions of %s = %+v, want %+v", user, got, want)
+		}
 	}
 }

@@ -1,0 +1,123 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/netip"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/domain"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+)
+
+func TestStartAssemblesTheDomainStore(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	if app.DomainStore(s) != nil {
+		t.Error("the domain store exists before Start")
+	}
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	store := app.DomainStore(s)
+	if store == nil {
+		t.Fatal("the domain store is nil after Start")
+	}
+
+	ctx := requestctx.WithRequestID(t.Context(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	ctx = rbac.WithPrincipal(ctx, rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
+	d, err := store.Create(ctx, domain.CreateInput{Name: "assembled"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var audits, nodes int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs WHERE action_name = 'create_domain' AND entity_id = $1`, d.ID.UUID()).Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM virtual_entities WHERE entity_type = 'domain' AND entity_id = $1`, d.ID.UUID()).Scan(&nodes); err != nil {
+		t.Fatal(err)
+	}
+	if audits != 1 || nodes != 1 {
+		t.Errorf("audit rows = %d, graph nodes = %d, want 1 and 1", audits, nodes)
+	}
+}
+
+// positionsAuth authenticates every request as one user.
+type positionsAuth struct{ user entity.UserID }
+
+func (a positionsAuth) Authenticate(*http.Request) (rbac.Principal, error) {
+	return rbac.Principal{UserID: a.user, Role: rbac.User}, nil
+}
+
+type positionsFromPool struct {
+	rec  *writepos.Recorder
+	pool *pgxpool.Pool
+}
+
+func (p positionsFromPool) ReadPositions(ctx context.Context, user entity.UserID) (requestctx.WritePositions, error) {
+	return p.rec.Read(ctx, p.pool, user)
+}
+
+func TestAPIPutsTheWritePositionsOfThePrincipalInTheContext(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	var domainID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, desired_state, state) VALUES ('home', 'ready', 'ready') RETURNING id`).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_session_count_per_model_session, max_customized_image_count)
+		VALUES ('p', 0, 0, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
+		VALUES ('alice', 'alice@example.com', 'active', 'home', $1, 'user', 'p', false) RETURNING uuid`, domainID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	user := entity.NewID[entity.UserKind](id)
+	if _, err := pool.Exec(ctx, `INSERT INTO user_write_positions (user_id, lsn) VALUES ($1, '0/10')`, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE permission_write_position SET lsn = '0/20'`); err != nil {
+		t.Fatal(err)
+	}
+
+	probe := func(mux *http.ServeMux, baseURL string, _ *validate.Validator) {
+		mux.HandleFunc("GET "+baseURL+"/probe", func(w http.ResponseWriter, r *http.Request) {
+			p, ok := requestctx.WritePositionsFrom(r.Context())
+			_ = json.NewEncoder(w).Encode(map[string]any{"set": ok, "user": p.User, "permission": p.Permission})
+		})
+	}
+	mounts := []func(*http.ServeMux, string, *validate.Validator){probe}
+	reader := positionsFromPool{rec: writepos.New(), pool: pool}
+	h := app.APIHandlerFrom(app.APIParts{Mounts: mounts, Auth: positionsAuth{user: user}, Validator: validate.New(), Positions: reader})
+
+	rec := serve(h, http.MethodGet, app.APIPrefix+"/probe", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	got := decode(t, rec)
+	if got["set"] != true || got["user"] != float64(0x10) || got["permission"] != float64(0x20) {
+		t.Errorf("positions in the context = %v, want user 0x10 and permission 0x20", got)
+	}
+
+	h = app.APIHandler(mounts, nil, positionsAuth{user: user}, validate.New())
+	if got := decode(t, serve(h, http.MethodGet, app.APIPrefix+"/probe", "")); got["set"] != false {
+		t.Errorf("without a reader the context has positions: %v", got)
+	}
+}

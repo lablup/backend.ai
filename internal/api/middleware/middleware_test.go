@@ -152,6 +152,50 @@ func TestAuthenticate(t *testing.T) {
 	}
 }
 
+type positionsFunc func(context.Context, entity.UserID) (requestctx.WritePositions, error)
+
+func (f positionsFunc) ReadPositions(ctx context.Context, u entity.UserID) (requestctx.WritePositions, error) {
+	return f(ctx, u)
+}
+
+func TestWritePositions(t *testing.T) {
+	user := entity.NewID[entity.UserKind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000005"))
+	want := requestctx.WritePositions{User: 10, Permission: 20}
+	var asked entity.UserID
+	read := positionsFunc(func(_ context.Context, u entity.UserID) (requestctx.WritePositions, error) {
+		asked = u
+		return want, nil
+	})
+	var got requestctx.WritePositions
+	var ok bool
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, ok = requestctx.WritePositionsFrom(r.Context())
+	})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	req = req.WithContext(rbac.WithPrincipal(req.Context(), rbac.Principal{UserID: user, Role: rbac.User}))
+	middleware.WritePositions(read)(next).ServeHTTP(httptest.NewRecorder(), req)
+	if !ok || got != want || asked != user {
+		t.Errorf("positions %+v %v for user %v, want %+v for %v", got, ok, asked, want, user)
+	}
+
+	ok = false
+	failing := positionsFunc(func(context.Context, entity.UserID) (requestctx.WritePositions, error) {
+		return requestctx.WritePositions{}, errors.New("primary down")
+	})
+	rec := httptest.NewRecorder()
+	middleware.WritePositions(failing)(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || ok {
+		t.Errorf("a failed read: status %d, positions set %v; want the request served with none", rec.Code, ok)
+	}
+
+	ok = false
+	middleware.WritePositions(read)(next).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	if ok {
+		t.Errorf("a request without a principal got positions")
+	}
+}
+
 func TestChainOrder(t *testing.T) {
 	var order []string
 	mark := func(name string) middleware.Middleware {
