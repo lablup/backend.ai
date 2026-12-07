@@ -52,10 +52,7 @@ from ai.backend.agent.resources import (
     Mount,
     known_slot_types,
 )
-<<<<<<< HEAD
-=======
-from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
->>>>>>> ca6c7854 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
+from ai.backend.agent.scratch.utils import force_rmtree
 from ai.backend.agent.types import (
     Container,
     EnumerateContainersResult,
@@ -1210,11 +1207,7 @@ class KubernetesAgent(
         loop = current_loop()
         if not restarting:
             scratch_dir = self.local_config.container.scratch_root / str(kernel_id)
-<<<<<<< HEAD
-            await loop.run_in_executor(None, shutil.rmtree, str(scratch_dir))
-=======
-            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
->>>>>>> ca6c7854 (fix(BAI-2077): remove scratch directories the kernel left read-only (#17588))
+            await loop.run_in_executor(None, force_rmtree, scratch_dir)
 
     @override
     async def create_local_network(self, network_name: str) -> None:
