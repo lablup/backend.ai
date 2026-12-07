@@ -239,6 +239,11 @@ def _reject_disabled_signup(request: web.Request, path: str | None) -> None:
         raise SignupDisabledError()
 
 
+def _is_client_connection_closed(request: web.BaseRequest) -> bool:
+    transport = request.transport
+    return transport is None or transport.is_closing()
+
+
 async def _send_upstream(
     send: Callable[[AcquiredEndpoint], Awaitable[web.StreamResponse]],
     *,
@@ -350,26 +355,19 @@ async def _run_proxy_request(
                         reason=backend_resp.reason,
                         headers=frontend_resp_hdrs,
                     )
+                    await frontend_resp.prepare(frontend_rqst)
                     try:
-                        await frontend_resp.prepare(frontend_rqst)
-                        try:
-                            while True:
-                                chunk = await backend_resp.read(CHUNK_SIZE)
-                                if not chunk:
-                                    break
-                                await frontend_resp.write(chunk)
-                        finally:
-                            await frontend_resp.write_eof()
-                    except ConnectionResetError as e:
-                        # Not raised, so the endpoint pool does not count a client disconnect.
-                        if is_client_disconnect(frontend_rqst, e):
-                            return client_closed_response()
-                        raise
+                        while True:
+                            chunk = await backend_resp.read(CHUNK_SIZE)
+                            if not chunk:
+                                break
+                            await frontend_resp.write(chunk)
+                    finally:
+                        await frontend_resp.write_eof()
                     return frontend_resp
-            except BackendClientError:
-                # The client left while its request body was being forwarded. Not raised, so the
-                # endpoint pool does not count it.
-                if isinstance(frontend_rqst.content.exception(), ConnectionResetError):
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                if _is_client_connection_closed(frontend_rqst):
                     return client_closed_response()
                 raise
 
@@ -592,26 +590,19 @@ async def web_plugin_handler(
                         reason=backend_resp.reason,
                         headers=frontend_resp_hdrs,
                     )
+                    await frontend_resp.prepare(frontend_rqst)
                     try:
-                        await frontend_resp.prepare(frontend_rqst)
-                        try:
-                            while True:
-                                chunk = await backend_resp.read(CHUNK_SIZE)
-                                if not chunk:
-                                    break
-                                await frontend_resp.write(chunk)
-                        finally:
-                            await frontend_resp.write_eof()
-                    except ConnectionResetError as e:
-                        # Not raised, so the endpoint pool does not count a client disconnect.
-                        if is_client_disconnect(frontend_rqst, e):
-                            return client_closed_response()
-                        raise
+                        while True:
+                            chunk = await backend_resp.read(CHUNK_SIZE)
+                            if not chunk:
+                                break
+                            await frontend_resp.write(chunk)
+                    finally:
+                        await frontend_resp.write_eof()
                     return frontend_resp
-            except BackendClientError:
-                # The client left while its request body was being forwarded. Not raised, so the
-                # endpoint pool does not count it.
-                if isinstance(frontend_rqst.content.exception(), ConnectionResetError):
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                if _is_client_connection_closed(frontend_rqst):
                     return client_closed_response()
                 raise
 
