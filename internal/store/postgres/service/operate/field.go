@@ -86,14 +86,13 @@ func Field[F FieldRef, T any](ctx context.Context, env Env, c FieldCall[F, T]) (
 }
 
 // FieldBulk runs a partial bulk operation on field rows. The owners are read first, in
-// the transaction. A row with no owner is a failure with the Missing error and has no
-// entry; no owner at all is the Missing error of the first row for the whole call. A principal other than a superadmin
-// gets an owner that is missing and one that is not readable as the same InvalidInput,
-// with no entry (as Lookup does).
-// Gate.Bulk decides the distinct owners; a row of a denied owner is a failure with a
-// Forbidden error and its body does not run. Each other row runs in its own savepoint.
-// Every row that has an owner gets an entry that names the owner, with the row in the
-// description.
+// the transaction. A row with no owner is a failure with the Missing error, and no owner
+// at all is the Missing error of the first row for the whole call. A principal other than
+// a superadmin gets a missing owner and an owner it may not read as the same InvalidInput,
+// as Lookup does; neither has an entry. Gate.Bulk then decides the distinct owners: a row
+// of a denied owner is a failure with a Forbidden error and its body does not run, and
+// each other row runs in its own savepoint. Only a row whose owner the principal may read
+// gets an entry, which names the owner and has the row in the description.
 func FieldBulk[F FieldRef, T any](ctx context.Context, env Env, c FieldBulkCall[F, T]) (query.Partial[F, T], error) {
 	var res query.Partial[F, T]
 	r, err := begin(ctx, c.Op.Operation, audit.KindBulk)

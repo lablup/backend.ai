@@ -24,7 +24,7 @@
 | `Scope` | `ScopeOp` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `TargetsOf`, or one row with no entity and the entity type of the operation; every row names every scope (`scope`) |
 | `Relation` | `RelationOp` | `Relation`: both ends | one row with no entity and no type, naming the two ends as scopes (`relation`) |
 | `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint, and the read of the owner is decided as a lookup; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
-| `FieldBulk` | `BulkOp` | owners first, and the read of each owner is decided as a lookup; then `Bulk` on the distinct owners | one row per row that has an owner, the field row in the description (`bulk`) |
+| `FieldBulk` | `BulkOp` | owners first, and the read of each owner is decided as a lookup; then `Bulk` on the distinct owners | one row per row whose owner the principal may read, the field row in the description (`bulk`) |
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
