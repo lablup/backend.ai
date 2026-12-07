@@ -71,7 +71,7 @@ Rejected: an entrypoint that runs only at startup and execs the user command. No
 
 ![App start request path](BEP-1090/request-path.svg)
 
-For app start and stop, the api records the intent and the worker delivers it to the kernel entrypoint through the api tunnel (BEP-1089); the result comes back through reports and the GQL subscription. On bare metal the request goes through the agent gateway and the node agent to a unix socket bind-mounted per kernel; on Kubernetes the cluster gateway delivers it to a Pod port with a token. Requests are HTTP and JSON, and the contract version in the path keeps running kernels with an older binary compatible.
+For app start and stop, the api records the intent and the worker delivers it to the kernel entrypoint through the api tunnel (BEP-1089); the result is recorded by reports and the client receives it by query polling. On bare metal the request goes through the agent gateway and the node agent to a unix socket bind-mounted per kernel; on Kubernetes the cluster gateway delivers it to a Pod port with a token. Requests are HTTP and JSON, and the contract version in the path keeps running kernels with an older binary compatible.
 
 | Request | Content |
 |---|---|
@@ -109,7 +109,7 @@ Other components take these roles of the main kernel runner, and the kernel entr
 
 - Node agent: container creation adds the bundle mount, the entrypoint and a per-kernel request socket.
 - Kubernetes: Pods get an initContainer, an emptyDir, and a kernel entrypoint port and token.
-- WebUI: starting an app becomes recording an intent and waiting for an event.
+- WebUI: starting an app becomes recording an intent and checking the state by polling.
 - CLI, SDK: `session execute` does not work in the first release.
 - Images: kernels start without Python, ipykernel, `su-exec` or `useradd`.
 

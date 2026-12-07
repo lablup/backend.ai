@@ -7,6 +7,19 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 | `service/AGENTS.md` | The store of the API server: the order of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
 | `ops/AGENTS.md` | The spec families an entity declares and the write functions that run them (create, update, purge, relation) |
 | `search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
+| `writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
+
+## Read targets
+
+BEP-1094. `Options.StandbyURL` is optional: without it `OpenPools` returns the primary pool alone and every read runs on it. The manager opens `Pools` and runs `Pools.Watch` in its routine group; the worker uses `Open` and never reads a standby.
+
+- An operation declares a `ReadTarget`. The zero value `ReadPrimary` is the default; an operation that declares nothing, and every write, read in a write, authentication, single-row read, `node(s)` and subscription read, reads from the primary. Declare `ReadStandby` or `ReadStandbyPermissionOnly` only for an operation BEP-1094 lists as a standby read.
+- `ReadStandbyPermissionOnly` is for the data that may be late for the requesting user (history, audit record, login history, usage and period statistics, export, dashboard counts): it checks the permission position only.
+- `Pools.Pick(target, Positions)` returns the standby only for `ReadStandby` (both positions) or `ReadStandbyPermissionOnly` (the permission position) when `Replay.Covers` holds: the record is fresh (not older than `StandbyMaxLag`), the standby does not lag, and it replayed both `Positions.User` and `Positions.Permission`. Every other case, a lost connection included, is the primary.
+- `Pools.Probe` reads the replay lag of the standby on the primary (`pg_stat_replication.replay_lag` of the connection whose `application_name` is `Options.StandbyApplicationName`, required with `StandbyURL`), then the replay position of the standby, and calls `Replay.Observe(replayed, lag)`. A NULL lag is zero: PostgreSQL shows NULL for a standby that caught up with no write. The standby lags when the lag is over `StandbyMaxLag`. A standby with no row in `pg_stat_replication`, one that cannot be read, or one that is not in recovery (promoted) discards the record through `Replay.Invalidate`, so reads stay on the primary until the next successful probe.
+- The role of the primary pool needs `pg_monitor`: without it PostgreSQL shows a NULL lag, which reads as no lag. `Probe` checks the membership with `pg_has_role` before the first lag read and remembers a confirmed one. Without it, or when the check fails, `Probe` discards the record and returns an error (`Watch` logs one warning), so the standby is not used; the next probe checks again, so a grant needs no restart. The server starts either way.
+- A read on the standby runs in a `REPEATABLE READ READ ONLY` transaction, with the permission decision in it. The operation that wires a target (BAI-1703) owns that transaction.
+- Not here yet: waiting for the replay and the error response of a period statistic or an export, and the one retry on the primary after the standby cancels a query.
 
 ## Store generation
 

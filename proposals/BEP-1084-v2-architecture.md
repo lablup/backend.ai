@@ -19,7 +19,7 @@ Rewrite the v2 Manager api, worker, agent gateway, cluster gateway, node agent, 
 | Authentication between components | No component token authentication (Python uses ZeroMQ CURVE between manager and agent and a shared secret header from manager to Storage Proxy: `rpc_auth_manager_public_key` in `src/ai/backend/agent/config/unified.py` and the shared secret in the storage configuration) | A component registers with a join token and its connections authenticate with a component token | BAI-1013 |
 | Runtime interface and Kubernetes object mapping | No runtime interface or Kubernetes object mapping (`internal/` has only `doc.go`, `dbtest` and `example`) | Sessions of both runtimes run through the same sokovan calls and the objects are created as specified | BAI-1013 |
 | State model and worker execution | No columns that split request, state and report, and no independent worker (`internal/` has only `doc.go`, `dbtest` and `example`) | Request, state and report are split, and a worker wakes with Postgres alone and runs | BAI-1013 |
-| API, event delivery, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, several api replicas deliver the same event through a GQL subscription, and SSO login and TOTP work | BAI-1012, BAI-1013 |
+| API, state change reads, SSO and TOTP | No Go implementation that serves GQL and REST v2 with the same DTO or SSO login (`api/legacy/` has only schema files, `cmd/` has only `doc.go`) | GQL and REST v2 are served with the same DTO, clients poll queries to receive state changes, and SSO login and TOTP work | BAI-1012, BAI-1013 |
 | App access | No Envoy configuration or ext_authz path (`cmd/` has only `doc.go`) | Apps are reached through Envoy Gateway per cluster on Kubernetes and the site Envoy on bare-metal | BAI-1013 |
 | Upload and download | No Go Storage Proxy (`cmd/` has only `doc.go`) | The Go Storage Proxy handles upload and download with file tokens the api signs | BAI-1014 |
 
@@ -44,7 +44,7 @@ The worker and Postgres stay inside the Manager network, and one gateway per exe
 | Component | Role |
 |---|---|
 | WebUI static container | Serves `index.html`, configuration and static files. Bare-metal uses the same static image |
-| Manager api | Operations under `/api` (GQL, REST v2, subscription) and file token signing (BEP-1086), report receipt, gateway tunnel termination and worker request relay (BEP-1089), ext_authz (BEP-1092) |
+| Manager api | Operations under `/api` (GQL, REST v2) and file token signing (BEP-1086), report receipt, gateway tunnel termination and worker request relay (BEP-1089), ext_authz (BEP-1092) |
 | Manager worker | sokovan, reconcilers, runtime interface (BEP-1087), HTTPRoute records (BEP-1092). It does not connect to the gateway or kube-apiserver directly and runs no informer |
 | gateway, node agent | One gateway per execution environment. A bare-metal site has an agent gateway and one node agent per node, a Kubernetes cluster has a cluster gateway (one per cluster, stateless) (BEP-1089, BEP-1079) |
 | kernel entrypoint | A static Go binary resident in every kernel. Startup setup, app start and stop, command execution (BEP-1090) |
@@ -109,7 +109,7 @@ The Manager DB is the only source of truth, and entities are split into reversib
 |---|---|
 | Wake-up | NOTIFY in a separate transaction after the commit. The worker uses LISTEN and a periodic check |
 | Single execution | One worker per lease runs by the `term` of the `leases` table. A reconciler that uses only the DB takes the global lease, and a reconciler that calls an execution environment takes a lease per environment (BEP-1087) |
-| Client events | An api replica periodically reads the state of the subscribed ids and delivers it by SSE. No event row (BEP-1086) |
+| Client state changes | A client polls queries and the api reads them from the standby. No server-side subscription and no event row (BEP-1086) |
 | Missed report | The worker takes the kernel list through the gateway and compares it with the DB (BEP-1087) |
 
 Rejected: the api transitions `state` directly also for a request the worker handles. The requested value is not kept, so the worker cannot read the gap from the actual state, and the same transition gets two writers.
@@ -132,7 +132,7 @@ Rejected: a Go App Proxy for bare-metal, since it adds a new Go proxy service to
 
 ## Impact
 
-- WebUI: compatibility changes with the GQL subscription, the `/api` path and cookie login.
+- WebUI: compatibility changes with query polling instead of the GQL subscription, the `/api` path and cookie login.
 - Installation: bare-metal needs Docker 28.3 or later, the WebUI static image and one Envoy process per site.
 - Kubernetes: 1.37 or later and a dedicated node pool are needed, and remote clusters are supported.
 - The cluster needs Envoy Gateway, a DRA driver (a device plugin without it) and storage for vfolders.
@@ -141,7 +141,7 @@ Rejected: a Go App Proxy for bare-metal, since it adds a new Go proxy service to
 
 ## Implementation Order
 
-1. API (BAI-1012): every entity API records the request in the DB and delivers events through a GQL subscription
+1. API (BAI-1012): every entity API records the request in the DB and delivers state changes through query polling
 2. Worker and runtime (BAI-1013): session execution through the api tunnel, component tokens, app access, SSO, TOTP
 3. Storage Proxy (BAI-1014): the Go Storage Proxy handles upload and download with file tokens the api signs
 

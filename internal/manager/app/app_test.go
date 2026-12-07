@@ -89,6 +89,42 @@ func TestServerStartStop(t *testing.T) {
 	}
 }
 
+func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
+	ctx := t.Context()
+	c, err := app.Options{
+		ListenAddr: "127.0.0.1:0",
+		Postgres: postgres.Options{
+			URL:                    unreachableURL,
+			StandbyURL:             unreachableURL,
+			StandbyApplicationName: "standby-1",
+			StandbyProbeInterval:   10 * time.Millisecond,
+		},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get("http://" + s.Addr().String() + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("status = %d, want 404 with no routes", resp.StatusCode)
+	}
+	stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := s.Stop(stopCtx); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+}
+
 func TestServerStopWithoutStart(t *testing.T) {
 	s, err := app.New(t.Context(), completed(t))
 	if err != nil {

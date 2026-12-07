@@ -1,0 +1,10 @@
+# store/postgres/writepos: Guardrails
+
+`writepos` records the WAL position (LSN) of a committed write, for BEP-1094. Tables: `user_write_positions` (one row per user, removed with the user) and `permission_write_position` (one row, seeded with `0/0`).
+
+`Recorder.Record(ctx, db, Written)` is the only public function. After the commit, on the primary, it reads `pg_current_wal_lsn()` and stores it as the user position and, with `Written.Permission`, as the permission position, each only when greater than the stored one. A failure is logged and not returned: the write already succeeded.
+
+- Call `Record` after the transaction commits, never inside it, and with the primary pool.
+- Record the user position on every write of the requesting user and on a login. The permission position is marked by the write of the permission graph (a membership, a share or a role change); a provision and the created_in of an entity creation do not mark it. A token use and a session extension record neither.
+- The two positions are read by the authentication query on the primary (`GetWritePositions`); there is no public read function yet.
+- The standby decision is `postgres.Pools.Pick` (`store/postgres/AGENTS.md`, "Read targets").

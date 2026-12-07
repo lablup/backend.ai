@@ -62,7 +62,7 @@ Rejected: JWT sessions and access tokens. The permission decision reads the DB, 
 
 ![Login session and token per event](BEP-1093/lifecycle.svg)
 
-The lifetimes of a login session and a token are independent, revocation and user deactivation apply from the next request, and an open subscription is checked again periodically and closed. v2 does not accept the keypair HMAC signature (BEP-1086), and access keys work in the Python LTS releases until their end of support. Existing login sessions are not migrated.
+The lifetimes of a login session and a token are independent, revocation and user deactivation apply from the next request, and state polling is no exception. v2 does not accept the keypair HMAC signature (BEP-1086), and access keys work in the Python LTS releases until their end of support. Existing login sessions are not migrated.
 
 | Event | Login session | Token |
 |---|---|---|

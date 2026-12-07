@@ -28,7 +28,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | Standard operations and bulk | No standard operation implementation (`internal/` holds `doc.go`, `dbtest`, `example`) | One entity provides the 8 standard operations and partial bulk | (issue TBD) |
 | Error format and scope | No error codes or scope check (`internal/` holds `doc.go`, `dbtest`, `example`) | REST and GQL respond with the same `error_code` and an empty scope is rejected | (issue TBD) |
 | aggregate | The v2 GQL schema has no aggregate field (`api/legacy/graphql/v2-schema.graphql`) | The total of admin and scoped aggregate equals the totalCount of search | (issue TBD) |
-| Events and GQL subscription | No delivery path (`internal/` holds `doc.go`, `dbtest`, `example`) | Several api replicas deliver the same event through a subscription | (issue TBD) |
+| State change reads | No path that reads only the state fields (`internal/` holds `doc.go`, `dbtest`, `example`) | A client polls `nodes(ids)`, bulk get and search to receive state changes | (issue TBD) |
 | Auth frame and file token | No auth or token signing (`cmd/` holds `doc.go` only) | Requests work with a personal token and a cookie session, and api issues a signed file token | (issue TBD) |
 
 ## Non-goals
@@ -39,7 +39,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 - Receiving reports: covered by BEP-1089.
 - Token check and upload offset of Storage Proxy: covered by a v2 Storage Proxy BEP to be added later.
 - SSO and TOTP implementation and per-method formats: decided in the worker attach phase (BAI-1013).
-- The value of the event retention period and re-sending on subscription reconnect: not decided.
+- GQL subscription and SSE: v2 has none, and client polling replaces them.
 
 ## Document Index
 
@@ -49,7 +49,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 | [bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore, purge, bulk get, bulk create and full replace |
 | [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations and bulk link, unlink |
 | [aggregate](./BEP-1086/aggregate.md) | Input, response and calculation of admin and scoped aggregate |
-| [Events and subscription](./BEP-1086/events.md) | Change reads and delivery, GQL subscription |
+| [State change reads](./BEP-1086/events.md) | Period and read location of state polling, rejected alternatives |
 | [Auth frame](./BEP-1086/auth.md) | Credentials, permission decision, where login methods attach, file token signing |
 
 ## Design
@@ -128,7 +128,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 - SDK, CLI: requests use a personal bearer token instead of the keypair HMAC signature.
 - Deletion request: purge accepts only a soft-deleted entity and answers 202 without waiting.
 - Storage Proxy: tokens carry a signature of a key per Storage Proxy (BEP-1093) and user and permission claims.
-- Operators: events are delivered through Postgres reads instead of MQ and Valkey.
+- Operators: state changes are delivered through Postgres reads (client polling) instead of MQ and Valkey.
 
 ## Implementation Order
 
@@ -136,7 +136,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 2. Standard operations and bulk: one entity's schema PR passes the relay compile (issue TBD)
 3. Scoped writes and relation operations: scoped writes, link, unlink, bulk link and bulk unlink work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
-5. Events and GQL subscription: several api replicas deliver the same event (issue TBD)
+5. State change reads: a query that reads only the state fields works with polling (issue TBD)
 6. Auth frame and file token: personal token, cookie session and signed token work (issue TBD)
 
 ## References

@@ -7,8 +7,8 @@ import (
 
 // goTypeOf returns the Go type of the values of a column of the SQL type sqlType (as
 // `tables` holds it) and the import path of its package (Import, "" for none). It is the non-null
-// type sqlc generates with pgx/v5 for the column, except for an enum, which is a string
-// here, and timestamp and date, which are time.Time. An array is a slice of its element
+// type sqlc generates with pgx/v5 for the column, except for an enum and a pg_lsn, which are
+// strings here, and timestamp and date, which are time.Time. An array is a slice of its element
 // type. An unknown type is an error.
 func goTypeOf(sqlType string) (goType, error) {
 	if elem, ok := strings.CutSuffix(sqlType, "[]"); ok {
@@ -20,7 +20,7 @@ func goTypeOf(sqlType string) (goType, error) {
 		return g, nil
 	}
 	switch sqlType {
-	case "text", "varchar", "bpchar", "citext", "name", "enum":
+	case "text", "varchar", "bpchar", "citext", "name", "enum", "pg_lsn":
 		return goType{Type: "string"}, nil
 	case "bool":
 		return goType{Type: "bool"}, nil

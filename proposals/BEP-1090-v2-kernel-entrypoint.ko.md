@@ -62,7 +62,7 @@ kernel entrypoint 와 내장 앱 바이너리(ttyd, dropbear, sftp-server)는 �
 
 ![앱 시작 요청 경로](BEP-1090/request-path.ko.svg)
 
-앱 시작과 중지는 api 가 의도로 기록하고 worker 가 api 터널(BEP-1089)을 거쳐 kernel entrypoint 에 전달하며, 결과는 보고와 GQL subscription 으로 전달됩니다. bare-metal 은 agent gateway 와 node agent 를 거쳐 커널마다 bind mount 한 unix socket 으로, Kubernetes 는 cluster gateway 가 Pod 포트와 토큰으로 전달합니다. 요청은 HTTP 와 JSON 이고, 경로의 계약 버전으로 떠 있는 커널의 이전 바이너리와 맞춥니다.
+앱 시작과 중지는 api 가 의도로 기록하고 worker 가 api 터널(BEP-1089)을 거쳐 kernel entrypoint 에 전달하며, 결과는 보고로 기록되고 client 가 query polling 으로 받습니다. bare-metal 은 agent gateway 와 node agent 를 거쳐 커널마다 bind mount 한 unix socket 으로, Kubernetes 는 cluster gateway 가 Pod 포트와 토큰으로 전달합니다. 요청은 HTTP 와 JSON 이고, 경로의 계약 버전으로 떠 있는 커널의 이전 바이너리와 맞춥니다.
 
 | 요청 | 내용 |
 |---|---|
@@ -100,7 +100,7 @@ main 의 kernel runner 가 하던 일 중 아래는 다른 컴포넌트가 맡�
 
 - node agent: 번들 mount, entrypoint 지정, 커널마다 요청 socket 이 컨테이너 생성에 추가됩니다.
 - Kubernetes: Pod 에 initContainer, emptyDir, kernel entrypoint 포트와 토큰이 추가됩니다.
-- WebUI: 앱 시작이 의도 기록 후 이벤트를 기다리는 흐름으로 바뀝니다.
+- WebUI: 앱 시작이 의도 기록 후 상태를 polling 으로 확인하는 흐름으로 바뀝니다.
 - CLI, SDK: 첫 릴리스에서 `session execute` 가 동작하지 않습니다.
 - 이미지: Python, ipykernel, `su-exec`, `useradd` 가 없어도 커널이 시작합니다.
 
