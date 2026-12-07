@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
@@ -119,21 +120,21 @@ func TestBulk(t *testing.T) {
 			wantRow(t, row, "bulk", "denied")
 		}
 	})
-	t.Run("no id is an input error with no entry", func(t *testing.T) {
+	t.Run("no id is an empty result with no entry", func(t *testing.T) {
 		h := newHarness(t)
-		_, err := bulkRun(ctxOf(rbac.Superadmin), h, nil)
-		wantCode(t, err, "domain_update_bad-request")
-		wantLogCount(t, h, 0)
-	})
-	t.Run("an id named twice runs twice: the caller validates the ids", func(t *testing.T) {
-		h := newHarness(t)
-		id := newID()
-		res, err := bulkRun(ctxOf(rbac.Superadmin), h, []entity.DomainID{id, id})
-		if err != nil || len(res.Successes) != 1 || len(res.Failed) != 1 {
+		res, err := bulkRun(ctxOf(rbac.Superadmin), h, nil)
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
 			t.Fatalf("got %+v, %v", res, err)
 		}
-		// The second run writes the same key, so its savepoint rolls back.
-		wantResults(t, h, audit.Succeeded, audit.Failed)
+		wantLogCount(t, h, 0)
+	})
+	t.Run("an id named twice is an input error with no entry and no write", func(t *testing.T) {
+		h := newHarness(t)
+		id := newID()
+		_, err := bulkRun(ctxOf(rbac.Superadmin), h, []entity.DomainID{id, newID(), id})
+		wantCode(t, err, "domain_update_bad-request")
+		wantWrites(t, h)
+		wantLogCount(t, h, 0)
 	})
 	t.Run("no principal fails the whole call with no entry", func(t *testing.T) {
 		h := newHarness(t)
@@ -213,9 +214,19 @@ func TestAtomicBulk(t *testing.T) {
 			wantRow(t, row, "bulk", "error")
 		}
 	})
-	t.Run("no id is an input error with no entry", func(t *testing.T) {
+	t.Run("no id is an empty result with no entry and the body does not run", func(t *testing.T) {
 		h := newHarness(t)
-		_, err := atomicRun(ctxOf(rbac.Superadmin), h, nil, write("v", false))
+		got, err := atomicRun(ctxOf(rbac.Superadmin), h, nil, write("v", false))
+		if err != nil || got != "" {
+			t.Fatalf("got %q, %v", got, err)
+		}
+		wantWrites(t, h)
+		wantLogCount(t, h, 0)
+	})
+	t.Run("an id named twice is an input error with no entry", func(t *testing.T) {
+		h := newHarness(t)
+		id := newID()
+		_, err := atomicRun(ctxOf(rbac.Superadmin), h, []entity.DomainID{id, id}, write("v", false))
 		wantCode(t, err, "domain_update_bad-request")
 		wantWrites(t, h)
 		wantLogCount(t, h, 0)
@@ -237,7 +248,9 @@ func fieldBulkRun(ctx context.Context, h *harness, c fieldBulk) (query.Partial[n
 		Owners: func(context.Context, pgx.Tx, []noteID) (map[noteID]entity.RuntimeID, error) {
 			return owners, nil
 		},
-		Missing: func(noteID) error { return ErrMissing },
+		Missing: func(noteID) error {
+			return errcode.NewField("domain", "note", errcode.Read, errcode.NotFound).Wrap(ErrMissing)
+		},
 		Apply: func(ctx context.Context, tx pgx.Tx, id noteID, _ entity.RuntimeID) (noteID, error) {
 			if _, err := tx.Exec(ctx, `INSERT INTO probe (v) VALUES ($1)`, id.String()); err != nil {
 				return id, err
@@ -256,7 +269,8 @@ func TestFieldBulk(t *testing.T) {
 	t.Run("a row with no owner fails without an entry, a denied owner is refused", func(t *testing.T) {
 		h := newHarness(t)
 		allowed, refused := newID(), newID()
-		h.grants.owned[allowed.Runtime()] = rbac.PermissionUpdate
+		h.grants.owned[allowed.Runtime()] = rbac.PermissionRead | rbac.PermissionUpdate
+		h.grants.owned[refused.Runtime()] = rbac.PermissionRead
 		a, b, c, d := newNoteID(), newNoteID(), newNoteID(), newNoteID()
 		owners := map[noteID]entity.RuntimeID{a: allowed.Runtime(), b: refused.Runtime(), c: allowed.Runtime()}
 		res, err := fieldBulkRun(ctxOf(rbac.User), h, fieldBulk{owners: owners, ids: []noteID{a, b, c, d}})
@@ -267,7 +281,8 @@ func TestFieldBulk(t *testing.T) {
 			t.Fatalf("got %+v", res)
 		}
 		wantCode(t, res.Failed[0].Err, "domain_update_forbidden")
-		if res.Failed[0].ID != b || res.Failed[1].ID != d || !errors.Is(res.Failed[1].Err, ErrMissing) {
+		wantCode(t, res.Failed[1].Err, "domain_read_bad-request")
+		if res.Failed[0].ID != b || res.Failed[1].ID != d {
 			t.Fatalf("failures = %+v", res.Failed)
 		}
 		wantWrites(t, h, idStrings2(a, c)...)
@@ -294,12 +309,41 @@ func TestFieldBulk(t *testing.T) {
 		wantWrites(t, h, a.String())
 		wantResults(t, h, audit.Succeeded, audit.Failed)
 	})
-	t.Run("no owner at all is the missing error of the call", func(t *testing.T) {
+	t.Run("an unreadable owner and a missing row are the same failure with no entry", func(t *testing.T) {
 		h := newHarness(t)
-		_, err := fieldBulkRun(ctxOf(rbac.Superadmin), h, fieldBulk{ids: []noteID{newNoteID()}})
+		hidden := newID()
+		a, b := newNoteID(), newNoteID()
+		res, err := fieldBulkRun(ctxOf(rbac.User), h, fieldBulk{owners: map[noteID]entity.RuntimeID{a: hidden.Runtime()}, ids: []noteID{a, b}})
+		if err != nil || len(res.Failed) != 2 {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		for _, f := range res.Failed {
+			wantCode(t, f.Err, "domain_read_bad-request")
+		}
+		if res.Failed[0].Err.Error() != res.Failed[1].Err.Error() {
+			t.Fatalf("the answers differ: %v and %v", res.Failed[0].Err, res.Failed[1].Err)
+		}
+		wantLogCount(t, h, 0)
+	})
+	t.Run("no owner at all is InvalidInput for a user and the missing error for a superadmin", func(t *testing.T) {
+		h := newHarness(t)
+		_, err := fieldBulkRun(ctxOf(rbac.User), h, fieldBulk{ids: []noteID{newNoteID()}})
+		wantCode(t, err, "domain_read_bad-request")
+		_, err = fieldBulkRun(ctxOf(rbac.Superadmin), h, fieldBulk{ids: []noteID{newNoteID()}})
 		if !errors.Is(err, ErrMissing) {
 			t.Fatalf("got %v", err)
 		}
+		wantLogCount(t, h, 0)
+	})
+	t.Run("no row is an empty result and a row named twice is an input error", func(t *testing.T) {
+		h := newHarness(t)
+		res, err := fieldBulkRun(ctxOf(rbac.Superadmin), h, fieldBulk{})
+		if err != nil || len(res.Successes) != 0 || len(res.Failed) != 0 {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+		a := newNoteID()
+		_, err = fieldBulkRun(ctxOf(rbac.Superadmin), h, fieldBulk{ids: []noteID{a, a}})
+		wantCode(t, err, "domain_update_bad-request")
 		wantLogCount(t, h, 0)
 	})
 }
