@@ -32,13 +32,3 @@ SET desired_state = @desired_state::varchar,
     updated_at = now()
 WHERE id = @id
 RETURNING id, name, description, is_default, desired_state, state, created_at, updated_at;
-
--- name: LookupDomain :one
-SELECT id
-FROM domains
-WHERE name = @name;
-
--- name: LookupDomains :many
-SELECT id, name
-FROM domains
-WHERE name = ANY(@names::varchar[]);

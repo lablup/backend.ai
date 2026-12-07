@@ -104,50 +104,6 @@ func (q *Queries) LockDomainDesiredState(ctx context.Context, db DBTX, id entity
 	return desired_state, err
 }
 
-const lookupDomain = `-- name: LookupDomain :one
-SELECT id
-FROM domains
-WHERE name = $1
-`
-
-func (q *Queries) LookupDomain(ctx context.Context, db DBTX, name entity.DomainName) (entity.DomainID, error) {
-	row := db.QueryRow(ctx, lookupDomain, name)
-	var id entity.DomainID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const lookupDomains = `-- name: LookupDomains :many
-SELECT id, name
-FROM domains
-WHERE name = ANY($1::varchar[])
-`
-
-type LookupDomainsRow struct {
-	ID   entity.DomainID
-	Name entity.DomainName
-}
-
-func (q *Queries) LookupDomains(ctx context.Context, db DBTX, names []string) ([]LookupDomainsRow, error) {
-	rows, err := db.Query(ctx, lookupDomains, names)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []LookupDomainsRow{}
-	for rows.Next() {
-		var i LookupDomainsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setDomainDesiredState = `-- name: SetDomainDesiredState :one
 UPDATE domains
 SET desired_state = $1::varchar,

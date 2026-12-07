@@ -19,24 +19,9 @@ func GetOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_domain", errcode.Read)}
 }
 
-// LookupOperation is the lookup of a domain by its name.
-func LookupOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "lookup_domain", errcode.Read)}
-}
-
-// LookupNamesOperation is the lookup of domains by their names.
-func LookupNamesOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_lookup_domains", errcode.Read)}
-}
-
 // BulkGetOperation is the partial bulk get.
 func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_domains", errcode.Read)}
-}
-
-// HistoryOperation is the read of the transition history of one domain.
-func HistoryOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_domain_history", errcode.Read)}
 }
 
 // SearchOperation is the admin search.

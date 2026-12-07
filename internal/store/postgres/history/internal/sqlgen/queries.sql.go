@@ -12,19 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countTransitions = `-- name: CountTransitions :one
-SELECT count(*)
-FROM transition_history
-WHERE target_id = $1
-`
-
-func (q *Queries) CountTransitions(ctx context.Context, db DBTX, targetID uuid.UUID) (int64, error) {
-	row := db.QueryRow(ctx, countTransitions, targetID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const insertDesiredStateChange = `-- name: InsertDesiredStateChange :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
 VALUES ($1, $2, 'request', $3, $4, $5, $6, 'success')
@@ -49,64 +36,4 @@ func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg Ins
 		arg.ActorID,
 	)
 	return err
-}
-
-const listTransitions = `-- name: ListTransitions :many
-SELECT id, created_at, category, from_state, to_state, actor_type, actor_id, result, error_code, message, attempts
-FROM transition_history
-WHERE target_id = $1
-ORDER BY created_at DESC, id DESC
-LIMIT $3 OFFSET $2
-`
-
-type ListTransitionsParams struct {
-	TargetID   uuid.UUID
-	PageOffset int32
-	PageLimit  int32
-}
-
-type ListTransitionsRow struct {
-	ID        uuid.UUID
-	CreatedAt pgtype.Timestamptz
-	Category  string
-	FromState pgtype.Text
-	ToState   string
-	ActorType pgtype.Text
-	ActorID   uuid.NullUUID
-	Result    string
-	ErrorCode pgtype.Text
-	Message   pgtype.Text
-	Attempts  int32
-}
-
-func (q *Queries) ListTransitions(ctx context.Context, db DBTX, arg ListTransitionsParams) ([]ListTransitionsRow, error) {
-	rows, err := db.Query(ctx, listTransitions, arg.TargetID, arg.PageOffset, arg.PageLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTransitionsRow{}
-	for rows.Next() {
-		var i ListTransitionsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.CreatedAt,
-			&i.Category,
-			&i.FromState,
-			&i.ToState,
-			&i.ActorType,
-			&i.ActorID,
-			&i.Result,
-			&i.ErrorCode,
-			&i.Message,
-			&i.Attempts,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
