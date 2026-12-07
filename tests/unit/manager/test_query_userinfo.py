@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import pytest
+import sqlalchemy as sa
 
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
@@ -173,6 +174,82 @@ async def another_user(db: ExtendedAsyncSAEngine, seed: SeedData) -> ExtraUserDa
         await sess.commit()
     keypair = await _add_keypair(db, other_uuid)
     return ExtraUserData(user_uuid=other_uuid, access_key=keypair.access_key)
+
+
+@pytest.fixture
+async def superadmin(db: ExtendedAsyncSAEngine, seed: SeedData) -> AsyncGenerator[ExtraUserData]:
+    """A superadmin in the same domain as seed."""
+    admin_uuid = uuid.uuid4()
+    admin_ak = AccessKey(f"AK{uuid.uuid4().hex[:16]}")
+    async with db.begin_session() as sess:
+        admin_email = f"admin-{uuid.uuid4().hex[:8]}@test.io"
+        sess.add(
+            UserRow(
+                uuid=admin_uuid,
+                username=f"admin-{uuid.uuid4().hex[:8]}",
+                email=admin_email,
+                domain_name=seed.domain_name,
+                role=UserRole.SUPERADMIN,
+                resource_policy=seed.user_policy_name,
+                domain_id=seed.domain_id,
+            )
+        )
+        await sess.flush()
+        sess.add(
+            KeyPairRow(
+                access_key=admin_ak,
+                secret_key=SecretValue("secret"),
+                user=admin_uuid,
+                is_active=True,
+                resource_policy=seed.kp_policy_name,
+            )
+        )
+        await sess.commit()
+    yield ExtraUserData(user_uuid=admin_uuid, access_key=admin_ak)
+
+
+@dataclass
+class OtherDomainProject:
+    domain_name: str
+    project_id: UUID
+    project_name: str
+
+
+@pytest.fixture
+async def other_domain_project(
+    db: ExtendedAsyncSAEngine, seed: SeedData
+) -> AsyncGenerator[OtherDomainProject]:
+    """A project of another domain that neither the seed user nor the superadmin belongs to."""
+    domain_name = f"other-domain-{uuid.uuid4().hex[:8]}"
+    project = OtherDomainProject(
+        domain_name=domain_name,
+        project_id=uuid.uuid4(),
+        project_name=f"other-project-{uuid.uuid4().hex[:8]}",
+    )
+    async with db.begin_session() as sess:
+        sess.add(
+            DomainRow(
+                id=DomainID(uuid.uuid4()),
+                name=domain_name,
+                is_active=True,
+                total_resource_slots=ResourceSlot(),
+                allowed_vfolder_hosts={},
+                allowed_docker_registries=[],
+            )
+        )
+        await sess.flush()
+        sess.add(
+            ProjectRow(
+                id=project.project_id,
+                name=project.project_name,
+                domain_name=domain_name,
+                is_active=True,
+                total_resource_slots=ResourceSlot(),
+                resource_policy=seed.proj_policy_name,
+            )
+        )
+        await sess.commit()
+    yield project
 
 
 # ---------------------------------------------------------------------------
@@ -392,6 +469,7 @@ class TestQueryUserinfo:
             await sess.commit()
         yield ExtraUserData(user_uuid=user_uuid, access_key=ak)
 
+<<<<<<< HEAD
     @pytest.fixture
     async def superadmin(
         self, db: ExtendedAsyncSAEngine, seed: SeedData
@@ -425,6 +503,8 @@ class TestQueryUserinfo:
             await sess.commit()
         yield ExtraUserData(user_uuid=admin_uuid, access_key=admin_ak)
 
+=======
+>>>>>>> 023808b2 (fix(BAI-2005): let a superadmin create their own session in any project (#17577))
     # -- success cases --
 
     async def test_success_with_group_name(self, db: ExtendedAsyncSAEngine, seed: SeedData) -> None:
@@ -503,14 +583,62 @@ class TestQueryUserinfo:
         assert result.owner_role == UserRole.USER
         assert result.resource_policy["name"] == seed_user_other_keypair.resource_policy_name
 
-    async def test_superadmin_own_other_keypair_requires_membership(
+    async def test_superadmin_own_session_by_project_id_without_membership(
         self,
         db: ExtendedAsyncSAEngine,
         seed: SeedData,
         superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
     ) -> None:
-        """An own keypair takes the membership check of an own session, whatever the role."""
-        admin_other_keypair = await _add_keypair(db, superadmin.user_uuid)
+        async with db.begin() as conn:
+            result = await query_userinfo(
+                conn,
+                superadmin.user_uuid,
+                superadmin.access_key,
+                UserRole.SUPERADMIN,
+                seed.domain_name,
+                {"some": "policy"},
+                seed.domain_name,
+                other_domain_project.project_id,
+            )
+        assert result.owner_uuid == superadmin.user_uuid
+        assert result.group_id == other_domain_project.project_id
+        assert result.session_domain == other_domain_project.domain_name
+
+    async def test_superadmin_own_session_by_project_name_in_requested_domain(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        async with db.begin() as conn:
+            result = await query_userinfo(
+                conn,
+                superadmin.user_uuid,
+                superadmin.access_key,
+                UserRole.SUPERADMIN,
+                seed.domain_name,
+                {"some": "policy"},
+                other_domain_project.domain_name,
+                other_domain_project.project_name,
+            )
+        assert result.group_id == other_domain_project.project_id
+        assert result.session_domain == other_domain_project.domain_name
+
+    async def test_superadmin_project_id_in_an_inactive_domain_is_rejected(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        async with db.begin_session() as sess:
+            await sess.execute(
+                sa.update(DomainRow)
+                .where(DomainRow.name == other_domain_project.domain_name)
+                .values(is_active=False)
+            )
         with pytest.raises(InvalidAPIParameters, match="Invalid group"):
             async with db.begin() as conn:
                 await query_userinfo(
@@ -521,9 +649,107 @@ class TestQueryUserinfo:
                     seed.domain_name,
                     {"some": "policy"},
                     seed.domain_name,
-                    seed.group_name,
-                    query_on_behalf_of=admin_other_keypair.access_key,
+                    other_domain_project.project_id,
                 )
+
+    async def test_superadmin_project_name_outside_requested_domain_is_rejected(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        with pytest.raises(InvalidAPIParameters, match="Invalid group"):
+            async with db.begin() as conn:
+                await query_userinfo(
+                    conn,
+                    superadmin.user_uuid,
+                    superadmin.access_key,
+                    UserRole.SUPERADMIN,
+                    seed.domain_name,
+                    {"some": "policy"},
+                    seed.domain_name,
+                    other_domain_project.project_name,
+                )
+
+    async def test_superadmin_own_other_keypair_by_project_id_without_membership(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        admin_other_keypair = await _add_keypair(db, superadmin.user_uuid)
+        async with db.begin() as conn:
+            result = await query_userinfo(
+                conn,
+                superadmin.user_uuid,
+                superadmin.access_key,
+                UserRole.SUPERADMIN,
+                seed.domain_name,
+                {"some": "policy"},
+                seed.domain_name,
+                other_domain_project.project_id,
+                query_on_behalf_of=admin_other_keypair.access_key,
+            )
+        assert result.owner_uuid == superadmin.user_uuid
+        assert result.group_id == other_domain_project.project_id
+
+    async def test_superadmin_delegating_to_user_requires_owner_membership(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        superadmin: ExtraUserData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        with pytest.raises(InvalidAPIParameters, match="Invalid group"):
+            async with db.begin() as conn:
+                await query_userinfo(
+                    conn,
+                    superadmin.user_uuid,
+                    superadmin.access_key,
+                    UserRole.SUPERADMIN,
+                    seed.domain_name,
+                    None,
+                    seed.domain_name,
+                    other_domain_project.project_id,
+                    query_on_behalf_of=seed.access_key,
+                )
+
+    async def test_user_non_member_project_id_is_rejected(
+        self,
+        db: ExtendedAsyncSAEngine,
+        seed: SeedData,
+        other_domain_project: OtherDomainProject,
+    ) -> None:
+        with pytest.raises(InvalidAPIParameters, match="Invalid group"):
+            async with db.begin() as conn:
+                await query_userinfo(
+                    conn,
+                    seed.user_uuid,
+                    seed.access_key,
+                    UserRole.USER,
+                    seed.domain_name,
+                    {"some": "policy"},
+                    seed.domain_name,
+                    other_domain_project.project_id,
+                )
+
+    async def test_user_result_domain_is_owner_domain(
+        self, db: ExtendedAsyncSAEngine, seed: SeedData
+    ) -> None:
+        async with db.begin() as conn:
+            result = await query_userinfo(
+                conn,
+                seed.user_uuid,
+                seed.access_key,
+                UserRole.USER,
+                seed.domain_name,
+                {"some": "policy"},
+                seed.domain_name,
+                seed.group_name,
+            )
+        assert result.session_domain == seed.domain_name
 
     async def test_regular_user_naming_another_users_keypair_is_rejected(
         self,
