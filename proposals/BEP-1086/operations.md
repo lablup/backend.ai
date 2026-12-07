@@ -13,7 +13,7 @@ depends-on: []
 
 ![Single-entity operations and gate](single-ops.svg)
 
-A single-entity operation targets an entity by id, so it takes no scope. An update input leaves omitted fields unchanged and clears a field sent as `null`. Operations that differ only in permission stay one operation, and an `admin_` operation is split only when admin writes more fields.
+A single-entity operation targets an entity by id, so it takes no scope. An update input leaves omitted fields unchanged and clears a field sent as `null`. Operations that differ only in permission stay one operation and the gate checks the permission, and the `admin` prefix goes only on the scope-less form of an operation that takes a scope (search without a scope, create of an entity that has no owning scope).
 
 | Operation | REST | Response |
 |---|---|---|
@@ -22,7 +22,7 @@ A single-entity operation targets an entity by id, so it takes no scope. An upda
 | update | `PATCH /v2/<entity>/{id}` | Entity |
 | soft delete | `POST /v2/<entity>/{id}/delete` | Entity |
 | restore | `POST /v2/<entity>/{id}/restore` | Entity |
-| purge | `POST /v2/<entity>/purge` | The deletion lifecycle table below |
+| purge | `POST /v2/<entity>/{id}/purge` | The deletion lifecycle table below |
 
 ### search
 
