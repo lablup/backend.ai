@@ -135,29 +135,41 @@ components:
       enum:
         - purged
       type: string
+    DomainDesiredStateEnumFilter:
+      description: 'Filter for DomainDesiredState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DomainDesiredState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainDesiredState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DomainDesiredState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainDesiredState'
+          minItems: 1
+          type: array
+      type: object
     DomainFilter:
-      description: Filter on the fields of a domain. The conditions that are set apply together. A search adds no condition on state of its own.
+      description: Filter on the fields of a domain. The conditions that are set apply together. Without a condition on state, a search returns the domains with state ready only.
       properties:
         created_at:
           $ref: '#/components/schemas/DateTimeFilter'
         description:
           $ref: '#/components/schemas/StringFilter'
         desired_state:
-          description: Desired states to include, at least one.
-          items:
-            $ref: '#/components/schemas/DomainDesiredState'
-          minItems: 1
-          type: array
+          $ref: '#/components/schemas/DomainDesiredStateEnumFilter'
         id:
           $ref: '#/components/schemas/UUIDFilter'
         name:
           $ref: '#/components/schemas/StringFilter'
         state:
-          description: States to include, at least one.
-          items:
-            $ref: '#/components/schemas/DomainState'
-          minItems: 1
-          type: array
+          $ref: '#/components/schemas/DomainStateEnumFilter'
         updated_at:
           $ref: '#/components/schemas/DateTimeFilter'
       type: object
@@ -194,6 +206,26 @@ components:
         - deleted
         - purging
       type: string
+    DomainStateEnumFilter:
+      description: 'Filter for DomainState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DomainState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DomainState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DomainState'
+          minItems: 1
+          type: array
+      type: object
     FieldError:
       description: An input field that broke a rule.
       properties:
