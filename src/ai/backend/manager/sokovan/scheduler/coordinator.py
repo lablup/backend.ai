@@ -148,8 +148,7 @@ class FailureClassificationResult:
     """Result of classifying failures into give_up, expired, and need_retry.
 
     Classification priority (first match wins):
-    1. give_up: the handler reported the failure as not ``retryable``, or
-       per-handler ``max_retry_count`` is set AND
+    1. give_up: per-handler ``max_retry_count`` is set AND
        the last phase record's ``attempts`` reached it. ``None`` means
        "no retry limit"
        — give-up never fires.
@@ -1075,7 +1074,7 @@ class ScheduleCoordinator:
         policy-based classification for failures to determine the outcome:
         - need_retry: Can retry (default for failures)
         - expired: Timeout exceeded
-        - give_up: Not retryable, or max retries exceeded
+        - give_up: Max retries exceeded
 
         Skipped sessions are recorded in history without status change.
 
@@ -1193,8 +1192,7 @@ class ScheduleCoordinator:
         is ``None``; ``expired`` never fires when ``timeout`` is ``None``.
 
         Classification priority (first match wins):
-        1. give_up: the handler reported the failure as not ``retryable``, or
-           max_retry_count set AND last_phase.attempts >= max_retry_count,
+        1. give_up: max_retry_count set AND last_phase.attempts >= max_retry_count,
            and those attempts are not skips (a session queued behind a blocked
            one was never attempted, so it may not be given up on)
         2. expired: timeout set AND phase elapsed > timeout
@@ -1220,10 +1218,6 @@ class ScheduleCoordinator:
             session = session_map.get(failure.session_id)
             if not session:
                 # Session not found - skip (shouldn't happen)
-                continue
-
-            if not failure.retryable:
-                give_up_failures.append(failure)
                 continue
 
             policy = session.session_info.handler_options.resolve(handler_name)

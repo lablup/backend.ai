@@ -8,7 +8,7 @@ coordinator(Schedule, Deployment, Replica)는 주기적으로 tick 하나를 실
 
 용어: 새 코드와 문서에서는 "route" 보다 **replica** 를 사용한다. `route` 라는 이름(예: `deployment/route/`)은 같은 개념의 legacy 표기(deprecate)다.
 
-- **handler**: 자기 action 의 결과(성공 / 실패 / skip 등)만 판단해 반환한다. 이번 시도의 사실로 보아 재시도해도 성공할 수 없는 실패는 `retryable=False` 로 보고하고, coordinator 는 재시도 횟수를 사용하지 않고 give_up 한다.
+- **handler**: 자기 action 의 결과(성공 / 실패 / skip 등)만 판단해 반환한다.
 - **coordinator**: retry/timeout/give_up 같은 history 기반 판단과 상태 전이 적용을 중앙에서 맡는다.
 
 가드레일의 근거:

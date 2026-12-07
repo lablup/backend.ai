@@ -85,9 +85,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
         - give_up: Session/kernel → TERMINATING (retry budget exhausted —
           repeatedly failing to start a kernel signals a persistent
           problem with the kernel spec or environment; we surface the
-          failure rather than rescheduling indefinitely). A failure after
-          an agent created kernels of the session is given up at once:
-          that agent rejects the kernels of a retry as already created.
+          failure rather than rescheduling indefinitely)
         """
         return StatusTransitions(
             success=TransitionStatus(
@@ -152,8 +150,8 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
             sessions_data.image_configs,
         )
         started_session_ids = set(start_result.started_session_ids)
-        start_failures_by_session = {
-            failure.session_id: failure for failure in start_result.failures
+        start_errors_by_session = {
+            failure.session_id: failure.error for failure in start_result.failures
         }
 
         for session in sessions:
@@ -164,18 +162,17 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
                         session, reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER
                     )
                 )
-            elif session_id in start_failures_by_session:
-                start_failure = start_failures_by_session[session_id]
+            elif session_id in start_errors_by_session:
+                start_error = start_errors_by_session[session_id]
                 result.failures.append(
                     self._to_transition_info(
                         session,
-                        message=str(start_failure.error),
+                        message=str(start_error),
                         error_code=(
-                            str(start_failure.error.error_code())
-                            if isinstance(start_failure.error, BackendAIError)
+                            str(start_error.error_code())
+                            if isinstance(start_error, BackendAIError)
                             else None
                         ),
-                        retryable=not start_failure.kernels_created_on_some_agent,
                     )
                 )
             else:
@@ -192,7 +189,6 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
         reason: KernelLifecycleEventReason | None = None,
         message: str | None = None,
         error_code: str | None = None,
-        retryable: bool = True,
     ) -> SessionTransitionInfo:
         info = session.session_info
         return SessionTransitionInfo(
@@ -203,5 +199,4 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
             error_code=error_code,
             creation_id=info.identity.creation_id,
             access_key=AccessKey(info.metadata.access_key),
-            retryable=retryable,
         )

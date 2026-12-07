@@ -24,7 +24,7 @@ passing them to the handlers. The idle checker (`idle_check/`) also lives in sok
 Terminology: prefer **replica** over "route" in new code and docs: the `route` naming
 (e.g. `deployment/route/`) is the outgoing form of the same concept.
 
-- **handler**: judges and returns only the result of its action (success / failure / skip, etc.). A failure that a retry cannot turn into a success, judged from the attempt itself, is reported with `retryable=False`, and the coordinator gives it up without using the retry budget.
+- **handler**: judges and returns only the result of its action (success / failure / skip, etc.).
 - **coordinator**: takes on history-based judgment such as retry / timeout / give_up and applying status transitions, centrally.
 
 Rationale for the guardrails:

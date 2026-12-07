@@ -67,7 +67,6 @@ class ScheduleResult:
 class SessionStartFailure:
     session_id: SessionId
     error: BaseException
-    kernels_created_on_some_agent: bool
 
 
 @dataclass(frozen=True)
@@ -98,7 +97,6 @@ class SessionTransitionInfo:
     error_code: str | None = None
     creation_id: str | None = None
     access_key: AccessKey | None = None
-    retryable: bool = True
 
 
 @dataclass

@@ -624,9 +624,7 @@ class TestCheckPreconditionLifecycleHandler:
 @dataclass(frozen=True)
 class _StartErrorCase:
     start_error: BaseException
-    kernels_created_on_some_agent: bool
     expected_error_code: str | None
-    expected_retryable: bool
 
 
 @dataclass(frozen=True)
@@ -637,7 +635,6 @@ class _StartWithEachOutcome:
     unattempted_session_id: SessionId
     start_error: BaseException
     expected_error_code: str | None
-    expected_retryable: bool
 
 
 class TestStartSessionsLifecycleHandler:
@@ -681,11 +678,7 @@ class TestStartSessionsLifecycleHandler:
             return_value=SessionStartResult(
                 started_session_ids=[started_session_id],
                 failures=[
-                    SessionStartFailure(
-                        session_id=failed_session_id,
-                        error=case.start_error,
-                        kernels_created_on_some_agent=case.kernels_created_on_some_agent,
-                    )
+                    SessionStartFailure(session_id=failed_session_id, error=case.start_error)
                 ],
             )
         )
@@ -696,7 +689,6 @@ class TestStartSessionsLifecycleHandler:
             unattempted_session_id=prepared_session.session_info.identity.id,
             start_error=case.start_error,
             expected_error_code=case.expected_error_code,
-            expected_retryable=case.expected_retryable,
         )
 
     @pytest.mark.parametrize(
@@ -704,16 +696,9 @@ class TestStartSessionsLifecycleHandler:
         [
             _StartErrorCase(
                 start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
-                kernels_created_on_some_agent=True,
                 expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
-                expected_retryable=False,
             ),
-            _StartErrorCase(
-                start_error=TimeoutError(),
-                kernels_created_on_some_agent=False,
-                expected_error_code=None,
-                expected_retryable=True,
-            ),
+            _StartErrorCase(start_error=TimeoutError(), expected_error_code=None),
         ],
         indirect=True,
         ids=lambda case: type(case.start_error).__name__,
@@ -732,7 +717,6 @@ class TestStartSessionsLifecycleHandler:
         assert failure.session_id == situation.failed_session_id
         assert failure.message == str(situation.start_error)
         assert failure.error_code == situation.expected_error_code
-        assert failure.retryable == situation.expected_retryable
         assert [s.session_id for s in result.skipped] == [situation.unattempted_session_id]
 
     async def test_all_sessions_started_successfully(
