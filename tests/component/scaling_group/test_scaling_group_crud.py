@@ -115,7 +115,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """Multiple scaling groups created via fixtures are all visible in the list."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            group_id=group_fixture,
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -130,7 +130,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """A scaling group associated with the test domain is visible via group filter."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            group_id=group_fixture,
         )
         assert isinstance(result, ListScalingGroupsResponse)
         assert any(sg.name == resource_group_name for sg in result.scaling_groups)
@@ -149,7 +149,7 @@ class TestScalingGroupCRUDLifecycle:
         it should NOT appear for a regular user.
         """
         result = await user_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            group_id=group_fixture,
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -164,7 +164,7 @@ class TestScalingGroupCRUDLifecycle:
     ) -> None:
         """Admin can see private scaling groups."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            group_id=group_fixture,
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -181,14 +181,12 @@ class TestScalingGroupCRUDLifecycle:
                 scaling_group=extra_scaling_group_fixture,
             )
 
-    async def test_list_empty_when_no_group_association(
+    async def test_list_with_unknown_group_id_is_not_found(
         self,
         admin_registry: BackendAIClientRegistry,
     ) -> None:
-        """Listing with a non-existent group UUID returns empty or valid response."""
-        fake_group_id = str(uuid.uuid4())
-        result = await admin_registry.scaling_group.list_scaling_groups(
-            group=fake_group_id,
-        )
-        assert isinstance(result, ListScalingGroupsResponse)
-        assert isinstance(result.scaling_groups, list)
+        """A `group_id` of no project is rejected, since its domain cannot be read."""
+        with pytest.raises(NotFoundError):
+            await admin_registry.scaling_group.list_scaling_groups(
+                group_id=uuid.uuid4(),
+            )

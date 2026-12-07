@@ -86,19 +86,19 @@ async def test_get_wsproxy_version_sends_group_as_query_param_not_body(
     assert kwargs["params"] == {"group": "research"}
 
 
-async def test_get_wsproxy_version_serializes_uuid_group_to_query_string(
+async def test_get_wsproxy_version_serializes_group_id_to_query_string(
     infra_client: InfraClient,
     captured_session: aiohttp.ClientSession,
 ) -> None:
     group_id = UUID("22222222-2222-2222-2222-222222222222")
     await infra_client.get_wsproxy_version(
         "default",
-        GetWSProxyVersionRequest(group=group_id),
+        GetWSProxyVersionRequest(group_id=group_id),
     )
 
     _, kwargs = captured_session.request.call_args
     assert kwargs["json"] is None
-    assert kwargs["params"] == {"group": str(group_id)}
+    assert kwargs["params"] == {"group_id": str(group_id)}
 
 
 async def test_get_wsproxy_version_without_request_sends_no_params(
