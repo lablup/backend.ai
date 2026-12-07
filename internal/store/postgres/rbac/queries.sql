@@ -32,3 +32,9 @@ WHERE NOT @superadmin::boolean
       )
   )
 GROUP BY k.entity_type, k.entity_id;
+
+-- name: SelectGlobalEntityID :one
+SELECT ge.id::uuid AS id
+FROM global_entities AS ge
+JOIN virtual_entities AS n ON n.entity_type = 'global' AND n.entity_id = ge.id
+WHERE ge.name = 'global';

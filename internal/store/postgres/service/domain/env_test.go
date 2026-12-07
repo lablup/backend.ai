@@ -23,17 +23,6 @@ import (
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
 )
 
-// noReader is the PermissionReader of a Gate that decides by the system role alone.
-type noReader struct{}
-
-func (noReader) Owned(context.Context, pgx.Tx, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	return nil, errors.New("the reader must not be called")
-}
-
-func (noReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return nil, errors.New("the reader must not be called")
-}
-
 // recorder writes the audit entries into the table audit_probe with the transaction of
 // the operation, so a test sees whether they commit with it. failWith makes it fail.
 type recorder struct {
@@ -88,9 +77,13 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
+	globalID, err := rbacstore.LoadGlobalID(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pool:    pool,
-		Gate:    rbacstore.NewGate(noReader{}),
+		Gate:    rbacstore.NewGate(rbacstore.NewReader(), globalID),
 		Audit:   rec,
 		Graph:   graph.New(),
 		History: history.New(),

@@ -23,14 +23,15 @@ import (
 var ErrBody = errors.New("the body failed")
 var ErrAudit = errors.New("the audit write failed")
 
+// noReader is the PermissionReader of a user that holds no bit.
 type noReader struct{}
 
 func (noReader) Owned(context.Context, pgx.Tx, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
-	return nil, errors.New("the reader must not be called")
+	return nil, nil
 }
 
 func (noReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
-	return nil, errors.New("the reader must not be called")
+	return nil, nil
 }
 
 // recorder keeps the entries it is given. failWith makes it fail.
@@ -62,7 +63,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	rec := &recorder{}
-	return &harness{pool: pool, rec: rec, env: operate.Env{Pool: pool, Gate: rbacstore.NewGate(noReader{}), Audit: rec}}
+	return &harness{pool: pool, rec: rec, env: operate.Env{Pool: pool, Gate: rbacstore.NewGate(noReader{}, entity.RuntimeID{}), Audit: rec}}
 }
 
 // writes returns the values the bodies left in the table, sorted.

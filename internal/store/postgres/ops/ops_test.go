@@ -54,6 +54,9 @@ func addPreset(t *testing.T, pool *pgxpool.Pool) {
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global'`); err != nil {
+		t.Fatal(err)
+	}
 	for _, sql := range []string{
 		`CREATE TABLE ops_item (
 			id uuid PRIMARY KEY DEFAULT uuid_generate_v7(),

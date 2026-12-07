@@ -46,6 +46,17 @@ func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {
 	}
 }
 
+// newPool returns a migrated database without the global singletons, so the tests count
+// only the rows they write.
+func newPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := dbtest.New(t)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type = 'global'`); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
 func queryOne[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) T {
 	t.Helper()
 	var v T
@@ -101,7 +112,7 @@ func binding(t *testing.T, pool *pgxpool.Pool, node, scope uuid.UUID) bool {
 }
 
 func TestProvisionGlobalWritesNodeSelfOwnSelfGovern(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := domainID()
 	mustTx(t, pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, id) })
 
@@ -124,7 +135,7 @@ func TestProvisionGlobalWritesNodeSelfOwnSelfGovern(t *testing.T) {
 }
 
 func TestProvisionGlobalIsIdempotent(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := domainID()
 	for range 2 {
 		mustTx(t, pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, id) })
@@ -137,7 +148,7 @@ func TestProvisionGlobalIsIdempotent(t *testing.T) {
 }
 
 func TestProvisionInOwnsAndGovernsByScopes(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scopeA, scopeB := domainID(), domainID()
 	project := entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}
 	mustTx(t, pool, func(tx pgx.Tx) error {
@@ -176,7 +187,7 @@ func TestProvisionInOwnsAndGovernsByScopes(t *testing.T) {
 }
 
 func TestProvisionInTurnsAShareIntoOwn(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project := domainID(), entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}
 	mustTx(t, pool, func(tx pgx.Tx) error {
 		if err := graph.New().ProvisionGlobal(t.Context(), tx, scope); err != nil {
@@ -205,7 +216,7 @@ func TestProvisionInTurnsAShareIntoOwn(t *testing.T) {
 }
 
 func TestProvisionInWithoutScopes(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := domainID()
 	mustTx(t, pool, func(tx pgx.Tx) error { return graph.New().ProvisionIn(t.Context(), tx, id, nil) })
 	if got := countOf(t, pool, "entity_memberships"); got != 1 {
@@ -214,7 +225,7 @@ func TestProvisionInWithoutScopes(t *testing.T) {
 }
 
 func TestProvisionInMissingScopeIsNotFound(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id, missing := domainID(), domainID()
 	err := inTx(t, pool, func(tx pgx.Tx) error {
 		return graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{missing})
@@ -231,7 +242,7 @@ func TestProvisionInMissingScopeIsNotFound(t *testing.T) {
 }
 
 func TestTeardownRemovesNodeRelationsAndLabels(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project, other := domainID(), entity.RuntimeID{Type: "project", UUID: uuid.Must(uuid.NewV7())}, domainID()
 	mustTx(t, pool, func(tx pgx.Tx) error {
 		if err := graph.New().ProvisionGlobal(t.Context(), tx, scope); err != nil {
@@ -264,7 +275,7 @@ func TestTeardownRemovesNodeRelationsAndLabels(t *testing.T) {
 }
 
 func TestTeardownTakesRolesAndShares(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, shared, recipient := domainID(), domainID(), domainID()
 	mustTx(t, pool, func(tx pgx.Tx) error {
 		for _, id := range []entity.RuntimeID{scope, shared, recipient} {
@@ -313,6 +324,6 @@ func TestTeardownTakesRolesAndShares(t *testing.T) {
 }
 
 func TestTeardownWithoutNodeIsSilent(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	mustTx(t, pool, func(tx pgx.Tx) error { return graph.New().Teardown(t.Context(), tx, domainID()) })
 }

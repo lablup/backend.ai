@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
@@ -58,7 +57,7 @@ func capBits(t *testing.T, pool *pgxpool.Pool, scope, member uuid.UUID) map[int1
 }
 
 func TestTransferMovesOwnAndGovernBetweenScopes(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	from, to, project := domainID(), domainID(), projectID()
 	provisionAll(t, pool, from, to)
 	mustTx(t, pool, func(tx pgx.Tx) error {
@@ -88,7 +87,7 @@ func TestTransferMovesOwnAndGovernBetweenScopes(t *testing.T) {
 }
 
 func TestAddAndRemoveMembership(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	a, b, p1, p2 := domainID(), domainID(), projectID(), projectID()
 	provisionAll(t, pool, a, b, p1, p2)
 
@@ -120,7 +119,7 @@ func TestAddAndRemoveMembership(t *testing.T) {
 }
 
 func TestGovernKeepsTheFirstCapAndUngovernRemovesIt(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, target := projectID(), domainID()
 	provisionAll(t, pool, scope, target)
 	s, g := nodeOf(t, pool, scope), nodeOf(t, pool, target)
@@ -145,7 +144,7 @@ func TestGovernKeepsTheFirstCapAndUngovernRemovesIt(t *testing.T) {
 }
 
 func TestWidenShareOpensShareAndAddsBits(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project := domainID(), projectID()
 	provisionAll(t, pool, scope, project)
 	s, p := nodeOf(t, pool, scope), nodeOf(t, pool, project)
@@ -175,7 +174,7 @@ func TestWidenShareOpensShareAndAddsBits(t *testing.T) {
 }
 
 func TestWidenShareLeavesOwn(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project := domainID(), projectID()
 	provisionAll(t, pool, scope)
 	mustTx(t, pool, func(tx pgx.Tx) error {
@@ -195,7 +194,7 @@ func TestWidenShareLeavesOwn(t *testing.T) {
 }
 
 func TestNarrowUnshareAndUnshareIfEmpty(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project := domainID(), projectID()
 	provisionAll(t, pool, scope, project)
 	s, p := nodeOf(t, pool, scope), nodeOf(t, pool, project)
@@ -248,7 +247,7 @@ func TestNarrowUnshareAndUnshareIfEmpty(t *testing.T) {
 }
 
 func TestUnshareLeavesOwn(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	scope, project := domainID(), projectID()
 	provisionAll(t, pool, scope)
 	mustTx(t, pool, func(tx pgx.Tx) error {

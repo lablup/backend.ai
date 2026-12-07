@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
+	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 )
 
 const (
@@ -80,6 +81,7 @@ func (o Options) Complete() (Completed, error) {
 // Server is the manager: the connection pools and an HTTP server.
 type Server struct {
 	pools   *postgres.Pools
+	gate    *rbacstore.Gate
 	handler http.Handler
 	http    *http.Server
 	addr    string
@@ -125,13 +127,19 @@ func (s *Server) Addr() net.Addr {
 	return s.ln.Addr()
 }
 
-// Start begins to listen and returns once the server accepts connections.
+// Start reads the id of the global singleton, begins to listen and returns once the
+// server accepts connections. It fails when the singleton or its node does not exist.
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.started || s.stopped {
 		return errors.New("manager server is already started or stopped")
 	}
+	globalID, err := rbacstore.LoadGlobalID(ctx, s.pools.Primary())
+	if err != nil {
+		return fmt.Errorf("load the global entity: %w", err)
+	}
+	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.addr)
 	if err != nil {
