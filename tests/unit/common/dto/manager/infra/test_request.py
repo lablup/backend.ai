@@ -114,7 +114,7 @@ class TestListScalingGroupsRequest:
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ListScalingGroupsRequest()  # type: ignore[call-arg]
+            ListScalingGroupsRequest()
 
 
 class TestGetWSProxyVersionRequest:

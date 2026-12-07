@@ -73652,11 +73652,39 @@
           {
             "name": "group",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "Group ID or name",
-              "title": "Group",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "deprecated": true,
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
+              "title": "Group"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Project Id"
             }
           }
         ],
@@ -73702,8 +73730,28 @@
                 }
               ],
               "default": null,
-              "description": "Group ID or name",
+              "deprecated": true,
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
               "title": "Group"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Project Id"
             }
           }
         ],

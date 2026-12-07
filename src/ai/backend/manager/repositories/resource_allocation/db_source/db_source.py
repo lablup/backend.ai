@@ -268,7 +268,6 @@ class ResourceAllocationDBSource:
         access_key: AccessKey,
         user_id: UUID,
         project_id: UUID,
-        domain_name: str,
         resource_policy: Mapping[str, Any],
         rg_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
@@ -276,7 +275,13 @@ class ResourceAllocationDBSource:
         hide_agents: bool,
         is_admin: bool,
     ) -> EffectiveAllocationData:
-        """Compute effective allocation across all scopes."""
+        """Compute effective allocation across all scopes, in the project's domain."""
+        async with self._db.begin_readonly_session_read_committed() as session:
+            domain_name = await session.scalar(
+                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+            )
+        if domain_name is None:
+            raise ProjectNotFound(f"Project not found (id: {project_id})")
         keypair_usage = await self.get_keypair_usage(access_key, resource_policy, known_slot_types)
         project_usage = await self.get_project_usage(project_id, known_slot_types)
         domain_usage = await self.get_domain_usage(domain_name, known_slot_types)
