@@ -624,6 +624,7 @@ class TestCheckPreconditionLifecycleHandler:
 @dataclass(frozen=True)
 class _StartErrorCase:
     start_error: BaseException
+    expected_message: str
     expected_error_code: str | None
 
 
@@ -633,7 +634,7 @@ class _StartWithEachOutcome:
     started_session_id: SessionId
     failed_session_id: SessionId
     unattempted_session_id: SessionId
-    start_error: BaseException
+    expected_message: str
     expected_error_code: str | None
 
 
@@ -687,7 +688,7 @@ class TestStartSessionsLifecycleHandler:
             started_session_id=started_session_id,
             failed_session_id=failed_session_id,
             unattempted_session_id=prepared_session.session_info.identity.id,
-            start_error=case.start_error,
+            expected_message=case.expected_message,
             expected_error_code=case.expected_error_code,
         )
 
@@ -696,9 +697,16 @@ class TestStartSessionsLifecycleHandler:
         [
             _StartErrorCase(
                 start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
+                expected_message=(
+                    "Kernel creation failed on agents. (agent-1: AgentConnectionUnavailable)"
+                ),
                 expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
             ),
-            _StartErrorCase(start_error=TimeoutError(), expected_error_code=None),
+            _StartErrorCase(
+                start_error=TimeoutError(),
+                expected_message="TimeoutError",
+                expected_error_code=None,
+            ),
         ],
         indirect=True,
         ids=lambda case: type(case.start_error).__name__,
@@ -715,7 +723,7 @@ class TestStartSessionsLifecycleHandler:
         assert [s.session_id for s in result.successes] == [situation.started_session_id]
         (failure,) = result.failures
         assert failure.session_id == situation.failed_session_id
-        assert failure.message == str(situation.start_error)
+        assert failure.message == situation.expected_message
         assert failure.error_code == situation.expected_error_code
         assert [s.session_id for s in result.skipped] == [situation.unattempted_session_id]
 
