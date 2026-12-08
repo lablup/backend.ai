@@ -1115,6 +1115,7 @@ def _autoscale_apply(
     endpoint_id: DeploymentID,
     group_ids: list[ReplicaGroupID],
     from_lifecycle: ReplicaGroupLifecycle,
+    desired_count: int = 5,
 ) -> ReplicaGroupLifecycleReconcileApply:
     """An autoscale write per group, decided while each group had ``from_lifecycle``."""
     return ReplicaGroupLifecycleReconcileApply(
@@ -1131,7 +1132,7 @@ def _autoscale_apply(
                 ),
                 status_updater=ReplicaGroupLifecycleUpdater(
                     replica_group_id=group_id,
-                    desired_current_replica_count=OptionalState.update(5),
+                    desired_current_replica_count=OptionalState.update(desired_count),
                     from_lifecycle=from_lifecycle,
                 ),
             )
@@ -1267,6 +1268,31 @@ class TestAutoscaleRaceWithDestroy:
         assert raced_view.last_history is None
         assert unraced_view.desired_current_replica_count == 5
         assert unraced_view.last_history is not None
+
+    async def test_database_error_rolls_the_whole_batch_back(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        good = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        # Beyond the integer column's range: the database refuses the write.
+        bad = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED, 2**40
+        )
+
+        with pytest.raises(sa.exc.DBAPIError):
+            await replica_group_repository.apply_lifecycle_reconcile(
+                ReplicaGroupLifecycleReconcileApply(
+                    transitions=[*good.transitions, *bad.transitions],
+                    terminal_group_ids=[],
+                )
+            )
+
+        view = await _view(replica_group_repository, stable_group_id)
+        assert view.desired_current_replica_count == 2
+        assert view.last_history is None
 
     async def test_autoscale_fetch_skips_groups_of_a_destroyed_deployment(
         self,
