@@ -8,7 +8,6 @@ from typing import Final, override
 
 from ai.backend.common.cron.base import PeriodicTask
 from ai.backend.common.leader.base import LeadershipChecker, LeaderTask
-from ai.backend.logging.consecutive_failure import ConsecutiveFailureLogger
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
@@ -53,18 +52,14 @@ class LeaderCron(LeaderTask):
             await self._run_task_in_scope(task)
 
     async def _run_task_in_scope(self, task: PeriodicTask) -> None:
-        task_failures = ConsecutiveFailureLogger(
-            log, failure_msg="periodic task failed", recovery_msg="periodic task recovered"
-        )
         try:
             await asyncio.sleep(task.initial_delay)
             while not self._stopped:
                 if self._leadership_checker.is_leader:
                     try:
                         await task.run()
-                        task_failures.succeeded()
-                    except Exception as e:
-                        task_failures.error(e)
+                    except Exception:
+                        log.exception("periodic task failed")
                 await asyncio.sleep(task.interval)
         except asyncio.CancelledError:
             log.debug("periodic task cancelled")

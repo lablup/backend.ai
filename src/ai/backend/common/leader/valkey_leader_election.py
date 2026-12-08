@@ -10,7 +10,6 @@ from typing import Final, override
 from ai.backend.common.clients.valkey_client.valkey_leader.client import ValkeyLeaderClient
 from ai.backend.common.leader.base import AbstractLeaderElection, LeaderTask
 from ai.backend.common.leader.exceptions import AlreadyStartedError
-from ai.backend.logging.consecutive_failure import ConsecutiveFailureLogger
 from ai.backend.logging.structured import StructuredLogger
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
@@ -106,17 +105,17 @@ class ValkeyLeaderElection(AbstractLeaderElection):
         Background task that continuously tries to acquire or renew leadership.
         """
         failure_count = 0
-        renewal_failures = ConsecutiveFailureLogger(
-            log,
-            failure_msg="leadership renewal failed",
-            recovery_msg="leadership renewal recovered",
-        )
 
         while not self._stopped:
             was_leader = self._is_leader
             try:
                 acquired = await self._try_acquire_or_renew_leadership()
-                renewal_failures.succeeded(leader_key=self._config.leader_key)
+                if failure_count > 0:
+                    log.info(
+                        "leadership renewal recovered",
+                        leader_key=self._config.leader_key,
+                        failure_count=failure_count,
+                    )
                 failure_count = 0
                 if acquired:
                     if not was_leader:
@@ -135,9 +134,12 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                     )
             except Exception as e:
                 failure_count += 1
-                renewal_failures.warning(
-                    e,
+                log.warning(
+                    "leadership renewal failed",
+                    exc_info=e if failure_count == 1 else None,
+                    error_repr=repr(e),
                     leader_key=self._config.leader_key,
+                    failure_count=failure_count,
                     failure_threshold=self._config.failure_threshold,
                 )
                 if failure_count >= self._config.failure_threshold:

@@ -20,7 +20,6 @@ from ai.backend.common.message_queue.exceptions import InvalidMessagePayloadErro
 from ai.backend.common.message_queue.message import MessageId, MQMessage
 from ai.backend.common.message_queue.payload import AnycastMessagePayload
 from ai.backend.common.types import RedisTarget
-from ai.backend.logging.consecutive_failure import ConsecutiveFailureLogger
 from ai.backend.logging.structured import StructuredLogger
 
 from .exceptions import MessageQueueClosedError
@@ -269,23 +268,19 @@ class RedisConsumer(AbstractConsumer):
             sentinel_monitor=self._sentinel_monitor,
         )
 
-        read_failures = ConsecutiveFailureLogger(
-            log, failure_msg="stream read failed", recovery_msg="stream read recovered"
-        )
         try:
             while not self._closed:
                 try:
                     await self._read_messages(client, stream_key)
-                    read_failures.succeeded(stream_key=stream_key)
                     self._reset_backoff(stream_key)
                 except glide.ClosingError:
                     log.debug("stream read loop stopped on client close", stream_key=stream_key)
                     break
                 except glide.GlideError as e:
-                    await self._failover_consumer(stream_key, e, read_failures)
+                    await self._failover_consumer(stream_key, e)
                     await self._handle_backoff(stream_key)
-                except Exception as e:
-                    read_failures.error(e, stream_key=stream_key)
+                except Exception:
+                    log.exception("stream read failed", stream_key=stream_key)
                     await self._handle_backoff(stream_key)
         finally:
             await client.close()
@@ -332,16 +327,12 @@ class RedisConsumer(AbstractConsumer):
             autoclaim_idle_timeout: Timeout for considering messages idle (ms)
         """
         log.debug("stream auto claim loop started", stream_key=stream_key)
-        auto_claim_failures = ConsecutiveFailureLogger(
-            log, failure_msg="stream auto claim failed", recovery_msg="stream auto claim recovered"
-        )
 
         while not self._closed:
             try:
                 next_start_id, claimed = await self._auto_claim(
                     stream_key, autoclaim_start_id, autoclaim_idle_timeout
                 )
-                auto_claim_failures.succeeded(stream_key=stream_key)
                 if claimed:
                     autoclaim_start_id = next_start_id
                     self._reset_backoff(stream_key)
@@ -353,11 +344,11 @@ class RedisConsumer(AbstractConsumer):
                 log.debug("stream auto claim loop stopped on client close", stream_key=stream_key)
                 break
             except glide.GlideError as e:
-                await self._failover_consumer(stream_key, e, auto_claim_failures)
+                await self._failover_consumer(stream_key, e)
                 await self._handle_backoff(stream_key)
                 continue
-            except Exception as e:
-                auto_claim_failures.error(e, stream_key=stream_key)
+            except Exception:
+                log.exception("stream auto claim failed", stream_key=stream_key)
                 await self._handle_backoff(stream_key)
                 continue
 
@@ -462,18 +453,21 @@ class RedisConsumer(AbstractConsumer):
             stream_key: The Redis stream key that successfully completed operation
         """
         if stream_key in self._backoff_state:
+            if self._backoff_state[stream_key].attempt > 0:
+                log.info(
+                    "stream read recovered",
+                    stream_key=stream_key,
+                    failure_count=self._backoff_state[stream_key].attempt,
+                )
             self._backoff_state[stream_key].reset()
 
-    async def _failover_consumer(
-        self, stream_key: str, e: Exception, consecutive_failures: ConsecutiveFailureLogger
-    ) -> None:
+    async def _failover_consumer(self, stream_key: str, e: Exception) -> None:
         """
         Handle consumer failover scenarios.
 
         Args:
             stream_key: The Redis stream key that caused the error
             e: The exception that occurred
-            consecutive_failures: The failure log of the loop that caught the error
         """
         # If the group does not exist, create it
         if "NOGROUP" in str(e):
@@ -505,7 +499,13 @@ class RedisConsumer(AbstractConsumer):
                     attempt_count=attempt_count,
                 )
             else:
-                consecutive_failures.warning(e, stream_key=stream_key, attempt_count=attempt_count)
+                log.warning(
+                    "stream read failed",
+                    exc_info=e if attempt_count == 1 else None,
+                    error_repr=repr(e),
+                    stream_key=stream_key,
+                    attempt_count=attempt_count,
+                )
 
 
 def _generate_consumer_id(node_id: str | None) -> str:

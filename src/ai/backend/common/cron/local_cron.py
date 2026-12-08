@@ -7,7 +7,6 @@ import logging
 from typing import Final, override
 
 from ai.backend.common.cron.base import Cron, PeriodicTask
-from ai.backend.logging.consecutive_failure import ConsecutiveFailureLogger
 from ai.backend.logging.structured import StructuredLogger, with_log_context
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
@@ -41,9 +40,6 @@ class LocalCron(Cron):
             await self._run_task_in_scope(task)
 
     async def _run_task_in_scope(self, task: PeriodicTask) -> None:
-        task_failures = ConsecutiveFailureLogger(
-            log, failure_msg="periodic task failed", recovery_msg="periodic task recovered"
-        )
         try:
             await asyncio.sleep(task.initial_delay)
             while not self._stopped:
@@ -53,11 +49,10 @@ class LocalCron(Cron):
                         await asyncio.wait_for(task.run(), timeout=run_timeout)
                     else:
                         await task.run()
-                    task_failures.succeeded()
                 except TimeoutError:
                     log.warning("periodic task timed out", timeout_sec=task.run_timeout)
-                except Exception as e:
-                    task_failures.error(e)
+                except Exception:
+                    log.exception("periodic task failed")
                 await asyncio.sleep(task.interval)
         except asyncio.CancelledError:
             log.debug("periodic task cancelled")
