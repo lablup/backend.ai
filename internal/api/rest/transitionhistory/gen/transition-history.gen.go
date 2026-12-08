@@ -93,8 +93,13 @@ type AdminTransitionHistoryFilter struct {
 	// OR At least one of these conditions applies. At least one condition.
 	OR *[]AdminTransitionHistoryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 
-	// Actor Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
-	Actor *TransitionHistoryActorFilter `json:"actor,omitempty"`
+	// ActorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ActorId *UUIDFilter `json:"actor_id,omitempty"`
+
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
 	Category *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
@@ -224,8 +229,13 @@ type ScopedTransitionHistoryFilter struct {
 	// OR At least one of these conditions applies. At least one condition.
 	OR *[]ScopedTransitionHistoryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 
-	// Actor Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
-	Actor *TransitionHistoryActorFilter `json:"actor,omitempty"`
+	// ActorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ActorId *UUIDFilter `json:"actor_id,omitempty"`
+
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
 	Category *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
@@ -332,7 +342,7 @@ type StringFilter struct {
 
 // TransitionHistory A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
 type TransitionHistory struct {
-	// Actor Who made the change. null: a record changed by a worker, or one with no known actor.
+	// Actor Who made the change. null: a record changed by a worker.
 	Actor *TransitionHistoryActor `json:"actor"`
 
 	// Attempts Number of repeated failures merged into this record. At least 1.
@@ -380,33 +390,22 @@ type TransitionHistoryActor struct {
 	// Id UUID of the actor.
 	Id openapi_types.UUID `json:"id"`
 
-	// Type Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).
+	// Type Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
 	Type TransitionHistoryActorType `json:"type"`
 }
 
-// TransitionHistoryActorFilter Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
-type TransitionHistoryActorFilter struct {
-	// Id Filter for UUID fields supporting equality and set operations.
-	//
-	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	Id *UUIDFilter `json:"id,omitempty"`
-
-	// Type Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. A record with no actor matches not_equals and not_in.
-	Type *TransitionHistoryActorTypeEnumFilter `json:"type,omitempty"`
-}
-
-// TransitionHistoryActorType Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).
+// TransitionHistoryActorType Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
 type TransitionHistoryActorType string
 
-// TransitionHistoryActorTypeEnumFilter Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. A record with no actor matches not_equals and not_in.
+// TransitionHistoryActorTypeEnumFilter Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
 type TransitionHistoryActorTypeEnumFilter struct {
-	// Equals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).
+	// Equals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
 	Equals *TransitionHistoryActorType `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]TransitionHistoryActorType `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).
+	// NotEquals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
 	NotEquals *TransitionHistoryActorType `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.
@@ -451,8 +450,13 @@ type TransitionHistoryEdge struct {
 
 // TransitionHistoryFilter Filter on the fields of a transition history record. The conditions that are set apply together.
 type TransitionHistoryFilter struct {
-	// Actor Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
-	Actor *TransitionHistoryActorFilter `json:"actor,omitempty"`
+	// ActorId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ActorId *UUIDFilter `json:"actor_id,omitempty"`
+
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
 	Category *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`

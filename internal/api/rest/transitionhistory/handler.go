@@ -111,7 +111,7 @@ func record(r history.Record) gen.TransitionHistory {
 
 func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseFilter(gen.TransitionHistoryFilter{
-		Actor: f.Actor, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
+		ActorId: f.ActorId, ActorType: f.ActorType, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
 		Result: f.Result, TargetId: f.TargetId, TargetType: f.TargetType, ToState: f.ToState,
 	})
 	if err != nil {
@@ -131,7 +131,7 @@ func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 
 func scopedFilter(f gen.ScopedTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseFilter(gen.TransitionHistoryFilter{
-		Actor: f.Actor, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
+		ActorId: f.ActorId, ActorType: f.ActorType, Category: f.Category, CreatedAt: f.CreatedAt, FromState: f.FromState,
 		Result: f.Result, TargetId: f.TargetId, TargetType: f.TargetType, ToState: f.ToState,
 	})
 	if err != nil {
@@ -178,12 +178,9 @@ func baseFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 	if out.ToState, err = stringFilter(f.ToState); err != nil {
 		return out, err
 	}
-	out.TargetID = uuidFilter(f.TargetId)
-	if a := f.Actor; a != nil {
-		out.Actor = &history.ActorFilter{ID: uuidFilter(a.Id)}
-		if t := a.Type; t != nil {
-			out.Actor.Type = enumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
-		}
+	out.TargetID, out.ActorID = uuidFilter(f.TargetId), uuidFilter(f.ActorId)
+	if t := f.ActorType; t != nil {
+		out.ActorType = enumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
 	}
 	if c := f.Category; c != nil {
 		out.Category = enumFilter[gen.TransitionHistoryCategory, history.Category](c.Equals, c.NotEquals, c.In, c.NotIn)

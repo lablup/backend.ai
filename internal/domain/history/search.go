@@ -22,20 +22,14 @@ type Filter struct {
 	Category   *query.EnumFilter[Category]
 	FromState  *query.StringFilter
 	ToState    *query.StringFilter
-	Actor      *ActorFilter
+	ActorType  *query.EnumFilter[ActorType]
+	ActorID    *query.UUIDFilter
 	Result     *query.EnumFilter[Result]
 	CreatedAt  *query.TimeFilter
 
 	And []Filter
 	Or  []Filter
 	Not []Filter
-}
-
-// ActorFilter is the filter of the actor of a record. The conditions that are set apply
-// together. A record with no actor matches a negative operator (NotEquals, NotIn) only.
-type ActorFilter struct {
-	Type *query.EnumFilter[ActorType]
-	ID   *query.UUIDFilter
 }
 
 // Target names the entity whose history a scoped search reads.

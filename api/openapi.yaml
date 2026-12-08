@@ -647,7 +647,7 @@ components:
         actor:
           allOf:
             - $ref: '#/components/schemas/TransitionHistoryActor'
-          description: 'Who made the change. null: a record changed by a worker, or one with no known actor.'
+          description: 'Who made the change. null: a record changed by a worker.'
           nullable: true
         attempts:
           description: Number of repeated failures merged into this record. At least 1.
@@ -718,21 +718,13 @@ components:
         - type
         - id
       type: object
-    TransitionHistoryActorFilter:
-      description: Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
-      properties:
-        id:
-          $ref: '#/components/schemas/UUIDFilter'
-        type:
-          $ref: '#/components/schemas/TransitionHistoryActorTypeEnumFilter'
-      type: object
     TransitionHistoryActorType:
-      description: 'Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).'
+      description: 'Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.'
       enum:
         - user
       type: string
     TransitionHistoryActorTypeEnumFilter:
-      description: 'Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. A record with no actor matches not_equals and not_in.'
+      description: 'Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.'
       properties:
         equals:
           $ref: '#/components/schemas/TransitionHistoryActorType'
@@ -807,8 +799,10 @@ components:
     TransitionHistoryFilter:
       description: Filter on the fields of a transition history record. The conditions that are set apply together.
       properties:
-        actor:
-          $ref: '#/components/schemas/TransitionHistoryActorFilter'
+        actor_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        actor_type:
+          $ref: '#/components/schemas/TransitionHistoryActorTypeEnumFilter'
         category:
           $ref: '#/components/schemas/TransitionHistoryCategoryEnumFilter'
         created_at:

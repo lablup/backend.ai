@@ -57,17 +57,15 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		map[string]any{
 			"first": 2, "after": "c0",
 			"filter": map[string]any{
-				"category":  map[string]any{"in": []string{"REQUEST", "LIFECYCLE"}, "notEquals": "HEALTH"},
-				"result":    map[string]any{"equals": "FAILURE"},
-				"targetId":  map[string]any{"equals": "0192f4a0-0000-7000-8000-00000000aaaa"},
-				"toState":   map[string]any{"startsWith": "del"},
-				"createdAt": map[string]any{"after": "2026-12-01T00:00:00Z"},
-				"OR":        []any{map[string]any{"fromState": map[string]any{"equals": "ready"}}},
-				"NOT":       []any{map[string]any{"AND": []any{map[string]any{"result": map[string]any{"equals": "SUCCESS"}}}}},
-				"actor": map[string]any{
-					"type": map[string]any{"in": []string{"USER"}},
-					"id":   map[string]any{"notIn": []string{"0192f4a0-0000-7000-8000-00000000bbbb"}},
-				},
+				"category":   map[string]any{"in": []string{"REQUEST", "LIFECYCLE"}, "notEquals": "HEALTH"},
+				"result":     map[string]any{"equals": "FAILURE"},
+				"targetId":   map[string]any{"equals": "0192f4a0-0000-7000-8000-00000000aaaa"},
+				"toState":    map[string]any{"startsWith": "del"},
+				"createdAt":  map[string]any{"after": "2026-12-01T00:00:00Z"},
+				"OR":         []any{map[string]any{"fromState": map[string]any{"equals": "ready"}}},
+				"NOT":        []any{map[string]any{"AND": []any{map[string]any{"result": map[string]any{"equals": "SUCCESS"}}}}},
+				"actorType":  map[string]any{"notEquals": "USER"},
+				"actorId":    map[string]any{"notIn": []string{"0192f4a0-0000-7000-8000-00000000bbbb"}},
 				"targetType": map[string]any{"equals": "domain"},
 			},
 		})
@@ -86,7 +84,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	if f.Result == nil || *f.Result.Equals != history.ResultFailure || f.TargetType == nil || *f.TargetType.Equals != "domain" {
 		t.Errorf("result, target type = %+v %+v", f.Result, f.TargetType)
 	}
-	if f.TargetID == nil || f.TargetID.Equals == nil || f.Actor == nil || len(f.Actor.ID.NotIn) != 1 || len(f.Actor.Type.In) != 1 || f.Actor.Type.In[0] != history.ActorUser || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
+	if f.TargetID == nil || f.TargetID.Equals == nil || f.ActorID == nil || len(f.ActorID.NotIn) != 1 || f.ActorType == nil || *f.ActorType.NotEquals != history.ActorUser || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
 		t.Errorf("filters = %+v", f)
 	}
 	if len(f.Or) != 1 || len(f.Not) != 1 || *f.Not[0].And[0].Result.Equals != history.ResultSuccess {
@@ -130,10 +128,10 @@ func TestARecordWithNoActorHasNullActor(t *testing.T) {
 	}
 }
 
-func TestAnEmptyActorFilterIsRejected(t *testing.T) {
+func TestAnEmptyActorTypeFilterIsRejected(t *testing.T) {
 	ops := &historyapitest.Fake{}
 	res := post(t, ops, `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
-		map[string]any{"f": map[string]any{"actor": map[string]any{"type": map[string]any{"in": []string{}}}}})
+		map[string]any{"f": map[string]any{"actorType": map[string]any{"in": []string{}}}})
 	if len(res.Errors) == 0 || res.Errors[0].Extensions["code"] != "request_validate_bad-request" {
 		t.Errorf("errors = %+v", res.Errors)
 	}

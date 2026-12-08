@@ -50,7 +50,8 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 		"result":{"equals":"failure"},
 		"target_type":{"equals":"domain"},
 		"target_id":{"in":["0192f4a0-0000-7000-8000-00000000aaaa"]},
-		"actor":{"type":{"in":["user"]},"id":{"not_equals":"0192f4a0-0000-7000-8000-00000000bbbb"}},
+		"actor_type":{"not_equals":"user"},
+		"actor_id":{"not_equals":"0192f4a0-0000-7000-8000-00000000bbbb"},
 		"to_state":{"starts_with":"del"},
 		"created_at":{"after":"2026-12-01T00:00:00Z"},
 		"OR":[{"from_state":{"equals":"ready"}}],
@@ -78,8 +79,8 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	if f.TargetType == nil || *f.TargetType.Equals != "domain" || f.ToState == nil || *f.ToState.StartsWith != "del" {
 		t.Errorf("string filters = %+v %+v", f.TargetType, f.ToState)
 	}
-	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.Actor == nil || f.Actor.ID.NotEquals == nil || len(f.Actor.Type.In) != 1 || f.Actor.Type.In[0] != history.ActorUser {
-		t.Errorf("uuid filters = %+v %+v", f.TargetID, f.Actor)
+	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.ActorID == nil || f.ActorID.NotEquals == nil || f.ActorType == nil || *f.ActorType.NotEquals != history.ActorUser {
+		t.Errorf("uuid filters = %+v %+v", f.TargetID, f.ActorID)
 	}
 	if f.CreatedAt == nil || f.CreatedAt.After == nil || f.CreatedAt.After.Year() != 2026 {
 		t.Errorf("created_at = %+v", f.CreatedAt)
@@ -122,9 +123,9 @@ func TestARecordWithNoActorHasNullActor(t *testing.T) {
 	}
 }
 
-func TestAnEmptyActorFilterIsBadRequest(t *testing.T) {
+func TestAnEmptyActorTypeFilterIsBadRequest(t *testing.T) {
 	ops := &historyapitest.Fake{}
-	rec := serve(ops, adminPath, `{"filter":{"actor":{"type":{"in":[]}}}}`)
+	rec := serve(ops, adminPath, `{"filter":{"actor_type":{"in":[]}}}`)
 	if rec.Code != http.StatusBadRequest || decode(t, rec)["error_code"] != "request_validate_bad-request" || ops.Admin != nil {
 		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
 	}

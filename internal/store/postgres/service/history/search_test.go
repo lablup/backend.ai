@@ -270,8 +270,8 @@ func TestFilters(t *testing.T) {
 		{"target id not in", history.Filter{TargetID: &query.UUIDFilter{NotIn: []uuid.UUID{a.ID}}}, []uuid.UUID{health, failed}},
 		{"to state prefix", history.Filter{ToState: &query.StringFilter{StartsWith: new("pur")}}, []uuid.UUID{failed, request}},
 		{"from state equals", history.Filter{FromState: &query.StringFilter{Equals: new("ready")}}, []uuid.UUID{deleted}},
-		{"actor id equals", history.Filter{Actor: &history.ActorFilter{ID: &query.UUIDFilter{Equals: &actor}}}, []uuid.UUID{deleted, request}},
-		{"actor id not equals includes a record with no actor", history.Filter{Actor: &history.ActorFilter{ID: &query.UUIDFilter{NotEquals: &actor}}}, []uuid.UUID{health, failed}},
+		{"actor id equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &actor}}, []uuid.UUID{deleted, request}},
+		{"actor id not equals includes a record with no actor", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{health, failed}},
 		{"created after", history.Filter{CreatedAt: &query.TimeFilter{After: new(ago(4*time.Hour + time.Minute))}}, []uuid.UUID{health, failed}},
 		{"conditions apply together", history.Filter{TargetID: &query.UUIDFilter{Equals: &b.ID}, Category: catEq(history.CategoryHealth)}, []uuid.UUID{health}},
 		{"and", history.Filter{And: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}, {Category: catEq(history.CategoryLifecycle)}}}, []uuid.UUID{deleted}},
@@ -293,9 +293,8 @@ func TestFilters(t *testing.T) {
 	t.Run("a filter with no operator is rejected", func(t *testing.T) {
 		for _, f := range []history.Filter{
 			{Category: &query.EnumFilter[history.Category]{}},
-			{Actor: &history.ActorFilter{}},
-			{Actor: &history.ActorFilter{ID: &query.UUIDFilter{}}},
-			{Actor: &history.ActorFilter{Type: &query.EnumFilter[history.ActorType]{}}},
+			{ActorID: &query.UUIDFilter{}},
+			{ActorType: &query.EnumFilter[history.ActorType]{}},
 			{ToState: &query.StringFilter{}},
 		} {
 			_, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: f})
@@ -330,7 +329,7 @@ func TestTheActorOfARecord(t *testing.T) {
 	}
 
 	typeUser := func(f query.EnumFilter[history.ActorType]) history.Filter {
-		return history.Filter{Actor: &history.ActorFilter{Type: &f}}
+		return history.Filter{ActorType: &f}
 	}
 	user1 := history.ActorUser
 	cases := []struct {
@@ -342,14 +341,16 @@ func TestTheActorOfARecord(t *testing.T) {
 		{"type in user", typeUser(query.EnumFilter[history.ActorType]{In: []history.ActorType{user1}}), []uuid.UUID{byUser}},
 		{"type not equals user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotEquals: &user1}), []uuid.UUID{unknown, byWorker}},
 		{"type not in user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotIn: []history.ActorType{user1}}), []uuid.UUID{unknown, byWorker}},
-		{"type and id together", history.Filter{Actor: &history.ActorFilter{
-			Type: &query.EnumFilter[history.ActorType]{Equals: &user1},
-			ID:   &query.UUIDFilter{Equals: &user},
-		}}, []uuid.UUID{byUser}},
-		{"the type of another actor id", history.Filter{Actor: &history.ActorFilter{
-			Type: &query.EnumFilter[history.ActorType]{Equals: &user1},
-			ID:   &query.UUIDFilter{NotEquals: &user},
-		}}, nil},
+		{"actor id equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &user}}, []uuid.UUID{byUser}},
+		{"actor id not equals matches the records with no actor", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &user}}, []uuid.UUID{unknown, byWorker}},
+		{"type and id together", history.Filter{
+			ActorType: &query.EnumFilter[history.ActorType]{Equals: &user1},
+			ActorID:   &query.UUIDFilter{Equals: &user},
+		}, []uuid.UUID{byUser}},
+		{"user type with another actor id", history.Filter{
+			ActorType: &query.EnumFilter[history.ActorType]{Equals: &user1},
+			ActorID:   &query.UUIDFilter{NotEquals: &user},
+		}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

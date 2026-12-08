@@ -49,7 +49,7 @@ func historyRecord(r history.Record) *gen.TransitionHistory {
 func adminHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseHistoryFilter(gen.TransitionHistoryFilter{
 		TargetType: f.TargetType, TargetID: f.TargetID, Category: f.Category, FromState: f.FromState,
-		ToState: f.ToState, Actor: f.Actor, Result: f.Result, CreatedAt: f.CreatedAt,
+		ToState: f.ToState, ActorType: f.ActorType, ActorID: f.ActorID, Result: f.Result, CreatedAt: f.CreatedAt,
 	})
 	if err != nil {
 		return history.Filter{}, err
@@ -69,7 +69,7 @@ func adminHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, err
 func scopedHistoryFilter(f gen.ScopedTransitionHistoryFilter) (history.Filter, error) {
 	out, err := baseHistoryFilter(gen.TransitionHistoryFilter{
 		TargetType: f.TargetType, TargetID: f.TargetID, Category: f.Category, FromState: f.FromState,
-		ToState: f.ToState, Actor: f.Actor, Result: f.Result, CreatedAt: f.CreatedAt,
+		ToState: f.ToState, ActorType: f.ActorType, ActorID: f.ActorID, Result: f.Result, CreatedAt: f.CreatedAt,
 	})
 	if err != nil {
 		return history.Filter{}, err
@@ -114,12 +114,9 @@ func baseHistoryFilter(f gen.TransitionHistoryFilter) (history.Filter, error) {
 	if out.ToState, err = historyStringFilter(f.ToState); err != nil {
 		return out, err
 	}
-	out.TargetID = historyUUIDFilter(f.TargetID)
-	if a := f.Actor; a != nil {
-		out.Actor = &history.ActorFilter{ID: historyUUIDFilter(a.ID)}
-		if t := a.Type; t != nil {
-			out.Actor.Type = historyEnumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
-		}
+	out.TargetID, out.ActorID = historyUUIDFilter(f.TargetID), historyUUIDFilter(f.ActorID)
+	if t := f.ActorType; t != nil {
+		out.ActorType = historyEnumFilter[gen.TransitionHistoryActorType, history.ActorType](t.Equals, t.NotEquals, t.In, t.NotIn)
 	}
 	if c := f.Category; c != nil {
 		out.Category = historyEnumFilter[gen.TransitionHistoryCategory, history.Category](c.Equals, c.NotEquals, c.In, c.NotIn)

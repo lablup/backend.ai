@@ -140,8 +140,11 @@ func (s *Store) filterCond(f history.Filter) search.Cond {
 	if f.ToState != nil {
 		cs = append(cs, search.Match(schema.TransitionHistoryToState, *f.ToState))
 	}
-	if f.Actor != nil {
-		cs = append(cs, actorCond(*f.Actor))
+	if f.ActorType != nil {
+		cs = append(cs, enumCond(schema.TransitionHistoryActorType, f.ActorType, true))
+	}
+	if f.ActorID != nil {
+		cs = append(cs, uuidCond(schema.TransitionHistoryActorID, *f.ActorID, true))
 	}
 	if f.Result != nil {
 		cs = append(cs, enumCond(schema.TransitionHistoryResult, f.Result, false))
@@ -167,24 +170,6 @@ func (s *Store) filterConds(fs []history.Filter) []search.Cond {
 		out[i] = s.filterCond(f)
 	}
 	return out
-}
-
-// actorCond turns an actor filter into a condition on the actor columns. A record has an
-// actor when actor_type is user, so a record changed by a worker or with no actor type is a
-// record with no actor, which only a negative operator matches. A filter with no condition
-// is rejected, as an empty string filter is.
-func actorCond(f history.ActorFilter) search.Cond {
-	var cs []search.Cond
-	if f.Type != nil {
-		cs = append(cs, enumCond(schema.TransitionHistoryActorType, f.Type, true))
-	}
-	if f.ID != nil {
-		cs = append(cs, uuidCond(schema.TransitionHistoryActorID, *f.ID, true))
-	}
-	if len(cs) == 0 {
-		return search.Or()
-	}
-	return search.And(cs...)
 }
 
 // enumCond turns an enum filter on a string column into a condition. A column that may be

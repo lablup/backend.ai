@@ -315,7 +315,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
 			graphql.NewInputUnmarshaler("ScopedTransitionHistoryFilter", ec.unmarshalInputScopedTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
-			graphql.NewInputUnmarshaler("TransitionHistoryActorFilter", ec.unmarshalInputTransitionHistoryActorFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryActorTypeEnumFilter", ec.unmarshalInputTransitionHistoryActorTypeEnumFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryCategoryEnumFilter", ec.unmarshalInputTransitionHistoryCategoryEnumFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryFilter", ec.unmarshalInputTransitionHistoryFilter),
@@ -574,7 +573,7 @@ type TransitionHistory {
   """
   toState: String!
   """
-  Who made the change. ` + "`" + `null` + "`" + `: a record changed by a worker, or one with no known actor.
+  Who made the change. ` + "`" + `null` + "`" + `: a record changed by a worker.
   """
   actor: TransitionHistoryActor
   """
@@ -617,7 +616,7 @@ enum TransitionHistoryCategory {
 }
 
 """
-Added in 27.01.0. Who made a change: ` + "`" + `USER` + "`" + `. A change by a worker has no actor (` + "`" + `TransitionHistory.actor` + "`" + ` is ` + "`" + `null` + "`" + `).
+Added in 27.01.0. Who made a change: ` + "`" + `USER` + "`" + `. A change by a worker has no actor (` + "`" + `TransitionHistory.actor` + "`" + ` is ` + "`" + `null` + "`" + `): select it with ` + "`" + `actorType` + "`" + ` ` + "`" + `notEquals: USER` + "`" + `.
 """
 enum TransitionHistoryActorType {
   USER
@@ -662,7 +661,7 @@ input TransitionHistoryCategoryEnumFilter {
 }
 
 """
-Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryActorType` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together. A record with no actor matches ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `.
+Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryActorType` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together. ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + ` also match a record changed by a worker (no actor): ` + "`" + `{ notEquals: USER }` + "`" + ` selects the worker's records.
 """
 input TransitionHistoryActorTypeEnumFilter {
   equals: TransitionHistoryActorType = null
@@ -675,14 +674,6 @@ input TransitionHistoryActorTypeEnumFilter {
   At least one value.
   """
   notIn: [TransitionHistoryActorType!] = null @goTag(key: "validate", value: "omitnil,min=1")
-}
-
-"""
-Added in 27.01.0. Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches ` + "`" + `type` + "`" + ` and ` + "`" + `id` + "`" + ` only through their ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `.
-"""
-input TransitionHistoryActorFilter {
-  type: TransitionHistoryActorTypeEnumFilter = null
-  id: UUIDFilter = null
 }
 
 """
@@ -710,7 +701,8 @@ input TransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actor: TransitionHistoryActorFilter = null
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
 }
@@ -724,7 +716,8 @@ input AdminTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actor: TransitionHistoryActorFilter = null
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
@@ -750,7 +743,8 @@ input ScopedTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actor: TransitionHistoryActorFilter = null
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
