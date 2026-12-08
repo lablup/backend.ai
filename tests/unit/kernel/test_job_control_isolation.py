@@ -129,21 +129,22 @@ class TestIgnoreJobControlStopSignals:
                 ignore_job_control_stop_signals()
                 for sig in SIGS:
                     os.kill(os.getpid(), sig)
+                handled = all(signal.getsignal(sig) != signal.SIG_DFL for sig in SIGS)
                 child = subprocess.run(
                     [sys.executable, "-c", CHILD, *map(str, SIGS)],
                     capture_output=True,
                     text=True,
                     check=False,
                 )
-                print("alive", child.stdout.strip())
+                print("handled", handled, "children_default", child.stdout.strip())
                 """
             )
         )
         return path
 
-    def test_runner_survives_signals_and_children_get_default_actions(self, script: Path) -> None:
+    def test_runner_handles_signals_and_children_get_default_actions(self, script: Path) -> None:
         result = subprocess.run(
             [sys.executable, str(script)], capture_output=True, text=True, timeout=30, check=False
         )
 
-        assert result.stdout.strip() == "alive True", result.stderr
+        assert result.stdout.strip() == "handled True children_default True", result.stderr
