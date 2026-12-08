@@ -44,7 +44,7 @@ func TestAdminSearchReadsEveryTargetNewestFirst(t *testing.T) {
 	middle := e.insert(t, row{target: b, at: ago(2 * time.Hour)})
 	newest := e.insert(t, row{target: a, at: ago(time.Hour)})
 
-	page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+	page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestAdminSearchDecision(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			page, err := e.store.AdminSearch(c.ctx, history.SearchInput{})
+			page, err := e.store.AdminCursorSearch(c.ctx, history.CursorSearchInput{})
 			if c.allowed {
 				if err != nil || len(page.Items) != 1 {
 					t.Fatalf("AdminSearch = %d items, %v; want 1 item", len(page.Items), err)
@@ -97,9 +97,9 @@ func TestAdminSearchDecision(t *testing.T) {
 	}
 
 	t.Run("a refusal has the code of the search", func(t *testing.T) {
-		_, err := e.store.AdminSearch(e.user, history.SearchInput{})
+		_, err := e.store.AdminCursorSearch(e.user, history.CursorSearchInput{})
 		wantCode(t, err, "transition-history_search_forbidden")
-		_, err = e.store.AdminSearch(t.Context(), history.SearchInput{})
+		_, err = e.store.AdminCursorSearch(t.Context(), history.CursorSearchInput{})
 		wantCode(t, err, "transition-history_search_unauthorized")
 	})
 }
@@ -112,7 +112,7 @@ func TestCursorReadsEachRecordOnce(t *testing.T) {
 	var got []uuid.UUID
 	var after *string
 	for pageNo := 1; ; pageNo++ {
-		page, err := e.store.AdminSearch(e.admin, history.SearchInput{After: after, Limit: new(2)})
+		page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{After: after, Limit: new(2)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,12 +133,12 @@ func TestCursorReadsEachRecordOnce(t *testing.T) {
 	}
 
 	t.Run("a record written during the read changes no later page", func(t *testing.T) {
-		first, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: new(2)})
+		first, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: new(2)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		e.insert(t, row{target: target, at: ago(10 * time.Minute)}) // newer than the page
-		next, err := e.store.AdminSearch(e.admin, history.SearchInput{After: &first.Items[1].Cursor, Limit: new(2)})
+		next, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{After: &first.Items[1].Cursor, Limit: new(2)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,11 +148,11 @@ func TestCursorReadsEachRecordOnce(t *testing.T) {
 	})
 
 	t.Run("the cursor of an item is the position after it", func(t *testing.T) {
-		page, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: new(1)})
+		page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: new(1)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		next, err := e.store.AdminSearch(e.admin, history.SearchInput{After: &page.Items[0].Cursor, Limit: new(1)})
+		next, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{After: &page.Items[0].Cursor, Limit: new(1)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,11 +162,11 @@ func TestCursorReadsEachRecordOnce(t *testing.T) {
 	})
 
 	t.Run("the cursor past the last record gives an empty page", func(t *testing.T) {
-		last, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: new(100)})
+		last, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: new(100)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		page, err := e.store.AdminSearch(e.admin, history.SearchInput{After: &last.Items[len(last.Items)-1].Cursor})
+		page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{After: &last.Items[len(last.Items)-1].Cursor})
 		if err != nil || len(page.Items) != 0 || page.HasNext {
 			t.Errorf("page = %+v, %v; want an empty page", page, err)
 		}
@@ -179,22 +179,22 @@ func TestCursorAndLimitRules(t *testing.T) {
 	badCursor := "not-a-cursor"
 	cases := []struct {
 		name string
-		in   history.SearchInput
+		in   history.CursorSearchInput
 	}{
-		{"a malformed cursor", history.SearchInput{After: &badCursor}},
-		{"limit zero", history.SearchInput{Limit: new(0)}},
-		{"limit over the maximum", history.SearchInput{Limit: new(101)}},
-		{"a negative limit", history.SearchInput{Limit: new(-1)}},
+		{"a malformed cursor", history.CursorSearchInput{After: &badCursor}},
+		{"limit zero", history.CursorSearchInput{Limit: new(0)}},
+		{"limit over the maximum", history.CursorSearchInput{Limit: new(101)}},
+		{"a negative limit", history.CursorSearchInput{Limit: new(-1)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := e.store.AdminSearch(e.admin, c.in)
+			_, err := e.store.AdminCursorSearch(e.admin, c.in)
 			wantCode(t, err, "transition-history_search_bad-request")
 		})
 	}
 	t.Run("no limit is the default page", func(t *testing.T) {
 		seedOrdered(t, e, domainTarget(), query.DefaultLimit)
-		page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+		page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{})
 		if err != nil || len(page.Items) != query.DefaultLimit || !page.HasNext {
 			t.Errorf("page = %d items, HasNext %v, %v", len(page.Items), page.HasNext, err)
 		}
@@ -219,7 +219,7 @@ func TestSettleWindowLeavesOutTheNewestRecords(t *testing.T) {
 			target := domainTarget()
 			e.insert(t, row{target: target, at: ago(2 * time.Hour)})
 			e.insert(t, row{target: target, at: ago(c.recent)})
-			page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+			page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -281,7 +281,7 @@ func TestFilters(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			page, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: c.filter})
+			page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Filter: c.filter})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -298,7 +298,7 @@ func TestFilters(t *testing.T) {
 			{ActorType: &query.EnumFilter[history.ActorType]{}},
 			{ToState: &query.StringFilter{}},
 		} {
-			_, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: f})
+			_, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Filter: f})
 			wantCode(t, err, "transition-history_search_bad-request")
 		}
 	})
@@ -311,7 +311,7 @@ func TestTheActorOfARecord(t *testing.T) {
 	byUser := e.insert(t, row{target: target, to: "deleted", at: ago(3 * time.Hour), actor: &user})
 	byWorker := e.insert(t, row{target: target, to: "purging", at: ago(2 * time.Hour)})
 
-	page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+	page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func TestTheActorOfARecord(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			page, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: c.filter})
+			page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Filter: c.filter})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -409,7 +409,7 @@ func TestScopedSearchDecision(t *testing.T) {
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context, target history.Target) ([]uuid.UUID, error) {
-		page, err := e.store.ScopedSearch(ctx, history.ScopedSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
 		return ids(page), err
 	}
 	want := func(t *testing.T, got []uuid.UUID, err error, wantIDs ...uuid.UUID) {
@@ -450,24 +450,24 @@ func TestScopedSearchDecision(t *testing.T) {
 	})
 	t.Run("the filter and the cursor apply inside the target", func(t *testing.T) {
 		later := e.insert(t, row{target: mine, category: "desired_state", to: "purged", at: ago(20 * time.Minute)})
-		page, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{
-			Target:      mine,
-			SearchInput: history.SearchInput{Limit: new(1)},
+		page, err := e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
+			Target:            mine,
+			CursorSearchInput: history.CursorSearchInput{Limit: new(1)},
 		})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{later}) || !page.HasNext {
 			t.Fatalf("first page = %v, HasNext %v, %v", ids(page), page.HasNext, err)
 		}
-		page, err = e.store.ScopedSearch(owner, history.ScopedSearchInput{
-			Target:      mine,
-			SearchInput: history.SearchInput{After: &page.Items[0].Cursor},
+		page, err = e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
+			Target:            mine,
+			CursorSearchInput: history.CursorSearchInput{After: &page.Items[0].Cursor},
 		})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{mineRecord}) {
 			t.Errorf("second page = %v, %v; want the first record", ids(page), err)
 		}
 		req := history.CategoryDesiredState
-		page, err = e.store.ScopedSearch(owner, history.ScopedSearchInput{
-			Target:      mine,
-			SearchInput: history.SearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: &req}}},
+		page, err = e.store.ScopedCursorSearch(owner, history.ScopedCursorSearchInput{
+			Target:            mine,
+			CursorSearchInput: history.CursorSearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: &req}}},
 		})
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{later}) {
 			t.Errorf("request records = %v, %v", ids(page), err)
@@ -492,7 +492,7 @@ func TestTheRecordsOfAPurgedTargetStayVisible(t *testing.T) {
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context) ([]uuid.UUID, error) {
-		page, err := e.store.ScopedSearch(ctx, history.ScopedSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
 		return ids(page), err
 	}
 	if got, err := read(owner); err != nil || !slices.Equal(got, []uuid.UUID{record}) {
@@ -510,7 +510,7 @@ func TestTheRecordsOfAPurgedTargetStayVisible(t *testing.T) {
 		_, err := read(ctx)
 		wantCode(t, err, "domain_search_bad-request")
 	}
-	page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+	page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{})
 	if err != nil || !slices.Equal(ids(page), []uuid.UUID{record}) {
 		t.Errorf("admin search after the purge = %v, %v", ids(page), err)
 	}
@@ -529,14 +529,14 @@ func TestReadsAreStandbyReadsOnThePermissionPosition(t *testing.T) {
 	onStandbyOfTarget := standbyEnv.insert(t, row{target: target})
 
 	searched := func(ctx context.Context) []uuid.UUID {
-		page, err := e.store.AdminSearch(ctx, history.SearchInput{})
+		page, err := e.store.AdminCursorSearch(ctx, history.CursorSearchInput{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return ids(page)
 	}
 	scoped := func(ctx context.Context) []uuid.UUID {
-		page, err := e.store.ScopedSearch(ctx, history.ScopedSearchInput{Target: target})
+		page, err := e.store.ScopedCursorSearch(ctx, history.ScopedCursorSearchInput{Target: target})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -591,7 +591,7 @@ func TestSearchUsesTheIndexesOfThePartitions(t *testing.T) {
 	e := newEnv(t)
 	target := domainTarget()
 	seedOrdered(t, e, target, 3)
-	page, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: new(1)})
+	page, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: new(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,14 +599,14 @@ func TestSearchUsesTheIndexesOfThePartitions(t *testing.T) {
 
 	cases := []struct {
 		name   string
-		in     history.SearchInput
+		in     history.CursorSearchInput
 		target *history.Target
 	}{
-		{"admin first page", history.SearchInput{Limit: new(10)}, nil},
-		{"admin later page", history.SearchInput{After: &cursor, Limit: new(10)}, nil},
-		{"admin filtered by the category", history.SearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryState)}}}, nil},
-		{"target first page", history.SearchInput{Limit: new(10)}, &target},
-		{"target later page", history.SearchInput{After: &cursor, Limit: new(10)}, &target},
+		{"admin first page", history.CursorSearchInput{Limit: new(10)}, nil},
+		{"admin later page", history.CursorSearchInput{After: &cursor, Limit: new(10)}, nil},
+		{"admin filtered by the category", history.CursorSearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryState)}}}, nil},
+		{"target first page", history.CursorSearchInput{Limit: new(10)}, &target},
+		{"target later page", history.CursorSearchInput{After: &cursor, Limit: new(10)}, &target},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -672,11 +672,11 @@ func TestSkippedRowsLeaveTheCursorsAndTheNextFlagOfTheFullRead(t *testing.T) {
 	e := newEnv(t)
 	seedOrdered(t, e, domainTarget(), 5)
 	for _, limit := range []int{2, 5, 9} {
-		full, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: &limit})
+		full, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: &limit})
 		if err != nil {
 			t.Fatal(err)
 		}
-		cursors, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: &limit, Skip: query.Skip{Items: true}})
+		cursors, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Limit: &limit, Skip: query.Skip{Items: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -690,7 +690,7 @@ func TestSkippedRowsLeaveTheCursorsAndTheNextFlagOfTheFullRead(t *testing.T) {
 		}
 	}
 
-	none, err := e.store.AdminSearch(e.admin, history.SearchInput{Skip: query.Skip{Items: true, Cursors: true}})
+	none, err := e.store.AdminCursorSearch(e.admin, history.CursorSearchInput{Skip: query.Skip{Items: true, Cursors: true}})
 	if err != nil {
 		t.Fatal(err)
 	}

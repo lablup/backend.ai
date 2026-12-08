@@ -72,6 +72,18 @@ func (e TransitionHistoryResult) Valid() bool {
 	}
 }
 
+// AdminSearchTransitionHistoriesInput The filter and the page of the offset search of all records. The order is fixed to created_at descending, then id descending. The page arguments are those of PageInput.
+type AdminSearchTransitionHistoriesInput struct {
+	// Filter Filter for the search of all records: the properties of TransitionHistoryFilter, and AND, OR, NOT.
+	Filter *AdminTransitionHistoryFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
+
 // AdminSearchTransitionHistoryInput The filter and the page of the search of all records. The order is fixed to created_at descending.
 type AdminSearchTransitionHistoryInput struct {
 	// After The cursor of the last record of the previous page. Leave it out for the first page.
@@ -181,6 +193,15 @@ type PageInfo struct {
 	StartCursor *string `json:"start_cursor"`
 }
 
+// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
+type PageInput struct {
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
+
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
 	// Data Extra data of a problem.
@@ -203,6 +224,21 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// ScopedSearchTransitionHistoriesInput The target, the filter and the page of the offset search of the records of one target. The order is fixed to created_at descending, then id descending. The page arguments are those of PageInput.
+type ScopedSearchTransitionHistoriesInput struct {
+	// Filter Filter for the search of the records of one target: the properties of TransitionHistoryFilter, and AND, OR, NOT.
+	Filter *ScopedTransitionHistoryFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// Target The entity whose records a search reads.
+	Target TransitionHistoryTargetInput `json:"target" validate:"required"`
 }
 
 // ScopedSearchTransitionHistoryInput The target, the filter and the page of the search of the records of one target. The order is fixed to created_at descending.
@@ -492,6 +528,15 @@ type TransitionHistoryFilter struct {
 	ToState *StringFilter `json:"to_state,omitempty"`
 }
 
+// TransitionHistoryPage One page of the records of an offset search.
+type TransitionHistoryPage struct {
+	// Items The records of the page, newest first.
+	Items []TransitionHistory `json:"items"`
+
+	// TotalCount Number of records that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // TransitionHistoryResult Outcome of a change: success or failure.
 type TransitionHistoryResult string
 
@@ -551,8 +596,14 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
+// ScopedSearchTransitionHistoriesJSONRequestBody defines body for ScopedSearchTransitionHistories for application/json ContentType.
+type ScopedSearchTransitionHistoriesJSONRequestBody = ScopedSearchTransitionHistoriesInput
+
 // ScopedSearchTransitionHistoryCursorJSONRequestBody defines body for ScopedSearchTransitionHistoryCursor for application/json ContentType.
 type ScopedSearchTransitionHistoryCursorJSONRequestBody = ScopedSearchTransitionHistoryInput
+
+// AdminSearchTransitionHistoriesJSONRequestBody defines body for AdminSearchTransitionHistories for application/json ContentType.
+type AdminSearchTransitionHistoriesJSONRequestBody = AdminSearchTransitionHistoriesInput
 
 // AdminSearchTransitionHistoryCursorJSONRequestBody defines body for AdminSearchTransitionHistoryCursor for application/json ContentType.
 type AdminSearchTransitionHistoryCursorJSONRequestBody = AdminSearchTransitionHistoryInput
@@ -660,9 +711,15 @@ func (t *TransitionHistoryActor) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ScopedSearchTransitionHistories Search the records of one target by offset, newest first, with the total count. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
+	// (POST /v2/transition-history/scoped/search)
+	ScopedSearchTransitionHistories(w http.ResponseWriter, r *http.Request)
 	// ScopedSearchTransitionHistoryCursor Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records.
 	// (POST /v2/transition-history/scoped/search/cursor)
 	ScopedSearchTransitionHistoryCursor(w http.ResponseWriter, r *http.Request)
+	// AdminSearchTransitionHistories Search the records of every target by offset (superadmin, monitor, or a role with the global read of the records), newest first, with the total count. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
+	// (POST /v2/transition-history/search)
+	AdminSearchTransitionHistories(w http.ResponseWriter, r *http.Request)
 	// AdminSearchTransitionHistoryCursor Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. With no limit the page has 10 records.
 	// (POST /v2/transition-history/search/cursor)
 	AdminSearchTransitionHistoryCursor(w http.ResponseWriter, r *http.Request)
@@ -677,11 +734,39 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// ScopedSearchTransitionHistories operation middleware
+func (siw *ServerInterfaceWrapper) ScopedSearchTransitionHistories(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScopedSearchTransitionHistories(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ScopedSearchTransitionHistoryCursor operation middleware
 func (siw *ServerInterfaceWrapper) ScopedSearchTransitionHistoryCursor(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ScopedSearchTransitionHistoryCursor(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSearchTransitionHistories operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchTransitionHistories(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSearchTransitionHistories(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -825,10 +910,48 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/transition-history/scoped/search", wrapper.ScopedSearchTransitionHistories)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/transition-history/scoped/search/cursor", wrapper.ScopedSearchTransitionHistoryCursor)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/transition-history/search", wrapper.AdminSearchTransitionHistories)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/transition-history/search/cursor", wrapper.AdminSearchTransitionHistoryCursor)
 
 	return m
+}
+
+type ScopedSearchTransitionHistoriesRequestObject struct {
+	Body *ScopedSearchTransitionHistoriesJSONRequestBody
+}
+
+type ScopedSearchTransitionHistoriesResponseObject interface {
+	VisitScopedSearchTransitionHistoriesResponse(w http.ResponseWriter) error
+}
+
+type ScopedSearchTransitionHistories200JSONResponse TransitionHistoryPage
+
+func (response ScopedSearchTransitionHistories200JSONResponse) VisitScopedSearchTransitionHistoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScopedSearchTransitionHistories400ApplicationProblemPlusJSONResponse Problem
+
+func (response ScopedSearchTransitionHistories400ApplicationProblemPlusJSONResponse) VisitScopedSearchTransitionHistoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ScopedSearchTransitionHistoryCursorRequestObject struct {
@@ -863,6 +986,56 @@ func (response ScopedSearchTransitionHistoryCursor400ApplicationProblemPlusJSONR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchTransitionHistoriesRequestObject struct {
+	Body *AdminSearchTransitionHistoriesJSONRequestBody
+}
+
+type AdminSearchTransitionHistoriesResponseObject interface {
+	VisitAdminSearchTransitionHistoriesResponse(w http.ResponseWriter) error
+}
+
+type AdminSearchTransitionHistories200JSONResponse TransitionHistoryPage
+
+func (response AdminSearchTransitionHistories200JSONResponse) VisitAdminSearchTransitionHistoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchTransitionHistories400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchTransitionHistories400ApplicationProblemPlusJSONResponse) VisitAdminSearchTransitionHistoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchTransitionHistories403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchTransitionHistories403ApplicationProblemPlusJSONResponse) VisitAdminSearchTransitionHistoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -919,9 +1092,15 @@ func (response AdminSearchTransitionHistoryCursor403ApplicationProblemPlusJSONRe
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ScopedSearchTransitionHistories Search the records of one target by offset, newest first, with the total count. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
+	// (POST /v2/transition-history/scoped/search)
+	ScopedSearchTransitionHistories(ctx context.Context, request ScopedSearchTransitionHistoriesRequestObject) (ScopedSearchTransitionHistoriesResponseObject, error)
 	// ScopedSearchTransitionHistoryCursor Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records.
 	// (POST /v2/transition-history/scoped/search/cursor)
 	ScopedSearchTransitionHistoryCursor(ctx context.Context, request ScopedSearchTransitionHistoryCursorRequestObject) (ScopedSearchTransitionHistoryCursorResponseObject, error)
+	// AdminSearchTransitionHistories Search the records of every target by offset (superadmin, monitor, or a role with the global read of the records), newest first, with the total count. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
+	// (POST /v2/transition-history/search)
+	AdminSearchTransitionHistories(ctx context.Context, request AdminSearchTransitionHistoriesRequestObject) (AdminSearchTransitionHistoriesResponseObject, error)
 	// AdminSearchTransitionHistoryCursor Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. With no limit the page has 10 records.
 	// (POST /v2/transition-history/search/cursor)
 	AdminSearchTransitionHistoryCursor(ctx context.Context, request AdminSearchTransitionHistoryCursorRequestObject) (AdminSearchTransitionHistoryCursorResponseObject, error)
@@ -969,6 +1148,37 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// ScopedSearchTransitionHistories operation middleware
+func (sh *strictHandler) ScopedSearchTransitionHistories(w http.ResponseWriter, r *http.Request) {
+	var request ScopedSearchTransitionHistoriesRequestObject
+
+	var body ScopedSearchTransitionHistoriesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScopedSearchTransitionHistories(ctx, request.(ScopedSearchTransitionHistoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScopedSearchTransitionHistories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScopedSearchTransitionHistoriesResponseObject); ok {
+		if err := validResponse.VisitScopedSearchTransitionHistoriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ScopedSearchTransitionHistoryCursor operation middleware
 func (sh *strictHandler) ScopedSearchTransitionHistoryCursor(w http.ResponseWriter, r *http.Request) {
 	var request ScopedSearchTransitionHistoryCursorRequestObject
@@ -993,6 +1203,37 @@ func (sh *strictHandler) ScopedSearchTransitionHistoryCursor(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ScopedSearchTransitionHistoryCursorResponseObject); ok {
 		if err := validResponse.VisitScopedSearchTransitionHistoryCursorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSearchTransitionHistories operation middleware
+func (sh *strictHandler) AdminSearchTransitionHistories(w http.ResponseWriter, r *http.Request) {
+	var request AdminSearchTransitionHistoriesRequestObject
+
+	var body AdminSearchTransitionHistoriesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSearchTransitionHistories(ctx, request.(AdminSearchTransitionHistoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSearchTransitionHistories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSearchTransitionHistoriesResponseObject); ok {
+		if err := validResponse.VisitAdminSearchTransitionHistoriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

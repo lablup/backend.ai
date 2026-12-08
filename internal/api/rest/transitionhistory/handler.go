@@ -36,7 +36,7 @@ func Mount(mux *http.ServeMux, baseURL string, ops historyapi.Ops, v *validate.V
 
 // AdminSearchTransitionHistoryCursor reads one page of the records of every target.
 func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req gen.AdminSearchTransitionHistoryCursorRequestObject) (gen.AdminSearchTransitionHistoryCursorResponseObject, error) {
-	var in history.SearchInput
+	var in history.CursorSearchInput
 	if b := req.Body; b != nil {
 		in.After, in.Limit = b.After, b.Limit
 		if b.Filter != nil {
@@ -47,7 +47,7 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 			in.Filter = f
 		}
 	}
-	page, err := h.ops.AdminSearch(ctx, in)
+	page, err := h.ops.AdminCursorSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 // ScopedSearchTransitionHistoryCursor reads one page of the records of one target.
 func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req gen.ScopedSearchTransitionHistoryCursorRequestObject) (gen.ScopedSearchTransitionHistoryCursorResponseObject, error) {
 	b := req.Body
-	in := history.ScopedSearchInput{Target: history.Target{Type: entity.Type(b.Target.Type), ID: b.Target.Id}}
+	in := history.ScopedCursorSearchInput{Target: history.Target{Type: entity.Type(b.Target.Type), ID: b.Target.Id}}
 	in.After, in.Limit = b.After, b.Limit
 	if b.Filter != nil {
 		f, err := scopedFilter(*b.Filter)
@@ -70,7 +70,7 @@ func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req g
 		}
 		in.Filter = f
 	}
-	page, err := h.ops.ScopedSearch(ctx, in)
+	page, err := h.ops.ScopedCursorSearch(ctx, in)
 	if err != nil {
 		return nil, err
 	}

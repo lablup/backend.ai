@@ -73,6 +73,14 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the domain search. The page arguments are those of PageInput.
+    AdminSearchTransitionHistoriesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminTransitionHistoryFilter'
+          type: object
+      description: The filter and the page of the offset search of all records. The order is fixed to created_at descending, then id descending. The page arguments are those of PageInput.
     AdminSearchTransitionHistoryInput:
       description: The filter and the page of the search of all records. The order is fixed to created_at descending.
       properties:
@@ -622,6 +630,18 @@ components:
             $ref: '#/components/schemas/FieldError'
           type: array
       type: object
+    ScopedSearchTransitionHistoriesInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedTransitionHistoryFilter'
+            target:
+              $ref: '#/components/schemas/TransitionHistoryTargetInput'
+          required:
+            - target
+          type: object
+      description: The target, the filter and the page of the offset search of the records of one target. The order is fixed to created_at descending, then id descending. The page arguments are those of PageInput.
     ScopedSearchTransitionHistoryInput:
       description: The target, the filter and the page of the search of the records of one target. The order is fixed to created_at descending.
       properties:
@@ -993,6 +1013,21 @@ components:
           $ref: '#/components/schemas/StringFilter'
         to_state:
           $ref: '#/components/schemas/StringFilter'
+      type: object
+    TransitionHistoryPage:
+      description: One page of the records of an offset search.
+      properties:
+        items:
+          description: The records of the page, newest first.
+          items:
+            $ref: '#/components/schemas/TransitionHistory'
+          type: array
+        total_count:
+          description: Number of records that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
       type: object
     TransitionHistoryResult:
       description: 'Outcome of a change: success or failure.'
@@ -1659,6 +1694,31 @@ paths:
       summary: Search domains (superadmin only). With no limit the page has 10 domains.
       tags:
         - domains
+  /v2/transition-history/scoped/search:
+    post:
+      operationId: scopedSearchTransitionHistories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchTransitionHistoriesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitionHistoryPage'
+          description: A page of the records of the target, newest first, with the total.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the limit or the offset is out of range, or the caller may not read the target (the same answer as a target that does not exist).
+      summary: Search the records of one target by offset, newest first, with the total count. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
+      tags:
+        - transition-history
   /v2/transition-history/scoped/search/cursor:
     post:
       operationId: scopedSearchTransitionHistoryCursor
@@ -1682,6 +1742,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule, the limit is out of range, the cursor is malformed, or the caller may not read the target (the same answer as a target that does not exist).
       summary: Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records. With no limit the page has 10 records.
+      tags:
+        - transition-history
+  /v2/transition-history/search:
+    post:
+      operationId: adminSearchTransitionHistories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchTransitionHistoriesInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransitionHistoryPage'
+          description: A page of records, newest first, with the total.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or the limit or the offset is out of range.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller has no global read of the records.
+      summary: Search the records of every target by offset (superadmin, monitor, or a role with the global read of the records), newest first, with the total count. With no limit the page has 10 records. Prefer the cursor search when the total is not needed.
       tags:
         - transition-history
   /v2/transition-history/search/cursor:

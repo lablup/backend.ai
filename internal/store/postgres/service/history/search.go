@@ -16,11 +16,48 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
-// AdminSearch reads the records of every target after a cursor, newest first. The caller
+// AdminSearch reads one page of the records of every target by offset, with the total, newest
+// first (created_at, then id, descending). The gate and the read target are those of
+// AdminCursorSearch. A record created within the settle window is read as well: an offset
+// page is not a position in a stream.
+func (s *Store) AdminSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error) {
+	return operate.ReadGlobal(ctx, s.env, operate.GlobalReadCall[query.Result[history.Record]]{
+		Op:   history.SearchOperation(),
+		Read: postgres.ReadStandbyPermissionOnly,
+		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[history.Record], error) {
+			return s.offsetPage(ctx, tx, in, search.Cond{})
+		},
+	})
+}
+
+// ScopedSearch reads one page of the records of one target by offset, with the total. The
+// gate is that of ScopedCursorSearch.
+func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error) {
+	if err := in.Target.Validate(); err != nil {
+		return query.Result[history.Record]{}, err
+	}
+	return operate.ReadField(ctx, s.env, operate.FieldReadCall[query.Result[history.Record]]{
+		Op:     history.ScopedSearchOperation(in.Target.Type),
+		Global: history.SearchOperation(),
+		Target: in.Target.Runtime(),
+		Read:   postgres.ReadStandbyPermissionOnly,
+		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[history.Record], error) {
+			return s.offsetPage(ctx, tx, in.SearchInput, targetCond(in.Target))
+		},
+	})
+}
+
+func (s *Store) offsetPage(ctx context.Context, db search.DB, in history.SearchInput, fixed search.Cond) (query.Result[history.Record], error) {
+	return s.searcher.Admin(ctx, db, search.Query{
+		Where: search.And(fixed, s.filterCond(in.Filter)), Page: in.Page, Columns: searchColumns(), Skip: in.Skip,
+	})
+}
+
+// AdminCursorSearch reads the records of every target after a cursor, newest first. The caller
 // needs the global READ of the records (a superadmin, a monitor, or a role that governs the
 // global scope). It reads from the standby when the standby replayed the permission position
 // of the request (BEP-1094). A read records no audit entry.
-func (s *Store) AdminSearch(ctx context.Context, in history.SearchInput) (history.CursorPage, error) {
+func (s *Store) AdminCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
 	return operate.ReadGlobal(ctx, s.env, operate.GlobalReadCall[history.CursorPage]{
 		Op:   history.SearchOperation(),
 		Read: postgres.ReadStandbyPermissionOnly,
@@ -30,11 +67,11 @@ func (s *Store) AdminSearch(ctx context.Context, in history.SearchInput) (histor
 	})
 }
 
-// ScopedSearch reads the records of one target after a cursor, newest first. The caller
+// ScopedCursorSearch reads the records of one target after a cursor, newest first. The caller
 // needs the READ of the target; the global READ of the records passes as well, so the
 // records of a target that was purged are read through it. A caller that passes neither
 // gets InvalidInput whether the target exists or not. The read target is as AdminSearch's.
-func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (history.CursorPage, error) {
+func (s *Store) ScopedCursorSearch(ctx context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
 	if err := in.Target.Validate(); err != nil {
 		return history.CursorPage{}, err
 	}
@@ -44,12 +81,12 @@ func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) 
 		Target: in.Target.Runtime(),
 		Read:   postgres.ReadStandbyPermissionOnly,
 		Body: func(ctx context.Context, tx pgx.Tx) (history.CursorPage, error) {
-			return s.page(ctx, tx, in.SearchInput, targetCond(in.Target))
+			return s.page(ctx, tx, in.CursorSearchInput, targetCond(in.Target))
 		},
 	})
 }
 
-func (s *Store) page(ctx context.Context, db search.DB, in history.SearchInput, fixed search.Cond) (history.CursorPage, error) {
+func (s *Store) page(ctx context.Context, db search.DB, in history.CursorSearchInput, fixed search.Cond) (history.CursorPage, error) {
 	q := search.CursorQuery{
 		Where:   search.And(fixed, s.filterCond(in.Filter)),
 		Limit:   in.Limit,

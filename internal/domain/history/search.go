@@ -55,8 +55,24 @@ func (t Target) Validate() error {
 	return nil
 }
 
-// SearchInput is the input of the admin search.
+// SearchInput is the input of the offset admin search. The order is fixed to created_at
+// descending, then id descending.
 type SearchInput struct {
+	Filter Filter
+	// Page is the limit and the offset; the zero value is the default page.
+	Page query.Page
+	// Skip leaves out the count (Total) or the records (Items) the caller does not read.
+	Skip query.Skip
+}
+
+// ScopedSearchInput is the input of the offset search of one target.
+type ScopedSearchInput struct {
+	Target Target
+	SearchInput
+}
+
+// CursorSearchInput is the input of the admin search.
+type CursorSearchInput struct {
 	Filter Filter
 	// After is the cursor of the last record of the previous page; nil starts from the newest.
 	After *string
@@ -67,10 +83,10 @@ type SearchInput struct {
 	Skip query.Skip
 }
 
-// ScopedSearchInput is the input of the search of one target.
-type ScopedSearchInput struct {
+// ScopedCursorSearchInput is the input of the search of one target.
+type ScopedCursorSearchInput struct {
 	Target Target
-	SearchInput
+	CursorSearchInput
 }
 
 // TypeOfRecord is the type of a record, the one of its errors and of the global read.
