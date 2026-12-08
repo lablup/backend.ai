@@ -13,14 +13,14 @@ depends-on: [execution.md]
 
 ![Request and state of the deletion lifecycle](deletion.svg)
 
-The deletion lifecycle of domain, project, user, vfolder and image is the current state `state` (`ready`, `deleted`, `purging`) and the purge request `desired_state` (`purged`, NULL with no request to handle). soft delete and restore change `state` in the api inside the request, the worker transitions `state` of a row whose `desired_state` is `purged` to `purging` and cleans up, and a failed purge keeps `purging` and retries with a growing interval. Only the worker deletes the row.
+The deletion lifecycle of domain, project, user, vfolder and image is the current state `state` (`ready`, `deleted`, `purging`, and `purged` only in history) and the purge request `desired_state` (`purged`, NULL with no request to handle). soft delete and restore change `state` in the api inside the request, the worker transitions `state` of a row whose `desired_state` is `purged` to `purging` and cleans up, and a failed purge keeps `purging` and retries with a growing interval. Only the worker deletes the row.
 
 | Change | Writer |
 |---|---|
 | `state` `ready` ↔ `deleted` | api. The delete and restore requests. A vfolder also goes from `failed` to `deleted` and returns on restore to the value before the deletion (`from_state` of the history row of the transition to `deleted`) |
 | `desired_state` NULL → `purged` | api. The purge request, accepted only when `state` is `deleted`. Irreversible, and a repeated request returns the same entity |
 | `desired_state` NULL → `purged` | worker. Children on an owner purge |
-| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted when it ends. A child on an owner purge goes from `ready` (and `failed` for a vfolder) directly |
+| `state` `ready`, `deleted` → `purging`, row deletion | worker. `purging` when the cleanup starts, the row deleted and `purged` recorded in history when it ends. A child on an owner purge goes from `ready` (and `failed` for a vfolder) directly |
 
 | Item | Rule |
 |---|---|

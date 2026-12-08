@@ -28,8 +28,8 @@ worker 가 처리할 요청은 `desired_state`, 현재 상태는 `state` column 
 
 | 엔티티, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, 사용자, image | `purged`. 처리할 요청이 없으면 NULL | `ready`, `deleted`, `purging` |
-| vfolder | `purged`. 처리할 요청이 없으면 NULL | `creating`, `ready`, `failed`, `deleted`, `purging` |
+| domain, project, 사용자, image | `purged`. 처리할 요청이 없으면 NULL | `ready`, `deleted`, `purging`, `purged`(row 를 삭제하는 트랜잭션에서 history 에만 기록, row 는 갖지 않음) |
+| vfolder | `purged`. 처리할 요청이 없으면 NULL | `creating`, `ready`, `failed`, `deleted`, `purging`, `purged`(위와 같음) |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | 없음. session 을 따름 | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |
 | deployment | `ready`, `terminated` | `pending`, `deploying`, `rolling_back`, `ready`, `terminating`, `terminated` |

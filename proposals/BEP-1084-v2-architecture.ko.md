@@ -94,7 +94,7 @@ sokovan 은 호출하고 커널 보고를 받으며, 그 아래 구현만 자원
 | 관측 | Kubernetes, agent, Storage Proxy 가 보내온 값. 외부 객체 하나에 `runtime_objects` row 하나(외부 객체와 대상의 매핑, 최신 관측 값)를 두고, 관측 상태가 바뀌면 `runtime_observations` 에 쌓음. api 의 보고 수신 경로가 기록(BEP-1087). replica 의 health 는 replica 의 runtime object 에 기록한 관측 상태 |
 | 재시도 | 시도 횟수와 다음 시도 시각을 저장하고 API 로 내보내지 않음. 저장 위치는 구현에서 정함 |
 | 전이 history | 공통 table `transition_history` 에 `desired_state` 와 `state` 가 바뀔 때마다 쌓음: 대상, 이전과 이후 상태, 요청자, 결과와 사유. 관측 상태의 변경은 `runtime_observations` 에 있고 history 조회가 두 table 을 합침(BEP-1086). 현재 상태의 기준은 엔티티 row |
-| 삭제 수명 | 자원의 `state`(`ready`, `deleted`, `purging`)와 purge 요청 `desired_state`(`purged`). soft delete, restore 는 api 가 `state` 를 `ready` ↔ `deleted` 로 변경. `desired_state` 가 `purged` 이면 worker 가 `purging` 으로 전이해 하위와 외부 자원을 정리하고 row 삭제. 실패하면 간격을 늘려 재시도 |
+| 삭제 수명 | 자원의 `state`(`ready`, `deleted`, `purging`, history 에만 `purged`)와 purge 요청 `desired_state`(`purged`). soft delete, restore 는 api 가 `state` 를 `ready` ↔ `deleted` 로 변경. `desired_state` 가 `purged` 이면 worker 가 `purging` 으로 전이해 하위와 외부 자원을 정리하고 row 삭제. 실패하면 간격을 늘려 재시도 |
 
 | 항목 | 규칙 |
 |---|---|
