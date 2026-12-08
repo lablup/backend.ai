@@ -46,7 +46,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(2), HasNext: true}}
 	body := `{"after":"c0","limit":2,"filter":{
-		"category":{"in":["request","lifecycle"],"not_equals":"health"},
+		"category":{"in":["desired_state"],"not_equals":"state"},
 		"result":{"equals":"failure"},
 		"target_type":{"equals":"domain"},
 		"target_id":{"in":["0192f4a0-0000-7000-8000-00000000aaaa"]},
@@ -69,8 +69,8 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 		t.Errorf("page arguments = %v %v", in.After, in.Limit)
 	}
 	f := in.Filter
-	if f.Category == nil || len(f.Category.In) != 2 || f.Category.In[0] != history.CategoryRequest ||
-		f.Category.NotEquals == nil || *f.Category.NotEquals != history.CategoryHealth {
+	if f.Category == nil || len(f.Category.In) != 1 || f.Category.In[0] != history.CategoryDesiredState ||
+		f.Category.NotEquals == nil || *f.Category.NotEquals != history.CategoryState {
 		t.Errorf("category = %+v", f.Category)
 	}
 	if f.Result == nil || *f.Result.Equals != history.ResultFailure {
@@ -97,7 +97,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	first := edges[0].(map[string]any)
 	node := first["node"].(map[string]any)
 	if first["cursor"] != "c1" || node["id"] != "0192f4a0-0000-7000-8000-000000000001" || node["target_type"] != "domain" ||
-		node["category"] != "lifecycle" || node["from_state"] != "ready" || node["to_state"] != "deleted" ||
+		node["category"] != "state" || node["from_state"] != "ready" || node["to_state"] != "deleted" ||
 		fmt.Sprint(node["actor"]) != "map[type:user user_id:0192f4a0-0000-7000-8000-00000000bbbb]" || node["result"] != "success" || node["attempts"] != float64(1) {
 		t.Errorf("first edge = %v", first)
 	}
@@ -155,7 +155,7 @@ func TestAnEmptyPageHasNoCursors(t *testing.T) {
 func TestScopedSearchConvertsTheTarget(t *testing.T) {
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(1)}}
 	id := "0192f4a0-0000-7000-8000-00000000aaaa"
-	rec := serve(ops, scopedPath, `{"target":{"type":"domain","id":"`+id+`"},"limit":5,"filter":{"category":{"equals":"request"}}}`)
+	rec := serve(ops, scopedPath, `{"target":{"type":"domain","id":"`+id+`"},"limit":5,"filter":{"category":{"equals":"desired_state"}}}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -163,7 +163,7 @@ func TestScopedSearchConvertsTheTarget(t *testing.T) {
 	if in == nil || in.Target.Type != "domain" || in.Target.ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
 		t.Fatalf("input = %+v", in)
 	}
-	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryRequest {
+	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {
 		t.Errorf("filter = %+v", in.Filter)
 	}
 	if ops.Admin != nil {

@@ -38,19 +38,16 @@ func (e TransitionHistoryActorType) Valid() bool {
 
 // Defines values for TransitionHistoryCategory.
 const (
-	Health    TransitionHistoryCategory = "health"
-	Lifecycle TransitionHistoryCategory = "lifecycle"
-	Request   TransitionHistoryCategory = "request"
+	DesiredState TransitionHistoryCategory = "desired_state"
+	State        TransitionHistoryCategory = "state"
 )
 
 // Valid indicates whether the value is a known member of the TransitionHistoryCategory enum.
 func (e TransitionHistoryCategory) Valid() bool {
 	switch e {
-	case Health:
+	case DesiredState:
 		return true
-	case Lifecycle:
-		return true
-	case Request:
+	case State:
 		return true
 	default:
 		return false
@@ -353,7 +350,7 @@ type TransitionHistory struct {
 	// Attempts Number of repeated failures merged into this record. At least 1.
 	Attempts int `json:"attempts"`
 
-	// Category What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.
+	// Category Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
 	Category TransitionHistoryCategory `json:"category"`
 
 	// CreatedAt Time the record was created. The records are ordered by it, newest first.
@@ -362,7 +359,7 @@ type TransitionHistory struct {
 	// ErrorCode Error code of a failure.
 	ErrorCode *string `json:"error_code"`
 
-	// FromState State before the change. Absent for the first state of the target.
+	// FromState Value of the field before the change. Absent for the first value of the target.
 	FromState *string `json:"from_state"`
 
 	// Id UUID of the record.
@@ -383,7 +380,7 @@ type TransitionHistory struct {
 	// TargetType Entity type of the target, for example domain.
 	TargetType string `json:"target_type"`
 
-	// ToState State after the change.
+	// ToState Value of the field after the change.
 	ToState string `json:"to_state"`
 
 	// UpdatedAt Time the record was last updated: the last merged repeated failure.
@@ -413,18 +410,18 @@ type TransitionHistoryActorTypeEnumFilter struct {
 	NotIn *[]TransitionHistoryActorType `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// TransitionHistoryCategory What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.
+// TransitionHistoryCategory Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
 type TransitionHistoryCategory string
 
 // TransitionHistoryCategoryEnumFilter Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
 type TransitionHistoryCategoryEnumFilter struct {
-	// Equals What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.
+	// Equals Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
 	Equals *TransitionHistoryCategory `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]TransitionHistoryCategory `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.
+	// NotEquals Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.
 	NotEquals *TransitionHistoryCategory `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.

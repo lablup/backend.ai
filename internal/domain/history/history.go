@@ -8,17 +8,16 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-// Category tells which state of the target a record is about.
+// Category tells which field of the target a record is about. FromState and ToState hold
+// values of that field.
 type Category string
 
 // The categories.
 const (
-	// CategoryRequest is a change of desired_state.
-	CategoryRequest Category = "request"
-	// CategoryLifecycle is a change of state.
-	CategoryLifecycle Category = "lifecycle"
-	// CategoryHealth is a change of the health of the target.
-	CategoryHealth Category = "health"
+	// CategoryDesiredState is a change of the desired_state of the target (a request).
+	CategoryDesiredState Category = "desired_state"
+	// CategoryState is a change of the state of the target.
+	CategoryState Category = "state"
 )
 
 // Result is the outcome of the transition a record keeps.

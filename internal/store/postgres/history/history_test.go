@@ -59,7 +59,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 		t.Fatalf("rows = %d, want 1", len(got))
 	}
 	r := got[0]
-	if r.targetType != "domain" || r.category != "request" || r.from != nil || r.to != "purged" ||
+	if r.targetType != "domain" || r.category != "desired_state" || r.from != nil || r.to != "purged" ||
 		r.result != "success" || r.attempts != 1 || r.actorType == nil || *r.actorType != "user" || r.actorID == nil || *r.actorID != user.UUID() {
 		t.Errorf("row = %+v", r)
 	}
@@ -82,7 +82,7 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 		t.Fatalf("rows = %d, want 1", len(got))
 	}
 	r := got[0]
-	if r.category != "lifecycle" || r.from == nil || *r.from != "ready" || r.to != "deleted" || r.result != "success" ||
+	if r.category != "state" || r.from == nil || *r.from != "ready" || r.to != "deleted" || r.result != "success" ||
 		r.actorType == nil || *r.actorType != "user" || r.actorID == nil || *r.actorID != user.UUID() {
 		t.Errorf("row = %+v", r)
 	}

@@ -660,7 +660,7 @@ components:
           nullable: true
           type: string
         from_state:
-          description: State before the change. Absent for the first state of the target.
+          description: Value of the field before the change. Absent for the first value of the target.
           nullable: true
           type: string
         id:
@@ -685,7 +685,7 @@ components:
           description: Entity type of the target, for example domain.
           type: string
         to_state:
-          description: State after the change.
+          description: Value of the field after the change.
           type: string
         updated_at:
           description: 'Time the record was last updated: the last merged repeated failure.'
@@ -740,11 +740,10 @@ components:
           type: array
       type: object
     TransitionHistoryCategory:
-      description: 'What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.'
+      description: 'Which field of the entity a record is about: desired_state (a change of its desiredState, a request) or state (a change of its state). from_state and to_state hold values of that field.'
       enum:
-        - request
-        - lifecycle
-        - health
+        - desired_state
+        - state
       type: string
     TransitionHistoryCategoryEnumFilter:
       description: 'Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.'

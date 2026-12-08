@@ -46,7 +46,7 @@ func Items(n int) []history.Item {
 				ID:         entity.NewFieldID[entity.TransitionHistoryKind](uuid.MustParse("0192f4a0-0000-7000-8000-00000000000" + string(rune('1'+i)))),
 				TargetType: "domain",
 				TargetID:   target,
-				Category:   history.CategoryLifecycle,
+				Category:   history.CategoryState,
 				FromState:  &from,
 				ToState:    "deleted",
 				ActorType:  history.ActorUser,

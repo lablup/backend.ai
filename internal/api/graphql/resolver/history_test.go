@@ -57,7 +57,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		map[string]any{
 			"first": 2, "after": "c0",
 			"filter": map[string]any{
-				"category":   map[string]any{"in": []string{"REQUEST", "LIFECYCLE"}, "notEquals": "HEALTH"},
+				"category":   map[string]any{"in": []string{"DESIRED_STATE"}, "notEquals": "STATE"},
 				"result":     map[string]any{"equals": "FAILURE"},
 				"targetId":   map[string]any{"equals": "0192f4a0-0000-7000-8000-00000000aaaa"},
 				"toState":    map[string]any{"startsWith": "del"},
@@ -78,7 +78,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		t.Fatalf("input = %+v", in)
 	}
 	f := in.Filter
-	if f.Category == nil || len(f.Category.In) != 2 || f.Category.In[0] != history.CategoryRequest || *f.Category.NotEquals != history.CategoryHealth {
+	if f.Category == nil || len(f.Category.In) != 1 || f.Category.In[0] != history.CategoryDesiredState || *f.Category.NotEquals != history.CategoryState {
 		t.Errorf("category = %+v", f.Category)
 	}
 	if f.Result == nil || *f.Result.Equals != history.ResultFailure || f.TargetType == nil || *f.TargetType.Equals != "domain" {
@@ -105,7 +105,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		t.Fatalf("edges = %+v", conn.Edges)
 	}
 	n := conn.Edges[0].Node
-	if n["id"] != "0192f4a0-0000-7000-8000-000000000001" || n["category"] != "LIFECYCLE" || n["result"] != "SUCCESS" ||
+	if n["id"] != "0192f4a0-0000-7000-8000-000000000001" || n["category"] != "STATE" || n["result"] != "SUCCESS" ||
 		!reflect.DeepEqual(n["actor"], map[string]any{"__typename": "TransitionHistoryUserActor", "type": "USER", "userId": "0192f4a0-0000-7000-8000-00000000bbbb"}) || n["fromState"] != "ready" || n["toState"] != "deleted" || n["errorCode"] != nil || n["attempts"] != float64(1) {
 		t.Errorf("node = %v", n)
 	}
@@ -162,7 +162,7 @@ func TestScopedConnectionConvertsTheTarget(t *testing.T) {
 		scopedTransitionHistoryConnection(target: $target, filter: $filter, first: 5) { edges { cursor } } }`,
 		map[string]any{
 			"target": map[string]any{"type": "domain", "id": id},
-			"filter": map[string]any{"category": map[string]any{"equals": "REQUEST"}},
+			"filter": map[string]any{"category": map[string]any{"equals": "DESIRED_STATE"}},
 		})
 	if len(res.Errors) > 0 {
 		t.Fatalf("errors = %+v", res.Errors)
@@ -171,7 +171,7 @@ func TestScopedConnectionConvertsTheTarget(t *testing.T) {
 	if in == nil || in.Target.Type != entity.Type("domain") || in.Target.ID != uuid.MustParse(id) || *in.Limit != 5 || in.After != nil {
 		t.Fatalf("input = %+v", in)
 	}
-	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryRequest {
+	if in.Filter.Category == nil || *in.Filter.Category.Equals != history.CategoryDesiredState {
 		t.Errorf("filter = %+v", in.Filter)
 	}
 }

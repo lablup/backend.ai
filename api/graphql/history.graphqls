@@ -15,15 +15,15 @@ type TransitionHistory {
   """
   targetId: UUID!
   """
-  What the change is about: `REQUEST` (the requested state), `LIFECYCLE` (the state) or `HEALTH`.
+  Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request) or `STATE` (its `state`).
   """
   category: TransitionHistoryCategory!
   """
-  State before the change. `null` for the first state of the target.
+  Value of the field before the change. `null` for the first value of the target.
   """
   fromState: String
   """
-  State after the change.
+  Value of the field after the change.
   """
   toState: String!
   """
@@ -61,12 +61,11 @@ type TransitionHistory {
 }
 
 """
-Added in 27.01.0. What a record is about: `REQUEST` (a change of the requested state), `LIFECYCLE` (a change of the state) or `HEALTH`.
+Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request) or `STATE` (a change of its `state`). `fromState` and `toState` hold values of that field.
 """
 enum TransitionHistoryCategory {
-  REQUEST
-  LIFECYCLE
-  HEALTH
+  DESIRED_STATE
+  STATE
 }
 
 """

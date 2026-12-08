@@ -54,7 +54,7 @@ func TestAdminSearchReadsEveryTargetNewestFirst(t *testing.T) {
 		t.Error("HasNext = true, want false")
 	}
 	first := page.Items[0].Record
-	if first.TargetType != typeDomain || first.TargetID != a.ID || first.Category != history.CategoryLifecycle ||
+	if first.TargetType != typeDomain || first.TargetID != a.ID || first.Category != history.CategoryState ||
 		first.ToState != "deleted" || first.Result != history.ResultSuccess || first.Attempts != 1 {
 		t.Errorf("record = %+v", first)
 	}
@@ -242,10 +242,10 @@ func TestFilters(t *testing.T) {
 	a, b := domainTarget(), domainTarget()
 	actor := uuid.Must(uuid.NewV7())
 	other := uuid.Must(uuid.NewV7())
-	request := e.insert(t, row{target: a, category: "request", to: "purged", at: ago(6 * time.Hour), actor: &actor})
+	request := e.insert(t, row{target: a, category: "desired_state", to: "purged", at: ago(6 * time.Hour), actor: &actor})
 	deleted := e.insert(t, row{target: a, from: str("ready"), to: "deleted", at: ago(5 * time.Hour), actor: &actor})
-	failed := e.insert(t, row{target: b, category: "lifecycle", from: str("deleted"), to: "purging", result: "failure", at: ago(4 * time.Hour)})
-	health := e.insert(t, row{target: b, category: "health", to: "healthy", at: ago(3 * time.Hour), actor: &other})
+	failed := e.insert(t, row{target: b, category: "state", from: str("deleted"), to: "purging", result: "failure", at: ago(4 * time.Hour)})
+	second := e.insert(t, row{target: b, category: "desired_state", to: "ready", at: ago(3 * time.Hour), actor: &other})
 	e.insert(t, row{target: b, to: "ready", at: ago(time.Second)}) // inside the settle window
 
 	cat := func(vs ...history.Category) *query.EnumFilter[history.Category] {
@@ -259,24 +259,24 @@ func TestFilters(t *testing.T) {
 		filter history.Filter
 		want   []uuid.UUID // newest first
 	}{
-		{"no filter", history.Filter{}, []uuid.UUID{health, failed, deleted, request}},
-		{"category equals", history.Filter{Category: catEq(history.CategoryHealth)}, []uuid.UUID{health}},
-		{"category in", history.Filter{Category: cat(history.CategoryRequest, history.CategoryHealth)}, []uuid.UUID{health, request}},
-		{"category not in", history.Filter{Category: &query.EnumFilter[history.Category]{NotIn: []history.Category{history.CategoryRequest, history.CategoryHealth}}}, []uuid.UUID{failed, deleted}},
+		{"no filter", history.Filter{}, []uuid.UUID{second, failed, deleted, request}},
+		{"category equals desired_state returns only the desired_state rows", history.Filter{Category: catEq(history.CategoryDesiredState)}, []uuid.UUID{second, request}},
+		{"category in", history.Filter{Category: cat(history.CategoryState)}, []uuid.UUID{failed, deleted}},
+		{"category not in", history.Filter{Category: &query.EnumFilter[history.Category]{NotIn: []history.Category{history.CategoryState}}}, []uuid.UUID{second, request}},
 		{"result failure", history.Filter{Result: &query.EnumFilter[history.Result]{Equals: new(history.ResultFailure)}}, []uuid.UUID{failed}},
-		{"target type", history.Filter{TargetType: &query.StringFilter{Equals: new("domain")}}, []uuid.UUID{health, failed, deleted, request}},
+		{"target type", history.Filter{TargetType: &query.StringFilter{Equals: new("domain")}}, []uuid.UUID{second, failed, deleted, request}},
 		{"target type none", history.Filter{TargetType: &query.StringFilter{Equals: new("user")}}, nil},
 		{"target id equals", history.Filter{TargetID: &query.UUIDFilter{Equals: &a.ID}}, []uuid.UUID{deleted, request}},
-		{"target id not in", history.Filter{TargetID: &query.UUIDFilter{NotIn: []uuid.UUID{a.ID}}}, []uuid.UUID{health, failed}},
+		{"target id not in", history.Filter{TargetID: &query.UUIDFilter{NotIn: []uuid.UUID{a.ID}}}, []uuid.UUID{second, failed}},
 		{"to state prefix", history.Filter{ToState: &query.StringFilter{StartsWith: new("pur")}}, []uuid.UUID{failed, request}},
 		{"from state equals", history.Filter{FromState: &query.StringFilter{Equals: new("ready")}}, []uuid.UUID{deleted}},
 		{"actor id equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &actor}}, []uuid.UUID{deleted, request}},
-		{"actor id not equals leaves out a worker record", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{health}},
-		{"created after", history.Filter{CreatedAt: &query.TimeFilter{After: new(ago(4*time.Hour + time.Minute))}}, []uuid.UUID{health, failed}},
-		{"conditions apply together", history.Filter{TargetID: &query.UUIDFilter{Equals: &b.ID}, Category: catEq(history.CategoryHealth)}, []uuid.UUID{health}},
-		{"and", history.Filter{And: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}, {Category: catEq(history.CategoryLifecycle)}}}, []uuid.UUID{deleted}},
-		{"or", history.Filter{Or: []history.Filter{{Category: catEq(history.CategoryRequest)}, {Result: &query.EnumFilter[history.Result]{Equals: new(history.ResultFailure)}}}}, []uuid.UUID{failed, request}},
-		{"not", history.Filter{Not: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}}}, []uuid.UUID{health, failed}},
+		{"actor id not equals leaves out a worker record", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{second}},
+		{"created after", history.Filter{CreatedAt: &query.TimeFilter{After: new(ago(4*time.Hour + time.Minute))}}, []uuid.UUID{second, failed}},
+		{"conditions apply together", history.Filter{TargetID: &query.UUIDFilter{Equals: &b.ID}, Category: catEq(history.CategoryDesiredState)}, []uuid.UUID{second}},
+		{"and", history.Filter{And: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}, {Category: catEq(history.CategoryState)}}}, []uuid.UUID{deleted}},
+		{"or", history.Filter{Or: []history.Filter{{Category: catEq(history.CategoryDesiredState)}, {Result: &query.EnumFilter[history.Result]{Equals: new(history.ResultFailure)}}}}, []uuid.UUID{second, failed, request}},
+		{"not", history.Filter{Not: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}}}, []uuid.UUID{second, failed}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestTheActorColumnsOfARowAgree(t *testing.T) {
 	user := uuid.Must(uuid.NewV7())
 	insert := func(actorType any, actorID any) error {
 		_, err := e.pool.Exec(t.Context(), `INSERT INTO transition_history (target_type, target_id, category, to_state, actor_type, actor_id, result)
-			VALUES ($1, $2, 'lifecycle', 'deleted', $3, $4, 'success')`, string(target.Type), target.ID, actorType, actorID)
+			VALUES ($1, $2, 'state', 'deleted', $3, $4, 'success')`, string(target.Type), target.ID, actorType, actorID)
 		return err
 	}
 	for _, c := range []struct {
@@ -448,7 +448,7 @@ func TestScopedSearchDecision(t *testing.T) {
 		wantCode(t, err, "user_search_bad-request")
 	})
 	t.Run("the filter and the cursor apply inside the target", func(t *testing.T) {
-		later := e.insert(t, row{target: mine, category: "request", to: "purged", at: ago(20 * time.Minute)})
+		later := e.insert(t, row{target: mine, category: "desired_state", to: "purged", at: ago(20 * time.Minute)})
 		page, err := e.store.ScopedSearch(owner, history.ScopedSearchInput{
 			Target:      mine,
 			SearchInput: history.SearchInput{Limit: new(1)},
@@ -463,7 +463,7 @@ func TestScopedSearchDecision(t *testing.T) {
 		if err != nil || !slices.Equal(ids(page), []uuid.UUID{mineRecord}) {
 			t.Errorf("second page = %v, %v; want the first record", ids(page), err)
 		}
-		req := history.CategoryRequest
+		req := history.CategoryDesiredState
 		page, err = e.store.ScopedSearch(owner, history.ScopedSearchInput{
 			Target:      mine,
 			SearchInput: history.SearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: &req}}},
@@ -486,7 +486,7 @@ func TestTheRecordsOfAPurgedTargetStayVisible(t *testing.T) {
 	e := newEnv(t)
 	owner := principalCtx(rbac.User)
 	target, node := e.target(t, userOf(owner))
-	record := e.insert(t, row{target: target, category: "request", to: "purged"})
+	record := e.insert(t, row{target: target, category: "desired_state", to: "purged"})
 	withGlobal := principalCtx(rbac.User)
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
@@ -603,7 +603,7 @@ func TestSearchUsesTheIndexesOfThePartitions(t *testing.T) {
 	}{
 		{"admin first page", history.SearchInput{Limit: new(10)}, nil},
 		{"admin later page", history.SearchInput{After: &cursor, Limit: new(10)}, nil},
-		{"admin filtered by the category", history.SearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryLifecycle)}}}, nil},
+		{"admin filtered by the category", history.SearchInput{Filter: history.Filter{Category: &query.EnumFilter[history.Category]{Equals: new(history.CategoryState)}}}, nil},
 		{"target first page", history.SearchInput{Limit: new(10)}, &target},
 		{"target later page", history.SearchInput{After: &cursor, Limit: new(10)}, &target},
 	}

@@ -163,7 +163,7 @@ func str(s string) *string { return &s }
 func (e *env) insert(t *testing.T, r row) uuid.UUID {
 	t.Helper()
 	if r.category == "" {
-		r.category = "lifecycle"
+		r.category = "state"
 	}
 	if r.to == "" {
 		r.to = "deleted"

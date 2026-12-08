@@ -71,11 +71,11 @@ type request struct {
 func requests() []request {
 	return []request{
 		{"soft delete", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.SoftDelete },
-			lifeReady, lifeDeleted, "lifecycle", "soft-delete"},
+			lifeReady, lifeDeleted, "state", "soft-delete"},
 		{"restore", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.Restore },
-			lifeDeleted, lifeReady, "lifecycle", "restore"},
+			lifeDeleted, lifeReady, "state", "restore"},
 		{"purge", func(e *env) func(context.Context, entity.DomainID) (domain.Domain, error) { return e.store.Purge },
-			lifeDeleted, lifePurged, "request", "purge"},
+			lifeDeleted, lifePurged, "desired_state", "purge"},
 	}
 }
 
@@ -126,7 +126,7 @@ func TestRequestChangesTheLifetimeOnly(t *testing.T) {
 				wantTo = "purged"
 			}
 			if h.targetType != "domain" || h.category != r.category || h.to != wantTo ||
-				(r.category == "request") != (h.from == nil) || (h.from != nil && *h.from != wantFrom) ||
+				(r.category == "desired_state") != (h.from == nil) || (h.from != nil && *h.from != wantFrom) ||
 				h.actorType == nil || *h.actorType != "user" || h.result != "success" || h.attempts != 1 {
 				t.Errorf("history row = %+v, want %s %s -> %s by a user", h, r.category, r.from, wantTo)
 			}
@@ -301,10 +301,10 @@ func TestLifetimeHistory(t *testing.T) {
 		from     string // empty for no value
 		to       string
 	}{
-		{"lifecycle", "ready", "deleted"},
-		{"lifecycle", "deleted", "ready"},
-		{"lifecycle", "ready", "deleted"},
-		{"request", "", "purged"},
+		{"state", "ready", "deleted"},
+		{"state", "deleted", "ready"},
+		{"state", "ready", "deleted"},
+		{"desired_state", "", "purged"},
 	}
 	hist := e.history(t, d.ID)
 	if len(hist) != len(want) {

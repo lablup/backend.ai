@@ -143,11 +143,11 @@ type TransitionHistory struct {
 	TargetType string `json:"targetType"`
 	// UUID of the target. The target has no foreign key: the record stays when the target is purged.
 	TargetID uuid.UUID `json:"targetId"`
-	// What the change is about: `REQUEST` (the requested state), `LIFECYCLE` (the state) or `HEALTH`.
+	// Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request) or `STATE` (its `state`).
 	Category TransitionHistoryCategory `json:"category"`
-	// State before the change. `null` for the first state of the target.
+	// Value of the field before the change. `null` for the first value of the target.
 	FromState *string `json:"fromState,omitempty"`
-	// State after the change.
+	// Value of the field after the change.
 	ToState string `json:"toState"`
 	// Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
 	Actor TransitionHistoryActor `json:"actor"`
@@ -379,24 +379,22 @@ func (e TransitionHistoryActorType) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. What a record is about: `REQUEST` (a change of the requested state), `LIFECYCLE` (a change of the state) or `HEALTH`.
+// Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request) or `STATE` (a change of its `state`). `fromState` and `toState` hold values of that field.
 type TransitionHistoryCategory string
 
 const (
-	TransitionHistoryCategoryRequest   TransitionHistoryCategory = "REQUEST"
-	TransitionHistoryCategoryLifecycle TransitionHistoryCategory = "LIFECYCLE"
-	TransitionHistoryCategoryHealth    TransitionHistoryCategory = "HEALTH"
+	TransitionHistoryCategoryDesiredState TransitionHistoryCategory = "DESIRED_STATE"
+	TransitionHistoryCategoryState        TransitionHistoryCategory = "STATE"
 )
 
 var AllTransitionHistoryCategory = []TransitionHistoryCategory{
-	TransitionHistoryCategoryRequest,
-	TransitionHistoryCategoryLifecycle,
-	TransitionHistoryCategoryHealth,
+	TransitionHistoryCategoryDesiredState,
+	TransitionHistoryCategoryState,
 }
 
 func (e TransitionHistoryCategory) IsValid() bool {
 	switch e {
-	case TransitionHistoryCategoryRequest, TransitionHistoryCategoryLifecycle, TransitionHistoryCategoryHealth:
+	case TransitionHistoryCategoryDesiredState, TransitionHistoryCategoryState:
 		return true
 	}
 	return false
