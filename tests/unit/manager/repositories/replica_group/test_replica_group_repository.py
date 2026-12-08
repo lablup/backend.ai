@@ -50,8 +50,10 @@ from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.repositories.base.updater import Updater
 from ai.backend.manager.repositories.deployment.updaters import (
     ReplicaGroupDeployUpdaterSpec,
-    ReplicaGroupLifecycleUpdaterSpec,
     ReplicaGroupScalingUpdaterSpec,
+)
+from ai.backend.manager.repositories.deployment.updaters.replica_group import (
+    ReplicaGroupLifecycleUpdaterSpec,
 )
 from ai.backend.manager.repositories.replica_group import ReplicaGroupRepository
 from ai.backend.manager.repositories.replica_group.types import (
