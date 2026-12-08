@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -83,6 +84,8 @@ from ai.backend.manager.models.virtual_entity.entity_membership_field import (
 )
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
+from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.replica_group.provider import ReplicaGroupOpsProvider
 from ai.backend.manager.repositories.replica_group.repository import ReplicaGroupRepository
 from ai.backend.manager.repositories.replica_group.types import (
@@ -93,6 +96,7 @@ from ai.backend.manager.repositories.replica_group.types import (
     ReplicaGroupScalingReconcileApply,
 )
 from ai.backend.manager.types import OptionalState
+from ai.backend.manager.views.replica_group import ReplicaGroupAutoscaleReconcileView
 from ai.backend.testutils.db import with_tables
 
 
@@ -1107,154 +1111,168 @@ class TestApplyLifecycleReconcileSessionGroupBoundary:
         assert await self._deleted_at(db_with_cleanup, session_group_id) is None
 
 
+def _autoscale_apply(
+    endpoint_id: DeploymentID,
+    group_ids: list[ReplicaGroupID],
+    expected_lifecycle: ReplicaGroupLifecycle,
+) -> ReplicaGroupLifecycleReconcileApply:
+    """An autoscale write per group, decided while each group had ``expected_lifecycle``."""
+    return ReplicaGroupLifecycleReconcileApply(
+        transitions=[
+            ReplicaGroupReconcileTransition(
+                deployment_id=endpoint_id,
+                history_creator=ReplicaGroupHistoryCreator(
+                    replica_group_id=group_id,
+                    category=ReplicaGroupHandlerCategory.LIFECYCLE,
+                    phase="autoscale",
+                    result=SchedulingResult.SUCCESS,
+                    message="",
+                    from_status=expected_lifecycle.value,
+                ),
+                status_updater=ReplicaGroupLifecycleUpdater(
+                    replica_group_id=group_id,
+                    desired_current_replica_count=OptionalState.update(5),
+                    expected_lifecycle=expected_lifecycle,
+                ),
+            )
+            for group_id in group_ids
+        ],
+        terminal_group_ids=[],
+    )
+
+
+async def _add_group(
+    db: ExtendedAsyncSAEngine,
+    endpoint_id: DeploymentID,
+    lifecycle: ReplicaGroupLifecycle,
+) -> ReplicaGroupID:
+    group_id = ReplicaGroupID(uuid.uuid4())
+    async with db.begin_session() as db_sess:
+        db_sess.add(
+            ReplicaGroupRow(
+                id=group_id,
+                deployment_id=endpoint_id,
+                session_group_id=await _create_session_group(db_sess, endpoint_id),
+                desired_current_replica_count=2,
+                desired_target_replica_count=0,
+                lifecycle=lifecycle,
+                scaling_status=ReplicaGroupScalingStatus.STABLE,
+                rollout=ReplicaGroupRolloutSpec(
+                    max_surge=IntOrPercent(count=1),
+                    max_unavailable=IntOrPercent(count=0),
+                ),
+            )
+        )
+        await db_sess.commit()
+    return group_id
+
+
+async def _view(
+    repository: ReplicaGroupRepository, group_id: ReplicaGroupID
+) -> ReplicaGroupAutoscaleReconcileView:
+    fetch = await repository.fetch_autoscale_reconcile_views(
+        [], ReplicaGroupHandlerCategory.LIFECYCLE
+    )
+    return next(view for view in fetch.views if view.group_id == group_id)
+
+
 class TestAutoscaleRaceWithDestroy:
     """A destroy that lands between the autoscale fetch and apply must stand."""
 
-    async def _add_group(
-        self,
-        db: ExtendedAsyncSAEngine,
-        endpoint_id: DeploymentID,
+    @pytest.fixture
+    def deployment_repository(self, db_with_cleanup: ExtendedAsyncSAEngine) -> DeploymentRepository:
+        return DeploymentRepository(
+            db=db_with_cleanup,
+            reconcile_ops_provider=ReconcileOpsProvider(db_with_cleanup),
+            storage_manager=MagicMock(),
+            valkey_stat=MagicMock(),
+            valkey_live=MagicMock(),
+            valkey_schedule=MagicMock(),
+            permission_check=MagicMock(),
+        )
+
+    @pytest.fixture
+    async def stable_group_id(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, test_endpoint_id: DeploymentID
     ) -> ReplicaGroupID:
-        group_id = ReplicaGroupID(uuid.uuid4())
-        async with db.begin_session() as db_sess:
-            db_sess.add(
-                ReplicaGroupRow(
-                    id=group_id,
-                    deployment_id=endpoint_id,
-                    session_group_id=await _create_session_group(db_sess, endpoint_id),
-                    desired_current_replica_count=2,
-                    desired_target_replica_count=0,
-                    lifecycle=ReplicaGroupLifecycle.STABLE,
-                    scaling_status=ReplicaGroupScalingStatus.STABLE,
-                    rollout=ReplicaGroupRolloutSpec(
-                        max_surge=IntOrPercent(count=1),
-                        max_unavailable=IntOrPercent(count=0),
-                    ),
-                )
-            )
-            await db_sess.commit()
-        return group_id
+        return await _add_group(db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.STABLE)
 
-    async def _retire(self, db: ExtendedAsyncSAEngine, group_id: ReplicaGroupID) -> None:
-        """What ``retire_replica_groups_on_destroy`` writes to a group."""
-        async with db.begin_session() as db_sess:
-            await db_sess.execute(
-                sa.update(ReplicaGroupRow)
-                .where(ReplicaGroupRow.id == group_id)
-                .values(
-                    lifecycle=ReplicaGroupLifecycle.DRAINING,
-                    desired_current_replica_count=0,
-                    desired_target_replica_count=0,
-                )
-            )
-            await db_sess.commit()
+    @pytest.fixture
+    async def drained_group_id(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, test_endpoint_id: DeploymentID
+    ) -> ReplicaGroupID:
+        """A group the destroy leaves alone."""
+        return await _add_group(db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.DRAINED)
 
-    def _transition(
-        self, endpoint_id: DeploymentID, group_id: ReplicaGroupID
-    ) -> ReplicaGroupReconcileTransition:
-        return ReplicaGroupReconcileTransition(
-            deployment_id=endpoint_id,
-            history_creator=ReplicaGroupHistoryCreator(
-                replica_group_id=group_id,
-                category=ReplicaGroupHandlerCategory.LIFECYCLE,
-                phase="autoscale",
-                result=SchedulingResult.SUCCESS,
-                message="",
-                from_status=ReplicaGroupLifecycle.STABLE.value,
-            ),
-            status_updater=ReplicaGroupLifecycleUpdater(
-                replica_group_id=group_id,
-                desired_current_replica_count=OptionalState.update(5),
-                scaling_status=OptionalState.update(ReplicaGroupScalingStatus.SCALING),
-                expected_lifecycle=ReplicaGroupLifecycle.STABLE,
-            ),
-        )
-
-    async def _state(
-        self, db: ExtendedAsyncSAEngine, group_id: ReplicaGroupID
-    ) -> tuple[ReplicaGroupLifecycle, int, int]:
-        """The group's lifecycle, desired current count and number of history rows."""
-        async with db.begin_readonly_session() as db_sess:
-            row = (
-                await db_sess.execute(
-                    sa.select(
-                        ReplicaGroupRow.lifecycle, ReplicaGroupRow.desired_current_replica_count
-                    ).where(ReplicaGroupRow.id == group_id)
-                )
-            ).one()
-            histories = await db_sess.scalar(
-                sa.select(sa.func.count())
-                .select_from(ReplicaGroupHistoryRow)
-                .where(ReplicaGroupHistoryRow.replica_group_id == group_id)
-            )
-            return row[0], row[1], histories or 0
-
-    async def test_destroy_between_fetch_and_apply_stands(
+    @pytest.fixture(params=[EndpointLifecycle.DESTROYING, EndpointLifecycle.DESTROYED])
+    async def destroyed_deployment_group_id(
         self,
+        request: pytest.FixtureRequest,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        replica_group_repository: ReplicaGroupRepository,
         test_endpoint_id: DeploymentID,
-    ) -> None:
-        group_id = await self._add_group(db_with_cleanup, test_endpoint_id)
-        fetch = await replica_group_repository.fetch_autoscale_reconcile_views(
-            [], ReplicaGroupHandlerCategory.LIFECYCLE
-        )
-        assert [v.group_id for v in fetch.views] == [group_id]
-
-        await self._retire(db_with_cleanup, group_id)
-        await replica_group_repository.apply_lifecycle_reconcile(
-            ReplicaGroupLifecycleReconcileApply(
-                transitions=[self._transition(test_endpoint_id, group_id)],
-                terminal_group_ids=[],
-            )
-        )
-
-        assert await self._state(db_with_cleanup, group_id) == (
-            ReplicaGroupLifecycle.DRAINING,
-            0,
-            0,
-        )
-
-    async def test_guard_failure_does_not_block_the_rest_of_the_batch(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        replica_group_repository: ReplicaGroupRepository,
-        test_endpoint_id: DeploymentID,
-    ) -> None:
-        raced = await self._add_group(db_with_cleanup, test_endpoint_id)
-        healthy = await self._add_group(db_with_cleanup, test_endpoint_id)
-        await self._retire(db_with_cleanup, raced)
-
-        await replica_group_repository.apply_lifecycle_reconcile(
-            ReplicaGroupLifecycleReconcileApply(
-                transitions=[
-                    self._transition(test_endpoint_id, raced),
-                    self._transition(test_endpoint_id, healthy),
-                ],
-                terminal_group_ids=[],
-            )
-        )
-
-        assert await self._state(db_with_cleanup, raced) == (ReplicaGroupLifecycle.DRAINING, 0, 0)
-        assert await self._state(db_with_cleanup, healthy) == (ReplicaGroupLifecycle.STABLE, 5, 1)
-
-    @pytest.mark.parametrize("stage", [EndpointLifecycle.DESTROYING, EndpointLifecycle.DESTROYED])
-    async def test_autoscale_fetch_skips_groups_of_a_destroyed_deployment(
-        self,
-        stage: EndpointLifecycle,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        replica_group_repository: ReplicaGroupRepository,
-        test_endpoint_id: DeploymentID,
-    ) -> None:
-        await self._add_group(db_with_cleanup, test_endpoint_id)
+        stable_group_id: ReplicaGroupID,
+    ) -> ReplicaGroupID:
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
                 sa.update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
-                .values(lifecycle_stage=stage)
+                .values(lifecycle_stage=request.param)
             )
             await db_sess.commit()
+        return stable_group_id
 
+    async def test_destroy_between_fetch_and_apply_stands(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        deployment_repository: DeploymentRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+    ) -> None:
+        await _view(replica_group_repository, stable_group_id)
+
+        await deployment_repository.retire_replica_groups_on_destroy({test_endpoint_id})
+        await replica_group_repository.apply_lifecycle_reconcile(
+            _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        )
+
+        view = await _view(replica_group_repository, stable_group_id)
+        assert view.lifecycle is ReplicaGroupLifecycle.DRAINING
+        assert view.desired_current_replica_count == 0
+        assert view.last_history is None
+
+    async def test_guard_failure_does_not_block_the_rest_of_the_batch(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        deployment_repository: DeploymentRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        await deployment_repository.retire_replica_groups_on_destroy({test_endpoint_id})
+        raced = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        unraced = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED
+        )
+
+        await replica_group_repository.apply_lifecycle_reconcile(
+            ReplicaGroupLifecycleReconcileApply(
+                transitions=[*raced.transitions, *unraced.transitions],
+                terminal_group_ids=[],
+            )
+        )
+
+        raced_view = await _view(replica_group_repository, stable_group_id)
+        unraced_view = await _view(replica_group_repository, drained_group_id)
+        assert raced_view.desired_current_replica_count == 0
+        assert raced_view.last_history is None
+        assert unraced_view.desired_current_replica_count == 5
+        assert unraced_view.last_history is not None
+
+    async def test_autoscale_fetch_skips_groups_of_a_destroyed_deployment(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        destroyed_deployment_group_id: ReplicaGroupID,
+    ) -> None:
         fetch = await replica_group_repository.fetch_autoscale_reconcile_views(
             [], ReplicaGroupHandlerCategory.LIFECYCLE
         )
