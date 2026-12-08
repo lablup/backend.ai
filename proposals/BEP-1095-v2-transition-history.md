@@ -37,7 +37,7 @@ A request the worker handles is the `desired_state` column and the current state
 
 | Entity, field | `desired_state` | `state` |
 |---|---|---|
-| domain, project, user, image | `purged`. NULL with no request to handle | `ready`, `deleted`, `purging`, `purged` (recorded only in history, in the transaction that deletes the row; the row never holds it) |
+| domain, project, user, image, container registry | `purged`. NULL with no request to handle | `ready`, `deleted`, `purging`, `purged` (recorded only in history, in the transaction that deletes the row; the row never holds it). A container registry has no soft delete, so no `deleted` |
 | vfolder | `purged`. NULL with no request to handle | `creating`, `ready`, `failed`, `deleted`, `purging`, `purged` (same as above) |
 | session | `running`, `stopped`, `terminated` | `pending`, `reserved`, `preparing`, `creating`, `running`, `stopping`, `stopped`, `terminating`, `terminated`, `cancelled` |
 | kernel | None. Follows the session | `pending`, `preparing`, `prepared`, `creating`, `running`, `terminating`, `terminated`, `cancelled` |

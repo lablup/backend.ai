@@ -590,7 +590,7 @@ input EntityFilter {
   NOT: [EntityFilter!] = null
 }
 
-union EntityNode = UserV2 | ProjectV2 | Domain | VirtualFolderNode | ImageV2 | ComputeSessionNode | SessionV2 | Artifact | ArtifactRegistry | NotificationChannel | NotificationRule | ModelDeployment | ResourceGroup | ContainerRegistryV2 | ArtifactRevision | Role | AgentV2 | AppConfigAllowList | AppConfigDefinition | AppConfigFragment | IdleChecker | ObjectStorage | RuntimeVariant | RuntimeVariantPreset | StorageNamespace | VFolder | VFSStorage
+union EntityNode = UserV2 | ProjectV2 | Domain | VirtualFolderNode | Image | ComputeSessionNode | SessionV2 | Artifact | ArtifactRegistry | NotificationChannel | NotificationRule | ModelDeployment | ResourceGroup | ContainerRegistry | ArtifactRevision | Role | AgentV2 | AppConfigAllowList | AppConfigDefinition | AppConfigFragment | IdleChecker | ObjectStorage | RuntimeVariant | RuntimeVariantPreset | StorageNamespace | VFolder | VFSStorage
 
 """
 Added in 26.4.2. Valid entity-operation combination for RBAC actions.
@@ -2090,7 +2090,7 @@ enum UsageBucketOrderField {
 
 scalar _Any
 
-union _Entity = AgentNode | ComputeSessionNode | ContainerRegistryNode | Domain | GroupNode | ImageNode | ModelCard | NetworkNode | ProjectV2 | ScalingGroupNode | UserNode | UserV2 | VirtualFolderNode
+union _Entity = AgentNode | ComputeSessionNode | ContainerRegistry | Domain | GroupNode | Image | ModelCard | NetworkNode | ProjectV2 | ScalingGroupNode | UserNode | UserV2 | VirtualFolderNode
 
 type _Service {
   sdl: String!

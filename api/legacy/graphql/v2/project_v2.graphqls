@@ -364,7 +364,7 @@ type ProjectV2 implements Node @key(fields: "id") {
   """
   Added in 26.10.0. Container registries this project is allowed to use.
   """
-  containerRegistries(filter: ContainerRegistryV2Filter = null, orderBy: [ContainerRegistryV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ContainerRegistryV2Connection
+  containerRegistries(filter: ContainerRegistryFilter = null, orderBy: [ContainerRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryPage
 }
 
 """

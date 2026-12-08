@@ -353,3 +353,23 @@ components:
 		t.Fatalf("pair rule: %v", err)
 	}
 }
+
+func TestGQLShapesLeaveOutAReferenceToAnEntity(t *testing.T) {
+	got := gqlShapesOf(t, `
+interface Node { id: ID! }
+type Registry implements Node { id: ID! name: String! }
+type Image implements Node {
+  id: ID!
+  registry: Registry
+  registries: [Registry!]!
+  label: String
+}
+`)
+	var names []string
+	for _, f := range got["Image"].Fields {
+		names = append(names, f.Name)
+	}
+	if want := "id registries label"; strings.Join(names, " ") != want {
+		t.Errorf("fields = %v, want %s", names, want)
+	}
+}

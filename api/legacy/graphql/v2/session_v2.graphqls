@@ -148,7 +148,7 @@ type DefaultSessionKernelExecutionSpecInfo {
   """
   Added in 26.10.0. The container image of this execution spec.
   """
-  imageV2: ImageV2
+  imageV2: Image
   """
   Container image identifier, or `null` if not resolved.
   """
@@ -895,7 +895,7 @@ type SessionV2 implements Node {
   """
   Added in 26.4.3. The images used by this session. Multiple images are possible in multi-kernel (cluster) sessions.
   """
-  images: ImageV2Connection
+  images(limit: Int = null, offset: Int = null): ImagePage
   """
   Added in 26.3.0. The kernels belonging to this session.
   """

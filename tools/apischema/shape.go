@@ -77,6 +77,12 @@ func gqlTypeName(t *ast.Type) string {
 // gqlShapes reads the object, input and enum types of a document.
 func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 	out := map[string]*shapeType{}
+	nodes := map[string]bool{}
+	for _, d := range doc.Definitions {
+		if d.Kind == ast.Object && slices.Contains(d.Interfaces, "Node") {
+			nodes[d.Name] = true
+		}
+	}
 	for _, d := range doc.Definitions {
 		t := &shapeType{}
 		switch d.Kind {
@@ -96,6 +102,11 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 		for _, f := range d.Fields {
 			if d.Kind == ast.Object && len(f.Arguments) > 0 {
 				// A field of an object that takes arguments is a list under a parent, which a
+				// REST entity does not carry.
+				continue
+			}
+			if d.Kind == ast.Object && f.Type.Elem == nil && nodes[f.Type.NamedType] {
+				// A field that refers to another entity is read through that entity, which a
 				// REST entity does not carry.
 				continue
 			}
