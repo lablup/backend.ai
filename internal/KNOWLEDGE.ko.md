@@ -1,0 +1,52 @@
+# v2 엔티티 이관에서 확정한 선례
+
+domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 표의 결정을 다시 정하지 않고 따른다. 한 행은 결정 하나와 그것이 고정된 위치다.
+
+## 소유와 권한은 main 의 구조를 그대로 둔다
+
+| 결정 | 고정된 위치 |
+|---|---|
+| 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
+| main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.ko.md` |
+| monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/postgres/rbac/gate.go`(`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
+| 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/postgres/ops/write.go`(`Recorder`), `internal/store/postgres/service/AGENTS.md` |
+
+## relation 동작은 이름과 권한을 정해 두었다
+
+| 결정 | 고정된 위치 |
+|---|---|
+| 동작 이름은 link, unlink, enable, disable 이고 bulk 는 `partialBulk` 접두사를 붙인다. assign, revoke 같은 업무 동사는 쓰지 않는다 | `proposals/BEP-1086/scoped-writes.ko.md` |
+| 권한은 양 끝 모두에 요구한다. link 는 CREATE, unlink 는 SOFT_DELETE, enable 과 disable 은 SOFT_DELETE(relation 의 restore 와 soft delete)다 | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.ko.md` |
+| relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
+| 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/postgres/service/domain/relations.go` |
+| relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
+| 기본 registry 는 main 처럼 project 와 registry relation(`association_container_registries_groups`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 옮길 때 구현한다 | `migrations/0001_initial_schema.sql`(`uq_project_default_registry`) |
+| domain 과 registry relation 은 id column 둘뿐이다. enable, disable, update 를 두지 않는다 | `migrations/0001_initial_schema.sql`(`domain_container_registry_relations`) |
+
+## history 는 세 계층이고 actor 는 interface 다
+
+| 결정 | 고정된 위치 |
+|---|---|
+| history 의 `category` 는 `desired_state`, `state`, `observed_state` 세 계층이다. health 는 관측값이다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
+| purge 완료는 `state` 의 `purging` → `purged` 로 기록한다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
+| actor 는 GraphQL interface(user, worker)이고 REST 는 oneOf 다 | `proposals/BEP-1095-v2-transition-history.ko.md` |
+
+## DataLoader 와 GraphQL 선택 읽기
+
+| 결정 | 고정된 위치 |
+|---|---|
+| Node 타입마다 id 로더 하나를 둔다. 단건 참조 필드는 대상 타입의 로더를 재사용하고, 부모 아래 목록 필드는 부모 id 와 인자를 key 로 하는 로더를 쓴다. 최상위 검색에는 로더를 두지 않는다. `node`, `nodes` 는 요청 단위 로더를 쓴다 | `proposals/BEP-1086/operations.ko.md`, `internal/api/graphql/resolver/node.go` |
+| `totalCount` 를 고른 경우만 세고, 행 필드를 고른 경우만 행을 읽는다. `pageInfo` 만 고르면 정렬 column 만 limit+1 행 읽는다 | `proposals/BEP-1086/operations.ko.md` |
+
+## domain 이관에서 정한 범위와 field 대응
+
+| 결정 | 고정된 위치 |
+|---|---|
+| domain 은 cursor search 를 제공하지 않고 offset search 만 쓴다. row 가 적기 때문이다 | `proposals/BEP-1086/operations.ko.md` |
+| name 으로 한 건 읽는 lookup 동작은 두지 않는다. 읽기는 search 로 하고 UI 는 id 로 읽도록 변경한다 | `proposals/BEP-1086/operations.ko.md` |
+| domain 은 scope 가 소유하지 않으므로 scoped bulk 쓰기를 두지 않는다 | `proposals/BEP-1086/scoped-writes.ko.md` |
+| main 의 `allowed_docker_registries` 는 domain 과 registry relation 테이블로 옮긴다 | `migrations/0001_initial_schema.sql` |
+| main 의 `dotfiles` 는 `auto_generated_files` 로 옮긴다 | `migrations/0001_initial_schema.sql` |
+| main 의 `is_active` 와 `status` 는 `state` 와 `deleted_at` 으로 옮긴다 | `proposals/BEP-1086-v2-api.ko.md` |
+| `total_resource_slots` 와 `allowed_vfolder_hosts` 는 나중에 resource policy 로 옮긴다. DB 에는 두고 API 로 노출하지 않는다 | `migrations/0001_initial_schema.sql`(`domains`) |
+| `0003` migration 의 주석이 적은 `allowed_docker_registries`, `dotfiles` 제거 이유는 틀렸다. migration 은 수정하지 않고 이 행이 기록이다 | `migrations/0003_domain_drop_legacy_columns.sql` |

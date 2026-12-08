@@ -33,10 +33,10 @@ depends-on: [operations.ko.md]
 | single entity | 엔티티 id 의 권한 |
 | bulk | 엔티티마다. partial 은 거부한 항목을 결과에 담음 |
 | scope | search 와 create. 지명한 scope 마다, 하나라도 거부면 요청 전체 거부 |
-| relation | 양 끝 scope 모두 |
-| global | `global` singleton 의 권한 비트. MONITOR 는 읽기만 superadmin 과 같음 |
-| lookup | 없는 키와 거부가 같은 응답 |
+| relation | 양 끝 scope 모두. link 는 CREATE, unlink, enable, disable 은 SOFT_DELETE, 값 변경은 UPDATE |
+| global | `global` singleton 의 권한 비트 |
 | public | 인증한 모든 사용자. 읽기에만 사용 |
+| superadmin, MONITOR | superadmin 은 모든 모양을 통과. MONITOR 는 READ 동작에서만 superadmin 과 같음 |
 
 ### 로그인 방식을 붙이는 위치
 

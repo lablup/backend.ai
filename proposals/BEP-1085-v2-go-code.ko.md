@@ -18,6 +18,7 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 | 선언에서 코드 생성 | `go:generate` 대상이 없음(`internal/`) | 스키마 원본(`api/`)에서 gqlgen, oapi-codegen 이 `gen/` 패키지를 생성하고 GQL 과 REST 가 동작 | BAI-1703(테스트 틀과 같은 이슈) |
 | DB 접근과 설정 | 동적 쿼리 틀, sqlc 생성 코드, 설정 조립이 없음(`internal/example`) | api 는 동적 쿼리 틀로, worker 는 sqlc 정적 SQL 로 store 가 동작하고 Options → Complete → New 로 서버를 조립 | BAI-1701, BAI-1702 |
 | 테스트 종류와 기준 | 계층별 helper 와 fake 가 없음(`internal/dbtest`) | 계층별 helper 와 `runtime/fake` 로 테스트가 실행됨 | BAI-1703(API 코드 생성과 같은 이슈) |
+| 엔티티 이관 기준 | 기준이 없음(`internal/store/postgres/service/` 에 domain store 만 있음) | 엔티티 이관 PR 이 설계 절의 이관 기준 표를 따르고 표에 없는 동작은 기반 작업으로 먼저 추가됨 | BAI-1686 |
 
 ## 목표가 아닌 것
 
@@ -64,6 +65,34 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 
 기각한 대안: main 에서 조립. `package main` 은 import 할 수 없어 integration 테스트가 같은 조립을 재사용하지 못합니다.
 
+### 엔티티 이관 기준
+
+![엔티티 하나의 이관 순서](BEP-1085/entity-port.ko.svg)
+
+main 의 엔티티 하나를 v2 로 옮기는 PR 은 domain 파일럿(BAI-1703)이 만든 store 구조를 그대로 씁니다. 구조에 없는 동작 모양, 판정, graph 동작이 필요한 엔티티는 그 PR 에서 만들지 않고, 그 기능을 먼저 기반 작업으로 추가한 뒤 이관합니다. 배열과 JSONB 에 든 엔티티 연결과 resource policy 로 옮길 값은 엔티티 이관과 따로 옮깁니다.
+
+| 동작 항목 | 기준 | 맞지 않는 경우 |
+|---|---|---|
+| ops spec | row 분류(엔티티, field, nested field, dangling field, relation)대로 `ops` spec 을 고름 | main 에 v2 spec 이 없는 table 은 삭제 주체로 분류하고 PR 에 근거를 적음 |
+| 동작 모양 | 동작 하나가 `operate` 함수 하나. store 메서드는 `Gate`, 감사를 직접 호출하지 않음 | `operate` 에 없는 모양은 기반 작업으로 먼저 추가 |
+| 권한 판정 | `rbacstore.Gate` 의 모양별 판정. main validator 와 같은 결과 | main 과 다른 판정은 기반 작업으로 `Gate` 에 먼저 추가 |
+| 감사 기록 | `operate` 가 쓰기마다 기록. `ActionName` 은 main 과 같은 값 | main 에 action 이 없는 동작은 `<action>_<entity>` 규칙으로 정함 |
+| 읽기 위치 | 기본 `ReadPrimary`. BEP-1094 가 standby 로 정한 읽기만 `ReadStandby` | BEP-1094 에 없는 읽기는 primary |
+| 쓰기 위치 | `operate` 가 커밋 후 기록. 권한 graph 는 `graph.Writer` 함수로만 변경 | 없음 |
+| 조회 키 | id 만 받음. 이름은 search 의 name filter 로 찾음 | 없음 |
+
+| 데이터 항목 | 기준 | 맞지 않는 경우 |
+|---|---|---|
+| 상태 | 되돌릴 수 있는 자원은 `state` 와 purge 요청 `desired_state`, 실행 엔티티는 BEP-1095 의 엔티티별 값 | BEP-1095 표에 없는 엔티티는 BEP-1095 에 값을 먼저 정함 |
+| 삭제 | soft delete, restore 는 api 가 `state` 를 변경하고 purge 는 요청만 기록. 정리는 worker | main 에 soft delete 가 없는 엔티티는 purge 요청만 둠 |
+| history | 상태 변경만 `transition_history` 에 쓰고 history 검색으로 읽음. 엔티티별 history 읽기는 없음 | 엔티티별 history table 은 BEP-1095 의 복사 대상 |
+| 엔티티 연결 | FK column 이나 relation table(`migrations/AGENTS.md`). relation 동작은 link, unlink, enable, disable 이고 두 끝 모두에 권한을 물음 | 배열, JSONB 의 id 와 이름은 이관 전에 relation table 로 옮김 |
+| 자원 값 | 엔티티는 자기 성격의 값만 가짐 | 자원 값 column 은 table 에 남기고 resource policy 이관이 옮김 |
+| API 스키마 | 엔티티의 스키마 PR 이 `api/legacy/` 의 그 엔티티 파일을 지움 | 없음 |
+| PR 단위 | 기반 기능 하나, 엔티티 하나가 PR 하나 | 엔티티 하나가 큰 경우 동작 모양별로 나눔 |
+
+기각한 대안: 엔티티 PR 이 필요한 동작 모양을 함께 추가. 같은 모양이 엔티티마다 다르게 만들어집니다.
+
 ## 영향
 
 - `v2` 기여자: 계층 규칙을 위반한 import 는 lint 로 거부됩니다.
@@ -81,6 +110,7 @@ v2 Go 코드가 계층, 코드 생성, DB 접근, 테스트 기준을 따라 동
 3. DB 접근: api 동적 쿼리 틀과 worker sqlc 정적 SQL 로 store 가 동작(BAI-1702)
 4. 스키마 분리 도구(BAI-1829): 스냅숏을 한 번 나눠 `api/legacy/` 에 두고 합친 스키마를 검증
 5. 파일럿 엔티티: GQL 과 REST 가 동작하고 테스트 4종을 통과하며 영향 절의 "파일럿에서 확인" 여섯 항목을 마침(BAI-1703)
+6. 엔티티 이관: 기반 작업을 먼저 추가하고 엔티티마다 PR 하나로 이관 기준 표를 따라 옮김
 
 ## 참고
 

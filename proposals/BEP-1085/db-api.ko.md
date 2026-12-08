@@ -15,10 +15,15 @@ depends-on: [layers.ko.md]
 
 store 가 트랜잭션을 맡고, 쿼리는 api 의 동적 읽기와 정해진 쿼리 두 방식으로 작성합니다. store 패키지는 쓰는 계층 이름으로 나누고 상태 모델과 삭제 수명은 BEP-1084 를 따릅니다.
 
-| 쿼리 | 작성 방식 |
+| 항목 | 규칙 |
 |---|---|
 | api 의 읽기(동적: filter, 정렬, page, 선택 필드) | 동적 쿼리 틀 `internal/store/postgres/search/` 를 반드시 거침. 틀이 scope 누락과 page 상한 없는 조회를 막음 |
 | 정해진 쿼리(api 의 의도 기록, worker 의 claim `FOR UPDATE SKIP LOCKED`, `term` 조건부 전이, batch 삭제) | store 마다 `queries.sql` 의 정적 SQL 에서 sqlc 로 같은 디렉터리의 `internal/sqlgen/` 에 생성. `sqlc.yaml` 에 store 마다 항목 하나 |
+| store 메서드 | 연산 하나. `service/operate` 의 shape 함수 하나를 호출하고 타입이 있는 연산, id, 본문을 전달하며 `Gate` 와 감사 기록기를 직접 호출하지 않음 |
+| 쓰기 연산 | primary 풀의 트랜잭션에서 `Gate` 가 판정하고 본문을 savepoint 안에서 실행. 성공, 거부, 실패의 감사 기록을 같은 트랜잭션에 쓰고 커밋 후 쓰기 위치(사용자, 권한)를 기록 |
+| 읽기 연산 | 연산이 선언한 `ReadTarget`(BEP-1094)과 요청의 쓰기 위치로 풀을 고르고 `REPEATABLE READ READ ONLY` 트랜잭션에서 판정과 읽기를 함. 감사 기록과 쓰기 위치 기록은 없음 |
+| 본문의 쓰기 | `internal/store/postgres/ops` 의 spec 으로 선언. 생성은 `EntityWithRolesCreator`, 수정은 `Updater`, purge 요청은 `PurgeRequester`, 삭제는 `Purger`. 조건이 틀린 경우의 오류는 spec 의 `Guard` 가 정함 |
+| 이력과 조립 | 삭제 수명의 `state` 와 `desired_state` 가 바뀐 경우만 `transition_history` 에 씀(BEP-1095). `internal/manager/app` 이 연결 풀, `Gate`, 감사 기록기, 그래프 writer, 이력 writer, 쓰기 위치 기록기를 한 번 만들어 `Deps` 로 전달 |
 
 | store 패키지 | 쓰는 계층 | 사용 |
 |---|---|---|

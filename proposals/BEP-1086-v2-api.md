@@ -47,7 +47,7 @@ The v2 Go API runs with standard operations, an error format, scope, events and 
 |---|---|
 | [Standard operations](./BEP-1086/operations.md) | create, get, search, update, soft delete, restore, purge, requested fields, nested filters |
 | [bulk](./BEP-1086/bulk.md) | Request, gate and response of partial bulk update, soft delete, restore, purge, bulk get, bulk create and full replace |
-| [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations and bulk link, unlink |
+| [Scoped writes and relations](./BEP-1086/scoped-writes.md) | bulk writes with a scope, relation operations (link, unlink, enable, disable, bulk included) |
 | [aggregate](./BEP-1086/aggregate.md) | Input, response and calculation of admin and scoped aggregate |
 | [State change reads](./BEP-1086/events.md) | Period and read location of state polling, rejected alternatives |
 | [Auth frame](./BEP-1086/auth.md) | Credentials, permission decision, where login methods attach, file token signing |
@@ -134,7 +134,7 @@ A search by a non-admin requires scope, and scope comes from a per-entity input 
 
 1. Common layer and error format: gate, audit record, guard, error codes and page work on one entity (issue TBD)
 2. Standard operations and bulk: one entity's schema PR passes the relay compile (issue TBD)
-3. Scoped writes and relation operations: scoped writes, link, unlink, bulk link and bulk unlink work (issue TBD)
+3. Scoped writes and relation operations: scoped writes, link, unlink, enable, disable and each bulk work (issue TBD)
 4. aggregate: admin and scoped aggregate work (issue TBD)
 5. State change reads: a query that reads only the state fields works with polling (issue TBD)
 6. Auth frame and file token: personal token, cookie session and signed token work (issue TBD)
