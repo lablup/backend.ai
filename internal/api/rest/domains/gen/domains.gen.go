@@ -339,10 +339,10 @@ type PartialBulkUpdateDomainInput struct {
 // PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.
 type PartialBulkUpdateDomainItemInput struct {
 	// Id UUID of the domain to update.
-	Id openapi_types.UUID `json:"id"`
+	Id *openapi_types.UUID `json:"id"`
 
 	// Input A field left out stays as it is and a field sent as null is cleared where the field allows it.
-	Input UpdateDomainInput `json:"input"`
+	Input *UpdateDomainInput `json:"input"`
 }
 
 // Problem The body of an error response (application/problem+json).

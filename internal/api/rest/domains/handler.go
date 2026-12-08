@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/domainapi"
@@ -141,11 +140,11 @@ func (h *Handler) PartialBulkUpdateDomain(ctx context.Context, req gen.PartialBu
 		if err := requiredItem(i, it); err != nil {
 			return nil, err
 		}
-		in, err := updateInput(it.Input, errcode.Update)
+		in, err := updateInput(*it.Input, errcode.Update)
 		if err != nil {
 			return nil, err
 		}
-		items[i] = domain.UpdateItem{ID: domainID(it.Id), Input: in}
+		items[i] = domain.UpdateItem{ID: domainID(*it.Id), Input: in}
 	}
 	res, err := h.ops.PartialBulkUpdate(ctx, items)
 	if err != nil {
@@ -181,15 +180,14 @@ func (h *Handler) PartialBulkPurgeDomain(ctx context.Context, req gen.PartialBul
 	return gen.PartialBulkPurgeDomain202JSONResponse(payload(res)), nil
 }
 
-// requiredItem rejects an item whose required property is missing. The generated type holds
-// both as values, so a missing one is the zero value: the nil UUID (no domain has it) and
-// an input that sets no property.
+// requiredItem rejects an item that lacks id or input: the generated type holds both as
+// pointers, so a missing property is nil.
 func requiredItem(i int, it gen.PartialBulkUpdateDomainItemInput) error {
 	switch {
-	case it.Id == uuid.Nil:
+	case it.Id == nil:
 		return domainapi.InvalidInput(errcode.Update, fmt.Sprintf("items[%d].id is required", i))
-	case it.Input == gen.UpdateDomainInput{}:
-		return domainapi.InvalidInput(errcode.Update, fmt.Sprintf("items[%d].input is required and sets at least one property", i))
+	case it.Input == nil:
+		return domainapi.InvalidInput(errcode.Update, fmt.Sprintf("items[%d].input is required", i))
 	}
 	return nil
 }

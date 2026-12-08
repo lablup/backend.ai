@@ -569,9 +569,7 @@ func TestPartialBulkInputErrors(t *testing.T) {
 	})
 	for name, item := range map[string]string{
 		"missing id":    `{"input":{"name":"x"}}`,
-		"nil id":        `{"id":"00000000-0000-0000-0000-000000000000","input":{"name":"x"}}`,
 		"missing input": `{"id":"` + id + `"}`,
-		"empty input":   `{"id":"` + id + `","input":{}}`,
 	} {
 		t.Run("required property: "+name, func(t *testing.T) {
 			wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[`+item+`]}`), http.StatusBadRequest, "domain_update_bad-request")
@@ -583,6 +581,17 @@ func TestPartialBulkInputErrors(t *testing.T) {
 	t.Run("NUL in the name of an item", func(t *testing.T) {
 		wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[{"id":"`+id+`","input":{"name":"a\u0000b"}}]}`), http.StatusBadRequest, "domain_update_bad-request")
 	})
+}
+
+func TestPartialBulkUpdateWithAnEmptyInput(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	r := a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[{"id":"`+idOf(d)+`","input":{}}]}`)
+	wantStatus(t, r, http.StatusOK, "")
+	b := decodeBulk(t, r)
+	if len(b.Successes) != 1 || b.Successes[0]["name"] != "alpha" || len(b.Failed) != 0 {
+		t.Errorf("an empty input changes nothing: %+v", b)
+	}
 }
 
 func TestPartialBulkByAUser(t *testing.T) {

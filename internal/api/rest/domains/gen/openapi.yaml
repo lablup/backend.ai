@@ -382,8 +382,13 @@ components:
           description: UUID of the domain to update.
           format: uuid
           type: string
+          x-go-type: '*openapi_types.UUID'
+          x-go-type-import:
+            name: openapi_types
+            path: github.com/oapi-codegen/runtime/types
         input:
           $ref: '#/components/schemas/UpdateDomainInput'
+          x-go-type: '*UpdateDomainInput'
       required:
         - id
         - input
