@@ -185,6 +185,9 @@ class Logger(AbstractLogger):
         )
         for _logger in self.worker_logging_config.loggers.values():
             _logger.handlers.append("relay")
+        if not self.is_master:
+            # dictConfig flushes every registered handler, which blocks on a lock held at fork.
+            logging._handlerList.clear()  # type: ignore[attr-defined]
         logging.config.dictConfig(self.worker_logging_config.model_dump())
         self._is_active_token = is_active.set(True)
         if self.is_master and self.log_endpoint:
