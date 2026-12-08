@@ -492,7 +492,11 @@ class VfolderRepository:
     async def _storage_limits(self, creator: VFolderBaseCreator) -> tuple[int, int | None]:
         """The quota scope size the folder is made with, and the uid its files take."""
         if isinstance(creator, ProjectVFolderCreator):
-            project = await self.get_project_resource_info(creator.project)
+            async with self._v2_ops.read_ops() as r:
+                project_data = await r.query_data(ProjectQuerier(project_id=creator.project))
+            if project_data is None:
+                raise ProjectNotFound(f"Project with {creator.project} not found.")
+            project = await self.get_group_resource_info(creator.project, project_data.domain_name)
             if project is None:
                 raise ProjectNotFound(f"Project with {creator.project} not found.")
             return project.max_quota_scope_size, None
@@ -1250,37 +1254,6 @@ class VfolderRepository:
                     ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
                 )
                 .where((ProjectRow.domain_name == domain_name) & project_cond)
-            )
-            row = (await session.execute(query)).first()
-
-            if row is None:
-                return None
-
-            return ProjectResourceInfo(
-                project_id=row.id,
-                max_vfolder_count=row.max_vfolder_count,
-                max_quota_scope_size=row.max_quota_scope_size,
-                project_type=row.type,
-            )
-
-    @vfolder_repository_resilience.apply()
-    async def get_project_resource_info(self, project_id: ProjectID) -> ProjectResourceInfo | None:
-        """Get the resource information of a project of any domain."""
-
-        async with self._db.begin_readonly_session_read_committed() as session:
-            query = (
-                sa.select(
-                    ProjectRow.id,
-                    ProjectRow.type,
-                    ProjectResourcePolicyRow.max_vfolder_count,
-                    ProjectResourcePolicyRow.max_quota_scope_size,
-                )
-                .select_from(ProjectRow)
-                .join(
-                    ProjectResourcePolicyRow,
-                    ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
-                )
-                .where(ProjectRow.id == project_id)
             )
             row = (await session.execute(query)).first()
 

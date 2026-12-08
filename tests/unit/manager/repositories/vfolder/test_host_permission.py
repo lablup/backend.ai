@@ -360,17 +360,55 @@ class TestGetAllowedVFolderHostsByUserMembership:
 
         assert HOST_A not in result
 
+    @pytest.fixture
+    async def project_in_another_domain(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        project_resource_policy: str,
+    ) -> AsyncGenerator[UUID]:
+        """A project granting `HOSTS_A`, in a domain the regular user does not belong to."""
+        domain_name = f"other-domain-{uuid4().hex[:8]}"
+        gid = uuid4()
+        async with db_with_cleanup.begin_session() as sess:
+            sess.add(
+                DomainRow(
+                    id=DomainID(uuid.uuid4()),
+                    name=domain_name,
+                    description="",
+                    is_active=True,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts=VFolderHostPermissionMap(),
+                    allowed_docker_registries=[],
+                )
+            )
+            await sess.flush()
+            sess.add(
+                ProjectRow(
+                    id=gid,
+                    name=f"other-project-{gid.hex[:8]}",
+                    domain_name=domain_name,
+                    resource_policy=project_resource_policy,
+                    description="",
+                    is_active=True,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts=HOSTS_A,
+                    type=ProjectType.GENERAL,
+                )
+            )
+            await sess.flush()
+        yield gid
+
     async def test_listing_a_project_reads_the_hosts_in_the_project_domain(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         regular_user: UUID,
-        group_a: UUID,
+        project_in_another_domain: UUID,
     ) -> None:
         repository = VfolderRepository(db_with_cleanup, ShareOpsProvider(db_with_cleanup))
 
         result = await repository.get_allowed_hosts_for_listing(
             user_uuid=regular_user,
-            project_id=ProjectID(group_a),
+            project_id=ProjectID(project_in_another_domain),
             resource_policy={},
             allowed_vfolder_types=["group"],
         )

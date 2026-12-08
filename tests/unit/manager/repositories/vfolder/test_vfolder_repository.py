@@ -3271,16 +3271,6 @@ class TestVfolderRepositoryResourcePolicyReads:
 
         assert info is None
 
-    async def test_a_project_of_any_domain_is_found_by_its_id(
-        self,
-        vfolder_repository: VfolderRepository,
-        test_project: ProjectRow,
-    ) -> None:
-        info = await vfolder_repository.get_project_resource_info(ProjectID(test_project.id))
-
-        assert info is not None
-        assert info.project_id == test_project.id
-
     async def test_user_resource_info_carries_its_policy_and_container_uid(
         self,
         vfolder_repository: VfolderRepository,
