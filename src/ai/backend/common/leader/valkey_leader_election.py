@@ -135,7 +135,7 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                     )
             except Exception as e:
                 failure_count += 1
-                renewal_failures.failed(
+                renewal_failures.warning(
                     e,
                     leader_key=self._config.leader_key,
                     failure_threshold=self._config.failure_threshold,

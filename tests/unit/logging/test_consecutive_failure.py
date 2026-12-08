@@ -52,14 +52,27 @@ class TestConsecutiveFailureLogger:
         "case",
         [
             _OutcomeSequenceCase(
-                situation="failures then a success",
+                situation="error failures then a success",
                 outcomes=[
-                    lambda failures: failures.failed(_WRITE_REJECTED),
-                    lambda failures: failures.failed(_WRITE_REJECTED),
+                    lambda failures: failures.error(_WRITE_REJECTED),
+                    lambda failures: failures.error(_WRITE_REJECTED),
                     ConsecutiveFailureLogger.succeeded,
                 ],
                 expected_records=[
                     _LoggedRecord(logging.ERROR, "operation failed", True, failure_count=1),
+                    _LoggedRecord(logging.ERROR, "operation failed", False, failure_count=2),
+                    _LoggedRecord(logging.INFO, "operation recovered", False, failure_count=2),
+                ],
+            ),
+            _OutcomeSequenceCase(
+                situation="warning failures then a success",
+                outcomes=[
+                    lambda failures: failures.warning(_WRITE_REJECTED),
+                    lambda failures: failures.warning(_WRITE_REJECTED),
+                    ConsecutiveFailureLogger.succeeded,
+                ],
+                expected_records=[
+                    _LoggedRecord(logging.WARNING, "operation failed", True, failure_count=1),
                     _LoggedRecord(logging.WARNING, "operation failed", False, failure_count=2),
                     _LoggedRecord(logging.INFO, "operation recovered", False, failure_count=2),
                 ],
@@ -72,9 +85,9 @@ class TestConsecutiveFailureLogger:
             _OutcomeSequenceCase(
                 situation="a failure after a recovery",
                 outcomes=[
-                    lambda failures: failures.failed(_WRITE_REJECTED),
+                    lambda failures: failures.error(_WRITE_REJECTED),
                     ConsecutiveFailureLogger.succeeded,
-                    lambda failures: failures.failed(_WRITE_REJECTED),
+                    lambda failures: failures.error(_WRITE_REJECTED),
                 ],
                 expected_records=[
                     _LoggedRecord(logging.ERROR, "operation failed", True, failure_count=1),
@@ -103,8 +116,8 @@ class TestConsecutiveFailureLogger:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         with caplog.at_level(logging.INFO, logger=_LOGGER_NAME):
-            operation_failures.failed(_WRITE_REJECTED)
-            operation_failures.failed(_WRITE_REJECTED)
+            operation_failures.error(_WRITE_REJECTED)
+            operation_failures.warning(_WRITE_REJECTED)
             operation_failures.succeeded()
 
         assert [record.filename for record in caplog.records] == [Path(__file__).name] * 3

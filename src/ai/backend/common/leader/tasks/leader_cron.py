@@ -64,7 +64,7 @@ class LeaderCron(LeaderTask):
                         await task.run()
                         task_failures.succeeded()
                     except Exception as e:
-                        task_failures.failed(e)
+                        task_failures.error(e)
                 await asyncio.sleep(task.interval)
         except asyncio.CancelledError:
             log.debug("periodic task cancelled")

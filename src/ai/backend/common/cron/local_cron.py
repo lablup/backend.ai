@@ -57,7 +57,7 @@ class LocalCron(Cron):
                 except TimeoutError:
                     log.warning("periodic task timed out", timeout_sec=task.run_timeout)
                 except Exception as e:
-                    task_failures.failed(e)
+                    task_failures.error(e)
                 await asyncio.sleep(task.interval)
         except asyncio.CancelledError:
             log.debug("periodic task cancelled")

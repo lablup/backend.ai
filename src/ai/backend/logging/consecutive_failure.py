@@ -9,8 +9,8 @@ __all__ = ("ConsecutiveFailureLogger",)
 
 class ConsecutiveFailureLogger:
     """
-    Logs a run of failures of one repeated operation: the first at error with its traceback,
-    later ones as one warning line, and the first success after the run at info.
+    Logs a run of failures of one repeated operation at the level the caller picks: the first
+    with its traceback, later ones as one line, and the first success after the run at info.
     """
 
     _log: Final[StructuredLogger]
@@ -30,25 +30,27 @@ class ConsecutiveFailureLogger:
         self._recovery_msg = recovery_msg
         self._failure_count = 0
 
-    def failed(self, error: BaseException, /, **fields: LogValue) -> None:
+    def error(self, exc: BaseException, /, **fields: LogValue) -> None:
         self._failure_count += 1
-        if self._failure_count == 1:
-            self._log.error(
-                self._failure_msg,
-                exc_info=error,
-                stacklevel=2,
-                failure_count=self._failure_count,
-                **fields,
-            )
-        else:
-            self._log.warning(
-                self._failure_msg,
-                exc_info=None,
-                stacklevel=2,
-                error_repr=repr(error),
-                failure_count=self._failure_count,
-                **fields,
-            )
+        self._log.error(
+            self._failure_msg,
+            exc_info=exc if self._failure_count == 1 else None,
+            stacklevel=2,
+            error_repr=repr(exc),
+            failure_count=self._failure_count,
+            **fields,
+        )
+
+    def warning(self, exc: BaseException, /, **fields: LogValue) -> None:
+        self._failure_count += 1
+        self._log.warning(
+            self._failure_msg,
+            exc_info=exc if self._failure_count == 1 else None,
+            stacklevel=2,
+            error_repr=repr(exc),
+            failure_count=self._failure_count,
+            **fields,
+        )
 
     def succeeded(self, **fields: LogValue) -> None:
         if self._failure_count > 0:

@@ -285,7 +285,7 @@ class RedisConsumer(AbstractConsumer):
                     await self._failover_consumer(stream_key, e, read_failures)
                     await self._handle_backoff(stream_key)
                 except Exception as e:
-                    read_failures.failed(e, stream_key=stream_key)
+                    read_failures.error(e, stream_key=stream_key)
                     await self._handle_backoff(stream_key)
         finally:
             await client.close()
@@ -357,7 +357,7 @@ class RedisConsumer(AbstractConsumer):
                 await self._handle_backoff(stream_key)
                 continue
             except Exception as e:
-                auto_claim_failures.failed(e, stream_key=stream_key)
+                auto_claim_failures.error(e, stream_key=stream_key)
                 await self._handle_backoff(stream_key)
                 continue
 
@@ -505,7 +505,7 @@ class RedisConsumer(AbstractConsumer):
                     attempt_count=attempt_count,
                 )
             else:
-                consecutive_failures.failed(e, stream_key=stream_key, attempt_count=attempt_count)
+                consecutive_failures.warning(e, stream_key=stream_key, attempt_count=attempt_count)
 
 
 def _generate_consumer_id(node_id: str | None) -> str:
