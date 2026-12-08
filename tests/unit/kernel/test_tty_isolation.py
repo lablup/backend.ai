@@ -36,7 +36,8 @@ def test_tty_stop_signals_do_not_stop_runner_and_reset_in_children() -> None:
     script = textwrap.dedent(
         """
         import os, signal, subprocess, sys
-                ignore_tty_stop_signals()
+        from ai.backend.kernel.utils import ignore_tty_stop_signals
+        ignore_tty_stop_signals()
         for s in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP):
             os.kill(os.getpid(), s)
         child = "import signal;print(all(signal.getsignal(s) == signal.SIG_DFL for s in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP)))"
