@@ -4,6 +4,7 @@ import logging
 import os
 import threading
 import time
+from typing import override
 
 from ai.backend.common.msgpack import DEFAULT_PACK_OPTS, DEFAULT_UNPACK_OPTS
 from ai.backend.logging.config import ConsoleConfig, LogDriver, LoggingConfig
@@ -14,10 +15,13 @@ from ai.backend.logging.types import LogFormat, LogLevel, MsgpackOptions
 class _HangingFlushHandler(logging.Handler):
     """Stands in for a stream handler whose lock the parent's log thread held at fork."""
 
+    _hang: threading.Event
+
     def __init__(self, hang: threading.Event) -> None:
         super().__init__()
         self._hang = hang
 
+    @override
     def flush(self) -> None:
         self._hang.wait()
 
