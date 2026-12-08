@@ -8,8 +8,56 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 )
+
+// A bulk purge that changed an item notifies once, however many items changed, and an item
+// that failed does not matter.
+func TestBulkPurgeNotifiesOnceWhenAnItemChanged(t *testing.T) {
+	e := newEnv(t)
+	a := e.create(t, "first")
+	b := e.create(t, "second")
+	ready := e.create(t, "ready")
+	e.setLife(t, a.ID, lifeDeleted)
+	e.setLife(t, b.ID, lifeDeleted)
+	conn := e.listen(t)
+
+	res, err := e.store.PartialBulkPurge(e.admin, []entity.DomainID{a.ID, b.ID, ready.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 2 || len(res.Failed) != 1 {
+		t.Fatalf("result = %+v, want two successes and one failure", res)
+	}
+	got := wait(conn, time.Second)
+	if len(got) != 1 || got[0] != string(domain.Type()) {
+		t.Errorf("notifications = %v, want one of %q", got, domain.Type())
+	}
+}
+
+// A bulk purge whose items are all repeats or failures notifies nothing.
+func TestBulkPurgeWithoutAChangeNotifiesNothing(t *testing.T) {
+	e := newEnv(t)
+	requested := e.create(t, "requested")
+	ready := e.create(t, "ready")
+	// Set the request by SQL: a purge request of the store would mark the notifier.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'deleted', deleted_at = now(), desired_state = 'purged' WHERE id = $1`, requested.ID.UUID()); err != nil {
+		t.Fatal(err)
+	}
+	conn := e.listen(t)
+
+	res, err := e.store.PartialBulkPurge(e.admin, []entity.DomainID{requested.ID, ready.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Successes) != 1 || len(res.Failed) != 1 {
+		t.Fatalf("result = %+v, want one success and one failure", res)
+	}
+	if got := wait(conn, 500*time.Millisecond); len(got) != 0 {
+		t.Errorf("notifications = %v, want none", got)
+	}
+}
 
 // listen starts a connection that listens on the wake-up channel and runs the notifier of e.
 func (e *env) listen(t *testing.T) *pgx.Conn {
