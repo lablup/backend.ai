@@ -1232,6 +1232,7 @@ class VFolderService:
     ) -> CreateUploadSessionV2ActionResult:
         """Create an upload session (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
@@ -1373,6 +1374,7 @@ class VFolderService:
         _user_role, user_domain_name = user_info
 
         source_vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(source_vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Check if the source vfolder is allowed to be cloned
         if not source_vfolder_data.cloneable:
