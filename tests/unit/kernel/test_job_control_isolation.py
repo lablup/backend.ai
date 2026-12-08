@@ -222,6 +222,15 @@ print(json.dumps({{"code": os.WEXITSTATUS(status), "output": output.decode(error
 """
 
 
+# Exit codes of the leader's watch(): how the runner role ended.
+_PTY_EXIT_REASONS = {
+    0: "finished",
+    1: "stopped by a job control signal",
+    2: "timed out",
+    3: "exited with a failure or raised an exception",
+}
+
+
 class TestJobControlShellOnContainerTerminal:
     @pytest.fixture
     def script(self, tmp_path: Path) -> Path:
@@ -237,4 +246,5 @@ class TestJobControlShellOnContainerTerminal:
         )
 
         result = json.loads(completed.stdout)
-        assert result["code"] == 0, result["output"] + completed.stderr
+        reason = _PTY_EXIT_REASONS.get(result["code"], "unknown")
+        assert result["code"] == 0, f"{reason}: " + result["output"] + completed.stderr
