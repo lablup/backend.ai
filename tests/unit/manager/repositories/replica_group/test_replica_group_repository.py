@@ -388,7 +388,8 @@ class TestReplicaGroupRepository:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             session_group = (
                 await db_sess.execute(
-                    sa.select(SessionGroupRow)
+                    sa
+                    .select(SessionGroupRow)
                     .join(
                         ReplicaGroupRow,
                         ReplicaGroupRow.session_group_id == SessionGroupRow.id,
@@ -425,7 +426,8 @@ class TestReplicaGroupRepository:
             )
             await db_sess.flush()
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(primary_replica_group_id=primary_group_id)
             )
@@ -943,7 +945,8 @@ class TestApplyLifecycleReconcileSessionGroupBoundary:
             session_group_id = await _create_session_group(db_sess, endpoint_id)
             if deleted_at is not None:
                 await db_sess.execute(
-                    sa.update(SessionGroupRow)
+                    sa
+                    .update(SessionGroupRow)
                     .where(SessionGroupRow.id == session_group_id)
                     .values(deleted_at=deleted_at)
                 )
@@ -1139,7 +1142,8 @@ class TestAutoscaleRaceWithDestroy:
         """What ``retire_replica_groups_on_destroy`` writes to a group."""
         async with db.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.id == group_id)
                 .values(
                     lifecycle=ReplicaGroupLifecycle.DRAINING,
@@ -1177,12 +1181,14 @@ class TestAutoscaleRaceWithDestroy:
         async with db.begin_readonly_session() as db_sess:
             row = (
                 await db_sess.execute(
-                    sa.select(ReplicaGroupRow.lifecycle, ReplicaGroupRow.desired_current_replica_count)
-                    .where(ReplicaGroupRow.id == group_id)
+                    sa.select(
+                        ReplicaGroupRow.lifecycle, ReplicaGroupRow.desired_current_replica_count
+                    ).where(ReplicaGroupRow.id == group_id)
                 )
             ).one()
             histories = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ReplicaGroupHistoryRow)
                 .where(ReplicaGroupHistoryRow.replica_group_id == group_id)
             )
@@ -1248,7 +1254,8 @@ class TestAutoscaleRaceWithDestroy:
         await self._add_group(db_with_cleanup, test_endpoint_id)
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(lifecycle_stage=stage)
             )
