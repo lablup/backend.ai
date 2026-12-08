@@ -84,6 +84,7 @@ from ai.backend.manager.models.model_card.purgers import ModelCardPurger
 from ai.backend.manager.models.model_card.row import ModelCardRow
 from ai.backend.manager.models.project import ProjectRow, ProjectType
 from ai.backend.manager.models.project.lookups import PersonalProjectOfUserLookup
+from ai.backend.manager.models.project.queriers import ProjectQuerier
 from ai.backend.manager.models.resource_policy import keypair_resource_policies
 from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.specs.pagination import NoPagination
@@ -488,7 +489,11 @@ class VfolderRepository:
     async def _storage_limits(self, creator: VFolderBaseCreator) -> tuple[int, int | None]:
         """The quota scope size the folder is made with, and the uid its files take."""
         if isinstance(creator, ProjectVFolderCreator):
-            project = await self.get_group_resource_info(creator.project, creator.domain_name)
+            async with self._v2_ops.read_ops() as r:
+                project_data = await r.query_data(ProjectQuerier(project_id=creator.project))
+            if project_data is None:
+                raise ProjectNotFound(f"Project with {creator.project} not found.")
+            project = await self.get_group_resource_info(creator.project, project_data.domain_name)
             if project is None:
                 raise ProjectNotFound(f"Project with {creator.project} not found.")
             return project.max_quota_scope_size, None
@@ -1665,7 +1670,6 @@ class VfolderRepository:
             target = await w.create_entity(
                 PersonalVFolderCreator(
                     name=vfolder_info.target_vfolder_name,
-                    domain_name=vfolder_info.domain_name,
                     quota_scope_id=str(vfolder_info.target_quota_scope_id),
                     host=vfolder_info.target_host,
                     creator_id=vfolder_info.user_id,
@@ -1994,20 +1998,35 @@ class VfolderRepository:
     async def get_allowed_hosts_for_listing(
         self,
         user_uuid: uuid.UUID,
-        domain_name: str,
-        group_id: uuid.UUID | None,
+        project_id: ProjectID | None,
         resource_policy: Mapping[str, Any],
         allowed_vfolder_types: Sequence[str],
     ) -> VFolderHostPermissionMap:
         """
         Get the combined allowed vfolder hosts for user and group.
+
+        The hosts are read in the domain of `project_id`, or in the user's domain without one.
         """
-        async with self._db.begin_readonly_session() as session:
+        domain_name: str
+        if project_id is not None:
+            async with self._v2_ops.read_ops() as r:
+                project = await r.query_data(ProjectQuerier(project_id=project_id))
+            if project is None:
+                raise ProjectNotFound(f"Project with {project_id} not found.")
+            domain_name = project.domain_name
+        async with self._db.begin_readonly_session_read_committed() as session:
             conn = await session.connection()
+            if project_id is None:
+                user_domain_name = await conn.scalar(
+                    sa.select(UserRow.domain_name).where(UserRow.uuid == user_uuid)
+                )
+                if user_domain_name is None:
+                    raise UserNotFound(f"User with UUID {user_uuid} not found.")
+                domain_name = user_domain_name
             allowed_hosts = VFolderHostPermissionMap()
             if "user" in allowed_vfolder_types:
                 allowed_hosts_by_user = await get_allowed_vfolder_hosts_by_user(
-                    conn, resource_policy, domain_name, user_uuid, group_id
+                    conn, resource_policy, domain_name, user_uuid, project_id
                 )
                 allowed_hosts = cast(
                     VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_user
@@ -2017,7 +2036,7 @@ class VfolderRepository:
                     conn,
                     resource_policy,
                     domain_name,
-                    group_id,
+                    project_id,
                 )
                 allowed_hosts = cast(
                     VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_group
