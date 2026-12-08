@@ -13,14 +13,14 @@ depends-on: [execution.ko.md]
 
 ![삭제 수명의 요청과 상태](deletion.ko.svg)
 
-domain, project, 사용자, vfolder, image 의 삭제 수명은 현재 상태 `state`(`ready`, `deleted`, `purging`)와 purge 요청 `desired_state`(`purged`, 처리할 요청이 없으면 NULL)입니다. soft delete, restore 는 api 가 요청 안에서 `state` 를 변경하고, worker 는 `desired_state` 가 `purged` 인 row 의 `state` 를 `purging` 으로 전이해 정리하며, purge 가 실패하면 `purging` 을 유지한 채 간격을 늘려 재시도합니다. row 는 worker 만 삭제합니다.
+domain, project, 사용자, vfolder, image 의 삭제 수명은 현재 상태 `state`(`ready`, `deleted`, `purging`, history 에만 `purged`)와 purge 요청 `desired_state`(`purged`, 처리할 요청이 없으면 NULL)입니다. soft delete, restore 는 api 가 요청 안에서 `state` 를 변경하고, worker 는 `desired_state` 가 `purged` 인 row 의 `state` 를 `purging` 으로 전이해 정리하며, purge 가 실패하면 `purging` 을 유지한 채 간격을 늘려 재시도합니다. row 는 worker 만 삭제합니다.
 
 | 변경 | 기록 |
 |---|---|
 | `state` 의 `ready` ↔ `deleted` | api. delete, restore 요청. vfolder 는 `failed` 에서도 `deleted` 로 전이하고 restore 하면 삭제 전 값(`deleted` 로 전이한 history row 의 `from_state`)으로 돌아감 |
 | `desired_state` 의 NULL → `purged` | api. purge 요청. `state` 가 `deleted` 인 경우만 받음. 되돌릴 수 없고 다시 요청하면 같은 엔티티 |
 | `desired_state` 의 NULL → `purged` | worker. 소유자 purge 의 하위 |
-| `state` 의 `ready`, `deleted` → `purging`, row 삭제 | worker. 정리를 시작하면 `purging`, 정리가 끝나면 row 삭제. 소유자 purge 의 하위는 `ready`(vfolder 는 `failed` 도)에서 바로 전이 |
+| `state` 의 `ready`, `deleted` → `purging`, row 삭제 | worker. 정리를 시작하면 `purging`, 정리가 끝나면 row 삭제와 `purged` 기록(history). 소유자 purge 의 하위는 `ready`(vfolder 는 `failed` 도)에서 바로 전이 |
 
 | 항목 | 규칙 |
 |---|---|

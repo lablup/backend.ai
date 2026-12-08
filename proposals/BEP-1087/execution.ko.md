@@ -91,7 +91,7 @@ worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB
 | 다시 실행 | stop 후 start, 선점 후 재실행, 실패 후 재시도 모두 이전 커널을 `terminated` 로 끝내고 새 커널 row 와 id 로 만듦. session id 는 유지. 이전 실행의 보고가 새 커널에 섞이지 않음 |
 | 강제 종료 | `force_requested_at` 을 함께 씀. worker 가 외부 호출 없이 session 과 커널을 `terminated` 로 끝내고 자원을 해제. 실행 환경의 정리는 남은 객체 정리가 맡음(runtime) |
 | session | stop, start 는 끝나지 않은 interactive session 이 대상이고 구현은 후속. `reserved` 는 자원을 예약하고 선점이 끝나기를 기다리며 끝낼 때 같은 트랜잭션에서 해제. Kubernetes 는 `preparing` 을 생략하고 image 는 kubelet 이 받음 |
-| deployment, replica group, replica | deployment 는 배포, replica group 은 scaling 을 담당. 종료를 요청한 deployment 는 활성화와 replica 수 변경을 거부. replica 의 `health` 는 확인 결과(관측)를 보고 worker 가 정한 상태, `traffic` 은 목표 값 |
+| deployment, replica group, replica | deployment 는 배포, replica group 은 scaling 을 담당. 종료를 요청한 deployment 는 활성화와 replica 수 변경을 거부. replica 의 health 는 `health_check` 외부 객체의 관측 상태(`observed_state`)이고 worker 는 이를 보고 전이와 `traffic` 을 정함. `traffic` 은 목표 값 |
 | 세부 단계 | session 준비: 모든 커널이 `prepared`. replica 준비: session 의 `state`, `runtime_objects` 에 기록된 접속 대상, health. replica 종료: traffic 목표 값, `state_changed_at` 부터의 종료 유예. 배포: 목표 replica group 의 `state`, traffic 비율, primary group. scaling: 목표 replica 수와 실제 수의 차이 |
 | timeout | 그 단계를 시작한 엔티티의 `state_changed_at`. history 로 판정하지 않음 |
 

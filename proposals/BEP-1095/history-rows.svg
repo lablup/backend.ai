@@ -6,11 +6,11 @@
 </style>
 <rect class="bg" width="680" height="240" rx="12"/>
 <rect class="box" x="30" y="20" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="44" text-anchor="middle">Transitions of one vfolder</text>
+<text class="t" x="340.0" y="44" text-anchor="middle">Transitions of one domain</text>
 <text class="s" x="340.0" y="62" text-anchor="middle">category: previous → next (requester)</text>
-<text class="s" x="340" y="104" text-anchor="middle">request: NULL → ready (user)</text>
-<text class="s" x="340" y="128" text-anchor="middle">lifecycle: NULL → creating (user)</text>
-<text class="s" x="340" y="152" text-anchor="middle">lifecycle: creating → ready (worker)</text>
-<text class="s" x="340" y="176" text-anchor="middle">request: ready → deleted (user)</text>
-<text class="s" x="340" y="200" text-anchor="middle">request: deleted → purged (user)</text>
+<text class="s" x="340" y="104" text-anchor="middle">state: NULL → ready (user)</text>
+<text class="s" x="340" y="128" text-anchor="middle">state: ready → deleted (user)</text>
+<text class="s" x="340" y="152" text-anchor="middle">desired_state: NULL → purged (user)</text>
+<text class="s" x="340" y="176" text-anchor="middle">state: deleted → purging (worker)</text>
+<text class="s" x="340" y="200" text-anchor="middle">state: purging → purged (worker)</text>
 </svg>

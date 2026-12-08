@@ -20,5 +20,5 @@
 <rect class="box" x="30" y="124" width="620" height="74" rx="10"/>
 <text class="t" x="340.0" y="148" text-anchor="middle">transition_history</text>
 <text class="s" x="340.0" y="166" text-anchor="middle">target: the entity or field whose state changed</text>
-<text class="s" x="340.0" y="184" text-anchor="middle">category: request, lifecycle, health</text>
+<text class="s" x="340.0" y="184" text-anchor="middle">category: desired_state, state (observed_state is merged from runtime_observations)</text>
 </svg>
