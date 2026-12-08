@@ -24,7 +24,8 @@ from uuid import UUID
 import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
-from ai.backend.common.data.entity.types import EntityIdentifier, FieldData
+from ai.backend.common.data.entity.types import EntityIdentifier, FieldData, FieldIdentifier
+from ai.backend.manager.actions.v2.ops.result import BulkFieldOpsResult
 from ai.backend.manager.models.base import Base
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.mixins.history import ReconcileHistoryMixin
@@ -109,38 +110,55 @@ class ReconcileWriteOps(V2WriteOps):
         ]
 
     async def apply_transitions(
-        self,
-        transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]],
-        *,
-        skip_on: type[Exception] | None = None,
-    ) -> list[ReconcileTransition[Any, Any, Any, Any, Any]]:
-        """Write each transition's status and history in this transaction.
-
-        By default a failing guard raises and the whole batch rolls back. With ``skip_on``
-        set to the guard's error type, a transition whose status write raises it is left
-        alone (no status, no history) and returned; the rest of the batch is applied.
-        """
-        skipped: list[ReconcileTransition[Any, Any, Any, Any, Any]] = []
+        self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
+    ) -> None:
+        """Write each transition's status and history in this transaction."""
         for transition in transitions:
             if transition.status_updater is not None:
-                updater = transition.status_updater
-                try:
-                    async with self._sess.begin_nested():
-                        await self._update_row_returning(
-                            updater.row_class,
-                            updater.target_id_column(),
-                            updater.target_id_value(),
-                            updater.guard_checks(),
-                            updater.build_values(),
-                            updater.integrity_error_checks,
-                        )
-                except Exception as e:
-                    if skip_on is None or not isinstance(e, skip_on):
-                        raise
-                    skipped.append(transition)
-                    continue
+                await self._update_row_returning(
+                    transition.status_updater.row_class,
+                    transition.status_updater.target_id_column(),
+                    transition.status_updater.target_id_value(),
+                    transition.status_updater.guard_checks(),
+                    transition.status_updater.build_values(),
+                    transition.status_updater.integrity_error_checks,
+                )
             await self._record_history(transition)
-        return skipped
+
+    async def partial_apply_transitions(
+        self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
+    ) -> BulkFieldOpsResult[Any]:
+        """Write each transition's status and history in its own savepoint, reporting
+        per status row. A failed transition leaves neither status nor history; the rest
+        are applied. A transition without a status updater is written like
+        :meth:`apply_transitions`, outside any savepoint.
+        """
+        successes: dict[FieldIdentifier, Any] = {}
+        errors: dict[FieldIdentifier, Exception] = {}
+        for transition in transitions:
+            updater = transition.status_updater
+            if updater is None:
+                await self._record_history(transition)
+                continue
+            target_id = updater.target_id_value()
+            if not isinstance(target_id, FieldIdentifier):
+                raise TypeError(f"status row id is not a field id: {target_id!r}")
+            try:
+                async with self._sess.begin_nested():
+                    row = await self._update_row_returning(
+                        updater.row_class,
+                        updater.target_id_column(),
+                        target_id,
+                        updater.guard_checks(),
+                        updater.build_values(),
+                        updater.integrity_error_checks,
+                    )
+                    await self._record_history(transition)
+                    if row is not None:
+                        successes[target_id] = updater.to_data(row)
+            except Exception as e:
+                errors[target_id] = e
+        return BulkFieldOpsResult(successes=successes, errors=errors)
 
     async def _record_history(
         self, transition: ReconcileTransition[Any, Any, Any, Any, Any]
