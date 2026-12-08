@@ -23,7 +23,11 @@ from ai.backend.manager.data.entity_share.types import (
     EntityShareData,
     EntityShareStatus,
 )
-from ai.backend.manager.errors.entity_share import EntityShareNotFound
+from ai.backend.manager.errors.entity_share import (
+    EntityShareNotFound,
+    ScopeAlreadyOfferedTheEntity,
+)
+from ai.backend.manager.errors.repository import UniqueConstraintViolationError
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.entity_share.searchable_fields import EntityShareSearchableFields
@@ -152,6 +156,20 @@ class EntityShareAcceptUpdater(_RecipientInvitationUpdater):
             "recipient_entity_id": scope,
             "expires_at": None,
         }
+
+    @property
+    @override
+    def integrity_error_checks(self) -> Sequence[IntegrityErrorCheck]:
+        return (
+            IntegrityErrorCheck(
+                violation_type=UniqueConstraintViolationError,
+                constraint_name="uq_entity_shares_live_recipient",
+                error=ScopeAlreadyOfferedTheEntity(
+                    f"{self.answering_scope.entity_type()} {self.answering_scope} already holds"
+                    " an open or accepted share of this entity"
+                ),
+            ),
+        )
 
 
 @dataclass

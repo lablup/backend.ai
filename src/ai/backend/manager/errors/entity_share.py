@@ -30,6 +30,20 @@ class DuplicateEntityShareError(EntityError, web.HTTPConflict):
         )
 
 
+class ScopeAlreadyOfferedTheEntity(EntityError, web.HTTPConflict):
+    """An offer to an address names no scope until it is accepted, so a second offer to
+    the same person, made by their user id, is found only when the first is accepted."""
+
+    error_type = "https://api.backend.ai/probs/entity-share-scope-already-offered"
+    error_title = "The scope already holds an open or accepted share of the entity."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            EntityShareEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
+        )
+
+
 class ShareToAPersonalProject(EntityError, web.HTTPConflict):
     """A project that is one person's own is not offered to as a project.
 
