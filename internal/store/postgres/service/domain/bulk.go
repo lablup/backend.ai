@@ -48,7 +48,10 @@ func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (
 
 // PartialBulkPurge requests the permanent deletion of each domain of ids.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, s.purgeRequest, domain.PartialBulkPurgeOperation())
+	purge := func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+		return s.purgeRequest(ctx, tx, s.purgeRequestSpec(id))
+	}
+	return s.bulkMove(ctx, ids, purge, domain.PartialBulkPurgeOperation())
 }
 
 func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error), op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {

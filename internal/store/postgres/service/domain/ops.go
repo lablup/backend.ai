@@ -105,9 +105,21 @@ func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain,
 
 // Purge requests the permanent deletion: desired_state becomes purged. The request accepts
 // a soft deleted domain only, and repeating it returns the same domain. It does not delete
-// the row or the graph node: the worker does it after it sets state to purging.
+// the row or the graph node: the worker does it after it sets state to purging. After the
+// commit of a request that changed desired_state, it tells the wake-up that the domain
+// reconciler has work; a repeated request does not.
 func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.lifetime(ctx, id, domain.PurgeOperation(), s.purgeRequest)
+	spec := s.purgeRequestSpec(id)
+	d, err := s.lifetime(ctx, id, domain.PurgeOperation(), func(ctx context.Context, tx pgx.Tx, _ entity.DomainID) (domain.Domain, error) {
+		return s.purgeRequest(ctx, tx, spec)
+	})
+	if err != nil {
+		return domain.Domain{}, err
+	}
+	if spec.changed {
+		s.wakeup.Notify(domain.Type())
+	}
+	return d, nil
 }
 
 func (s *Store) lifetime(ctx context.Context, id entity.DomainID, op rbac.SingleOp, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error)) (domain.Domain, error) {
@@ -134,8 +146,7 @@ func (s *Store) restore(ctx context.Context, tx pgx.Tx, id entity.DomainID) (dom
 	})
 }
 
-func (s *Store) purgeRequest(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-	spec := s.purgeRequestSpec(id)
+func (s *Store) purgeRequest(ctx context.Context, tx pgx.Tx, spec *lifetimeSpec) (domain.Domain, error) {
 	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
 		return ops.RequestPurge(ctx, tx, ops.PurgeRequester[domain.Domain](spec))
 	})
