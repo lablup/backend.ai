@@ -12,7 +12,7 @@ type: master-bep
 scope: layers, entity packages, binaries and contracts, assembly, dependency rules, code generation and schema sources, DB query packages of the api and the worker, test standards of the v2 Go code
 detail-docs: [layers.md, db-api.md, tests-ci.md]
 key-constraints: [implementation imports are allowed only in assembly and app, entity packages do not import each other, components import only contract, dynamic api reads go through the search frame, depguard checks the dependency direction between layers, tokens, cookie sessions and permission decisions of authentication are implemented in the whole API stage]
-phases: 5
+phases: 6
 -->
 
 # v2 Go Code Structure

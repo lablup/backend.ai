@@ -82,7 +82,7 @@ soft delete and restore change `state` in the api inside the request and answer 
 
 ![Requested field read and nested filter](read-shape.svg)
 
-As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<Y>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and `search.Exists` is one level).
+As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<Y>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and a monitor on READ, and `search.Exists` is one level).
 
 | Item | Rule |
 |---|---|

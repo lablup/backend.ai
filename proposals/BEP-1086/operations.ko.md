@@ -82,7 +82,7 @@ soft delete, restore 는 api 가 요청 안에서 `state` 를 변경하고 엔�
 
 ![요청한 필드 조회와 중첩 필터](read-shape.ko.svg)
 
-GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회하며, 선택하지 않은 필드를 읽으면 오류를 반환합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. 중첩 필터 타입(`<Y>RelationFilter`)과 scoped search 의 nested 규칙은 구현하지 않았습니다(`Gate.Scope` 는 superadmin 만 통과하고 `search.Exists` 는 한 단계).
+GQL 은 BEP-1082 에 따라 선택한 최상위 필드의 column 만 조회하고 REST 는 모든 필드를 조회하며, 선택하지 않은 필드를 읽으면 오류를 반환합니다. to-many 중첩 필터는 BEP-1060 의 `some`, `every`, `none`, `exists` 를 쓰고 조건 없는 매칭 방식은 400 으로 거부합니다. 중첩 필터 타입(`<Y>RelationFilter`)과 scoped search 의 nested 규칙은 구현하지 않았습니다(`Gate.Scope` 는 superadmin 과 READ 의 monitor 만 통과하고 `search.Exists` 는 한 단계).
 
 | 항목 | 규칙 |
 |---|---|

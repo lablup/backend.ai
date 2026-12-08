@@ -8,7 +8,7 @@
 <rect class="box" x="30" y="20" width="300" height="70" rx="10"/>
 <text class="t" x="180.0" y="41.0" text-anchor="middle">admin</text>
 <text class="s" x="180.0" y="59.0" text-anchor="middle">POST /v2/&lt;엔티티&gt;/aggregate</text>
-<text class="s" x="180.0" y="77.0" text-anchor="middle">superadmin, 결과 { total, groups }</text>
+<text class="s" x="180.0" y="77.0" text-anchor="middle">superadmin, monitor, 결과 { total, groups }</text>
 <rect class="box" x="350" y="20" width="300" height="70" rx="10"/>
 <text class="t" x="500.0" y="41.0" text-anchor="middle">scoped</text>
 <text class="s" x="500.0" y="59.0" text-anchor="middle">POST /v2/&lt;엔티티&gt;/scoped/aggregate</text>

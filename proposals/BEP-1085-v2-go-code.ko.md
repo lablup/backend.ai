@@ -3,7 +3,7 @@ type: master-bep
 scope: v2 Go 코드의 계층, 엔티티 패키지, 바이너리와 contract, 조립, 의존 규칙, 코드 생성과 스키마 원본, api 와 worker 의 DB 쿼리 패키지, 테스트 기준
 detail-docs: [layers.ko.md, db-api.ko.md, tests-ci.ko.md]
 key-constraints: [구현 import 는 assembly 와 app 에서만 허용, 엔티티 패키지끼리 import 하지 않음, 컴포넌트끼리는 contract 만 import, api 의 동적 읽기는 search 틀을 거침, 계층 사이 의존 방향은 depguard 가 검사, 인증의 토큰, 쿠키 세션, 권한 판정은 API 전체 단계에서 구현]
-phases: 5
+phases: 6
 -->
 
 # v2 Go 코드 구조

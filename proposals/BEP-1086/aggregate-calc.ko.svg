@@ -10,7 +10,7 @@
 <text class="s" x="340.0" y="61.0" text-anchor="middle">total 과 groups 를 GROUPING SETS 쿼리 하나로 계산</text>
 <rect class="box" x="30" y="96" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="119.0" text-anchor="middle">일관성</text>
-<text class="s" x="340.0" y="137.0" text-anchor="middle">measure 별 쿼리를 REPEATABLE READ 트랜잭션 하나에서 실행</text>
+<text class="s" x="340.0" y="137.0" text-anchor="middle">쿼리 한 문장이므로 REPEATABLE READ 트랜잭션이 필요하지 않음</text>
 <rect class="box" x="30" y="172" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="195.0" text-anchor="middle">상한</text>
 <text class="s" x="340.0" y="213.0" text-anchor="middle">요청 scope 수, groupBy field 수, group 수는 설정 값</text>
