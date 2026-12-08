@@ -51,6 +51,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 		{name: "listen addr without port", opts: app.Options{ListenAddr: "localhost", Postgres: pg}},
 		{name: "negative shutdown timeout", opts: app.Options{Postgres: pg, ShutdownTimeout: -time.Second}},
 		{name: "negative read header timeout", opts: app.Options{Postgres: pg, ReadHeaderTimeout: -time.Second}},
+		{name: "negative node wait", opts: app.Options{Postgres: pg, NodeWait: -time.Millisecond}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -283,5 +284,33 @@ func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
 	defer func() { _ = s.Stop(t.Context()) }()
 	if err := s.Start(t.Context()); err == nil {
 		t.Fatal("Start() without the global node error = nil, want an error")
+	}
+}
+
+func TestNodeWait(t *testing.T) {
+	c := completedAt(t, unreachableURL)
+	s, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(t.Context()) })
+	if got := app.NodeWait(s); got != 2*time.Millisecond {
+		t.Errorf("default node wait = %s, want 2ms", got)
+	}
+	c, err = app.Options{Postgres: postgres.Options{URL: unreachableURL}, NodeWait: 7 * time.Millisecond}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s2.Stop(t.Context()) })
+	if got := app.NodeWait(s2); got != 7*time.Millisecond {
+		t.Errorf("node wait = %s, want 7ms", got)
+	}
+	o, err := app.ParseOptions([]string{"-node-wait", "9ms"})
+	if err != nil || o.NodeWait != 9*time.Millisecond {
+		t.Errorf("flag = %+v, %v", o, err)
 	}
 }

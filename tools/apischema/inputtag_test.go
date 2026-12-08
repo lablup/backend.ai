@@ -83,6 +83,34 @@ func TestCheckRESTInputTags(t *testing.T) {
 	}
 }
 
+func TestCheckRESTRequiredTag(t *testing.T) {
+	tests := []struct {
+		name string
+		prop string
+		want string
+	}{
+		{"required uuid without the tag", "          type: string\n          format: uuid\n", "needs the validate tag required"},
+		{"required uuid with the tag", "          type: string\n          format: uuid\n          x-oapi-codegen-extra-tags:\n            validate: required\n", ""},
+		{"required object without the tag", "          $ref: '#/components/schemas/Item'\n", "needs the validate tag required"},
+		{"required object with the tag", "          $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,required\n", ""},
+		{"required string is left to its length rule", "          type: string\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := setup(t)
+			src := strings.Replace(tagSource(tt.prop), "      type: object\n      properties:\n        name:", "      type: object\n      required:\n      - name\n      properties:\n        name:", 1)
+			writeNewREST(t, root, src)
+			err := run([]string{"check", "--root", root})
+			switch {
+			case tt.want == "" && err != nil:
+				t.Fatalf("check failed: %v", err)
+			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+				t.Fatalf("check = %v, want a problem with %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestCheckRESTInputTagsSkipResponses(t *testing.T) {
 	root := setup(t)
 	// Response.label states maxLength without a tag; no request body reaches it.

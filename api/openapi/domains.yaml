@@ -207,10 +207,14 @@ components:
           description: UUID of the container registry.
           format: uuid
           type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
         domain_id:
           description: UUID of the domain.
           format: uuid
           type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
       required:
       - domain_id
       - container_registry_id
@@ -491,9 +495,13 @@ components:
           x-go-type-import:
             path: github.com/oapi-codegen/runtime/types
             name: openapi_types
+          x-oapi-codegen-extra-tags:
+            validate: required
         input:
           $ref: '#/components/schemas/UpdateDomainInput'
           x-go-type: '*UpdateDomainInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
       required:
       - id
       - input
@@ -552,7 +560,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DomainContainerRegistry'
-          description: The relation. A pair that is related already answers the relation as it stands.
+          description: The relation.
         '403':
           content:
             application/problem+json:
@@ -570,7 +578,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The purge of the domain is requested or under way.
+          description: The pair is related already, or the purge of the domain is requested or under way.
       summary: Relate one domain and one container registry.
       tags: &id001
       - domains

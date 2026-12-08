@@ -42,8 +42,8 @@ func restMounts(st stores) []restMount {
 
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
 // moved adds its store to the Resolver here.
-func executableSchema(st stores) (graphql.ExecutableSchema, error) {
-	root, err := rootResolver(st)
+func executableSchema(st stores, opts resolver.Options) (graphql.ExecutableSchema, error) {
+	root, err := rootResolver(st, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -51,20 +51,25 @@ func executableSchema(st stores) (graphql.ExecutableSchema, error) {
 }
 
 // rootResolver returns the root resolver of the GraphQL schema.
-func rootResolver(st stores) (*resolver.Resolver, error) {
+func rootResolver(st stores, opts resolver.Options) (*resolver.Resolver, error) {
 	if err := st.check(); err != nil {
 		return nil, err
 	}
-	return resolver.New(st.domain, st.history)
+	root, err := resolver.New(st.domain, st.history)
+	if err != nil {
+		return nil, err
+	}
+	root.Options = opts
+	return root, nil
 }
 
 // newHandler builds the handler of the server from the stores that are ready: the /api
 // routes behind the middleware, mounted on the root mux.
-func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader) (http.Handler, error) {
+func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader, opts resolver.Options) (http.Handler, error) {
 	if err := st.check(); err != nil {
 		return nil, fmt.Errorf("build the routes: %w", err)
 	}
-	root, err := rootResolver(st)
+	root, err := rootResolver(st, opts)
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}

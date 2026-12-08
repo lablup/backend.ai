@@ -55,6 +55,8 @@ components:
           type: integer
         target:
           $ref: '#/components/schemas/TransitionHistoryTargetInput'
+          x-oapi-codegen-extra-tags:
+            validate: required
       required:
       - target
       type: object
@@ -307,6 +309,8 @@ components:
           description: UUID of the target.
           format: uuid
           type: string
+          x-oapi-codegen-extra-tags:
+            validate: required
         type:
           description: Entity type of the target, for example domain. 1 to 64 characters.
           maxLength: 64

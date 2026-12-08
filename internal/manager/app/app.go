@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
@@ -20,6 +21,7 @@ const (
 	defaultListenAddr        = "127.0.0.1:8091"
 	defaultShutdownTimeout   = 30 * time.Second
 	defaultReadHeaderTimeout = 10 * time.Second
+	defaultNodeWait          = 2 * time.Millisecond
 )
 
 // Options is the input of the manager. Complete fills the defaults and checks it.
@@ -31,6 +33,9 @@ type Options struct {
 	ShutdownTimeout time.Duration
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
 	ReadHeaderTimeout time.Duration
+	// NodeWait is how long a GraphQL node loader waits for more ids before it reads. Zero
+	// means 2ms.
+	NodeWait time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
 	Authenticator middleware.Authenticator
@@ -42,6 +47,7 @@ type Completed struct {
 	postgres          postgres.Config
 	shutdownTimeout   time.Duration
 	readHeaderTimeout time.Duration
+	nodeWait          time.Duration
 	authenticator     middleware.Authenticator
 }
 
@@ -65,6 +71,12 @@ func (o Options) Complete() (Completed, error) {
 	if o.ReadHeaderTimeout == 0 {
 		o.ReadHeaderTimeout = defaultReadHeaderTimeout
 	}
+	if o.NodeWait < 0 {
+		return Completed{}, fmt.Errorf("node wait must not be negative: %s", o.NodeWait)
+	}
+	if o.NodeWait == 0 {
+		o.NodeWait = defaultNodeWait
+	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {
 		return Completed{}, err
@@ -74,6 +86,7 @@ func (o Options) Complete() (Completed, error) {
 		postgres:          pg,
 		shutdownTimeout:   o.ShutdownTimeout,
 		readHeaderTimeout: o.ReadHeaderTimeout,
+		nodeWait:          o.NodeWait,
 		authenticator:     o.Authenticator,
 	}, nil
 }
@@ -88,8 +101,10 @@ type Server struct {
 	stores  stores
 	handler http.Handler
 	auth    middleware.Authenticator
-	http    *http.Server
-	addr    string
+	// nodeWait is the wait of the GraphQL node loaders.
+	nodeWait time.Duration
+	http     *http.Server
+	addr     string
 
 	mu      sync.Mutex
 	ln      net.Listener
@@ -112,6 +127,7 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 		positions: writePositions,
 		reader:    newPositionReader(pools, writePositions),
 		auth:      c.authenticator,
+		nodeWait:  c.nodeWait,
 		http:      &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:      c.listenAddr,
 	}, nil
@@ -154,7 +170,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
 	}
-	s.handler, err = newHandler(s.stores, s.auth, s.reader)
+	s.handler, err = newHandler(s.stores, s.auth, s.reader, resolver.Options{NodeWait: s.nodeWait})
 	if err != nil {
 		return fmt.Errorf("build the handler: %w", err)
 	}

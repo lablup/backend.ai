@@ -21,18 +21,17 @@ func TestLinkAndUnlinkRegistry(t *testing.T) {
 	absent := map[string]any{"input": map[string]any{"domainId": newID(), "containerRegistryId": reg.UUID().String()}}
 	want := compat.EncodePairID("DomainContainerRegistry", d.ID.UUID(), reg.UUID())
 
-	for _, round := range []string{"first", "again"} {
-		r := a.admin(t, linkMutation, pair)
-		wantOK(t, r)
-		if n := node(t, r, "linkDomainContainerRegistry"); n["id"] != want || n["domainId"] != idOf(d) || n["containerRegistryId"] != reg.UUID().String() {
-			t.Errorf("link %s = %v", round, n)
-		}
+	r := a.admin(t, linkMutation, pair)
+	wantOK(t, r)
+	if n := node(t, r, "linkDomainContainerRegistry"); n["id"] != want || n["domainId"] != idOf(d) || n["containerRegistryId"] != reg.UUID().String() {
+		t.Errorf("link = %v", n)
 	}
+	wantCode(t, a.admin(t, linkMutation, pair), "domain_create_conflict")
 	wantCode(t, a.admin(t, linkMutation, absent), "domain_create_not-found")
 	wantCode(t, a.post(t, a.env.User, linkMutation, pair), "domain_create_forbidden")
 
 	wantCode(t, a.post(t, a.env.User, unlinkMutation, pair), "domain_purge_forbidden")
-	r := a.admin(t, unlinkMutation, pair)
+	r = a.admin(t, unlinkMutation, pair)
 	wantOK(t, r)
 	if n := node(t, r, "unlinkDomainContainerRegistry"); n["purgedId"] != want || n["domainId"] != idOf(d) || n["containerRegistryId"] != reg.UUID().String() {
 		t.Errorf("unlink = %v", n)

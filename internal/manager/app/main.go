@@ -95,6 +95,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 		return nil
 	})
 	fs.DurationVar(&o.ShutdownTimeout, "shutdown-timeout", 0, "time to wait for requests on stop")
+	fs.DurationVar(&o.NodeWait, "node-wait", 0, "time a GraphQL node loader waits for more ids (default 2ms)")
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
 	}

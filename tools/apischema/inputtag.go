@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -214,6 +215,9 @@ func inputTagProblems(doc object) []string {
 			}
 			if !skip && reached[sn] {
 				out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
+				if msg := requiredTagProblem(s, sn+"."+pn, pn, p); msg != "" {
+					out = append(out, msg)
+				}
 			}
 		}
 	}
@@ -326,4 +330,25 @@ func gqlValidateTag(f *ast.FieldDefinition) (string, bool) {
 func gqlTagDives(f *ast.FieldDefinition) bool {
 	tag, ok := gqlValidateTag(f)
 	return ok && parseTag(tag).dive
+}
+
+// requiredTagProblem returns why a required property of a request schema is not enforced, or
+// "". The generated Go type of a UUID or of an object holds the zero value for a property the
+// client left out, so the handler cannot tell it from a value; the tag `required` rejects
+// the zero value with a 400 for every operation that takes the schema.
+func requiredTagProblem(schema object, where, name string, p object) string {
+	req, _ := schema["required"].([]any)
+	if !slices.Contains(req, any(name)) {
+		return ""
+	}
+	_, isRef := p["$ref"]
+	if !isRef && p["format"] != "uuid" {
+		return ""
+	}
+	extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+	tag, _ := extra[tagKey].(string)
+	if slices.Contains(strings.Split(tag, ","), "required") {
+		return ""
+	}
+	return fmt.Sprintf("openapi: %s: a required UUID or object property needs the validate tag required (it is the zero value when left out)", where)
 }

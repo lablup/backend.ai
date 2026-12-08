@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"time"
 	"unsafe"
 
 	"github.com/99designs/gqlgen/graphql"
 
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
@@ -81,7 +83,7 @@ func SchemaWithout(s *Server, name string) error {
 		return errors.New("no store " + name)
 	}
 	reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().SetZero()
-	_, err := executableSchema(st)
+	_, err := executableSchema(st, resolver.Options{})
 	return err
 }
 
@@ -93,4 +95,12 @@ func StoreNames() []string {
 		out[i] = t.Field(i).Name
 	}
 	return out
+}
+
+// NodeWait is the wait of the GraphQL node loaders the server was built with.
+func NodeWait(s *Server) time.Duration { return s.nodeWait }
+
+// ParseOptions is parseOptions for the tests.
+func ParseOptions(args []string) (Options, error) {
+	return parseOptions(args, func(string) string { return "" }, io.Discard)
 }

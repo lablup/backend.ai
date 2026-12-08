@@ -23,9 +23,9 @@ import (
 type RegistryRelations = query.Partial[domain.RegistryRelation, domain.RegistryRelation]
 
 // LinkRegistry relates one domain and one container registry. The permission is asked of
-// both ends. A pair that is related already is not an error: it answers the relation as it
-// stands. A domain or a registry that does not exist is not found, and a domain whose purge
-// is requested or under way is a conflict, as for an update.
+// both ends. A pair that is related already is a conflict, the same error as in Failed of
+// PartialBulkLinkRegistries. A domain or a registry that does not exist is not found, and a
+// domain whose purge is requested or under way is a conflict, as for an update.
 func (s *Store) LinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
 	op, ends := domain.LinkRegistryOperation(), item.Ends()
 	return operate.Relation(ctx, s.env, operate.RelationCall[domain.RegistryRelation]{
@@ -35,12 +35,21 @@ func (s *Store) LinkRegistry(ctx context.Context, item domain.RegistryRelation) 
 			if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
 				return item, err
 			}
-			if _, err := ops.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item}); err != nil {
+			inserted, err := ops.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item})
+			if err != nil {
 				return item, err
+			}
+			if !inserted {
+				return item, relatedAlready(op.CodeOperation)
 			}
 			return item, nil
 		},
 	})
+}
+
+// relatedAlready is the conflict of a link of a pair that is related.
+func relatedAlready(code errcode.Operation) error {
+	return errcode.NewEntity(domain.Type(), code, errcode.Conflict).WithMsg("the container registry is related to the domain already")
 }
 
 // UnlinkRegistry unrelates one domain and one container registry and answers the pair it
@@ -109,7 +118,7 @@ func (s *Store) PartialBulkLinkRegistries(ctx context.Context, items []domain.Re
 			return item, err
 		}
 		if !inserted {
-			return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.Conflict).WithMsg("the container registry is related to the domain already")
+			return item, relatedAlready(op.CodeOperation)
 		}
 		return item, nil
 	})
