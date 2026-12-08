@@ -246,6 +246,61 @@ func RelationBulk[K comparable, T any](ctx context.Context, env Env, c RelationB
 	return res, nil
 }
 
+// RelationBulkReadCall is a partial bulk read of relations: the pairs in request order, the
+// two ends of a pair and the read of one pair. The pairs are validated before the call: at
+// least one and each once.
+type RelationBulkReadCall[K comparable, T any] struct {
+	Op    rbac.BulkOp
+	Read  postgres.ReadTarget
+	Items []K
+	Ends  func(K) [2]entity.RuntimeID
+	Apply func(ctx context.Context, tx pgx.Tx, item K) (T, error)
+}
+
+// ReadRelationBulk runs a partial bulk read of relations as one transaction on the pool of
+// c.Read. Gate.Bulk decides every end first, and a pair with a denied end is a failure with a
+// Forbidden error and its read does not run. Each other pair is read in its own savepoint. It
+// records no audit entry. No pair and a pair named twice are InvalidInput.
+func ReadRelationBulk[K comparable, T any](ctx context.Context, env Env, c RelationBulkReadCall[K, T]) (query.Partial[K, T], error) {
+	if _, err := principal(ctx, c.Op.Operation); err != nil {
+		return query.Partial[K, T]{}, err
+	}
+	if len(c.Items) == 0 {
+		return query.Partial[K, T]{}, invalidInput(c.Op.Operation, "no relation is named")
+	}
+	if hasDuplicate(c.Items) {
+		return query.Partial[K, T]{}, invalidInput(c.Op.Operation, "a relation is named twice")
+	}
+	return postgres.InReadTxValue(ctx, env.readPool(ctx, c.Read), func(tx pgx.Tx) (query.Partial[K, T], error) {
+		var out query.Partial[K, T]
+		var keys []entity.RuntimeID
+		for _, item := range c.Items {
+			ends := c.Ends(item)
+			keys = append(keys, ends[0], ends[1])
+		}
+		denied, err := env.denied(ctx, tx, c.Op, slices.Compact(slices.SortedFunc(slices.Values(keys), compareRuntimeID)))
+		if err != nil {
+			return out, err
+		}
+		for _, item := range c.Items {
+			ends := c.Ends(item)
+			_, first := denied[ends[0]]
+			_, second := denied[ends[1]]
+			if first || second {
+				out.Failed = append(out.Failed, query.Failure[K]{ID: item, Err: forbidden(c.Op.Operation)})
+				continue
+			}
+			done := attemptItem(ctx, tx, c.Apply, item)
+			if done.err != nil {
+				out.Failed = append(out.Failed, query.Failure[K]{ID: item, Err: done.err})
+				continue
+			}
+			out.Successes = append(out.Successes, done.value)
+		}
+		return out, nil
+	})
+}
+
 // hasDuplicate reports whether an id is in the list twice.
 func hasDuplicate[K comparable](ids []K) bool {
 	seen := make(map[K]struct{}, len(ids))

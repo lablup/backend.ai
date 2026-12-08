@@ -26,6 +26,12 @@ type Ops interface {
 	PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 	PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 	PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
+	// LinkRegistry relates one domain and one container registry; a pair related already is answered as it stands.
+	LinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error)
+	// UnlinkRegistry unrelates one domain and one container registry; a pair that is not related is not found.
+	UnlinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error)
+	// BulkGetRegistries reads the relation of each pair; a pair that is not related or unreadable is in Failed.
+	BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 	PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 	PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 }

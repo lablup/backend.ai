@@ -531,11 +531,17 @@ type UpdateDomainInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
 
+// LinkDomainContainerRegistryJSONRequestBody defines body for LinkDomainContainerRegistry for application/json ContentType.
+type LinkDomainContainerRegistryJSONRequestBody = DomainContainerRegistryPairInput
+
 // PartialBulkLinkDomainContainerRegistryJSONRequestBody defines body for PartialBulkLinkDomainContainerRegistry for application/json ContentType.
 type PartialBulkLinkDomainContainerRegistryJSONRequestBody = PartialBulkLinkDomainContainerRegistryInput
 
 // PartialBulkUnlinkDomainContainerRegistryJSONRequestBody defines body for PartialBulkUnlinkDomainContainerRegistry for application/json ContentType.
 type PartialBulkUnlinkDomainContainerRegistryJSONRequestBody = PartialBulkUnlinkDomainContainerRegistryInput
+
+// UnlinkDomainContainerRegistryJSONRequestBody defines body for UnlinkDomainContainerRegistry for application/json ContentType.
+type UnlinkDomainContainerRegistryJSONRequestBody = DomainContainerRegistryPairInput
 
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
 type AdminCreateDomainJSONRequestBody = CreateDomainInput
@@ -560,12 +566,18 @@ type UpdateDomainJSONRequestBody = UpdateDomainInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// LinkDomainContainerRegistry Relate one domain and one container registry.
+	// (POST /v2/domain-container-registries/link)
+	LinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
 	// PartialBulkLinkDomainContainerRegistry Relate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-link)
 	PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
+	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
+	// (POST /v2/domain-container-registries/unlink)
+	UnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
@@ -610,6 +622,20 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// LinkDomainContainerRegistry operation middleware
+func (siw *ServerInterfaceWrapper) LinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkDomainContainerRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PartialBulkLinkDomainContainerRegistry operation middleware
 func (siw *ServerInterfaceWrapper) PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
 
@@ -629,6 +655,20 @@ func (siw *ServerInterfaceWrapper) PartialBulkUnlinkDomainContainerRegistry(w ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUnlinkDomainContainerRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkDomainContainerRegistry operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkDomainContainerRegistry(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -972,8 +1012,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/link", wrapper.LinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-link", wrapper.PartialBulkLinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-unlink", wrapper.PartialBulkUnlinkDomainContainerRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/unlink", wrapper.UnlinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.AdminCreateDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.UpdateDomain)
@@ -987,6 +1029,70 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/search", wrapper.AdminSearchDomains)
 
 	return m
+}
+
+type LinkDomainContainerRegistryRequestObject struct {
+	Body *LinkDomainContainerRegistryJSONRequestBody
+}
+
+type LinkDomainContainerRegistryResponseObject interface {
+	VisitLinkDomainContainerRegistryResponse(w http.ResponseWriter) error
+}
+
+type LinkDomainContainerRegistry200JSONResponse DomainContainerRegistry
+
+func (response LinkDomainContainerRegistry200JSONResponse) VisitLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainContainerRegistry403ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainContainerRegistry403ApplicationProblemPlusJSONResponse) VisitLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainContainerRegistry404ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainContainerRegistry404ApplicationProblemPlusJSONResponse) VisitLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainContainerRegistry409ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainContainerRegistry409ApplicationProblemPlusJSONResponse) VisitLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type PartialBulkLinkDomainContainerRegistryRequestObject struct {
@@ -1057,6 +1163,70 @@ func (response PartialBulkUnlinkDomainContainerRegistry400ApplicationProblemPlus
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainContainerRegistryRequestObject struct {
+	Body *UnlinkDomainContainerRegistryJSONRequestBody
+}
+
+type UnlinkDomainContainerRegistryResponseObject interface {
+	VisitUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error
+}
+
+type UnlinkDomainContainerRegistry200JSONResponse UnlinkedDomainContainerRegistry
+
+func (response UnlinkDomainContainerRegistry200JSONResponse) VisitUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainContainerRegistry403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainContainerRegistry403ApplicationProblemPlusJSONResponse) VisitUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainContainerRegistry404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainContainerRegistry404ApplicationProblemPlusJSONResponse) VisitUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainContainerRegistry409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainContainerRegistry409ApplicationProblemPlusJSONResponse) VisitUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1656,12 +1826,18 @@ func (response RestoreDomain409ApplicationProblemPlusJSONResponse) VisitRestoreD
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// LinkDomainContainerRegistry Relate one domain and one container registry.
+	// (POST /v2/domain-container-registries/link)
+	LinkDomainContainerRegistry(ctx context.Context, request LinkDomainContainerRegistryRequestObject) (LinkDomainContainerRegistryResponseObject, error)
 	// PartialBulkLinkDomainContainerRegistry Relate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-link)
 	PartialBulkLinkDomainContainerRegistry(ctx context.Context, request PartialBulkLinkDomainContainerRegistryRequestObject) (PartialBulkLinkDomainContainerRegistryResponseObject, error)
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, request PartialBulkUnlinkDomainContainerRegistryRequestObject) (PartialBulkUnlinkDomainContainerRegistryResponseObject, error)
+	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
+	// (POST /v2/domain-container-registries/unlink)
+	UnlinkDomainContainerRegistry(ctx context.Context, request UnlinkDomainContainerRegistryRequestObject) (UnlinkDomainContainerRegistryResponseObject, error)
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
@@ -1739,6 +1915,37 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// LinkDomainContainerRegistry operation middleware
+func (sh *strictHandler) LinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+	var request LinkDomainContainerRegistryRequestObject
+
+	var body LinkDomainContainerRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkDomainContainerRegistry(ctx, request.(LinkDomainContainerRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkDomainContainerRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkDomainContainerRegistryResponseObject); ok {
+		if err := validResponse.VisitLinkDomainContainerRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PartialBulkLinkDomainContainerRegistry operation middleware
 func (sh *strictHandler) PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
 	var request PartialBulkLinkDomainContainerRegistryRequestObject
@@ -1794,6 +2001,37 @@ func (sh *strictHandler) PartialBulkUnlinkDomainContainerRegistry(w http.Respons
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUnlinkDomainContainerRegistryResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUnlinkDomainContainerRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkDomainContainerRegistry operation middleware
+func (sh *strictHandler) UnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkDomainContainerRegistryRequestObject
+
+	var body UnlinkDomainContainerRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkDomainContainerRegistry(ctx, request.(UnlinkDomainContainerRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkDomainContainerRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkDomainContainerRegistryResponseObject); ok {
+		if err := validResponse.VisitUnlinkDomainContainerRegistryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

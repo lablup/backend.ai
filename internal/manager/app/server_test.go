@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -233,5 +234,33 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 	wantStatus(t, "unlink", r, http.StatusOK)
 	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
 		t.Errorf("unlink body = %v, want the one pair in failed", r.body)
+	}
+	pair := `{"domain_id":"` + uuid.Nil.String() + `","container_registry_id":"` + uuid.Nil.String() + `"}`
+	wantStatus(t, "single link", as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/link", pair), http.StatusNotFound)
+	wantStatus(t, "single unlink", as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/unlink", pair), http.StatusNotFound)
+	wantStatus(t, "single link as user", as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/link", pair), http.StatusForbidden)
+
+	// Over GraphQL the single mutations and the `node` of a relation reach the store.
+	gql := func(query string) reply {
+		b, err := json.Marshal(map[string]any{"query": query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+		wantStatus(t, query, r, http.StatusOK)
+		return r
+	}
+	const ends = `{domainId: "00000000-0000-0000-0000-000000000000", containerRegistryId: "00000000-0000-0000-0000-000000000000"}`
+	for _, field := range []string{"linkDomainContainerRegistry", "unlinkDomainContainerRegistry"} {
+		r = gql(`mutation { ` + field + `(input: ` + ends + `) { domainId } }`)
+		errs, _ := r.body["errors"].([]any)
+		if len(errs) != 1 {
+			t.Errorf("%s of a missing pair: body = %v, want one not found error", field, r.body)
+		}
+	}
+	id := base64.StdEncoding.EncodeToString([]byte("DomainContainerRegistry:" + uuid.Nil.String() + ":" + uuid.Nil.String()))
+	r = gql(`{ node(id: "` + id + `") { id } }`)
+	if data, _ := r.body["data"].(map[string]any); r.body["errors"] != nil || data["node"] != nil {
+		t.Errorf("node of a relation that is not linked: body = %v, want null", r.body)
 	}
 }

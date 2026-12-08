@@ -1063,6 +1063,43 @@ info:
   version: v2
 openapi: 3.0.3
 paths:
+  /v2/domain-container-registries/link:
+    post:
+      operationId: linkDomainContainerRegistry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainContainerRegistryPairInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainContainerRegistry'
+          description: The relation. A pair that is related already answers the relation as it stands.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the domain or on the registry.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The domain or the container registry does not exist.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the domain is requested or under way.
+      summary: Relate one domain and one container registry.
+      tags:
+        - domains
   /v2/domain-container-registries/partial-bulk-link:
     post:
       operationId: partialBulkLinkDomainContainerRegistry
@@ -1111,6 +1148,43 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The list is empty, over the limit or names a pair twice.
       summary: Unrelate several domains and container registries. Each pair is answered for separately.
+      tags:
+        - domains
+  /v2/domain-container-registries/unlink:
+    post:
+      operationId: unlinkDomainContainerRegistry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainContainerRegistryPairInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlinkedDomainContainerRegistry'
+          description: The relation removed, by the ends it had.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission on the domain or on the registry.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The domain, the container registry or the relation does not exist.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The purge of the domain is requested or under way.
+      summary: Unrelate one domain and one container registry.
       tags:
         - domains
   /v2/domains:

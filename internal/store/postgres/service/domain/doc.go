@@ -24,6 +24,12 @@
 //     (ops.CreateRelation) or unrelates (ops.PurgeRelation) the pair. A pair related already is a
 //     conflict, and a pair that is not related is not found. One audit row names each pair's
 //     ends as scopes.
+//   - LinkRegistry and UnlinkRegistry are an operate.Relation run each, on one pair: the permission
+//     is asked of both ends (CREATE for the link, SOFT_DELETE for the unlink), and the body is the
+//     one of a pair of the partial bulk methods. A pair related already is not an error of the
+//     link, and the unlink of a pair that is not related is not found.
+//   - BulkGetRegistries is an operate.ReadRelationBulk of the pairs a `node` asks: READ on both
+//     ends, a pair with a refused end or that is not related is in Failed, and no audit entry.
 //   - The PartialBulk methods run one item at a time in a savepoint, decide each item
 //     with Gate.Bulk and record an audit entry per item.
 //

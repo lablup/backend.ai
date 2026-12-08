@@ -19,12 +19,12 @@ import (
 // relayDomain is the errcode domain of a Relay id error.
 const relayDomain errcode.ErrorDomain = "relay"
 
-// DecodeNodeID returns the GraphQL type name and the uuid in a Relay id. An id that
-// does not decode is an errcode.InvalidInput.
-func DecodeNodeID(id string) (compat.RelayID, error) {
-	v, err := compat.DecodeRelayID(id)
+// DecodeNodeID returns the GraphQL type name and the uuids in a Relay id, of the form of a
+// row or of a relation. An id that does not decode is an errcode.InvalidInput.
+func DecodeNodeID(id string) (compat.NodeID, error) {
+	v, err := compat.DecodeNode(id)
 	if err != nil {
-		return compat.RelayID{}, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
+		return compat.NodeID{}, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
 	}
 	return v, nil
 }

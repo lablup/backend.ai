@@ -81,6 +81,28 @@ func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
 // says replayed the position 100.
 func newEnvWith(t *testing.T, standby *pgxpool.Pool) *env {
 	t.Helper()
+	return newEnvWithReader(t, standby, rbacstore.NewReader())
+}
+
+// fixedReader is a PermissionReader that gives each entity of its map the bits it names and
+// no entity anything else, so a test sets the bits of one end of a relation.
+type fixedReader map[entity.RuntimeID]rbac.Permission
+
+func (r fixedReader) Owned(_ context.Context, _ pgx.Tx, _ rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
+	for _, id := range ids {
+		out[id] = r[id]
+	}
+	return out, nil
+}
+
+func (fixedReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+	return nil, nil
+}
+
+// newEnvWithReader is newEnvWith with the reader the gate decides by.
+func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.PermissionReader) *env {
+	t.Helper()
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `CREATE TABLE audit_probe (
@@ -100,7 +122,7 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool) *env {
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), globalID),
+		Gate:      rbacstore.NewGate(reader, globalID),
 		Audit:     rec,
 		Graph:     graph.New(),
 		History:   history.New(),

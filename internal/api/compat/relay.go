@@ -68,3 +68,46 @@ func DecodeID[K entity.Kind](typeName, s string) (entity.ID[K], error) {
 func EncodePairID(typeName string, first, second uuid.UUID) string {
 	return base64.StdEncoding.EncodeToString([]byte(typeName + ":" + first.String() + ":" + second.String()))
 }
+
+// NodeID is the content of a Relay global id of either form: the id of a row has one uuid and
+// the id of a relation made by EncodePairID has two, the first end and the second end.
+type NodeID struct {
+	// TypeName is the GraphQL type name.
+	TypeName string
+	UUIDs    []uuid.UUID
+}
+
+// DecodeNode returns the GraphQL type name and the uuids of a Relay id of either form. It
+// fails with ErrRelayID for an id that is not base64 of "<type name>:<uuid>" or
+// "<type name>:<uuid>:<uuid>".
+func DecodeNode(s string) (NodeID, error) {
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return NodeID{}, fmt.Errorf("%w: %w", ErrRelayID, err)
+	}
+	parts := strings.Split(string(raw), ":")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" {
+		return NodeID{}, ErrRelayID
+	}
+	out := NodeID{TypeName: parts[0], UUIDs: make([]uuid.UUID, len(parts)-1)}
+	for i, p := range parts[1:] {
+		if out.UUIDs[i], err = uuid.Parse(p); err != nil {
+			return NodeID{}, fmt.Errorf("%w: %w", ErrRelayID, err)
+		}
+	}
+	return out, nil
+}
+
+// DecodePairID returns the two end uuids in a Relay id made by EncodePairID, the first end
+// first. It fails with ErrRelayID when the id names another type than typeName or has not two
+// uuids.
+func DecodePairID(typeName, s string) ([2]uuid.UUID, error) {
+	got, err := DecodeNode(s)
+	if err != nil {
+		return [2]uuid.UUID{}, err
+	}
+	if got.TypeName != typeName || len(got.UUIDs) != 2 {
+		return [2]uuid.UUID{}, fmt.Errorf("%w: want a pair of type %q", ErrRelayID, typeName)
+	}
+	return [2]uuid.UUID{got.UUIDs[0], got.UUIDs[1]}, nil
+}
