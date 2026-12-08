@@ -231,6 +231,12 @@ func TestUpdateDescriptionOverTheLimit(t *testing.T) {
 	}
 }
 
+func TestUpdateWithNoBody(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	wantStatus(t, a.admin(t, http.MethodPatch, "/"+idOf(d), ""), http.StatusBadRequest, "")
+}
+
 func TestUpdateErrors(t *testing.T) {
 	a := newAPI(t)
 	d := a.env.Create(t, "alpha")
@@ -561,6 +567,16 @@ func TestPartialBulkInputErrors(t *testing.T) {
 	t.Run("over 100", func(t *testing.T) {
 		wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-restore", ids(many...)), http.StatusBadRequest, "request_validate_bad-request")
 	})
+	for name, item := range map[string]string{
+		"missing id":    `{"input":{"name":"x"}}`,
+		"nil id":        `{"id":"00000000-0000-0000-0000-000000000000","input":{"name":"x"}}`,
+		"missing input": `{"id":"` + id + `"}`,
+		"empty input":   `{"id":"` + id + `","input":{}}`,
+	} {
+		t.Run("required property: "+name, func(t *testing.T) {
+			wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[`+item+`]}`), http.StatusBadRequest, "domain_update_bad-request")
+		})
+	}
 	t.Run("name rule inside an item", func(t *testing.T) {
 		wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[{"id":"`+id+`","input":{"name":""}}]}`), http.StatusBadRequest, "request_validate_bad-request")
 	})

@@ -634,6 +634,23 @@ func TestPartialBulkInputErrors(t *testing.T) {
 		_, r := a.bulk(t, a.env.Admin, "partialBulkRestoreDomain", "PartialBulkRestoreDomainInput", ids(many...))
 		wantCode(t, r, "request_validate_bad-request")
 	})
+	for name, item := range map[string]map[string]any{
+		"missing id":    {"input": map[string]any{"name": "x"}},
+		"null id":       {"id": nil, "input": map[string]any{"name": "x"}},
+		"missing input": {"id": id},
+		"null input":    {"id": id, "input": nil},
+	} {
+		t.Run("required property: "+name, func(t *testing.T) {
+			_, r := a.bulk(t, a.env.Admin, "partialBulkUpdateDomain", "PartialBulkUpdateDomainInput", map[string]any{"items": []any{item}})
+			wantCode(t, r, "request_parse_bad-request")
+		})
+	}
+	t.Run("update with no input", func(t *testing.T) {
+		r := a.admin(t, `mutation($id: UUID!) { updateDomain(id: $id) { id } }`, map[string]any{"id": id})
+		if len(r.Errors) == 0 {
+			t.Fatal("no error")
+		}
+	})
 	t.Run("name rule inside an item", func(t *testing.T) {
 		_, r := a.bulk(t, a.env.Admin, "partialBulkUpdateDomain", "PartialBulkUpdateDomainInput",
 			map[string]any{"items": []any{map[string]any{"id": id, "input": map[string]any{"name": ""}}}})
