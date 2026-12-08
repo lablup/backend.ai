@@ -167,11 +167,21 @@ from ai.backend.kernel.utils import ignore_job_control_stop_signals
 {runner_source}
 
 
+async def run_shell_service() -> int:
+    # Like an app, the shell inherits the runner's stdin, stdout and stderr: the pty.
+    runner = _Runner()
+    runner.service_cmd = ["bash", "-lic", "true"]
+    info = {{"name": "shell", "protocol": "tcp", "port": 0, "ports": [0], "options": {{}}}}
+    await runner._start_service(info, launch_timeout=None)
+    await asyncio.gather(*runner._background_tasks)
+    return 0
+
+
 def run_runner() -> None:
     try:
         os.setpgid(0, 0)
         ignore_job_control_stop_signals()
-        os._exit(asyncio.run(_Runner().run_subproc(["bash", "-lic", "true"])))
+        os._exit(asyncio.run(run_shell_service()))
     except BaseException:
         os._exit(4)
 
