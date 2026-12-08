@@ -1614,6 +1614,9 @@ class SessionService:
         domain_id, domain_name = await self._scheduler_repository.get_project_domain(
             action.project_id
         )
+        await self._scheduler_repository.check_available_image(
+            ImageID(action.image_id), domain_name, UserID(user_id)
+        )
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(

@@ -38,6 +38,7 @@ def scheduler_repository() -> MagicMock:
     )
     repository.pick_default_resource_group = AsyncMock(return_value=_PICKED_RESOURCE_GROUP_ID)
     repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
+    repository.check_available_image = AsyncMock()
     return repository
 
 

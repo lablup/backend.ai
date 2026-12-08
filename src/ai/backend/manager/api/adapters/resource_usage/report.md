@@ -143,6 +143,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -180,6 +181,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -216,6 +218,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -253,6 +256,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -289,6 +293,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -326,6 +331,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -362,6 +368,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -404,6 +411,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -440,6 +448,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -482,6 +491,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -518,6 +528,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -560,6 +571,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -596,6 +608,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -633,6 +646,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -669,6 +683,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -706,6 +721,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -742,6 +758,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -779,6 +796,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -815,6 +833,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -857,6 +876,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -893,6 +913,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -935,6 +956,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -971,6 +993,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -1008,6 +1031,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -1044,6 +1068,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Role usage-reader-1: applies only within the scope it is granted in
   - Role usage-reader-1: READ allowed on every domain
@@ -1086,6 +1111,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -1122,6 +1148,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
@@ -1159,6 +1186,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
 
 When
