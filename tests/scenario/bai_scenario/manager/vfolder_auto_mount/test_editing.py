@@ -21,7 +21,7 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
 from bai_scenario.components.answers import TheCallIsRefused
 from bai_scenario.components.vfolder_auto_mount import (
-    RESERVED_MOUNT_DESTINATION,
+    SESSION_SSH_DIRECTORY,
     AProjectFolderAndAutoMounts,
     AProjectFolderAndSomeone,
     TheAutoMountNode,
@@ -188,7 +188,7 @@ class MovingAnAutoMountToAReservedPathIsRefused(
     def when(
         self,
     ) -> When[AProjectFolderAndAutoMounts, VFolderAutoMountAdapter, VFolderAutoMountNode]:
-        return ChangingTheAutoMount(mount_destination=RESERVED_MOUNT_DESTINATION)
+        return ChangingTheAutoMount(mount_destination=SESSION_SSH_DIRECTORY)
 
     @override
     def then(self) -> Then[AProjectFolderAndAutoMounts, VFolderAutoMountNode]:

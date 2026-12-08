@@ -24,7 +24,7 @@ from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, Whe
 from bai_scenario.components.answers import TheCallIsRefused
 from bai_scenario.components.vfolder_auto_mount import (
     MOUNTED_AT,
-    RESERVED_MOUNT_DESTINATION,
+    SESSION_SSH_DIRECTORY,
     AProjectFolderAndAutoMounts,
     AProjectFolderAndSomeone,
     TheAutoMountNode,
@@ -191,7 +191,7 @@ class AutoMountingAtAReservedPathIsRefused(
     def when(
         self,
     ) -> When[AProjectFolderAndAutoMounts, VFolderAutoMountAdapter, VFolderAutoMountNode]:
-        return CreatingTheAutoMount(mount_destination=RESERVED_MOUNT_DESTINATION)
+        return CreatingTheAutoMount(mount_destination=SESSION_SSH_DIRECTORY)
 
     @override
     def then(self) -> Then[AProjectFolderAndAutoMounts, VFolderAutoMountNode]:
