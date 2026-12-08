@@ -198,3 +198,40 @@ func TestServerServesTheDomainOverGraphQL(t *testing.T) {
 		t.Errorf("domain = %v, want the created domain", got)
 	}
 }
+
+// The REST route and the GraphQL fields of the transition history are served by the
+// assembly and read the store.
+func TestServerServesTheTransitionHistory(t *testing.T) {
+	base := startedServer(t)
+	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/transition-history/search/cursor", `{}`)
+	wantStatus(t, "history search", r, http.StatusOK)
+	if _, ok := r.body["edges"].([]any); !ok {
+		t.Errorf("history search body = %v, want a connection", r.body)
+	}
+	wantStatus(t, "history search as user", as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/v2/transition-history/search/cursor", `{}`), http.StatusForbidden)
+
+	b, err := json.Marshal(map[string]any{"query": `{ adminTransitionHistoryConnection { edges { cursor } pageInfo { hasNextPage } } }`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+	wantStatus(t, "history over GraphQL", g, http.StatusOK)
+	if g.body["errors"] != nil {
+		t.Errorf("history over GraphQL: errors = %v", g.body["errors"])
+	}
+}
+
+// The domain and container registry relations are served by both APIs.
+func TestServerServesTheRegistryRelations(t *testing.T) {
+	base := startedServer(t)
+	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-link", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	wantStatus(t, "link", r, http.StatusOK)
+	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
+		t.Errorf("link body = %v, want the one pair in failed", r.body)
+	}
+	r = as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-unlink", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	wantStatus(t, "unlink", r, http.StatusOK)
+	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
+		t.Errorf("unlink body = %v, want the one pair in failed", r.body)
+	}
+}

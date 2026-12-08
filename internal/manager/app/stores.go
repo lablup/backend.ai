@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -14,13 +15,27 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
+	historystore "github.com/lablup/backend.ai/internal/store/postgres/service/history"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
 // stores are the stores of the entities that moved, built once at Start and shared by the
 // assemblies that mount them.
 type stores struct {
-	domain *domainstore.Store
+	domain  *domainstore.Store
+	history *historystore.Store
+}
+
+// check returns an error naming the first store that is nil. A nil *Store given to a
+// handler or to the resolver is a non-nil interface, so their own checks do not see it.
+func (st stores) check() error {
+	switch {
+	case st.domain == nil:
+		return errors.New("the domain store is not built")
+	case st.history == nil:
+		return errors.New("the history store is not built")
+	}
+	return nil
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
@@ -37,7 +52,11 @@ func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.
 	if err != nil {
 		return stores{}, err
 	}
-	return stores{domain: domain}, nil
+	hist, err := historystore.New(historystore.Deps{Pools: pools, Gate: gate, Positions: positions})
+	if err != nil {
+		return stores{}, err
+	}
+	return stores{domain: domain, history: hist}, nil
 }
 
 // newPositionReader returns the reader of the write positions for the middleware, or nil

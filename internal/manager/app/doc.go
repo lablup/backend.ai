@@ -17,7 +17,7 @@
 //
 // A new entity adds the field of its store to stores and its constructor call to
 // newStores, one line to restMounts (the Mount of its REST tag, given the store) and its
-// store to the Resolver in executableSchema. A handler takes the finished store as an
+// store to the Resolver (a parameter of resolver.New) in executableSchema. A handler takes the finished store as an
 // argument; do not build a handler before Start or hand it a store later.
 //
 // routes.go registers the REST tags and the GraphQL endpoint under /api; a path no

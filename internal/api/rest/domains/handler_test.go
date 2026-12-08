@@ -612,3 +612,68 @@ func TestPartialBulkByAUser(t *testing.T) {
 		t.Errorf("the domain changed: %v", got.body)
 	}
 }
+
+// post sends a request to a path outside /v2/domains as the superadmin.
+func (a *api) post(t *testing.T, path, body string) result {
+	t.Helper()
+	req := httptest.NewRequestWithContext(a.env.Admin, http.MethodPost, "/api"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	a.mux.ServeHTTP(rec, req)
+	out := result{status: rec.Code, header: rec.Header()}
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &out.body); err != nil {
+			t.Fatalf("body %q is not JSON: %v", rec.Body, err)
+		}
+	}
+	return out
+}
+
+func TestPartialBulkLinkAndUnlinkRegistry(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	reg := a.env.Registry(t, "reg").UUID().String()
+	pair := `{"domain_id":"` + idOf(d) + `","container_registry_id":"` + reg + `"}`
+	absent := `{"domain_id":"` + newID() + `","container_registry_id":"` + reg + `"}`
+	count := func(r result, key string) int {
+		list, _ := r.body[key].([]any)
+		return len(list)
+	}
+
+	r := a.post(t, "/v2/domain-container-registries/partial-bulk-link", `{"items":[`+pair+`,`+absent+`]}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if count(r, "successes") != 1 || count(r, "failed") != 1 {
+		t.Fatalf("link body = %v, want one success and one failed", r.body)
+	}
+	if got := r.body["successes"].([]any)[0].(map[string]any); got["domain_id"] != idOf(d) || got["container_registry_id"] != reg {
+		t.Errorf("link success = %v", got)
+	}
+	if failed := r.body["failed"].([]any)[0].(map[string]any); failed["message"] == "" || failed["domain_id"] == idOf(d) {
+		t.Errorf("link failed = %v", failed)
+	}
+	r = a.post(t, "/v2/domain-container-registries/partial-bulk-link", `{"items":[`+pair+`]}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if count(r, "successes") != 0 || count(r, "failed") != 1 {
+		t.Errorf("link again = %v, want the pair in failed", r.body)
+	}
+
+	r = a.post(t, "/v2/domain-container-registries/partial-bulk-unlink", `{"items":[`+pair+`,`+absent+`]}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if count(r, "successes") != 1 || count(r, "failed") != 1 {
+		t.Errorf("unlink body = %v, want one success and one failed", r.body)
+	}
+	r = a.post(t, "/v2/domain-container-registries/partial-bulk-unlink", `{"items":[`+pair+`]}`)
+	if count(r, "successes") != 0 || count(r, "failed") != 1 {
+		t.Errorf("unlink again = %v, want the pair in failed", r.body)
+	}
+}
+
+func TestPartialBulkRegistryInputErrors(t *testing.T) {
+	a := newAPI(t)
+	pair := `{"domain_id":"` + newID() + `","container_registry_id":"` + newID() + `"}`
+	for _, op := range []string{"link", "unlink"} {
+		path := "/v2/domain-container-registries/partial-bulk-" + op
+		wantStatus(t, a.post(t, path, `{"items":[]}`), http.StatusBadRequest, "")
+		wantStatus(t, a.post(t, path, `{"items":[`+pair+`,`+pair+`]}`), http.StatusBadRequest, "")
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
+	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
@@ -25,14 +26,6 @@ import (
 
 const domainFields = `id entityId name description isDefault desiredState state createdAt updatedAt`
 
-type response struct {
-	Data   map[string]json.RawMessage `json:"data"`
-	Errors []struct {
-		Message    string         `json:"message"`
-		Extensions map[string]any `json:"extensions"`
-	} `json:"errors"`
-}
-
 type api struct {
 	env *domainstoretest.Env
 	h   http.Handler
@@ -41,7 +34,7 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
-	res, err := resolver.New(env.Store)
+	res, err := resolver.New(env.Store, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,9 +273,71 @@ func TestUpdateDescriptionOverTheLimit(t *testing.T) {
 	}
 }
 
-func TestResolverNeedsTheDomainOps(t *testing.T) {
-	if _, err := resolver.New(nil); err == nil {
-		t.Fatal("New(nil) returned no error")
+func TestResolverNeedsEveryOps(t *testing.T) {
+	a := newAPI(t)
+	if _, err := resolver.New(nil, &historyapitest.Fake{}); err == nil {
+		t.Error("New without the domain Ops returned no error")
+	}
+	if _, err := resolver.New(a.env.Store, nil); err == nil {
+		t.Error("New without the history Ops returned no error")
+	}
+}
+
+func TestPartialBulkLinkAndUnlinkRegistry(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	reg := a.env.Registry(t, "reg")
+	missing := newID()
+	pair := map[string]any{"domainId": idOf(d), "containerRegistryId": reg.UUID().String()}
+	absent := map[string]any{"domainId": missing, "containerRegistryId": reg.UUID().String()}
+	const link = `mutation($input: PartialBulkLinkDomainContainerRegistryInput!) { partialBulkLinkDomainContainerRegistry(input: $input) {
+		successes { id domainId containerRegistryId } failed { domainId containerRegistryId message } } }`
+	const unlink = `mutation($input: PartialBulkUnlinkDomainContainerRegistryInput!) { partialBulkUnlinkDomainContainerRegistry(input: $input) {
+		successes { purgedId domainId containerRegistryId } failed { domainId containerRegistryId message } } }`
+	type payload struct {
+		Successes []map[string]string `json:"successes"`
+		Failed    []map[string]string `json:"failed"`
+	}
+	run := func(q, field string, items ...map[string]any) payload {
+		r := a.admin(t, q, map[string]any{"input": map[string]any{"items": items}})
+		wantOK(t, r)
+		var out payload
+		if err := json.Unmarshal(r.Data[field], &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	got := run(link, "partialBulkLinkDomainContainerRegistry", pair, absent)
+	if len(got.Successes) != 1 || len(got.Failed) != 1 {
+		t.Fatalf("link = %+v, want one success and one failed", got)
+	}
+	want := compat.EncodePairID("DomainContainerRegistry", d.ID.UUID(), reg.UUID())
+	if got.Successes[0]["id"] != want || got.Successes[0]["domainId"] != idOf(d) || got.Failed[0]["domainId"] != missing || got.Failed[0]["message"] == "" {
+		t.Errorf("link = %+v", got)
+	}
+	if again := run(link, "partialBulkLinkDomainContainerRegistry", pair); len(again.Successes) != 0 || len(again.Failed) != 1 {
+		t.Errorf("link again = %+v, want the pair in failed", again)
+	}
+
+	got = run(unlink, "partialBulkUnlinkDomainContainerRegistry", pair, absent)
+	if len(got.Successes) != 1 || len(got.Failed) != 1 || got.Successes[0]["purgedId"] != want {
+		t.Errorf("unlink = %+v", got)
+	}
+	if again := run(unlink, "partialBulkUnlinkDomainContainerRegistry", pair); len(again.Successes) != 0 || len(again.Failed) != 1 {
+		t.Errorf("unlink again = %+v, want the pair in failed", again)
+	}
+}
+
+func TestPartialBulkLinkRegistryInputErrors(t *testing.T) {
+	a := newAPI(t)
+	pair := map[string]any{"domainId": newID(), "containerRegistryId": newID()}
+	const q = `mutation($input: PartialBulkLinkDomainContainerRegistryInput!) { partialBulkLinkDomainContainerRegistry(input: $input) { failed { message } } }`
+	if r := a.admin(t, q, map[string]any{"input": map[string]any{"items": []any{}}}); len(r.Errors) != 1 {
+		t.Errorf("empty list: errors = %+v, want one", r.Errors)
+	}
+	if r := a.admin(t, q, map[string]any{"input": map[string]any{"items": []any{pair, pair}}}); len(r.Errors) != 1 {
+		t.Errorf("repeated pair: errors = %+v, want one", r.Errors)
 	}
 }
 

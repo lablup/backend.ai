@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	historyrest "github.com/lablup/backend.ai/internal/api/rest/transitionhistory"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -33,13 +34,19 @@ func restMounts(st stores) []restMount {
 		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 			domainsrest.Mount(mux, baseURL, st.domain, v)
 		},
+		func(mux *http.ServeMux, baseURL string, v *validate.Validator) {
+			historyrest.Mount(mux, baseURL, st.history, v)
+		},
 	}
 }
 
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
 // moved adds its store to the Resolver here.
 func executableSchema(st stores) (graphql.ExecutableSchema, error) {
-	root, err := resolver.New(st.domain)
+	if err := st.check(); err != nil {
+		return nil, err
+	}
+	root, err := resolver.New(st.domain, st.history)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +56,9 @@ func executableSchema(st stores) (graphql.ExecutableSchema, error) {
 // newHandler builds the handler of the server from the stores that are ready: the /api
 // routes behind the middleware, mounted on the root mux.
 func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader) (http.Handler, error) {
+	if err := st.check(); err != nil {
+		return nil, fmt.Errorf("build the routes: %w", err)
+	}
 	schema, err := executableSchema(st)
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
