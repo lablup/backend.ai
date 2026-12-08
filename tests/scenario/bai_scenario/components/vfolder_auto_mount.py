@@ -54,6 +54,8 @@ from bai_scenario.seeds.vfolder_auto_mount.vfolder_auto_mount import (
 MOUNTED_AT = "/home/work/extra"
 """Where the scenarios mount the folder."""
 
+SESSION_SSH_DIRECTORY = "/home/work/.ssh"
+
 
 @dataclass(frozen=True)
 class AProjectFolderAndAutoMounts:
