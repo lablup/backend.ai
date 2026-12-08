@@ -5,7 +5,9 @@
 //
 // The specs are separate families with no common parent, so a spec of one family does
 // not compile in the function of another. This package decides no permission and records
-// no audit entry or history: the caller does that around these functions.
+// no audit entry or history: the caller does that around these functions. The one exception
+// is the optional Recorder of a creator, which Create and CreateWithRoles call after the
+// graph rows are written.
 //
 // It is used by the store of the API server and by the store of the worker, so it lives
 // outside service/. It imports internal/store/postgres/graph and internal/domain.

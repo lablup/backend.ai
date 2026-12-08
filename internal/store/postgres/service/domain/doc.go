@@ -8,7 +8,8 @@
 //     state (NULL to ready) in the transition history, in the same transaction.
 //   - Get, BulkGet and AdminSearch read after the gate and record no audit entry. Each
 //     declares its read target (BEP-1094): AdminSearch is ReadStandby, and Get and BulkGet
-//     read the primary.
+//     read the primary. AdminSearchRegistries and ListRegistries are ReadStandby, and
+//     BulkGetRegistries reads the primary.
 //     AdminSearch returns the ready domains when the filter, or a filter nested in it, names no `state`.
 //   - AdminAggregate computes the values of the domains in total and by group (ReadStandby, the
 //     gate and the filter of AdminSearch, so the count of the total is the total of a search

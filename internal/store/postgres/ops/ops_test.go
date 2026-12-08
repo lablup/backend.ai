@@ -267,6 +267,83 @@ func TestCreateWritesNodeAndScopeRows(t *testing.T) {
 	wantCounts(t, pool, map[string]int{"virtual_entities": 3, "entity_memberships": 5, "scope_bindings": 5, "roles": 0})
 }
 
+// recordingCreator is an itemCreator with a Record that counts the graph rows it sees.
+type recordingCreator struct {
+	itemCreator
+	err   error
+	nodes int
+}
+
+func (s *recordingCreator) Record(ctx context.Context, tx pgx.Tx, v item) error {
+	s.log.add("record")
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM virtual_entities WHERE entity_id = $1`, v.ID).Scan(&s.nodes); err != nil {
+		return err
+	}
+	return s.err
+}
+
+func TestCreateCallsRecordAfterGraphWrites(t *testing.T) {
+	pool := newPool(t)
+	scope := scopeID()
+	provision(t, pool, scope)
+	addPreset(t, pool)
+	creates := map[string]func(context.Context, *graph.Writer, pgx.Tx, *recordingCreator) (item, error){
+		"Create": func(ctx context.Context, g *graph.Writer, tx pgx.Tx, s *recordingCreator) (item, error) {
+			return ops.Create[item](ctx, g, tx, s)
+		},
+		"CreateWithRoles": func(ctx context.Context, g *graph.Writer, tx pgx.Tx, s *recordingCreator) (item, error) {
+			return ops.CreateWithRoles[item](ctx, g, tx, s)
+		},
+	}
+	for name, create := range creates {
+		t.Run(name, func(t *testing.T) {
+			spec := &recordingCreator{itemCreator: itemCreator{log: &calls{}, name: "a", scopes: []entity.RuntimeID{scope}}}
+
+			v, err := postgres.InTxValue(t.Context(), pool, func(tx pgx.Tx) (item, error) {
+				return create(t.Context(), graph.New(), tx, spec)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			spec.log.want(t, "insert", "record")
+			if spec.nodes != 1 {
+				t.Errorf("graph nodes seen by Record = %d, want 1 (written before Record)", spec.nodes)
+			}
+			wantOwnAndGovern(t, pool, scope, v.key())
+		})
+	}
+}
+
+func TestCreateDoesNotCallRecordWhenGraphWriteFailsAndRollsBackWhenRecordFails(t *testing.T) {
+	pool := newPool(t)
+	errRecord := errors.New("record")
+	missing := &recordingCreator{itemCreator: itemCreator{log: &calls{}, name: "a", scopes: []entity.RuntimeID{scopeID()}}}
+
+	err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := ops.Create[item](t.Context(), graph.New(), tx, missing)
+		return err
+	})
+
+	if !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("got %v, want NotFound", err)
+	}
+	missing.log.want(t, "insert")
+
+	scope := scopeID()
+	provision(t, pool, scope)
+	failing := &recordingCreator{itemCreator: itemCreator{log: &calls{}, name: "b", scopes: []entity.RuntimeID{scope}}, err: errRecord}
+	err = inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := ops.Create[item](t.Context(), graph.New(), tx, failing)
+		return err
+	})
+
+	if !errors.Is(err, errRecord) {
+		t.Fatalf("got %v, want the Record error", err)
+	}
+	wantCounts(t, pool, map[string]int{"ops_item": 0, "virtual_entities": 1})
+}
+
 func TestCreateWithMissingScopeIsNotFound(t *testing.T) {
 	pool := newPool(t)
 	spec := itemCreator{log: &calls{}, name: "a", scopes: []entity.RuntimeID{scopeID()}}
