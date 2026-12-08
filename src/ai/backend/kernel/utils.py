@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import signal
 import site
 import traceback
 from pathlib import Path
@@ -125,3 +126,13 @@ def parse_proc_stat(pid: int) -> dict[str, Any]:
         "vsize": int(fields[20]),  # bytes
         "rss": int(fields[21]),  # num pages
     }
+
+
+def ignore_tty_stop_signals() -> None:
+    """
+    Keep the runner running when a job-control shell takes the container terminal.
+    A no-op handler is used instead of SIG_IGN because it resets to the default on
+    exec, so services, batch commands and pty shells keep the default action.
+    """
+    for sig in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP):
+        signal.signal(sig, lambda *_: None)
