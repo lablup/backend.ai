@@ -168,6 +168,40 @@ func (q *Queries) ListExistingRegistries(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const listRelatedRegistries = `-- name: ListRelatedRegistries :many
+SELECT DISTINCT container_registry_id
+FROM domain_container_registry_relations
+WHERE domain_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR container_registry_id = ANY($2::uuid[]))
+  AND NOT (container_registry_id = ANY($3::uuid[]))
+`
+
+type ListRelatedRegistriesParams struct {
+	DomainIds []uuid.UUID
+	Included  []uuid.UUID
+	Excluded  []uuid.UUID
+}
+
+func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, arg ListRelatedRegistriesParams) ([]entity.ContainerRegistryID, error) {
+	rows, err := db.Query(ctx, listRelatedRegistries, arg.DomainIds, arg.Included, arg.Excluded)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ContainerRegistryID{}
+	for rows.Next() {
+		var container_registry_id entity.ContainerRegistryID
+		if err := rows.Scan(&container_registry_id); err != nil {
+			return nil, err
+		}
+		items = append(items, container_registry_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDomain = `-- name: LockDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains

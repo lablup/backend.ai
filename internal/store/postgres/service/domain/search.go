@@ -92,7 +92,7 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.DomainsDescription, *f.Description))
 	}
 	if f.EntityID != nil {
-		cs = append(cs, idCond(*f.EntityID))
+		cs = append(cs, uuidCond(schema.DomainsID, *f.EntityID))
 	}
 	if f.State != nil {
 		cs = append(cs, enumCond(schema.DomainsState, f.State, false))
@@ -105,6 +105,9 @@ func (s *Store) filterCond(f domain.Filter) search.Cond {
 	}
 	if f.UpdatedAt != nil {
 		cs = append(cs, search.Time(schema.DomainsUpdatedAt, *f.UpdatedAt))
+	}
+	if f.ContainerRegistries != nil {
+		cs = append(cs, registryRelationCond(*f.ContainerRegistries))
 	}
 	if f.And != nil {
 		cs = append(cs, search.And(s.filterConds(f.And)...))
@@ -126,28 +129,29 @@ func (s *Store) filterConds(fs []domain.Filter) []search.Cond {
 	return out
 }
 
-// idCond turns a UUID filter on the id column into a condition.
-func idCond(f query.UUIDFilter) search.Cond {
+// uuidCond turns a UUID filter on the id column col into a condition.
+func uuidCond[K entity.Kind](col schema.Col[entity.ID[K]], f query.UUIDFilter) search.Cond {
+	id := entity.NewID[K]
 	var cs []search.Cond
 	if f.Equals != nil {
-		cs = append(cs, search.Eq(schema.DomainsID, entity.NewID[entity.DomainKind](*f.Equals)))
+		cs = append(cs, search.Eq(col, id(*f.Equals)))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, search.Not(search.Eq(schema.DomainsID, entity.NewID[entity.DomainKind](*f.NotEquals))))
+		cs = append(cs, search.Not(search.Eq(col, id(*f.NotEquals))))
 	}
 	if f.In != nil {
-		cs = append(cs, search.Or(idConds(f.In)...))
+		cs = append(cs, search.Or(uuidConds(col, f.In)...))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, search.Not(search.Or(idConds(f.NotIn)...)))
+		cs = append(cs, search.Not(search.Or(uuidConds(col, f.NotIn)...)))
 	}
 	return search.And(cs...)
 }
 
-func idConds(ids []uuid.UUID) []search.Cond {
+func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []search.Cond {
 	out := make([]search.Cond, len(ids))
 	for i, id := range ids {
-		out[i] = search.Eq(schema.DomainsID, entity.NewID[entity.DomainKind](id))
+		out[i] = search.Eq(col, entity.NewID[K](id))
 	}
 	return out
 }

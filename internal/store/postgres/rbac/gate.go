@@ -30,8 +30,10 @@ type PermissionReader interface {
 // Gate decides whether the principal of a context may run an operation. It has one
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
-// A superadmin passes every shape, as the validators of the Python manager do. Any other
-// role is decided by the bits the PermissionReader reads:
+// A superadmin passes every shape, as the validators of the Python manager do. A monitor
+// passes Single, Bulk, Unrestricted and Global when the permission is READ, as a superadmin
+// does, and is decided like any other role for any other permission. Any other role is
+// decided by the bits the PermissionReader reads:
 //
 //	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
 //	Scope                   govern: each named scope holds the bit for the entity type
@@ -59,7 +61,7 @@ func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entit
 	if err != nil {
 		return err
 	}
-	if p.Role == rbac.Superadmin {
+	if passesAll(p, op.Operation) {
 		return nil
 	}
 	owned, err := g.reader.Owned(ctx, tx, p, []entity.RuntimeID{id})
@@ -77,7 +79,7 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
-	if p.Role == rbac.Superadmin {
+	if passesAll(p, op.Operation) {
 		return rbac.BulkDecision{Allowed: slices.Clone(ids)}, nil
 	}
 	owned, err := g.reader.Owned(ctx, tx, p, ids)
@@ -91,6 +93,23 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 		}
 	}
 	return partition(ids, allowed), nil
+}
+
+// Unrestricted reports whether the principal passes every Bulk decision of op without a read
+// of the permission graph: a superadmin does, and a monitor does for a READ. A read that filters rows by the permission of
+// their ends uses it to skip the filter.
+func (g *Gate) Unrestricted(ctx context.Context, op rbac.Operation) (bool, error) {
+	p, err := g.principal(ctx, op)
+	if err != nil {
+		return false, err
+	}
+	return passesAll(p, op), nil
+}
+
+// passesAll reports whether the principal passes op on every entity without the permission
+// graph: a superadmin always, a monitor for a READ.
+func passesAll(p rbac.Principal, op rbac.Operation) bool {
+	return p.Role == rbac.Superadmin || (p.Role == rbac.Monitor && op.Permission == rbac.PermissionRead)
 }
 
 // partition splits ids by the allowed set, keeping the input order.
@@ -148,10 +167,7 @@ func (g *Gate) Global(ctx context.Context, tx pgx.Tx, op rbac.GlobalOp) error {
 	if err != nil {
 		return err
 	}
-	if p.Role == rbac.Superadmin {
-		return nil
-	}
-	if p.Role == rbac.Monitor && op.Permission == rbac.PermissionRead {
+	if passesAll(p, op.Operation) {
 		return nil
 	}
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: []entity.RuntimeID{g.globalID}})

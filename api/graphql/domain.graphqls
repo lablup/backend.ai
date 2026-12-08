@@ -38,6 +38,10 @@ type Domain implements Node {
   Time the domain was last updated.
   """
   updatedAt: DateTime!
+  """
+  Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
+  """
+  containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
 }
 
 """
@@ -119,7 +123,7 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, and `AND`, `OR`, `NOT`.
+Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, and `AND`, `OR`, `NOT`.
 """
 input AdminDomainFilter {
   name: StringFilter = null
@@ -132,6 +136,10 @@ input AdminDomainFilter {
   state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
+  """
+  The relations to container registries. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  containerRegistries: DomainContainerRegistryRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -185,6 +193,70 @@ type DomainContainerRegistry implements Node {
   UUID of the container registry.
   """
   containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of the relations between domains and container registries.
+"""
+type DomainContainerRegistryPage {
+  """
+  The relations of the page.
+  """
+  items: [DomainContainerRegistry!]!
+  """
+  Number of relations that match the filter (under one domain for `Domain.containerRegistries`), not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a domain and a container registry. The conditions that are set apply together.
+"""
+input DomainContainerRegistryFilter {
+  domainId: UUIDFilter = null
+  containerRegistryId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DomainContainerRegistryFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminDomainContainerRegistryFilter {
+  domainId: UUIDFilter = null
+  containerRegistryId: UUIDFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a domain search on the relations to container registries. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DomainContainerRegistryRelationFilter {
+  """
+  The domain has a relation that matches.
+  """
+  some: DomainContainerRegistryFilter = null
+  """
+  Every relation of the domain matches. A domain with no relation satisfies it; use `exists` to ask for a relation.
+  """
+  every: DomainContainerRegistryFilter = null
+  """
+  No relation of the domain matches.
+  """
+  none: DomainContainerRegistryFilter = null
+  """
+  `true` for a domain with a relation, `false` for a domain with none.
+  """
+  exists: Boolean = null
 }
 
 """
@@ -373,9 +445,13 @@ extend type Query {
   """
   domain(id: UUID!): Domain
   """
-  Added in 27.01.0. Search domains (superadmin only). With no `limit` the page has 10 domains. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  Added in 27.01.0. Search domains (a superadmin or a monitor). With no `limit` the page has 10 domains. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  """
+  Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as `adminDomains`). With no `limit` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
+  """
+  adminDomainContainerRegistries(filter: AdminDomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
 }
 
 type Mutation {

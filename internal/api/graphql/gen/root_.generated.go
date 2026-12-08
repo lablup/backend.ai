@@ -22,6 +22,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	Domain() DomainResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
 }
@@ -31,15 +32,16 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	Domain struct {
-		CreatedAt    func(childComplexity int) int
-		Description  func(childComplexity int) int
-		DesiredState func(childComplexity int) int
-		EntityID     func(childComplexity int) int
-		ID           func(childComplexity int) int
-		IsDefault    func(childComplexity int) int
-		Name         func(childComplexity int) int
-		State        func(childComplexity int) int
-		UpdatedAt    func(childComplexity int) int
+		ContainerRegistries func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
+		CreatedAt           func(childComplexity int) int
+		Description         func(childComplexity int) int
+		DesiredState        func(childComplexity int) int
+		EntityID            func(childComplexity int) int
+		ID                  func(childComplexity int) int
+		IsDefault           func(childComplexity int) int
+		Name                func(childComplexity int) int
+		State               func(childComplexity int) int
+		UpdatedAt           func(childComplexity int) int
 	}
 
 	DomainContainerRegistry struct {
@@ -52,6 +54,11 @@ type ComplexityRoot struct {
 		ContainerRegistryID func(childComplexity int) int
 		DomainID            func(childComplexity int) int
 		Message             func(childComplexity int) int
+	}
+
+	DomainContainerRegistryPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	DomainPage struct {
@@ -103,6 +110,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		AdminDomainContainerRegistries    func(childComplexity int, filter *AdminDomainContainerRegistryFilter, limit *int, offset *int) int
 		AdminDomains                      func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
 		AdminTransitionHistoryConnection  func(childComplexity int, filter *AdminTransitionHistoryFilter, first *int, after *string) int
 		Domain                            func(childComplexity int, id uuid.UUID) int
@@ -168,6 +176,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	_ = ec
 	switch typeName + "." + field {
 
+	case "Domain.containerRegistries":
+		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
+			break
+		}
+
+		args, err := ec.field_Domain_containerRegistries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Domain.ContainerRegistries(childComplexity, args["filter"].(*DomainContainerRegistryFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Domain.createdAt":
 		if e.ComplexityRoot.Domain.CreatedAt == nil {
 			break
@@ -260,6 +279,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DomainContainerRegistryFailure.Message(childComplexity), true
+
+	case "DomainContainerRegistryPage.items":
+		if e.ComplexityRoot.DomainContainerRegistryPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryPage.Items(childComplexity), true
+	case "DomainContainerRegistryPage.totalCount":
+		if e.ComplexityRoot.DomainContainerRegistryPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryPage.TotalCount(childComplexity), true
 
 	case "DomainPage.items":
 		if e.ComplexityRoot.DomainPage.Items == nil {
@@ -495,6 +527,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes(childComplexity), true
 
+	case "Query.adminDomainContainerRegistries":
+		if e.ComplexityRoot.Query.AdminDomainContainerRegistries == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDomainContainerRegistries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDomainContainerRegistries(childComplexity, args["filter"].(*AdminDomainContainerRegistryFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminDomains":
 		if e.ComplexityRoot.Query.AdminDomains == nil {
 			break
@@ -722,11 +765,14 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("AdminDomainContainerRegistryFilter", ec.unmarshalInputAdminDomainContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("AdminDomainFilter", ec.unmarshalInputAdminDomainFilter),
 			graphql.NewInputUnmarshaler("AdminTransitionHistoryFilter", ec.unmarshalInputAdminTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("DomainContainerRegistryFilter", ec.unmarshalInputDomainContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryPairInput", ec.unmarshalInputDomainContainerRegistryPairInput),
+			graphql.NewInputUnmarshaler("DomainContainerRegistryRelationFilter", ec.unmarshalInputDomainContainerRegistryRelationFilter),
 			graphql.NewInputUnmarshaler("DomainDesiredStateEnumFilter", ec.unmarshalInputDomainDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
 			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
@@ -1030,6 +1076,10 @@ type Domain implements Node {
   Time the domain was last updated.
   """
   updatedAt: DateTime!
+  """
+  Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. ` + "`" + `filter` + "`" + ` selects relations; with no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
+  """
+  containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
 }
 
 """
@@ -1111,7 +1161,7 @@ input DomainFilter {
 }
 
 """
-Added in 27.01.0. Filter for the top-level domain search: the fields of ` + "`" + `DomainFilter` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+Added in 27.01.0. Filter for the top-level domain search: the fields of ` + "`" + `DomainFilter` + "`" + `, ` + "`" + `containerRegistries` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
 """
 input AdminDomainFilter {
   name: StringFilter = null
@@ -1124,6 +1174,10 @@ input AdminDomainFilter {
   state: DomainStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
+  """
+  The relations to container registries. Set ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + `, ` + "`" + `none` + "`" + ` or ` + "`" + `exists` + "`" + `; each of ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` needs at least one condition.
+  """
+  containerRegistries: DomainContainerRegistryRelationFilter = null
   """
   All of these conditions apply. At least one condition.
   """
@@ -1177,6 +1231,70 @@ type DomainContainerRegistry implements Node {
   UUID of the container registry.
   """
   containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One page of the relations between domains and container registries.
+"""
+type DomainContainerRegistryPage {
+  """
+  The relations of the page.
+  """
+  items: [DomainContainerRegistry!]!
+  """
+  Number of relations that match the filter (under one domain for ` + "`" + `Domain.containerRegistries` + "`" + `), not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a domain and a container registry. The conditions that are set apply together.
+"""
+input DomainContainerRegistryFilter {
+  domainId: UUIDFilter = null
+  containerRegistryId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level search of the relations: the fields of ` + "`" + `DomainContainerRegistryFilter` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDomainContainerRegistryFilter {
+  domainId: UUIDFilter = null
+  containerRegistryId: UUIDFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Condition of a domain search on the relations to container registries. The operators that are set apply together. ` + "`" + `some` + "`" + `, ` + "`" + `every` + "`" + ` and ` + "`" + `none` + "`" + ` take a filter with at least one condition, and an empty one is rejected as invalid input.
+"""
+input DomainContainerRegistryRelationFilter {
+  """
+  The domain has a relation that matches.
+  """
+  some: DomainContainerRegistryFilter = null
+  """
+  Every relation of the domain matches. A domain with no relation satisfies it; use ` + "`" + `exists` + "`" + ` to ask for a relation.
+  """
+  every: DomainContainerRegistryFilter = null
+  """
+  No relation of the domain matches.
+  """
+  none: DomainContainerRegistryFilter = null
+  """
+  ` + "`" + `true` + "`" + ` for a domain with a relation, ` + "`" + `false` + "`" + ` for a domain with none.
+  """
+  exists: Boolean = null
 }
 
 """
@@ -1365,9 +1483,13 @@ extend type Query {
   """
   domain(id: UUID!): Domain
   """
-  Added in 27.01.0. Search domains (superadmin only). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  Added in 27.01.0. Search domains (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  """
+  Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as ` + "`" + `adminDomains` + "`" + `). With no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
+  """
+  adminDomainContainerRegistries(filter: AdminDomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
 }
 
 type Mutation {
@@ -1754,6 +1876,8 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 		return ec.fieldContext_Domain_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Domain_updatedAt(ctx, field)
+	case "containerRegistries":
+		return ec.fieldContext_Domain_containerRegistries(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
 }
@@ -1780,6 +1904,16 @@ func (ec *executionContext) childFields_DomainContainerRegistryFailure(ctx conte
 		return ec.fieldContext_DomainContainerRegistryFailure_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistryFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainContainerRegistryPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DomainContainerRegistryPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DomainContainerRegistryPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistryPage", field.Name)
 }
 
 func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

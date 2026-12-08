@@ -7,7 +7,8 @@
 //     roles and the global scope that owns and governs the domain.
 //   - Get, BulkGet and AdminSearch read after the gate and record no audit entry. Each
 //     declares its read target (BEP-1094): AdminSearch is ReadStandby, and Get and BulkGet
-//     read the primary.
+//     read the primary. AdminSearchRegistries and ListRegistries are ReadStandby, and
+//     BulkGetRegistries reads the primary.
 //     AdminSearch returns the ready domains when the filter, or a filter nested in it, names no `state`.
 //   - Update is an ops.Update spec with a guard that names a domain whose purge is
 //     requested or under way a conflict.
@@ -30,6 +31,11 @@
 //     link, and the unlink of a pair that is not related is not found.
 //   - BulkGetRegistries is an operate.ReadRelationBulk of the pairs a `node` asks: READ on both
 //     ends, a pair with a refused end or that is not related is in Failed, and no audit entry.
+//   - AdminSearchRegistries is an operate.ReadGlobal search of the relation rows (a superadmin or a monitor).
+//   - ListRegistries is an operate.ReadNested: one page of the relations under each domain in one
+//     statement. READ on the domain, and a relation whose registry the principal cannot read is
+//     left out before the page is cut. The relation filter of the domain search (some, every,
+//     none, exists) is an Exists on the relation table.
 //   - The PartialBulk methods run one item at a time in a savepoint, decide each item
 //     with Gate.Bulk and record an audit entry per item.
 //

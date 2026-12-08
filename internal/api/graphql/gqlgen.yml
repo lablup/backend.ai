@@ -19,6 +19,10 @@ models:
     model: github.com/99designs/gqlgen/graphql.UUID
   DateTime:
     model: github.com/99designs/gqlgen/graphql.Time
+  Domain:
+    fields:
+      containerRegistries:
+        resolver: true
 directives:
   goTag:
     skip_runtime: true

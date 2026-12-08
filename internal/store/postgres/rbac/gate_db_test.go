@@ -111,11 +111,54 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			},
 		},
 		{
-			name: "single: monitor holds no bit without a role",
+			name: "single: monitor passes a read without a role",
 			role: rbac.Monitor,
 			build: func(f *graphFixture, _ entity.RuntimeID) call {
 				e, _ := f.node(typeFolder)
 				return single(e, read)
+			},
+			allowed: true,
+		},
+		{
+			name: "single: monitor holds no update bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				e, _ := f.node(typeFolder)
+				return single(e, update)
+			},
+		},
+		{
+			name: "single: monitor holds no soft delete bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				e, _ := f.node(typeFolder)
+				return single(e, rbac.PermissionSoftDelete)
+			},
+		},
+		{
+			name: "bulk: monitor passes a read without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				b, _ := f.node(typeFolder)
+				return bulk(read, a, b)
+			},
+			allowed: true,
+		},
+		{
+			name: "bulk: monitor holds no update bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				return bulk(update, a)
+			},
+		},
+		{
+			name: "bulk: monitor holds no create bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				return bulk(rbac.PermissionCreate, a)
 			},
 		},
 		{

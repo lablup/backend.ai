@@ -34,6 +34,11 @@ type Ops interface {
 	BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 	PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 	PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
+	// AdminSearchRegistries searches the relations of every domain (a superadmin or a monitor).
+	AdminSearchRegistries(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error)
+	// ListRegistries reads one page of the relations under each domain of the input in one read;
+	// a domain the caller may not read is in Failed.
+	ListRegistries(ctx context.Context, in domain.RegistryListInput) (query.Partial[entity.DomainID, domain.RegistryList], error)
 }
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator

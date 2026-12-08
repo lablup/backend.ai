@@ -49,8 +49,9 @@ type shapeType struct {
 const purgedID = "purgedId"
 
 // restRenames and the drop of a Node `id` are the intended differences between the two
-// schemas: the GraphQL `entityId` is the REST `id` (uuid), and the GraphQL `id` of a Node
-// and the `purgedId` of an unlink payload are Relay IDs that REST has no counterpart of.
+// schemas: the GraphQL `entityId` is the REST `id` (uuid), the GraphQL `id` of a Node
+// and the `purgedId` of an unlink payload are Relay IDs that REST has no counterpart of, and a
+// GraphQL object field with arguments (a list under a parent) has no REST property.
 func restRenames() map[string]string {
 	return map[string]string{"entityId": "id"}
 }
@@ -93,6 +94,11 @@ func gqlShapes(doc *ast.SchemaDocument) map[string]*shapeType {
 			continue
 		}
 		for _, f := range d.Fields {
+			if d.Kind == ast.Object && len(f.Arguments) > 0 {
+				// A field of an object that takes arguments is a list under a parent, which a
+				// REST entity does not carry.
+				continue
+			}
 			s := shape{Name: f.Name, Type: gqlTypeName(f.Type), Required: f.Type.NonNull}
 			if d.Kind == ast.InputObject {
 				s.Required = required(f.Type, f.DefaultValue)

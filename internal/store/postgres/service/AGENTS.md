@@ -29,6 +29,7 @@
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
 | `ReadField` | `SingleOp` of the target and `GlobalOp` of the field rows | `Single` on the target, else `Global` of the field rows; a caller that passes neither gets the `InvalidInput` of a lookup | none |
 | `ReadBulk` | `BulkOp` | `Bulk`: a denied id is a failure and its read does not run | none |
+| `ReadNested` | `BulkOp` | `Bulk`: each parent, then each end of the rows under the parents (skipped for a superadmin); a parent with no permission is a failure. The body runs once with the readable ends | none |
 | `ReadRelationBulk` | `BulkOp` | `Bulk`: each end of each pair; a pair with a denied end is a failure and its read does not run | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
@@ -41,4 +42,4 @@
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read*`, `Lookup*`) declares its `postgres.ReadTarget` in its call (`Read`; `ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/postgres/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `ops` spec (`ops/AGENTS.md`) run inside the body of `operate.Global` or `operate.Single`; the body does not write graph rows or history itself. `service/domain` is the first store built this way.
 - `ReadField` reads the field rows of a target named by the request. The rows outlive the target (`transition_history`), so the target needs no node: the global read of the rows passes when the target was purged. `service/history` is the first store that uses it.
-- Not here yet: the membership shape, the used_by check of a scope read, an operation with no gate and the search of nested field rows.
+- Not here yet: the membership shape, the used_by check of a scope read, and an operation with no gate.

@@ -200,6 +200,10 @@ type Domain implements Node {
   note: String
   state: State!
   tags: [String!]!
+  children(filter: DomainFilter = null, limit: Int = null): ChildPage!
+}
+type ChildPage {
+  items: [String!]!
 }
 input DomainFilter {
   entityId: UUIDFilter = null

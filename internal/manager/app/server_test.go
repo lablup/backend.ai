@@ -10,12 +10,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/postgres/graph"
 )
 
 // bearerAuth authenticates a request that carries a bearer token: "admin" is a superadmin,
@@ -37,10 +40,16 @@ func (a bearerAuth) Authenticate(r *http.Request) (rbac.Principal, error) {
 // URL of the server.
 func startedServer(t *testing.T) string {
 	t.Helper()
+	return startedServerOn(t, dbtest.New(t))
+}
+
+// startedServerOn is startedServer on the database of pool.
+func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
 		Postgres: postgres.Options{
-			URL:                    databaseURL(t),
+			URL:                    dbtest.URL(t, pool),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",
 			StandbyProbeInterval:   time.Second,
@@ -262,5 +271,97 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 	r = gql(`{ node(id: "` + id + `") { id } }`)
 	if data, _ := r.body["data"].(map[string]any); r.body["errors"] != nil || data["node"] != nil {
 		t.Errorf("node of a relation that is not linked: body = %v, want null", r.body)
+	}
+}
+
+// The lists and the searches of the relations, and the relation filter of the domain search,
+// are served by both APIs.
+func TestServerServesTheRegistryRelationLists(t *testing.T) {
+	pool := dbtest.New(t)
+	base := startedServerOn(t, pool)
+	registry := func(name string) string {
+		t.Helper()
+		var id uuid.UUID
+		if err := pool.QueryRow(t.Context(), `INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, entity.NewID[entity.ContainerRegistryKind](id).Runtime()); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return id.String()
+	}
+	api := base + app.APIPrefix
+	create := func(name string) string {
+		t.Helper()
+		r := as(t, "admin").do(http.MethodPost, api+"/v2/domains", `{"name":"`+name+`"}`)
+		wantStatus(t, "create "+name, r, http.StatusCreated)
+		id, _ := r.body["id"].(string)
+		return id
+	}
+	linked, bare := create("linked"), create("bare")
+	reg := registry("reg")
+	wantStatus(t, "link", as(t, "admin").do(http.MethodPost, api+"/v2/domain-container-registries/link", `{"domain_id":"`+linked+`","container_registry_id":"`+reg+`"}`), http.StatusOK)
+
+	r := as(t, "admin").do(http.MethodPost, api+"/v2/domain-container-registries/search", `{"filter":{"domain_id":{"equals":"`+linked+`"}}}`)
+	wantStatus(t, "REST search of the relations", r, http.StatusOK)
+	if items, _ := r.body["items"].([]any); len(items) != 1 || r.body["total_count"] != float64(1) {
+		t.Errorf("REST search body = %v, want the one relation", r.body)
+	}
+	wantStatus(t, "REST search of the relations as user", as(t, "user").do(http.MethodPost, api+"/v2/domain-container-registries/search", `{}`), http.StatusForbidden)
+
+	r = as(t, "admin").do(http.MethodPost, api+"/v2/domains/search", `{"filter":{"container_registries":{"exists":true}}}`)
+	wantStatus(t, "REST domain search by the relation", r, http.StatusOK)
+	if items, _ := r.body["items"].([]any); len(items) != 1 {
+		t.Errorf("REST domain search body = %v, want the domain with a relation", r.body)
+	}
+	r = as(t, "admin").do(http.MethodPost, api+"/v2/domains/search", `{"filter":{"container_registries":{"some":{}}}}`)
+	wantStatus(t, "REST domain search with an empty some", r, http.StatusBadRequest)
+
+	gql := func(query string) reply {
+		t.Helper()
+		b, err := json.Marshal(map[string]any{"query": query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := as(t, "admin").do(http.MethodPost, api+"/admin/gql", string(b))
+		wantStatus(t, query, r, http.StatusOK)
+		if r.body["errors"] != nil {
+			t.Fatalf("%s: errors = %v", query, r.body["errors"])
+		}
+		return r
+	}
+	r = gql(`{ adminDomains(filter: {name: {startsWith: "b"}}) { items { name containerRegistries { totalCount items { domainId containerRegistryId } } } }
+		other: adminDomains(filter: {containerRegistries: {some: {containerRegistryId: {equals: "` + reg + `"}}}}) { items { name } }
+		adminDomainContainerRegistries { totalCount items { domainId } } }`)
+	data, _ := r.body["data"].(map[string]any)
+	page, _ := data["adminDomainContainerRegistries"].(map[string]any)
+	if page["totalCount"] != float64(1) {
+		t.Errorf("adminDomainContainerRegistries = %v, want one relation", page)
+	}
+	other, _ := data["other"].(map[string]any)
+	if items, _ := other["items"].([]any); len(items) != 1 {
+		t.Errorf("domain search by the relation = %v, want the linked domain", other)
+	}
+	r = gql(`{ adminDomains { items { name containerRegistries { totalCount items { containerRegistryId } } } } }`)
+	data, _ = r.body["data"].(map[string]any)
+	domains, _ := data["adminDomains"].(map[string]any)
+	counts := map[string]float64{}
+	items, _ := domains["items"].([]any)
+	for _, it := range items {
+		d, _ := it.(map[string]any)
+		regs, _ := d["containerRegistries"].(map[string]any)
+		name, _ := d["name"].(string)
+		counts[name], _ = regs["totalCount"].(float64)
+	}
+	if counts["linked"] != 1 || counts["bare"] != 0 {
+		t.Errorf("containerRegistries of the domains = %v, want linked 1 and bare 0 (%s %s)", counts, linked, bare)
 	}
 }
