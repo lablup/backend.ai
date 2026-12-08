@@ -262,8 +262,14 @@ class VfolderRepository:
         """
         Get the allowed VFolder hosts for a user.
 
+<<<<<<< HEAD
         A project unions its domain's hosts with its own. Otherwise the user's
         domain's hosts are unioned with the default keypair policy's.
+=======
+        A non-personal project unions its domain's hosts with its own. Otherwise the
+        user's domain, every project the user belongs to and the default keypair
+        policy are unioned.
+>>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if group_uuid:
@@ -289,10 +295,16 @@ class VfolderRepository:
             )
             if user_domain_name is None:
                 raise UserNotFound(f"User with UUID {user_uuid} not found.")
-            domain_allowed_hosts = await self._fetch_domain_allowed_vfolder_hosts(
-                db_session, DomainName(user_domain_name)
+            conn = await db_session.connection()
+            # Keeps the union of 26.8 and earlier: every project the user belongs to
+            # counts, not only the vfolder's own project. main takes bug fixes only, so
+            # isolating hosts by the vfolder's project is left out.
+            return await get_allowed_vfolder_hosts_by_user(
+                conn,
+                resource_policy={"allowed_vfolder_hosts": keypair_allowed_hosts},
+                domain_name=user_domain_name,
+                user_uuid=user_uuid,
             )
-            return VFolderHostPermissionMap(domain_allowed_hosts | keypair_allowed_hosts)
 
     async def _fetch_domain_allowed_vfolder_hosts(
         self, db_session: SASession, domain_name: DomainName
