@@ -1712,6 +1712,7 @@ class VFolderService:
             [vfolder_data], action.user_id
         )
         self._vfolder_repository.ensure_writable(access_infos[0], user.role)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
@@ -1928,6 +1929,7 @@ class VFolderService:
 
         source_vfolder_access_info = vfolder_list_result.vfolders[0]
         source_vfolder_data = source_vfolder_access_info.vfolder_data
+        await _check_vfolder_status(source_vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Check if the source vfolder is allowed to be cloned
         if not source_vfolder_data.cloneable:
