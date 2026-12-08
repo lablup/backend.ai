@@ -651,7 +651,7 @@ type ServerInterface interface {
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
-	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (superadmin only). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
+	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (a superadmin or a monitor, as the search of domains). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
 	// (POST /v2/domain-container-registries/search)
 	AdminSearchDomainContainerRegistries(w http.ResponseWriter, r *http.Request)
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
@@ -1979,7 +1979,7 @@ type StrictServerInterface interface {
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, request PartialBulkUnlinkDomainContainerRegistryRequestObject) (PartialBulkUnlinkDomainContainerRegistryResponseObject, error)
-	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (superadmin only). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
+	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (a superadmin or a monitor, as the search of domains). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
 	// (POST /v2/domain-container-registries/search)
 	AdminSearchDomainContainerRegistries(ctx context.Context, request AdminSearchDomainContainerRegistriesRequestObject) (AdminSearchDomainContainerRegistriesResponseObject, error)
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.

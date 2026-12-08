@@ -172,10 +172,18 @@ const listRelatedRegistries = `-- name: ListRelatedRegistries :many
 SELECT DISTINCT container_registry_id
 FROM domain_container_registry_relations
 WHERE domain_id = ANY($1::uuid[])
+  AND (cardinality($2::uuid[]) = 0 OR container_registry_id = ANY($2::uuid[]))
+  AND NOT (container_registry_id = ANY($3::uuid[]))
 `
 
-func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, domainIds []uuid.UUID) ([]entity.ContainerRegistryID, error) {
-	rows, err := db.Query(ctx, listRelatedRegistries, domainIds)
+type ListRelatedRegistriesParams struct {
+	DomainIds []uuid.UUID
+	Included  []uuid.UUID
+	Excluded  []uuid.UUID
+}
+
+func (q *Queries) ListRelatedRegistries(ctx context.Context, db DBTX, arg ListRelatedRegistriesParams) ([]entity.ContainerRegistryID, error) {
+	rows, err := db.Query(ctx, listRelatedRegistries, arg.DomainIds, arg.Included, arg.Excluded)
 	if err != nil {
 		return nil, err
 	}
