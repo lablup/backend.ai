@@ -24,6 +24,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteSubStatus,
     RouteTrafficStatus,
 )
+from ai.backend.manager.data.session.types import SchedulingResult
 from ai.backend.manager.models.domain import DomainRow
 from ai.backend.manager.models.endpoint import EndpointRow
 from ai.backend.manager.models.group import GroupRow
@@ -49,12 +50,18 @@ from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.repositories.base.updater import Updater
 from ai.backend.manager.repositories.deployment.updaters import (
     ReplicaGroupDeployUpdaterSpec,
+    ReplicaGroupLifecycleUpdaterSpec,
     ReplicaGroupScalingUpdaterSpec,
 )
 from ai.backend.manager.repositories.replica_group import ReplicaGroupRepository
 from ai.backend.manager.repositories.replica_group.types import (
     GroupRouteDrainInstruction,
+    ReplicaGroupLifecycleReconcileApply,
+    ReplicaGroupReconcileTransition,
     ReplicaGroupScalingReconcileApply,
+)
+from ai.backend.manager.repositories.scheduling_history.creators import (
+    ReplicaGroupHistoryCreatorSpec,
 )
 from ai.backend.manager.types import OptionalState
 from ai.backend.testutils.db import with_tables
@@ -237,7 +244,7 @@ class TestReplicaGroupRepository:
                     desired_replicas=1,
                     url=f"http://test-{uuid.uuid4().hex[:8]}.example.com",
                     open_to_public=False,
-                    lifecycle_stage=EndpointLifecycle.DESTROYED,
+                    lifecycle_stage=EndpointLifecycle.CREATED,
                 )
             )
             await db_sess.commit()
@@ -732,3 +739,110 @@ class TestReplicaGroupRepository:
         assert status_by_id[provisioning_new_id] is RouteStatus.TERMINATING
         assert status_by_id[running_healthy_id] is RouteStatus.RUNNING
         assert status_by_id[running_unhealthy_id] is RouteStatus.RUNNING
+
+    async def _add_group(
+        self,
+        db: ExtendedAsyncSAEngine,
+        endpoint_id: DeploymentID,
+        lifecycle: ReplicaGroupLifecycle,
+    ) -> ReplicaGroupID:
+        group_id = ReplicaGroupID(uuid.uuid4())
+        async with db.begin_session() as db_sess:
+            db_sess.add(
+                ReplicaGroupRow(
+                    id=group_id,
+                    deployment_id=endpoint_id,
+                    desired_current_replica_count=2,
+                    desired_target_replica_count=0,
+                    lifecycle=lifecycle,
+                    scaling_status=ReplicaGroupScalingStatus.STABLE,
+                )
+            )
+            await db_sess.commit()
+        return group_id
+
+    @staticmethod
+    def _autoscale_apply(
+        endpoint_id: DeploymentID, group_ids: list[ReplicaGroupID]
+    ) -> ReplicaGroupLifecycleReconcileApply:
+        """An autoscale write per group, decided while each group was STABLE."""
+        return ReplicaGroupLifecycleReconcileApply(
+            transitions=[
+                ReplicaGroupReconcileTransition(
+                    history_spec=ReplicaGroupHistoryCreatorSpec(
+                        replica_group_id=group_id,
+                        deployment_id=endpoint_id,
+                        category=ReplicaGroupHandlerCategory.LIFECYCLE,
+                        phase="autoscale",
+                        result=SchedulingResult.SUCCESS,
+                        message="",
+                        from_status=ReplicaGroupLifecycle.STABLE.value,
+                    ),
+                    status_updater=Updater(
+                        spec=ReplicaGroupLifecycleUpdaterSpec(
+                            desired_current_replica_count=OptionalState.update(5),
+                        ),
+                        pk_value=group_id,
+                    ),
+                )
+                for group_id in group_ids
+            ]
+        )
+
+    async def _desired_counts(
+        self, db: ExtendedAsyncSAEngine, group_ids: list[ReplicaGroupID]
+    ) -> dict[ReplicaGroupID, int]:
+        async with db.begin_readonly_session() as db_sess:
+            rows = (
+                await db_sess.execute(
+                    sa.select(
+                        ReplicaGroupRow.id, ReplicaGroupRow.desired_current_replica_count
+                    ).where(ReplicaGroupRow.id.in_(group_ids))
+                )
+            ).all()
+        return {row.id: row.desired_current_replica_count for row in rows}
+
+    async def test_autoscale_apply_skips_group_changed_since_decision(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        raced = await self._add_group(
+            db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.DRAINING
+        )
+        untouched = await self._add_group(
+            db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.STABLE
+        )
+
+        await replica_group_repository.apply_lifecycle_reconcile(
+            self._autoscale_apply(test_endpoint_id, [raced, untouched])
+        )
+
+        counts = await self._desired_counts(db_with_cleanup, [raced, untouched])
+        assert counts[raced] == 2
+        assert counts[untouched] == 5
+
+    @pytest.mark.parametrize("stage", [EndpointLifecycle.DESTROYING, EndpointLifecycle.DESTROYED])
+    async def test_autoscale_fetch_skips_groups_of_a_destroyed_deployment(
+        self,
+        stage: EndpointLifecycle,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+    ) -> None:
+        await self._add_group(db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.STABLE)
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.update(EndpointRow)
+                .where(EndpointRow.id == test_endpoint_id)
+                .values(lifecycle_stage=stage)
+            )
+            await db_sess.commit()
+
+        fetch = await replica_group_repository.fetch_autoscale_reconcile_views(
+            BatchQuerier(pagination=OffsetPagination(limit=10), conditions=[]),
+            ReplicaGroupHandlerCategory.LIFECYCLE,
+        )
+
+        assert fetch.views == []

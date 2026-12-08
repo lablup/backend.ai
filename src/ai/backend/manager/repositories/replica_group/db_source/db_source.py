@@ -24,12 +24,14 @@ from ai.backend.manager.data.deployment.types import (
     RouteSubStatus,
     RouteTrafficStatus,
 )
+from ai.backend.manager.data.model_serving.types import EndpointLifecycle
 from ai.backend.manager.data.permission.types import RBACElementRef
 from ai.backend.manager.data.reconciler.types import LastHistory
 from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
 from ai.backend.manager.models.endpoint import EndpointRow
 from ai.backend.manager.models.endpoint.conditions import DeploymentConditions
 from ai.backend.manager.models.replica_group import ReplicaGroupRow
+from ai.backend.manager.models.replica_group.conditions import ReplicaGroupConditions
 from ai.backend.manager.models.replica_group_history import ReplicaGroupHistoryRow
 from ai.backend.manager.models.replica_group_history.conditions import (
     ReplicaGroupHistoryConditions,
@@ -241,7 +243,18 @@ class ReplicaGroupDBSource:
     ) -> AutoscaleReconcileFetch:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             now = (await db_sess.execute(sa.select(sa.func.now()))).scalar_one()
-            group_result = await execute_batch_querier(db_sess, sa.select(ReplicaGroupRow), querier)
+            # Groups of a deployment being destroyed are the destroy's to write, not autoscale's.
+            destroyed = sa.select(EndpointRow.id).where(
+                EndpointRow.lifecycle_stage.in_([
+                    EndpointLifecycle.DESTROYING,
+                    EndpointLifecycle.DESTROYED,
+                ])
+            )
+            group_result = await execute_batch_querier(
+                db_sess,
+                sa.select(ReplicaGroupRow).where(ReplicaGroupRow.deployment_id.not_in(destroyed)),
+                querier,
+            )
             group_rows: list[ReplicaGroupRow] = [row.ReplicaGroupRow for row in group_result.rows]
             group_ids = [group_row.id for group_row in group_rows]
             deployment_ids = [group_row.deployment_id for group_row in group_rows]
@@ -500,6 +513,13 @@ class ReplicaGroupDBSource:
                 ReplicaGroupHistoryConditions.by_category(spec.category),
             ],
             status_updater=transition.status_updater,
+            # The decision was made while the group had from_status; a racing write (e.g. the
+            # destroy's DRAINING) must stand, so a changed lifecycle skips this transition.
+            status_guard=[
+                ReplicaGroupConditions.by_lifecycles([ReplicaGroupLifecycle(spec.from_status)])
+            ]
+            if spec.from_status is not None
+            else [],
         )
 
     async def _build_route_creators(

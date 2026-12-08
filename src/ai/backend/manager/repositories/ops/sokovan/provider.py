@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import final
+from typing import Any, final
 
 import sqlalchemy as sa
 
@@ -28,11 +28,14 @@ class Transition[TStatusRow: Base, THistoryRow: ReconcileHistoryMixin]:
 
     ``match_conditions`` scope the search for the latest prior history (same entity and
     category); the new history creator carries this transition's sub_steps.
+    ``status_guard`` must still hold on the status row, locked, when the transition applies;
+    otherwise the transition (status and history) is skipped.
     """
 
     new_history: Creator[THistoryRow]
     match_conditions: Sequence[QueryCondition]
     status_updater: Updater[TStatusRow] | None = None
+    status_guard: Sequence[QueryCondition] = ()
 
 
 @final
@@ -45,6 +48,10 @@ class SokovanWriteOps(RBACWriteOps):
     ) -> None:
         for transition in transitions:
             if transition.status_updater is not None:
+                if transition.status_guard and not await self._guard_holds(
+                    transition.status_updater, transition.status_guard
+                ):
+                    continue
                 await execute_updater(self._sess, transition.status_updater)
             new_row = transition.new_history.spec.build_row()
             history_class = type(new_row)
@@ -62,6 +69,13 @@ class SokovanWriteOps(RBACWriteOps):
             else:
                 self._sess.add(new_row)
                 await self._sess.flush()
+
+    async def _guard_holds(self, updater: Updater[Any], guard: Sequence[QueryCondition]) -> bool:
+        """Lock the status row and check the guard; READ COMMITTED re-checks after a lock wait."""
+        table = updater.spec.row_class.__table__
+        pk = table.primary_key.columns[0]
+        query = sa.select(pk).where(pk == updater.pk_value, *(c() for c in guard)).with_for_update()
+        return (await self._sess.execute(query)).first() is not None
 
 
 @final
