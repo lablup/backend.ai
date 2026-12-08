@@ -9,6 +9,8 @@ func TestGQLUUIDInputFieldNeedsTheRequiredTag(t *testing.T) {
 		{"no tag", `id: UUID!`, "Pair.id"},
 		{"required", `id: UUID! @goTag(key: "validate", value: "required")`, ""},
 		{"required among rules", `id: UUID! @goTag(key: "validate", value: "required,uuid")`, ""},
+		{"omitnil skips required", `id: UUID! @goTag(key: "validate", value: "omitnil,required")`, "skips `required`"},
+		{"omitempty skips required", `id: UUID! @goTag(key: "validate", value: "omitempty,required")`, "skips `required`"},
 		{"a tag with no required", `id: UUID! @goTag(key: "validate", value: "omitnil")`, "Pair.id"},
 		{"a tag of another key", `id: UUID! @goTag(key: "json", value: "required")`, "Pair.id"},
 		{"a nullable field", `id: UUID`, ""},

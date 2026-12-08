@@ -327,10 +327,21 @@ func gqlRequiredTagProblem(d *ast.Definition, f *ast.FieldDefinition) string {
 	if f.Type.Elem != nil || !f.Type.NonNull || f.Type.NamedType != "UUID" || f.DefaultValue != nil {
 		return ""
 	}
-	if tag, ok := gqlValidateTag(f); ok && slices.Contains(strings.Split(tag, ","), "required") {
+	tag, _ := gqlValidateTag(f)
+	if skipsRequired(tag) {
+		return fmt.Sprintf("graphql: %s.%s: `omitnil` or `omitempty` in @goTag(key: %q) skips `required`, so the nil UUID is accepted", d.Name, f.Name, tagKey)
+	}
+	if slices.Contains(strings.Split(tag, ","), "required") {
 		return ""
 	}
 	return fmt.Sprintf("graphql: %s.%s: a UUID! input field needs `required` in @goTag(key: %q), or the nil UUID is accepted", d.Name, f.Name, tagKey)
+}
+
+// skipsRequired reports whether a validate tag has `required` together with `omitnil` or
+// `omitempty`: the validator stops at the omit rule for a zero value, so `required` never runs.
+func skipsRequired(tag string) bool {
+	rules := strings.Split(tag, ",")
+	return slices.Contains(rules, "required") && (slices.Contains(rules, "omitnil") || slices.Contains(rules, "omitempty"))
 }
 
 // gqlValidateTag returns the value of the @goTag(key: "validate") of an input field.
@@ -404,6 +415,9 @@ func requiredTagProblem(schemas object, where string, p object) string {
 	}
 	extra, _ := p["x-oapi-codegen-extra-tags"].(object)
 	tag, _ := extra[tagKey].(string)
+	if skipsRequired(tag) {
+		return fmt.Sprintf("openapi: %s: `omitnil` or `omitempty` in the validate tag skips `required`, so the zero value is accepted", where)
+	}
 	if slices.Contains(strings.Split(tag, ","), "required") {
 		return ""
 	}
