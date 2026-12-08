@@ -110,6 +110,12 @@ class ValkeyLeaderElection(AbstractLeaderElection):
             was_leader = self._is_leader
             try:
                 acquired = await self._try_acquire_or_renew_leadership()
+                if failure_count > 0:
+                    log.info(
+                        "leadership renewal recovered",
+                        leader_key=self._config.leader_key,
+                        failure_count=failure_count,
+                    )
                 failure_count = 0
                 if acquired:
                     if not was_leader:
@@ -127,6 +133,7 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                             self._config.server_id,
                             self._config.leader_key,
                         )
+<<<<<<< HEAD
             except Exception:
                 failure_count += 1
                 log.warning(
@@ -134,6 +141,24 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                     self._config.leader_key,
                     failure_count,
                     self._config.failure_threshold,
+=======
+                elif was_leader:
+                    self._is_leader = False
+                    log.info(
+                        "leadership lost",
+                        server_id=self._config.server_id,
+                        leader_key=self._config.leader_key,
+                    )
+            except Exception as e:
+                failure_count += 1
+                log.warning(
+                    "leadership renewal failed",
+                    exc_info=e if failure_count == 1 else None,
+                    error_repr=repr(e),
+                    leader_key=self._config.leader_key,
+                    failure_count=failure_count,
+                    failure_threshold=self._config.failure_threshold,
+>>>>>>> 15a906a0 (fix(BAI-2140): stop repeating tracebacks while Valkey rejects writes (#17654))
                 )
                 if failure_count >= self._config.failure_threshold:
                     # Too many failures, lose leadership
