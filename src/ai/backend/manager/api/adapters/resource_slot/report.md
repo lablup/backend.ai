@@ -1668,6 +1668,7 @@ Then
 
 Given
 
+<<<<<<< HEAD
 - 에이전트 하나와, 그것을 읽을 수 있는 일반 사용자 한 명
   - 리소스 그룹 resource-group-1: fifo 스케줄러를 쓴다
   - 에이전트 agent-1: 살아 있고, 아직 보고한 슬롯이 없다
@@ -1681,6 +1682,29 @@ Given
     - 역할 agent-reader-1: 이 역할이 앉은 스코프 안에서만 통한다
     - 역할 agent-reader-1: agent 전체에 READ 허용
     - 일반 사용자 user-1: 역할 agent-reader-1 보유
+=======
+- one resource slot type that one waiting kernel asks for and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 
 When
 
@@ -1810,7 +1834,781 @@ When
 
 Then
 
+<<<<<<< HEAD
 - 필터에 맞는 슬롯 종류 하나만 반환된다
+=======
+- the call is rejected
+  - rejected: NotEnoughPermission
+
+<a id="scoped_searching_agent_resources-one-agent-the-caller-may-not-read-refuses-the-whole-search"></a>
+
+#### [one-agent-the-caller-may-not-read-refuses-the-whole-search](/tests/scenario/bai_scenario/manager/resource_slot/test_scoped_searching_agent_resources.py): pass
+
+when a user who can read only one of two agents names both, the whole call is rejected for lack of permission. It does not answer with only the readable one
+
+Given
+
+- two agents in different resource groups and one Regular user who can read the agents of one group only
+  - Resource group mine-1: uses the fifo scheduler
+  - Agent readable-1: alive, and has not reported any slot yet
+  - Resource group elsewhere-1: uses the fifo scheduler
+  - Agent other-1: alive, and has not reported any slot yet
+  - Domain home-1
+  - Prepare a user granted permission to read agents in the resource group
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role agent-reader-1: applies only within the scope it is granted in
+    - Role agent-reader-1: READ allowed on every agent
+    - regular user user-1: holds Role agent-reader-1
+
+When
+
+- ResourceSlotAdapter.scoped_search_agent_resources: user-1 reads the agents readable-1 and other-1 by naming both
+
+Then
+
+- the call is rejected
+  - rejected: NotEnoughPermission
+
+### search_agent_resources
+
+<a id="searching_agent_resources-a-monitor-may-search-agent-resources"></a>
+
+#### [a-monitor-may-search-agent-resources](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when a monitor reads without a filter, the answer comes back. A read that checks whether the caller is the superadmin also passes for a monitor
+
+Given
+
+- one agent and one monitor
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - monitor user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the answer is empty
+  - items = []
+  - total_count = 0
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_agent_resources-a-slot-name-filter-narrows-the-answer-to-that-slot"></a>
+
+#### [a-slot-name-filter-narrows-the-answer-to-that-slot](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when one agent reports two slots and the call reads with the name of one slot as a filter, only the row of that slot stays in the answer
+
+Given
+
+- one agent reporting 2 slots and one superadmin
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: slot-1 slot capacity 10 reported, 1 in use
+  - Agent agent-1: slot-2 slot capacity 20 reported, 1 in use
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads with the slot name filter slot-2
+
+Then
+
+- the whole reported slot rows come back in this order
+  - len(items) = 1
+  - items[0].id = 'agent-1:slot-2'
+  - items[0].field_id: skipped: the database generates it
+  - items[0].agent_id = 'agent-1'
+  - items[0].slot_name = 'slot-2'
+  - items[0].capacity: seen as a number, 20
+  - items[0].used: seen as a number, 1
+  - total_count = 1
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_agent_resources-an-agent-filter-narrows-the-answer-to-that-agent-s-slots"></a>
+
+#### [an-agent-filter-narrows-the-answer-to-that-agent-s-slots](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when two agents report slots and the call reads with one agent as a filter, only the rows of that agent stay in the answer
+
+Given
+
+- 2 agents each reporting 1 slots and one superadmin
+  - Resource slot type slot-1: count type
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: slot-1 slot capacity 10 reported, 1 in use
+  - Agent agent-2: alive, and has not reported any slot yet
+  - Agent agent-2: slot-1 slot capacity 10 reported, 1 in use
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads with the agent filter agent-2
+
+Then
+
+- the whole reported slot rows come back in this order
+  - len(items) = 1
+  - items[0].id = 'agent-2:slot-1'
+  - items[0].field_id: skipped: the database generates it
+  - items[0].agent_id = 'agent-2'
+  - items[0].slot_name = 'slot-1'
+  - items[0].capacity: seen as a number, 10
+  - items[0].used: seen as a number, 1
+  - total_count = 1
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_agent_resources-an-agent-reporting-no-slot-means-none-is-found"></a>
+
+#### [an-agent-reporting-no-slot-means-none-is-found](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when only an agent that does not report any slot exists and the superadmin reads without a filter, the answer is empty
+
+Given
+
+- one agent and one superadmin
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the answer is empty
+  - items = []
+  - total_count = 0
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_agent_resources-asking-for-the-first-slot-answers-one-and-a-next-page"></a>
+
+#### [asking-for-the-first-slot-answers-one-and-a-next-page](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when two slots are reported and the call asks for only the first one, the first one in slot name order comes back and the answer says a next page exists
+
+Given
+
+- one agent reporting 2 slots and one superadmin
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: slot-1 slot capacity 10 reported, 1 in use
+  - Agent agent-1: slot-2 slot capacity 20 reported, 1 in use
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads asking for only the first 1
+
+Then
+
+- the rows first in slot name order come back and the answer says another page follows
+  - len(items) = 1
+  - items[0].id = 'agent-1:slot-1'
+  - items[0].field_id: skipped: the database generates it
+  - items[0].agent_id = 'agent-1'
+  - items[0].slot_name = 'slot-1'
+  - items[0].capacity: seen as a number, 10
+  - items[0].used: seen as a number, 1
+  - total_count = 2
+  - has_next_page = True
+  - has_previous_page = False
+
+<a id="searching_agent_resources-omitting-the-page-size-answers-ten-slots-and-a-next-page"></a>
+
+#### [omitting-the-page-size-answers-ten-slots-and-a-next-page](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when 11 slots are reported and the call reads without a size, the first 10 in slot name order come back and the answer says a next page exists
+
+Given
+
+- one agent reporting 11 slots and one superadmin
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Resource slot type slot-3: count type
+  - Resource slot type slot-4: count type
+  - Resource slot type slot-5: count type
+  - Resource slot type slot-6: count type
+  - Resource slot type slot-7: count type
+  - Resource slot type slot-8: count type
+  - Resource slot type slot-9: count type
+  - Resource slot type slot-10: count type
+  - Resource slot type slot-11: count type
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: slot-1 slot capacity 10 reported, 1 in use
+  - Agent agent-1: slot-2 slot capacity 20 reported, 1 in use
+  - Agent agent-1: slot-3 slot capacity 30 reported, 1 in use
+  - Agent agent-1: slot-4 slot capacity 40 reported, 1 in use
+  - Agent agent-1: slot-5 slot capacity 50 reported, 1 in use
+  - Agent agent-1: slot-6 slot capacity 60 reported, 1 in use
+  - Agent agent-1: slot-7 slot capacity 70 reported, 1 in use
+  - Agent agent-1: slot-8 slot capacity 80 reported, 1 in use
+  - Agent agent-1: slot-9 slot capacity 90 reported, 1 in use
+  - Agent agent-1: slot-10 slot capacity 100 reported, 1 in use
+  - Agent agent-1: slot-11 slot capacity 110 reported, 1 in use
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the rows first in slot name order come back and the answer says another page follows
+  - len(items) = 10
+  - items[0].id = 'agent-1:slot-1'
+  - items[0].field_id: skipped: the database generates it
+  - items[0].agent_id = 'agent-1'
+  - items[0].slot_name = 'slot-1'
+  - items[0].capacity: seen as a number, 10
+  - items[0].used: seen as a number, 1
+  - items[1].id = 'agent-1:slot-10'
+  - items[1].field_id: skipped: the database generates it
+  - items[1].agent_id = 'agent-1'
+  - items[1].slot_name = 'slot-10'
+  - items[1].capacity: seen as a number, 100
+  - items[1].used: seen as a number, 1
+  - items[2].id = 'agent-1:slot-11'
+  - items[2].field_id: skipped: the database generates it
+  - items[2].agent_id = 'agent-1'
+  - items[2].slot_name = 'slot-11'
+  - items[2].capacity: seen as a number, 110
+  - items[2].used: seen as a number, 1
+  - items[3].id = 'agent-1:slot-2'
+  - items[3].field_id: skipped: the database generates it
+  - items[3].agent_id = 'agent-1'
+  - items[3].slot_name = 'slot-2'
+  - items[3].capacity: seen as a number, 20
+  - items[3].used: seen as a number, 1
+  - items[4].id = 'agent-1:slot-3'
+  - items[4].field_id: skipped: the database generates it
+  - items[4].agent_id = 'agent-1'
+  - items[4].slot_name = 'slot-3'
+  - items[4].capacity: seen as a number, 30
+  - items[4].used: seen as a number, 1
+  - items[5].id = 'agent-1:slot-4'
+  - items[5].field_id: skipped: the database generates it
+  - items[5].agent_id = 'agent-1'
+  - items[5].slot_name = 'slot-4'
+  - items[5].capacity: seen as a number, 40
+  - items[5].used: seen as a number, 1
+  - items[6].id = 'agent-1:slot-5'
+  - items[6].field_id: skipped: the database generates it
+  - items[6].agent_id = 'agent-1'
+  - items[6].slot_name = 'slot-5'
+  - items[6].capacity: seen as a number, 50
+  - items[6].used: seen as a number, 1
+  - items[7].id = 'agent-1:slot-6'
+  - items[7].field_id: skipped: the database generates it
+  - items[7].agent_id = 'agent-1'
+  - items[7].slot_name = 'slot-6'
+  - items[7].capacity: seen as a number, 60
+  - items[7].used: seen as a number, 1
+  - items[8].id = 'agent-1:slot-7'
+  - items[8].field_id: skipped: the database generates it
+  - items[8].agent_id = 'agent-1'
+  - items[8].slot_name = 'slot-7'
+  - items[8].capacity: seen as a number, 70
+  - items[8].used: seen as a number, 1
+  - items[9].id = 'agent-1:slot-8'
+  - items[9].field_id: skipped: the database generates it
+  - items[9].agent_id = 'agent-1'
+  - items[9].slot_name = 'slot-8'
+  - items[9].capacity: seen as a number, 80
+  - items[9].used: seen as a number, 1
+  - total_count = 11
+  - has_next_page = True
+  - has_previous_page = False
+
+<a id="searching_agent_resources-the-superadmin-finds-every-slot-the-agents-report"></a>
+
+#### [the-superadmin-finds-every-slot-the-agents-report](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when two agents report slots and the superadmin reads without a filter, every reported slot comes back
+
+Given
+
+- 2 agents each reporting 1 slots and one superadmin
+  - Resource slot type slot-1: count type
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Agent agent-1: slot-1 slot capacity 10 reported, 1 in use
+  - Agent agent-2: alive, and has not reported any slot yet
+  - Agent agent-2: slot-1 slot capacity 10 reported, 1 in use
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the whole reported slot rows come back
+  - len(items) = 2
+  - items[0].id = 'agent-1:slot-1'
+  - items[0].field_id: skipped: the database generates it
+  - items[0].agent_id = 'agent-1'
+  - items[0].slot_name = 'slot-1'
+  - items[0].capacity: seen as a number, 10
+  - items[0].used: seen as a number, 1
+  - items[1].id = 'agent-2:slot-1'
+  - items[1].field_id: skipped: the database generates it
+  - items[1].agent_id = 'agent-2'
+  - items[1].slot_name = 'slot-1'
+  - items[1].capacity: seen as a number, 10
+  - items[1].used: seen as a number, 1
+  - total_count = 2
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_agent_resources-a-user-granted-nothing-may-not-search-agent-resources"></a>
+
+#### [a-user-granted-nothing-may-not-search-agent-resources](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+when a user granted nothing reads, the call is rejected for lack of role
+
+Given
+
+- one agent and one regular user
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
+
+<a id="searching_agent_resources-turning-enforcement-off-still-refuses-a-user-searching-agent-resources"></a>
+
+#### [turning-enforcement-off-still-refuses-a-user-searching-agent-resources](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_agent_resources.py): pass
+
+turning permission checks off still does not let a user who is neither the superadmin nor a monitor read. The superadmin check does not read that setting
+
+Given
+
+- one agent and one regular user
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Agent agent-1: alive, and has not reported any slot yet
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+
+When
+
+- ResourceSlotAdapter.search_agent_resources: user-1 reads everything without a filter
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
+
+### search_allocations
+
+<a id="searching_allocations-a-kernel-id-filter-narrows-the-answer-to-that-kernel-s-allocations"></a>
+
+#### [a-kernel-id-filter-narrows-the-answer-to-that-kernel-s-allocations](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when two kernels ask for one slot each and the call reads with the id of one kernel as a filter, only the allocations of that kernel stay in the answer
+
+Given
+
+- 2 kernels each asking for 1 slots and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1
+  - Session session-2: waiting to be scheduled
+  - Session session-2: has one main kernel group
+  - Session session-2: has one kernel asking for slot-1 1
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads with the id of one kernel stored in advance as a filter
+
+Then
+
+- only the allocations of the kernel the filter names come back
+  - items: same as the id of the kernel the filter picks and its slot names
+  - total_count = 1
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_allocations-a-monitor-counts-every-allocation-laid"></a>
+
+#### [a-monitor-counts-every-allocation-laid](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when a monitor reads without a filter, every allocation is counted. A read that checks whether the caller is the superadmin also passes for a monitor
+
+Given
+
+- 1 kernels each asking for 2 slots and one monitor
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - monitor user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads everything without a filter
+
+Then
+
+- every allocation seeded in advance is counted
+  - items: same as the ids and slot names of the kernels seeded in advance
+  - total_count = 2
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_allocations-a-slot-name-filter-narrows-the-answer-to-that-slot-s-allocation"></a>
+
+#### [a-slot-name-filter-narrows-the-answer-to-that-slot-s-allocation](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when one kernel asks for two slots and the call reads with the name of one slot as a filter, only the allocation of that slot stays in the answer
+
+Given
+
+- 1 kernels each asking for 2 slots and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads with the slot name filter slot-1
+
+Then
+
+- only the one allocation of the slot the filter names comes back
+  - items = ['slot-1']
+  - items[0].kernel_id: same as the id of the kernel the filter picks
+  - total_count = 1
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_allocations-omitting-the-page-size-answers-ten-allocations-and-a-next-page"></a>
+
+#### [omitting-the-page-size-answers-ten-allocations-and-a-next-page](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when 11 allocations exist and the call reads without a size, 10 come back and the answer says a next page exists
+
+Given
+
+- 1 kernels each asking for 11 slots and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Resource slot type slot-3: count type
+  - Resource slot type slot-4: count type
+  - Resource slot type slot-5: count type
+  - Resource slot type slot-6: count type
+  - Resource slot type slot-7: count type
+  - Resource slot type slot-8: count type
+  - Resource slot type slot-9: count type
+  - Resource slot type slot-10: count type
+  - Resource slot type slot-11: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2, slot-3 3, slot-4 4, slot-5 5, slot-6 6, slot-7 7, slot-8 8, slot-9 9, slot-10 10, slot-11 11
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads everything without a filter
+
+Then
+
+- the first page of the default size comes back
+  - len(items) = 10
+  - total_count = 11
+  - has_next_page = True
+  - has_previous_page = False
+
+<a id="searching_allocations-the-superadmin-counts-every-allocation-laid"></a>
+
+#### [the-superadmin-counts-every-allocation-laid](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when one kernel asks for two slots and the superadmin reads without a filter, both allocations are counted
+
+Given
+
+- 1 kernels each asking for 2 slots and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads everything without a filter
+
+Then
+
+- every allocation seeded in advance is counted
+  - items: same as the ids and slot names of the kernels seeded in advance
+  - total_count = 2
+  - has_next_page = False
+  - has_previous_page = False
+
+<a id="searching_allocations-a-user-granted-nothing-may-not-search-allocations"></a>
+
+#### [a-user-granted-nothing-may-not-search-allocations](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+when a user granted nothing reads, the call is rejected for lack of role
+
+Given
+
+- 1 kernels each asking for 2 slots and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads everything without a filter
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
+
+<a id="searching_allocations-turning-enforcement-off-still-refuses-a-user-searching-allocations"></a>
+
+#### [turning-enforcement-off-still-refuses-a-user-searching-allocations](/tests/scenario/bai_scenario/manager/resource_slot/test_searching_allocations.py): pass
+
+turning permission checks off still does not let a user who is neither the superadmin nor a monitor read. The superadmin check does not read that setting
+
+Given
+
+- 1 kernels each asking for 2 slots and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.search_allocations: user-2 reads everything without a filter
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
+
+### search_slot_types
+
+<a id="searching-a-name-filter-narrows-the-answer-to-the-slot-type-it-names"></a>
+
+#### [a-name-filter-narrows-the-answer-to-the-slot-type-it-names](/tests/scenario/bai_scenario/manager/resource_slot/test_searching.py): pass
+
+when the call reads with the name of one of several slot types as a filter, only the slot type of that name stays in the answer
+
+Given
+
+- 3 resource slot types and one regular user
+  - Resource slot type wanted-1: count type
+  - Resource slot type other-1: count type
+  - Resource slot type other-2: count type
+  - Domain home-1
+  - Prepare a user granted read permission on resource_slot_type in public
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role public-reader-1: applies only within the scope it is granted in
+    - Role public-reader-1: READ allowed on every resource_slot_type
+    - regular user user-1: holds Role public-reader-1
+
+When
+
+- ResourceSlotAdapter.search_slot_types: user-1 reads with the name filter wanted-1
+
+Then
+
+- only the one slot type the filter names comes back
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
   - items = ['wanted-1']
   - total_count = 1
   - has_next_page = False
@@ -2208,6 +3006,7 @@ Then
 
 Given
 
+<<<<<<< HEAD
 - 슬롯 2개씩 요구하는 커널 1개와, 슈퍼관리자 한 명
   - 도메인 home-1
   - 프로젝트 정책 default: 사용자를 만들 때 딸려 만들어지는 개인 프로젝트가 이 이름으로 찾는다
@@ -2228,6 +3027,35 @@ Given
   - 자원 슬롯 종류 slot-2: count 종류
   - 세션 session-1: 스케줄링을 기다리고 있다
   - 세션 session-1: 요구량이 slot-1 1, slot-2 2인 커널 하나를 갖는다
+=======
+- one kernel waiting and asking for two slots, and one regular user who can read sessions in the domain scope
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+  - Prepare a user granted permission to read sessions in the domain scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 
 When
 
@@ -2247,6 +3075,7 @@ Then
 
 Given
 
+<<<<<<< HEAD
 - 슬롯 2개씩 요구하는 커널 1개와, 일반 사용자 한 명
   - 도메인 home-1
   - 프로젝트 정책 default: 사용자를 만들 때 딸려 만들어지는 개인 프로젝트가 이 이름으로 찾는다
@@ -2267,6 +3096,30 @@ Given
   - 자원 슬롯 종류 slot-2: count 종류
   - 세션 session-1: 스케줄링을 기다리고 있다
   - 세션 session-1: 요구량이 slot-1 1, slot-2 2인 커널 하나를 갖는다
+=======
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 
 When
 
@@ -2274,6 +3127,734 @@ When
 
 Then
 
+<<<<<<< HEAD
 - 거부된다
   - 거부: InsufficientPrivilege
+=======
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_domain_overview-turning-enforcement-off-lets-a-user-read-a-domain-overview"></a>
+
+#### [turning-enforcement-off-lets-a-user-read-a-domain-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_domain_overview.py): pass
+
+turning permission checks off lets a user granted nothing read the domain overview
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_domain_resource_overview: user-2 reads the overview of the domain home-1
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_domain_overview-a-user-granted-nothing-may-not-read-a-domain-overview"></a>
+
+#### [a-user-granted-nothing-may-not-read-a-domain-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_domain_overview.py): pass
+
+when a user granted nothing reads, the call is rejected for lack of permission
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_domain_resource_overview: user-2 reads the overview of the domain home-1
+
+Then
+
+- the call is rejected
+  - rejected: NotEnoughPermission
+
+<a id="reading_domain_overview-a-user-reading-sessions-in-the-project-may-not-read-the-domain-overview"></a>
+
+#### [a-user-reading-sessions-in-the-project-may-not-read-the-domain-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_domain_overview.py): pass
+
+when a user who can read sessions only in the project scope reads the overview of the domain the project belongs to, the call is rejected for lack of permission. The domain overview checks the permission in the domain scope
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user who can read sessions in the project scope
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+  - Prepare a user granted permission to read sessions in the project scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+
+When
+
+- ResourceSlotAdapter.get_domain_resource_overview: user-2 reads the overview of the domain home-1
+
+Then
+
+- the call is rejected
+  - rejected: NotEnoughPermission
+
+<a id="reading_domain_overview-reading-the-overview-of-a-domain-name-nothing-answers-to-is-not-found"></a>
+
+#### [reading-the-overview-of-a-domain-name-nothing-answers-to-is-not-found](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_domain_overview.py): pass
+
+reading with a domain name nothing answers to is rejected as not found
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_domain_resource_overview: user-2 reads the overview of the domain no-such-domain
+
+Then
+
+- the call is rejected
+  - rejected: EntityNotFoundError
+
+### get_kernel_allocation
+
+<a id="reading_allocations-a-user-reading-sessions-in-the-project-reads-a-kernel-slot-allocation"></a>
+
+#### [a-user-reading-sessions-in-the-project-reads-a-kernel-slot-allocation](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when a user who can read sessions in the project scope reads, the whole allocation comes back. The allocation belongs to the session the kernel belongs to, so the permission on the session lets the user read the allocation
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user who can read sessions in the project scope
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+  - Prepare a user granted permission to read sessions in the project scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with the id of the kernel stored in advance and the slot name slot-1
+
+Then
+
+- the whole allocation of that kernel comes back
+  - id: same as the id and slot name of the kernel seeded in advance
+  - kernel_id: same as the id of the kernel seeded in advance
+  - slot_name = 'slot-1'
+  - requested: seen as a number, 1
+  - used = None
+
+<a id="reading_allocations-the-superadmin-reads-a-kernel-slot-allocation"></a>
+
+#### [the-superadmin-reads-a-kernel-slot-allocation](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when the superadmin reads by kernel id and slot name, the whole allocation comes back. The kernel is not scheduled yet, so it holds only the requested amount and no actual usage
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with the id of the kernel stored in advance and the slot name slot-1
+
+Then
+
+- the whole allocation of that kernel comes back
+  - id: same as the id and slot name of the kernel seeded in advance
+  - kernel_id: same as the id of the kernel seeded in advance
+  - slot_name = 'slot-1'
+  - requested: seen as a number, 1
+  - used = None
+
+<a id="reading_allocations-turning-enforcement-off-lets-a-user-read-a-kernel-slot-allocation"></a>
+
+#### [turning-enforcement-off-lets-a-user-read-a-kernel-slot-allocation](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+turning permission checks off lets a user granted nothing read the allocation
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with the id of the kernel stored in advance and the slot name slot-1
+
+Then
+
+- the whole allocation of that kernel comes back
+  - id: same as the id and slot name of the kernel seeded in advance
+  - kernel_id: same as the id of the kernel seeded in advance
+  - slot_name = 'slot-1'
+  - requested: seen as a number, 1
+  - used = None
+
+<a id="reading_allocations-a-user-granted-nothing-may-not-read-a-kernel-slot-allocation"></a>
+
+#### [a-user-granted-nothing-may-not-read-a-kernel-slot-allocation](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when a user granted nothing reads, the call is rejected because the kernel id cannot be resolved. The step that resolves the kernel id to a session checks the permission on that session, and answers the same way when there is no permission and when there is no kernel
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with the id of the kernel stored in advance and the slot name slot-1
+
+Then
+
+- the call is rejected
+  - rejected: GenericBadRequest
+
+<a id="reading_allocations-a-user-granted-nothing-reading-an-unknown-kernel-id-is-refused-the-same-way"></a>
+
+#### [a-user-granted-nothing-reading-an-unknown-kernel-id-is-refused-the-same-way](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when a user granted nothing reads with a kernel id nothing answers to, the call is rejected for the same reason that the kernel id cannot be resolved. The answer does not tell whether that kernel exists
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with a kernel id nothing answers to and the slot name slot-1
+
+Then
+
+- the call is rejected
+  - rejected: GenericBadRequest
+
+<a id="reading_allocations-reading-a-kernel-id-nothing-answers-to-is-not-found"></a>
+
+#### [reading-a-kernel-id-nothing-answers-to-is-not-found](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when the superadmin reads with a kernel id nothing answers to, the call is rejected as not found. The superadmin, who passes every check, is answered with the fact that it is missing
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with a kernel id nothing answers to and the slot name slot-1
+
+Then
+
+- the call is rejected
+  - rejected: FieldNotFoundError
+
+<a id="reading_allocations-reading-a-slot-the-kernel-did-not-ask-for-is-not-found"></a>
+
+#### [reading-a-slot-the-kernel-did-not-ask-for-is-not-found](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_allocations.py): pass
+
+when the superadmin reads with a slot name the kernel did not ask for, the call is rejected as not found
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_kernel_allocation: user-2 reads with the id of the kernel stored in advance and the slot name no-such-slot
+
+Then
+
+- the call is rejected
+  - rejected: ResourceAllocationNotFound
+
+### get_project_resource_overview
+
+<a id="reading_project_overview-a-user-reading-sessions-in-the-domain-reads-a-project-overview-in-it"></a>
+
+#### [a-user-reading-sessions-in-the-domain-reads-a-project-overview-in-it](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+when a user who can read sessions in the domain scope reads the overview of a project in that domain, the overview comes back. The permission in the domain scope also applies to the projects in it
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user who can read sessions in the domain scope
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+  - Prepare a user granted permission to read sessions in the domain scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with the id of the project team-1
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_project_overview-a-user-reading-sessions-in-the-project-reads-its-overview"></a>
+
+#### [a-user-reading-sessions-in-the-project-reads-its-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+when a user who can read sessions in the project scope reads the overview of that project, the overview comes back
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user who can read sessions in the project scope
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+  - Prepare a user granted permission to read sessions in the project scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-2: up to 10 folders per user
+      - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+      - regular user user-2: has their own keypair and personal project
+    - Role session-reader-1: applies only within the scope it is granted in
+    - Role session-reader-1: READ allowed on every session
+    - regular user user-2: holds Role session-reader-1
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with the id of the project team-1
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_project_overview-reading-the-overview-of-a-project-id-nothing-answers-to-answers-an-empty-overview"></a>
+
+#### [reading-the-overview-of-a-project-id-nothing-answers-to-answers-an-empty-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+when the superadmin reads with a project id nothing answers to, an overview with no occupied slot and a session count of 0 comes back. Unlike the domain overview, a project is named by its id, so there is no resolution step and the call does not check whether the project exists
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with a project id nothing answers to
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_project_overview-the-superadmin-reads-a-project-overview-that-counts-no-pending-kernel"></a>
+
+#### [the-superadmin-reads-a-project-overview-that-counts-no-pending-kernel](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+when the superadmin reads the overview of a project that holds only pending kernels, no slot is occupied and the session count is 0. The overview counts only kernels that occupied or were allocated a resource, not kernels that only asked
+
+Given
+
+- one kernel waiting and asking for two slots, and one superadmin
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - superadmin user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with the id of the project team-1
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_project_overview-turning-enforcement-off-lets-a-user-read-a-project-overview"></a>
+
+#### [turning-enforcement-off-lets-a-user-read-a-project-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+turning permission checks off lets a user granted nothing read the project overview
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with the id of the project team-1
+
+Then
+
+- an overview with no occupied slot and a session count of zero comes back
+  - slots.entries = []
+  - session_count = 0
+
+<a id="reading_project_overview-a-user-granted-nothing-may-not-read-a-project-overview"></a>
+
+#### [a-user-granted-nothing-may-not-read-a-project-overview](/tests/scenario/bai_scenario/manager/resource_slot/test_reading_project_overview.py): pass
+
+when a user granted nothing reads, the call is rejected for lack of permission
+
+Given
+
+- one kernel waiting and asking for two slots, and one regular user
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Resource group resource-group-1: uses the fifo scheduler
+  - Prepare one user in the domain
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - regular user user-1: has their own keypair and personal project
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-3: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+  - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+  - regular user user-1: has one more active keypair besides the default one
+  - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
+  - Image image-1: x86_64 image
+  - Resource slot type slot-1: count type
+  - Resource slot type slot-2: count type
+  - Session session-1: waiting to be scheduled
+  - Session session-1: has one main kernel group
+  - Session session-1: has one kernel asking for slot-1 1, slot-2 2
+
+When
+
+- ResourceSlotAdapter.get_project_resource_overview: user-2 reads the overview with the id of the project team-1
+
+Then
+
+- the call is rejected
+  - rejected: NotEnoughPermission
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 

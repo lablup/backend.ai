@@ -1556,7 +1556,16 @@ class SessionService:
         dependencies = tuple(SessionID(dep_id) for dep_id in (action.scheduling.dependencies or ()))
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
+<<<<<<< HEAD
         domain_id = await self._scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
+=======
+        domain_id, domain_name = await self._scheduler_repository.get_project_domain(
+            action.project_id
+        )
+        await self._scheduler_repository.check_available_image(
+            ImageID(action.image_id), domain_name, UserID(user_id)
+        )
+>>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
