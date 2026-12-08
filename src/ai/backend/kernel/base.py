@@ -945,7 +945,6 @@ class BaseRunner(metaclass=ABCMeta):
                             *map(str, cmdargs),
                             env=service_env,
                             cwd=_cwd,
-                            stdin=asyncio.subprocess.DEVNULL,
                             start_new_session=True,
                         )
                         self.services_running[service_info["name"]] = proc
@@ -1067,7 +1066,7 @@ class BaseRunner(metaclass=ABCMeta):
                     env["_BACKEND_BATCH_MODE"] = "1"
                 proc = await exec_func(
                     env=env,
-                    stdin=asyncio.subprocess.DEVNULL,
+                    stdin=None,
                     start_new_session=True,
                     **pipe_opts,
                 )

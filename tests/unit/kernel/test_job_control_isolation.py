@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
+import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -14,12 +17,12 @@ import pytest
 
 from ai.backend.kernel.base import BaseRunner
 
-# Prints "<pgid> <sid> <stdin is a tty>" of the process itself.
-_PROBE = "import os,sys;print(os.getpgrp(),os.getsid(0),sys.stdin.isatty())"
+# Prints "<pgid> <sid>" of the process itself.
+_PROBE = "import os;print(os.getpgrp(),os.getsid(0))"
 # The same line, written to argv[1], then the process stays alive like a service.
 _SERVICE_PROBE = (
     "import os,sys,time;"
-    "open(sys.argv[1],'w').write(f'{os.getpgrp()} {os.getsid(0)} {sys.stdin.isatty()}');"
+    "open(sys.argv[1],'w').write(f'{os.getpgrp()} {os.getsid(0)}');"
     "time.sleep(60)"
 )
 
@@ -61,10 +64,9 @@ class _Runner(BaseRunner):
 
 
 def _assert_isolated_from_runner(observed: str) -> None:
-    pgid, sid, isatty = observed.split()
+    pgid, sid = observed.split()
     assert int(pgid) != os.getpgrp()
     assert int(sid) != os.getsid(0)
-    assert isatty == "False"
 
 
 @pytest.fixture
@@ -73,7 +75,7 @@ def runner() -> _Runner:
 
 
 class TestRunnerChildIsolation:
-    async def test_subproc_runs_in_own_session_without_tty_stdin(self, runner: _Runner) -> None:
+    async def test_subproc_runs_in_own_session(self, runner: _Runner) -> None:
         stdout: list[bytes] = []
 
         async def collect(frames: list[bytes]) -> None:
@@ -148,3 +150,82 @@ class TestIgnoreJobControlStopSignals:
         )
 
         assert result.stdout.strip() == "handled True children_default True", result.stderr
+
+
+# The container's PID 1 role (leader) owns the pty as its controlling terminal. The runner
+# role is a child in another process group, so that group is not orphaned and job control
+# stop signals really apply to it.
+_PTY_SCRIPT = """
+import asyncio, json, os, pty, select, signal, sys, time
+from collections.abc import Mapping
+from typing import Any, override
+from unittest.mock import AsyncMock, MagicMock
+
+from ai.backend.kernel.base import BaseRunner
+from ai.backend.kernel.utils import ignore_job_control_stop_signals
+
+{runner_source}
+
+
+def run_runner() -> None:
+    try:
+        os.setpgid(0, 0)
+        ignore_job_control_stop_signals()
+        os._exit(asyncio.run(_Runner().run_subproc(["bash", "-lic", "true"])))
+    except BaseException:
+        os._exit(4)
+
+
+def watch(runner_pid: int) -> None:
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        pid, status = os.waitpid(runner_pid, os.WNOHANG | os.WUNTRACED)
+        if pid:
+            if os.WIFSTOPPED(status):
+                os.kill(runner_pid, signal.SIGKILL)
+                os._exit(1)
+            os._exit(0 if os.WEXITSTATUS(status) == 0 else 3)
+        time.sleep(0.05)
+    os.kill(runner_pid, signal.SIGKILL)
+    os._exit(2)
+
+
+leader_pid, master = pty.fork()
+if leader_pid == 0:
+    runner_pid = os.fork()
+    if runner_pid == 0:
+        run_runner()
+    watch(runner_pid)
+
+output = b""
+while True:
+    if select.select([master], [], [], 0.1)[0]:
+        try:
+            chunk = os.read(master, 4096)
+        except OSError:
+            chunk = b""
+        output += chunk
+    done, status = os.waitpid(leader_pid, os.WNOHANG)
+    if done:
+        break
+print(json.dumps({{"code": os.WEXITSTATUS(status), "output": output.decode(errors="replace")}}))
+"""
+
+
+class TestJobControlShellOnContainerTerminal:
+    @pytest.fixture
+    def script(self, tmp_path: Path) -> Path:
+        if shutil.which("bash") is None:
+            pytest.skip("bash is required")
+        path = tmp_path / "pty_runner.py"
+        path.write_text(_PTY_SCRIPT.format(runner_source=inspect.getsource(_Runner)))
+        return path
+
+    def test_interactive_shell_does_not_stop_the_runner(self, script: Path) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(script)], capture_output=True, text=True, timeout=60, check=False
+        )
+
+        result = json.loads(completed.stdout)
+        assert result["code"] == 0, result["output"] + completed.stderr
+        assert "no job control" in result["output"]
