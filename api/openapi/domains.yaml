@@ -137,7 +137,7 @@ components:
             validate: required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount
       type: object
     DomainGroupBy:
-      description: The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+      description: The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, created_at, updated_at.
       properties:
         created_at:
           $ref: '#/components/schemas/DateTimeGroup'
@@ -171,7 +171,7 @@ components:
             validate: omitnil,min=1,dive
       type: object
     DomainGroupKey:
-      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A created_at or updated_at key is the UTC instant at which the bucket starts in the requested time zone.
       properties:
         created_at:
           format: date-time

@@ -60,7 +60,7 @@ type DateTimeFilter struct {
 type DateTimeGroup struct {
 	// Bucket size.
 	Interval AggregateInterval `json:"interval"`
-	// IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone.
+	// IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
 	Timezone string `json:"timezone"`
 }
 
@@ -170,7 +170,7 @@ type UUIDFilter struct {
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
 }
 
-// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone.
+// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 type AggregateInterval string
 
 const (

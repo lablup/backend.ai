@@ -216,6 +216,7 @@ func TestAggregateRejectsABadRequest(t *testing.T) {
 		q    search.AggregateQuery
 	}{
 		{"an unknown time zone", aggSpec(t), search.AggregateQuery{Groups: []search.Group{search.TimeGroup(aggAt, query.Day, "Mars/Base")}}},
+		{"the time zone Local", aggSpec(t), search.AggregateQuery{Groups: []search.Group{search.TimeGroup(aggAt, query.Day, "Local")}}},
 		{"an empty time zone", aggSpec(t), search.AggregateQuery{Groups: []search.Group{search.TimeGroup(aggAt, query.Day, "")}}},
 		{"an unknown interval", aggSpec(t), search.AggregateQuery{Groups: []search.Group{search.TimeGroup(aggAt, query.Interval(9), "UTC")}}},
 		{"more group fields than the spec takes", aggSpec(t), search.AggregateQuery{Groups: []search.Group{status, day, search.TextGroup(aggID)}}},

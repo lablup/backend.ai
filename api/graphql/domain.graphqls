@@ -514,7 +514,7 @@ type Mutation {
 }
 
 """
-Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `createdAt`, `updatedAt`.
 """
 input DomainGroupBy {
   state: EnumGroup = null
@@ -542,7 +542,7 @@ input DomainAggregateOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `createdAt` or `updatedAt` key is the UTC instant at which the bucket starts in the requested time zone.
 """
 type DomainGroupKey {
   state: DomainState

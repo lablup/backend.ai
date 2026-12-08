@@ -100,7 +100,7 @@ type AdminAggregateDomainsInput struct {
 	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
-	// GroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+	// GroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, created_at, updated_at.
 	GroupBy *DomainGroupBy `json:"group_by,omitempty"`
 
 	// Limit The number of groups. With no limit there are 10 groups, and the limit is at most 100.
@@ -229,7 +229,7 @@ type AggregateDateTime struct {
 	Min *time.Time `json:"min"`
 }
 
-// AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone.
+// AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 type AggregateInterval string
 
 // CreateDomainInput defines model for CreateDomainInput.
@@ -258,10 +258,10 @@ type DateTimeFilter struct {
 
 // DateTimeGroup Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
 type DateTimeGroup struct {
-	// Interval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone.
+	// Interval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 	Interval AggregateInterval `json:"interval" validate:"oneof=hour day week month"`
 
-	// Timezone IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone.
+	// Timezone IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
 	Timezone string `json:"timezone"`
 }
 
@@ -312,7 +312,7 @@ type DomainAggregateGroup struct {
 	// IsDefault The aggregate of a boolean field.
 	IsDefault AggregateBoolean `json:"is_default"`
 
-	// Key The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+	// Key The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A created_at or updated_at key is the UTC instant at which the bucket starts in the requested time zone.
 	Key DomainGroupKey `json:"key"`
 
 	// UpdatedAt The aggregate of a datetime field.
@@ -488,7 +488,7 @@ type DomainFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
-// DomainGroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+// DomainGroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, created_at, updated_at.
 type DomainGroupBy struct {
 	// CreatedAt Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
 	CreatedAt *DateTimeGroup `json:"created_at,omitempty"`
@@ -503,7 +503,7 @@ type DomainGroupBy struct {
 	UpdatedAt *DateTimeGroup `json:"updated_at,omitempty"`
 }
 
-// DomainGroupKey The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+// DomainGroupKey The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A created_at or updated_at key is the UTC instant at which the bucket starts in the requested time zone.
 type DomainGroupKey struct {
 	CreatedAt    patch.Value[string] `json:"created_at,omitzero"`
 	DesiredState patch.Value[string] `json:"desired_state,omitzero"`

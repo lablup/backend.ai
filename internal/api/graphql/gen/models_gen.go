@@ -120,7 +120,7 @@ type DateTimeFilter struct {
 type DateTimeGroup struct {
 	// Bucket size.
 	Interval AggregateInterval `json:"interval"`
-	// IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone.
+	// IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
 	Timezone string `json:"timezone"`
 }
 
@@ -276,7 +276,7 @@ type DomainFilter struct {
 	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
 }
 
-// Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+// Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `createdAt`, `updatedAt`.
 type DomainGroupBy struct {
 	State        *EnumGroup     `json:"state,omitempty"`
 	DesiredState *EnumGroup     `json:"desiredState,omitempty"`
@@ -284,7 +284,7 @@ type DomainGroupBy struct {
 	UpdatedAt    *DateTimeGroup `json:"updatedAt,omitempty"`
 }
 
-// Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+// Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `createdAt` or `updatedAt` key is the UTC instant at which the bucket starts in the requested time zone.
 type DomainGroupKey struct {
 	State        *DomainState        `json:"state,omitempty"`
 	DesiredState *DomainDesiredState `json:"desiredState,omitempty"`
@@ -632,7 +632,7 @@ type UpdateDomainInput struct {
 	Description graphql.Omittable[*string] `json:"description,omitempty" validate:"omitnil,max=512"`
 }
 
-// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone.
+// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 type AggregateInterval string
 
 const (

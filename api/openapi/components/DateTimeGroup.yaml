@@ -6,7 +6,7 @@ DateTimeGroup:
       x-oapi-codegen-extra-tags:
         validate: oneof=hour day week month
     timezone:
-      description: IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone.
+      description: IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
       type: string
   required:
   - interval

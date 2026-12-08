@@ -223,8 +223,11 @@ func (s *Spec) groupExprs(b *builder, groups []Group) ([]string, error) {
 		if !ok {
 			return nil, s.invalid("unknown interval %d", g.interval)
 		}
-		if _, err := time.LoadLocation(g.timezone); err != nil || g.timezone == "" {
-			return nil, s.invalid("unknown time zone %q", g.timezone)
+		// The database knows the zone names: an unknown one fails the statement with an invalid
+		// parameter error, which TranslateSearchError answers as invalid input. "Local" is the
+		// name of the Go process zone and the database does not know it.
+		if g.timezone == "" || strings.EqualFold(g.timezone, "Local") {
+			return nil, s.invalid("unknown time zone %q: give an IANA name such as UTC", g.timezone)
 		}
 		exprs[i] = fmt.Sprintf("date_trunc('%s', %s, %s::text)", unit, col, b.arg(g.timezone))
 	}

@@ -145,7 +145,7 @@ components:
         - count
       type: object
     AggregateInterval:
-      description: Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone.
+      description: Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
       enum:
         - hour
         - day
@@ -215,7 +215,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: oneof=hour day week month
         timezone:
-          description: IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone.
+          description: IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
           type: string
       required:
         - interval
@@ -503,7 +503,7 @@ components:
           $ref: '#/components/schemas/DateTimeFilter'
       type: object
     DomainGroupBy:
-      description: The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+      description: The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning, and the keys are in the fixed order state, desired_state, created_at, updated_at.
       properties:
         created_at:
           $ref: '#/components/schemas/DateTimeGroup'
@@ -515,7 +515,7 @@ components:
           $ref: '#/components/schemas/DateTimeGroup'
       type: object
     DomainGroupKey:
-      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+      description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A created_at or updated_at key is the UTC instant at which the bucket starts in the requested time zone.
       properties:
         created_at:
           format: date-time
