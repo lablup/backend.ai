@@ -41,7 +41,7 @@ One `runtime_objects` row per external object (Pod, Service, PVC, Job, Deploymen
 | Objects we do not create | A Pod that a Deployment or a Job creates is registered by the api on the first report after checking its owner by the managed label, with the replica group or the session as the target. The worker decides the replica |
 | Report recording | The api finds the row by `(external_kind, external_id)`, overwrites the latest values only when `observed_at` is newer, and adds a row to `runtime_observations` when `observed_state` changes. One transaction |
 | Observation history | `runtime_observations`: `id`, `created_at`, `runtime_object_id`, `target_type`, `target_id`, `observed_state`, `observed_at`, `observed`. Composite FK `(runtime_object_id, target_type, target_id)` → `runtime_objects(id, target_type, target_id)`, `ON UPDATE CASCADE`, `ON DELETE CASCADE`. index `(target_id, created_at DESC, id DESC)` |
-| Query | Shown in the same history query as the transition history with `category` `observation`. Sorted by the recording time `created_at` and `id` (BEP-1086) |
+| Query | Shown in the same history query as the transition history with `category` `observed_state`. `transition_history` has no `observed_state` row; it comes from `runtime_observations`. Sorted by the recording time `created_at` and `id` (BEP-1086) |
 | Deletion | The mapping row and the observation history are deleted when the target is purged. Before that, observation history is deleted by the retention setting |
 
 Rejected: a 1:1 report table per target, observation columns on the target row. One target has several external objects (Pod, Service, PVC), and a Pod that a Kubernetes Deployment creates cannot be linked to a replica.

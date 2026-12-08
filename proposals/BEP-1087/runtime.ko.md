@@ -41,7 +41,7 @@ depends-on: [execution.ko.md]
 | 우리가 만들지 않은 객체 | Deployment 와 Job 이 만든 Pod 는 첫 보고 때 api 가 관리 label 로 소속을 확인해 등록하고 대상은 그 replica group 이나 session. replica 는 worker 가 정함 |
 | 보고 기록 | api 가 `(external_kind, external_id)` 로 row 를 찾아 `observed_at` 이 더 새로운 경우만 최신 값을 덮어쓰고, `observed_state` 가 바뀐 경우 `runtime_observations` 에 row 를 추가. 한 트랜잭션 |
 | 관측 history | `runtime_observations`: `id`, `created_at`, `runtime_object_id`, `target_type`, `target_id`, `observed_state`, `observed_at`, `observed`. 복합 FK `(runtime_object_id, target_type, target_id)` → `runtime_objects(id, target_type, target_id)`, `ON UPDATE CASCADE`, `ON DELETE CASCADE`. index `(target_id, created_at DESC, id DESC)` |
-| 조회 | 전이 history 와 같은 history 조회에서 `category` `observation` 으로 보임. 정렬은 기록 시각 `created_at` 과 `id`(BEP-1086) |
+| 조회 | 전이 history 와 같은 history 조회에서 `category` `observed_state` 로 보임. `transition_history` 에는 `observed_state` row 가 없고 `runtime_observations` 에서 가져옴. 정렬은 기록 시각 `created_at` 과 `id`(BEP-1086) |
 | 삭제 | 대상을 purge 할 때 매핑 row 와 관측 history 를 함께 삭제. 그 전의 관측 history 는 보존 기간 설정으로 삭제 |
 
 기각한 대안: 대상마다 1:1 보고 table, 대상 row 의 관측 column. 대상 하나의 외부 객체가 여럿이고(Pod, Service, PVC) Kubernetes Deployment 가 만든 Pod 를 replica 에 이을 수 없습니다.

@@ -74,7 +74,7 @@ soft delete and restore change `state` in the api inside the request and answer 
 | Separate operation | Deletion lifecycle, termination, a change with a different permission or a precondition |
 | Request of a state | `desired_state` is not an input. session has stop, start and terminate, deployment has activate revision and terminate, resources have delete, restore and purge |
 | Display of a state | `desiredState` and `state` are returned as they are, with no value that mixes the two |
-| Transition history | One top-level query. Both offset and cursor are provided, and cursor is recommended. Use offset when `totalCount` is needed, but it can be slow with many rows. Transition history and observation history (`category` `observation`) are merged in `created_at`, `id` order. Full time order, `category` and per-target queries are filters, not fields under entity types |
+| Transition history | One top-level query. Both offset and cursor are provided, and cursor is recommended. Use offset when `totalCount` is needed, but it can be slow with many rows. Transition history (`desired_state`, `state`) and observation history (`observed_state`) are merged in `created_at`, `id` order. Full time order, `category` and per-target queries are filters, not fields under entity types |
 | Names | A single-row operation takes the id as an argument. A UUID is `entityId`, a Relay global ID is `id` |
 
 ### Requested fields and nested filters
