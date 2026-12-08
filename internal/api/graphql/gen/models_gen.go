@@ -19,12 +19,52 @@ type Node interface {
 	GetID() string
 }
 
+// Added in 27.01.0. Who made a change. Select the concrete type with a fragment: `TransitionHistoryUserActor` or `TransitionHistoryWorkerActor`.
+type TransitionHistoryActor interface {
+	IsTransitionHistoryActor()
+	// Kind of the actor.
+	GetType() TransitionHistoryActorType
+}
+
+// Added in 27.01.0. Filter for the search of all records: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
+type AdminTransitionHistoryFilter struct {
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminTransitionHistoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminTransitionHistoryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminTransitionHistoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
 type DateTimeFilter struct {
 	Before    *time.Time `json:"before,omitempty"`
 	After     *time.Time `json:"after,omitempty"`
 	Equals    *time.Time `json:"equals,omitempty"`
 	NotEquals *time.Time `json:"notEquals,omitempty"`
+}
+
+// Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+type PageInfo struct {
+	// Whether a record follows the page.
+	HasNextPage bool `json:"hasNextPage"`
+	// Always `false`: a cursor search reads forward only.
+	HasPreviousPage bool `json:"hasPreviousPage"`
+	// Cursor of the first item of the page. `null` for an empty page.
+	StartCursor *string `json:"startCursor,omitempty"`
+	// Cursor of the last item of the page, to send as `after` for the next page. `null` for an empty page.
+	EndCursor *string `json:"endCursor,omitempty"`
 }
 
 // Added in 27.01.0. One entity a partial bulk operation named and did not process.
@@ -36,6 +76,27 @@ type PartialBulkFailure struct {
 }
 
 type Query struct {
+}
+
+// Added in 27.01.0. Filter for the search of the records of one target: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
+type ScopedTransitionHistoryFilter struct {
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedTransitionHistoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedTransitionHistoryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedTransitionHistoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
@@ -73,6 +134,129 @@ type StringFilter struct {
 	// Value is not in the provided list (case-insensitive).
 	INotIn []string `json:"iNotIn,omitempty"`
 }
+
+// Added in 27.01.0. A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
+type TransitionHistory struct {
+	// UUID of the record.
+	ID uuid.UUID `json:"id"`
+	// Entity type of the target, for example `domain`.
+	TargetType string `json:"targetType"`
+	// UUID of the target. The target has no foreign key: the record stays when the target is purged.
+	TargetID uuid.UUID `json:"targetId"`
+	// Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request) or `STATE` (its `state`).
+	Category TransitionHistoryCategory `json:"category"`
+	// Value of the field before the change. `null` for the first value of the target.
+	FromState *string `json:"fromState,omitempty"`
+	// Value of the field after the change.
+	ToState string `json:"toState"`
+	// Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
+	Actor TransitionHistoryActor `json:"actor"`
+	// Processing stage of the change.
+	Phase *string `json:"phase,omitempty"`
+	// Whether the change succeeded or failed.
+	Result TransitionHistoryResult `json:"result"`
+	// Error code of a failure.
+	ErrorCode *string `json:"errorCode,omitempty"`
+	// Reason of a failure.
+	Message *string `json:"message,omitempty"`
+	// Number of repeated failures merged into this record. At least 1.
+	Attempts int `json:"attempts"`
+	// Time the record was created. The records are ordered by it, newest first.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the record was last updated: the last merged repeated failure.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. Select the changes of a worker with `{ equals: WORKER }`.
+type TransitionHistoryActorTypeEnumFilter struct {
+	Equals *TransitionHistoryActorType `json:"equals,omitempty"`
+	// At least one value.
+	In        []TransitionHistoryActorType `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *TransitionHistoryActorType  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []TransitionHistoryActorType `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Filter for `TransitionHistoryCategory`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type TransitionHistoryCategoryEnumFilter struct {
+	Equals *TransitionHistoryCategory `json:"equals,omitempty"`
+	// At least one value.
+	In        []TransitionHistoryCategory `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *TransitionHistoryCategory  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []TransitionHistoryCategory `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. One page of the records of a cursor search. The page has no total count.
+type TransitionHistoryConnection struct {
+	// The records of the page, newest first.
+	Edges []*TransitionHistoryEdge `json:"edges"`
+	// Position of the page.
+	PageInfo *PageInfo `json:"pageInfo"`
+}
+
+// Added in 27.01.0. A record with the cursor of its position.
+type TransitionHistoryEdge struct {
+	// The record.
+	Node *TransitionHistory `json:"node"`
+	// Position of the record. Send it as `after` to read the records after it.
+	Cursor string `json:"cursor"`
+}
+
+// Added in 27.01.0. Filter on the fields of a transition history record. The conditions that are set apply together.
+type TransitionHistoryFilter struct {
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Filter for `TransitionHistoryResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type TransitionHistoryResultEnumFilter struct {
+	Equals *TransitionHistoryResult `json:"equals,omitempty"`
+	// At least one value.
+	In        []TransitionHistoryResult `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *TransitionHistoryResult  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []TransitionHistoryResult `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. The entity whose records a search reads.
+type TransitionHistoryTargetInput struct {
+	// Entity type of the target, for example `domain`. 1 to 64 characters.
+	Type string `json:"type" validate:"min=1,max=64"`
+	// UUID of the target.
+	ID uuid.UUID `json:"id"`
+}
+
+// Added in 27.01.0. A change made by a user.
+type TransitionHistoryUserActor struct {
+	Type TransitionHistoryActorType `json:"type"`
+	// UUID of the user.
+	UserID uuid.UUID `json:"userId"`
+}
+
+func (TransitionHistoryUserActor) IsTransitionHistoryActor() {}
+
+// Kind of the actor.
+func (this TransitionHistoryUserActor) GetType() TransitionHistoryActorType { return this.Type }
+
+// Added in 27.01.0. A change made by a worker.
+type TransitionHistoryWorkerActor struct {
+	Type TransitionHistoryActorType `json:"type"`
+}
+
+func (TransitionHistoryWorkerActor) IsTransitionHistoryActor() {}
+
+// Kind of the actor.
+func (this TransitionHistoryWorkerActor) GetType() TransitionHistoryActorType { return this.Type }
 
 // Added in 27.01.0. Filter for UUID fields.
 type UUIDFilter struct {
@@ -134,6 +318,174 @@ func (e *OrderDirection) UnmarshalJSON(b []byte) error {
 }
 
 func (e OrderDirection) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Who made a change: `USER` or `WORKER`.
+type TransitionHistoryActorType string
+
+const (
+	TransitionHistoryActorTypeUser   TransitionHistoryActorType = "USER"
+	TransitionHistoryActorTypeWorker TransitionHistoryActorType = "WORKER"
+)
+
+var AllTransitionHistoryActorType = []TransitionHistoryActorType{
+	TransitionHistoryActorTypeUser,
+	TransitionHistoryActorTypeWorker,
+}
+
+func (e TransitionHistoryActorType) IsValid() bool {
+	switch e {
+	case TransitionHistoryActorTypeUser, TransitionHistoryActorTypeWorker:
+		return true
+	}
+	return false
+}
+
+func (e TransitionHistoryActorType) String() string {
+	return string(e)
+}
+
+func (e *TransitionHistoryActorType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TransitionHistoryActorType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TransitionHistoryActorType", str)
+	}
+	return nil
+}
+
+func (e TransitionHistoryActorType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TransitionHistoryActorType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TransitionHistoryActorType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request) or `STATE` (a change of its `state`). `fromState` and `toState` hold values of that field.
+type TransitionHistoryCategory string
+
+const (
+	TransitionHistoryCategoryDesiredState TransitionHistoryCategory = "DESIRED_STATE"
+	TransitionHistoryCategoryState        TransitionHistoryCategory = "STATE"
+)
+
+var AllTransitionHistoryCategory = []TransitionHistoryCategory{
+	TransitionHistoryCategoryDesiredState,
+	TransitionHistoryCategoryState,
+}
+
+func (e TransitionHistoryCategory) IsValid() bool {
+	switch e {
+	case TransitionHistoryCategoryDesiredState, TransitionHistoryCategoryState:
+		return true
+	}
+	return false
+}
+
+func (e TransitionHistoryCategory) String() string {
+	return string(e)
+}
+
+func (e *TransitionHistoryCategory) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TransitionHistoryCategory(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TransitionHistoryCategory", str)
+	}
+	return nil
+}
+
+func (e TransitionHistoryCategory) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TransitionHistoryCategory) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TransitionHistoryCategory) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Outcome of a change: `SUCCESS` or `FAILURE`.
+type TransitionHistoryResult string
+
+const (
+	TransitionHistoryResultSuccess TransitionHistoryResult = "SUCCESS"
+	TransitionHistoryResultFailure TransitionHistoryResult = "FAILURE"
+)
+
+var AllTransitionHistoryResult = []TransitionHistoryResult{
+	TransitionHistoryResultSuccess,
+	TransitionHistoryResultFailure,
+}
+
+func (e TransitionHistoryResult) IsValid() bool {
+	switch e {
+	case TransitionHistoryResultSuccess, TransitionHistoryResultFailure:
+		return true
+	}
+	return false
+}
+
+func (e TransitionHistoryResult) String() string {
+	return string(e)
+}
+
+func (e *TransitionHistoryResult) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TransitionHistoryResult(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TransitionHistoryResult", str)
+	}
+	return nil
+}
+
+func (e TransitionHistoryResult) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TransitionHistoryResult) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TransitionHistoryResult) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

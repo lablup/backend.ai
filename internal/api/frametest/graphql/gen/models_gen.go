@@ -68,6 +68,18 @@ type FrameTargetInput struct {
 type Mutation struct {
 }
 
+// Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+type PageInfo struct {
+	// Whether a record follows the page.
+	HasNextPage bool `json:"hasNextPage"`
+	// Always `false`: a cursor search reads forward only.
+	HasPreviousPage bool `json:"hasPreviousPage"`
+	// Cursor of the first item of the page. `null` for an empty page.
+	StartCursor *string `json:"startCursor,omitempty"`
+	// Cursor of the last item of the page, to send as `after` for the next page. `null` for an empty page.
+	EndCursor *string `json:"endCursor,omitempty"`
+}
+
 // Added in 27.01.0. One entity a partial bulk operation named and did not process.
 type PartialBulkFailure struct {
 	// ID of the entity the failed item named.
