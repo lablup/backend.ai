@@ -14,6 +14,7 @@ from ai.backend.common.dto.manager.v2.entity_share.types import EntityShareStatu
 from ai.backend.manager.api.adapters.entity_share.adapter import EntityShareAdapter
 from ai.backend.manager.data.permission.types import Permission
 from ai.backend.manager.errors.common import GenericBadRequest
+from ai.backend.manager.errors.entity_share import EntityShareUpdateConflict
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
@@ -203,6 +204,23 @@ SCENARIOS: list[AnswerStep] = [
         situation=PROJECT_READER,
         accepting=True,
         refused_with=NotEnoughPermission,
+    ),
+    AnswerRow(
+        named="a-recipient-holding-the-share-may-not-accept-the-offer-to-their-address",
+        guarantees=Says(
+            "폴더의 공유를 이미 받아들인 사람이 같은 폴더를 자기 이메일 주소로 보낸 제안을 "
+            "받아들이면 그 폴더의 공유를 이미 가졌다는 이유로 거부됩니다",
+            english=(
+                "when a person who already accepted a share of the folder accepts an offer of "
+                "the same folder sent to their address, it is rejected because they already "
+                "hold a share of that folder"
+            ),
+        ),
+        situation=ASharedFolderAndSomeone(
+            who=Side.RECIPIENT, taken=True, also_offered_to_their_address=True
+        ),
+        accepting=True,
+        refused_with=EntityShareUpdateConflict,
     ),
 ]
 
