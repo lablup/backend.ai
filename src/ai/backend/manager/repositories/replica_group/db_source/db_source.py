@@ -378,14 +378,12 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
-            result = await w.partial_apply_transitions([
-                self._to_ops_transition(transition) for transition in apply.transitions
-            ])
-            for error in result.errors.values():
-                if not isinstance(error, ReplicaGroupLifecycleChanged):
-                    raise error
+            skipped = await w.apply_transitions(
+                [self._to_ops_transition(transition) for transition in apply.transitions],
+                skip_on=(ReplicaGroupLifecycleChanged,),
+            )
             terminal_group_ids = [
-                group_id for group_id in apply.terminal_group_ids if group_id not in result.errors
+                group_id for group_id in apply.terminal_group_ids if group_id not in skipped
             ]
             if terminal_group_ids:
                 # The group is no longer served, so its session group starts aging from
