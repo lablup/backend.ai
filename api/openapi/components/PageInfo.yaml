@@ -1,0 +1,21 @@
+PageInfo:
+  description: Position of a page of a cursor search.
+  properties:
+    end_cursor:
+      description: Cursor of the last item of the page, to send as after for the next page. Absent for an empty page.
+      nullable: true
+      type: string
+    has_next_page:
+      description: Whether an item follows the page.
+      type: boolean
+    has_previous_page:
+      description: 'Always false: a cursor search reads forward only.'
+      type: boolean
+    start_cursor:
+      description: Cursor of the first item of the page. Absent for an empty page.
+      nullable: true
+      type: string
+  required:
+  - has_next_page
+  - has_previous_page
+  type: object

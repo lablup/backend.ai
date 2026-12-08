@@ -33,6 +33,39 @@ input AdminDomainFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of all records: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
+"""
+input AdminTransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminTransitionHistoryFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminTransitionHistoryFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminTransitionHistoryFilter!] = null
+}
+
+"""
 Added in 27.01.0. Input for creating a domain.
 """
 input CreateDomainInput {
@@ -306,6 +339,28 @@ enum OrderDirection {
 }
 
 """
+Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+"""
+type PageInfo {
+  """
+  Whether a record follows the page.
+  """
+  hasNextPage: Boolean!
+  """
+  Always `false`: a cursor search reads forward only.
+  """
+  hasPreviousPage: Boolean!
+  """
+  Cursor of the first item of the page. `null` for an empty page.
+  """
+  startCursor: String
+  """
+  Cursor of the last item of the page, to send as `after` for the next page. `null` for an empty page.
+  """
+  endCursor: String
+}
+
+"""
 Added in 27.01.0. Input for soft deleting several domains, each answered for separately.
 """
 input PartialBulkDeleteDomainInput {
@@ -447,6 +502,39 @@ type Query {
 }
 
 """
+Added in 27.01.0. Filter for the search of the records of one target: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
+"""
+input ScopedTransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedTransitionHistoryFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedTransitionHistoryFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedTransitionHistoryFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for string fields supporting equality, containment, prefix/suffix, and case-insensitive variants.
 """
 input StringFilter {
@@ -508,6 +596,231 @@ input StringFilter {
   iNotIn: [String!] = null
 }
 
+"""
+Added in 27.01.0. A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
+"""
+type TransitionHistory {
+  """
+  UUID of the record.
+  """
+  id: UUID!
+  """
+  Entity type of the target, for example `domain`.
+  """
+  targetType: String!
+  """
+  UUID of the target. The target has no foreign key: the record stays when the target is purged.
+  """
+  targetId: UUID!
+  """
+  Which field of the entity the change is about: `DESIRED_STATE` (its `desiredState`, a request) or `STATE` (its `state`).
+  """
+  category: TransitionHistoryCategory!
+  """
+  Value of the field before the change. `null` for the first value of the target.
+  """
+  fromState: String
+  """
+  Value of the field after the change.
+  """
+  toState: String!
+  """
+  Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
+  """
+  actor: TransitionHistoryActor!
+  """
+  Processing stage of the change.
+  """
+  phase: String
+  """
+  Whether the change succeeded or failed.
+  """
+  result: TransitionHistoryResult!
+  """
+  Error code of a failure.
+  """
+  errorCode: String
+  """
+  Reason of a failure.
+  """
+  message: String
+  """
+  Number of repeated failures merged into this record. At least 1.
+  """
+  attempts: Int!
+  """
+  Time the record was created. The records are ordered by it, newest first.
+  """
+  createdAt: DateTime!
+  """
+  Time the record was last updated: the last merged repeated failure.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Who made a change. Select the concrete type with a fragment: `TransitionHistoryUserActor` or `TransitionHistoryWorkerActor`.
+"""
+interface TransitionHistoryActor {
+  """
+  Kind of the actor.
+  """
+  type: TransitionHistoryActorType!
+}
+
+"""
+Added in 27.01.0. Who made a change: `USER` or `WORKER`.
+"""
+enum TransitionHistoryActorType {
+  USER
+  WORKER
+}
+
+"""
+Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. Select the changes of a worker with `{ equals: WORKER }`.
+"""
+input TransitionHistoryActorTypeEnumFilter {
+  equals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryActorType!] = null
+  notEquals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryActorType!] = null
+}
+
+"""
+Added in 27.01.0. Which field of the entity a record is about: `DESIRED_STATE` (a change of its `desiredState`, a request) or `STATE` (a change of its `state`). `fromState` and `toState` hold values of that field.
+"""
+enum TransitionHistoryCategory {
+  DESIRED_STATE
+  STATE
+}
+
+"""
+Added in 27.01.0. Filter for `TransitionHistoryCategory`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input TransitionHistoryCategoryEnumFilter {
+  equals: TransitionHistoryCategory = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryCategory!] = null
+  notEquals: TransitionHistoryCategory = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryCategory!] = null
+}
+
+"""
+Added in 27.01.0. One page of the records of a cursor search. The page has no total count.
+"""
+type TransitionHistoryConnection {
+  """
+  The records of the page, newest first.
+  """
+  edges: [TransitionHistoryEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+"""
+Added in 27.01.0. A record with the cursor of its position.
+"""
+type TransitionHistoryEdge {
+  """
+  The record.
+  """
+  node: TransitionHistory!
+  """
+  Position of the record. Send it as `after` to read the records after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a transition history record. The conditions that are set apply together.
+"""
+input TransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Outcome of a change: `SUCCESS` or `FAILURE`.
+"""
+enum TransitionHistoryResult {
+  SUCCESS
+  FAILURE
+}
+
+"""
+Added in 27.01.0. Filter for `TransitionHistoryResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input TransitionHistoryResultEnumFilter {
+  equals: TransitionHistoryResult = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryResult!] = null
+  notEquals: TransitionHistoryResult = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryResult!] = null
+}
+
+"""
+Added in 27.01.0. The entity whose records a search reads.
+"""
+input TransitionHistoryTargetInput {
+  """
+  Entity type of the target, for example `domain`. 1 to 64 characters.
+  """
+  type: String!
+  """
+  UUID of the target.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. A change made by a user.
+"""
+type TransitionHistoryUserActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+}
+
+"""
+Added in 27.01.0. A change made by a worker.
+"""
+type TransitionHistoryWorkerActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
+}
+
 scalar UUID
 
 """
@@ -564,4 +877,15 @@ extend type Query {
   Added in 27.01.0. Search domains (superadmin only). With no `limit` the page has 10 domains. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. The order is fixed to the creation time, newest first, and a record created in the last few seconds is left out until its commit order is settled. With no `first` the page has 10 records, and `first` is at most 100. Send the `endCursor` of the previous page as `after` and keep the filter between pages.
+  """
+  adminTransitionHistoryConnection(filter: AdminTransitionHistoryFilter = null, first: Int = null, after: String = null): TransitionHistoryConnection!
+  """
+  Added in 27.01.0. Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records: the records of a purged target are read through the global read only. A target the caller may not read and a target that does not exist answer the same bad request. The page rules are those of `adminTransitionHistoryConnection`.
+  """
+  scopedTransitionHistoryConnection(target: TransitionHistoryTargetInput!, filter: ScopedTransitionHistoryFilter = null, first: Int = null, after: String = null): TransitionHistoryConnection!
 }

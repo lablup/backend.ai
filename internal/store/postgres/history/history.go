@@ -16,8 +16,11 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/history/internal/sqlgen"
 )
 
-// actorUser is the actor_type of a change made by a user.
-const actorUser = "user"
+// The actor_type of a change made by a user and by a worker.
+const (
+	actorUser   = "user"
+	actorWorker = "worker"
+)
 
 // Writer writes the history rows. Build it once with New and share it.
 type Writer struct {
@@ -80,7 +83,7 @@ func (w *Writer) RecordState(ctx context.Context, tx pgx.Tx, r StateChange) erro
 func actor(ctx context.Context) (pgtype.Text, uuid.NullUUID) {
 	principal, ok := rbac.PrincipalFrom(ctx)
 	if !ok {
-		return pgtype.Text{}, uuid.NullUUID{}
+		return pgtype.Text{String: actorWorker, Valid: true}, uuid.NullUUID{}
 	}
 	return pgtype.Text{String: actorUser, Valid: true}, uuid.NullUUID{UUID: principal.UserID.UUID(), Valid: true}
 }

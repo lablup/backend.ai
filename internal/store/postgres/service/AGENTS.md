@@ -27,6 +27,7 @@
 | `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint, and the read of the owner is decided as a lookup; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
 | `FieldBulk` | `BulkOp` | owners first, and the read of each owner is decided as a lookup; then `Bulk` on the distinct owners | one row per row whose owner the principal may read, the field row in the description (`bulk`) |
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
+| `ReadField` | `SingleOp` of the target and `GlobalOp` of the field rows | `Single` on the target, else `Global` of the field rows; a caller that passes neither gets the `InvalidInput` of a lookup | none |
 | `ReadBulk` | `BulkOp` | `Bulk`: a denied id is a failure and its read does not run | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
@@ -38,4 +39,5 @@
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `operate` passes to the body (`graph/AGENTS.md`).
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read*`, `Lookup*`) declares its `postgres.ReadTarget` in its call (`Read`; `ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/postgres/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `ops` spec (`ops/AGENTS.md`) run inside the body of `operate.Global` or `operate.Single`; the body does not write graph rows or history itself. `service/domain` is the first store built this way.
+- `ReadField` reads the field rows of a target named by the request. The rows outlive the target (`transition_history`), so the target needs no node: the global read of the rows passes when the target was purged. `service/history` is the first store that uses it.
 - Not here yet: the membership shape, the used_by check of a scope read, an operation with no gate and the search of nested field rows.
