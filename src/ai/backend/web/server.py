@@ -1389,6 +1389,7 @@ def main(
                         num_workers=num_workers,
                         main_ctxmgr=child_exit_monitor.main_context(),
                         args=(server_config, log_endpoint, child_statuses),
+                        wait_timeout=5.0,
                         runner=runner,
                     )
                     child_exit_monitor.raise_system_exit()

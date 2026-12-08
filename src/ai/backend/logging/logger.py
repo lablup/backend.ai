@@ -131,6 +131,21 @@ class LocalLogger(AbstractLogger):
         return None
 
 
+def _drop_inherited_handlers() -> None:
+    """Forget the handlers a forked worker inherited, without flushing or closing them.
+
+    The parent's log processor thread may hold a handler's stream lock at fork time, and
+    nothing releases it in the worker. `dictConfig` flushes every registered handler,
+    so that flush would block forever.
+    """
+    loggers = [logging.getLogger(), *logging.Logger.manager.loggerDict.values()]
+    for lg in loggers:
+        if isinstance(lg, logging.Logger):
+            lg.handlers.clear()
+    # Private registry that logging.shutdown() walks; typeshed does not declare it.
+    vars(logging)["_handlerList"].clear()
+
+
 class Logger(AbstractLogger):
     is_master: bool
     log_endpoint: str
@@ -186,6 +201,8 @@ class Logger(AbstractLogger):
         )
         for _logger in self.worker_logging_config.loggers.values():
             _logger.handlers.append("relay")
+        if not self.is_master:
+            _drop_inherited_handlers()
         logging.config.dictConfig(self.worker_logging_config.model_dump())
         self._is_active_token = is_active.set(True)
         if self.is_master and self.log_endpoint:
