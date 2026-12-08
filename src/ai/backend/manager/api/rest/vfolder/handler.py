@@ -275,7 +275,6 @@ class VFolderHandler:
             if params.unmanaged_path:
                 creator = UnmanagedProjectVFolderCreator(
                     name=params.name,
-                    domain_name=ctx.user_domain,
                     quota_scope_id=project_quota_scope,
                     host=params.folder_host or "",
                     creator_id=ctx.user_uuid,
@@ -288,7 +287,6 @@ class VFolderHandler:
             else:
                 creator = ProjectVFolderCreator(
                     name=params.name,
-                    domain_name=ctx.user_domain,
                     quota_scope_id=project_quota_scope,
                     host=params.folder_host or "",
                     creator_id=ctx.user_uuid,
@@ -303,7 +301,6 @@ class VFolderHandler:
             if params.unmanaged_path:
                 creator = UnmanagedPersonalVFolderCreator(
                     name=params.name,
-                    domain_name=ctx.user_domain,
                     quota_scope_id=personal_quota_scope,
                     host=params.folder_host or "",
                     creator_id=ctx.user_uuid,
@@ -316,7 +313,6 @@ class VFolderHandler:
             else:
                 creator = PersonalVFolderCreator(
                     name=params.name,
-                    domain_name=ctx.user_domain,
                     quota_scope_id=personal_quota_scope,
                     host=params.folder_host or "",
                     creator_id=ctx.user_uuid,
@@ -463,8 +459,7 @@ class VFolderHandler:
         result = await self._vfolder.list_hosts.run(
             SearchHostsAction(
                 user_uuid=ctx.user_uuid,
-                domain_name=ctx.user_domain,
-                group_id=params.group_id,
+                project_id=ProjectID(params.group_id) if params.group_id is not None else None,
                 resource_policy=resource_policy,
             )
         )
