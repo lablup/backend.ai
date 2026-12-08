@@ -38,7 +38,8 @@ Per domain: `v2/{domain}/types.py`, `request.py`, `response.py`, `__init__.py`
 ## Validation
 
 - Use `Field()` constraints: `min_length`, `max_length`, `ge`, `le`, `pattern`.
-- Use `field_validator` for cross-field/format validation (for example, stripping whitespace, verifying non-empty after strip).
+- Use `field_validator` for the format of one field (for example, stripping whitespace, verifying non-empty after strip).
+- Use `model_validator(mode="after")` for validation between the fields of one request.
 - Update fields follow the "Update" section of `src/ai/backend/common/dto/AGENTS.md`: `X | None | Unset = Field(default=UNSET)`.
 
 ## Conversion

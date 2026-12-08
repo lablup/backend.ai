@@ -134,6 +134,7 @@ from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.views.user import UserResourceInfo
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
+from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
 
 type _RevisionState = Literal["current", "deploying", "past"]
 
@@ -161,7 +162,6 @@ class TestVfolderRepository:
         """Build the insert spec of a project-owned vfolder for testing."""
         return ProjectVFolderCreator(
             name=name or f"test-model-{uuid.uuid4().hex[:8]}",
-            domain_name=domain_name,
             quota_scope_id=f"project:{group_id}",
             usage_mode=usage_mode,
             default_mount_permission=permission,
@@ -431,6 +431,7 @@ class TestVfolderRepository:
         assert vfolder_data.usage_mode == VFolderUsageMode.MODEL
         assert vfolder_data.ownership_type == VFolderOwnershipType.GROUP
         assert vfolder_data.group == test_model_store_group
+        assert vfolder_data.domain_name == test_domain.domain_name
 
     async def test_a_project_folder_maker_gets_a_read_write_row(
         self,
@@ -592,7 +593,6 @@ class TestVfolderRepository:
         owner = uuid.uuid4()
         row = PersonalVFolderCreator(
             name="personal",
-            domain_name="default",
             quota_scope_id=f"user:{owner}",
             host="local",
             creator_id=owner,
@@ -773,6 +773,7 @@ class TestVfolderRepositoryAllowedVfolderHosts:
                 ProjectRow,
                 VirtualEntityRow,
                 EntityMembershipRow,
+                ScopeBindingRow,
             ],
         ):
             yield database_connection
@@ -1210,6 +1211,46 @@ class TestVfolderRepositoryAllowedVfolderHosts:
     ) -> None:
         result = await vfolder_repository.get_allowed_vfolder_hosts(
             user_uuid=user_on_an_empty_keypair_policy_in_a_domain_granting_create,
+            group_uuid=None,
+        )
+
+        assert result == VFolderHostPermissionMap({"nfs": {VFolderHostPermission.CREATE}})
+
+    @pytest.fixture
+    async def user_on_an_empty_keypair_policy_in_a_project_granting_create(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: DomainFixtureData,
+        test_project_resource_policy_name: str,
+        user_with_default_keypair_on_empty_policy: uuid.UUID,
+    ) -> uuid.UUID:
+        project_uuid = uuid.uuid4()
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                ProjectRow(
+                    id=project_uuid,
+                    name=f"team-{project_uuid.hex[:8]}",
+                    domain_name=test_domain.domain_name,
+                    is_active=True,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts={"nfs": ["create-vfolder"]},
+                    resource_policy=test_project_resource_policy_name,
+                    type=ProjectType.GENERAL,
+                )
+            )
+            await db_sess.flush()
+            await VirtualEntitySeeder().enroll_user_in_project(
+                db_sess, project_uuid, user_with_default_keypair_on_empty_policy
+            )
+        return user_with_default_keypair_on_empty_policy
+
+    async def test_get_allowed_vfolder_hosts_unions_a_personal_folder_with_the_users_projects(
+        self,
+        vfolder_repository: VfolderRepository,
+        user_on_an_empty_keypair_policy_in_a_project_granting_create: uuid.UUID,
+    ) -> None:
+        result = await vfolder_repository.get_allowed_vfolder_hosts(
+            user_uuid=user_on_an_empty_keypair_policy_in_a_project_granting_create,
             group_uuid=None,
         )
 

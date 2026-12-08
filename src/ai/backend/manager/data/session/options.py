@@ -476,7 +476,6 @@ class DefaultSessionOptions(_OptionsBaseModel):
         default_factory=lambda: ServiceArgumentInterpolation(
             delimiters=[
                 ServiceArgumentInterpolationDelimiter(start="${{", end="}}"),
-                ServiceArgumentInterpolationDelimiter(start="{", end="}"),
             ]
         ),
         description="Default variable syntax of the service arguments, frozen onto new sessions.",

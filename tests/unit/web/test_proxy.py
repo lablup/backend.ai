@@ -11,6 +11,7 @@ import aiohttp
 import pytest
 import yarl
 from aiohttp import web
+from aiohttp.test_utils import make_mocked_request
 from aiohttp.typedefs import Handler, Middleware
 from multidict import CIMultiDict, CIMultiDictProxy
 
@@ -387,6 +388,26 @@ async def streaming_upstream(aiohttp_server: Any) -> _Upstream:
     return _Upstream(url=str(server.make_url("/")))
 
 
+@pytest.fixture
+async def request_whose_client_left_mid_body(client_pool: ClientPool) -> web.Request:
+    app = web.Application()
+    app["config"] = MagicMock(api=MagicMock(domain="default", ssl_verify=False))
+    app["client_pool"] = client_pool
+    body = aiohttp.StreamReader(MagicMock(), 2**16, loop=asyncio.get_running_loop())
+    body.feed_data(b'{"query": "{')
+    request = make_mocked_request(
+        "POST",
+        "/func/admin/gql",
+        headers={"Content-Type": "application/json", "Content-Length": "100"},
+        app=app,
+        payload=body,
+    )
+    # What aiohttp does to the request when its client connection is lost.
+    request.protocol.transport = None
+    body.set_exception(ConnectionResetError("Connection lost"))
+    return request
+
+
 class TestClientDisconnect:
     async def test_client_disconnect_is_not_counted_against_upstream(
         self,
@@ -416,6 +437,23 @@ class TestClientDisconnect:
                 await asyncio.wait_for(finished.get(), timeout=5)
 
             assert endpoint_pool.is_healthy(streaming_upstream.url)
+
+    async def test_client_disconnect_while_request_body_is_forwarded_answers_499(
+        self,
+        request_whose_client_left_mid_body: web.Request,
+        ok_upstream: _Upstream,
+    ) -> None:
+        async with _endpoint_pool([ok_upstream.url]) as endpoint_pool:
+            resp = await _run_proxy_request(
+                request_whose_client_left_mid_body,
+                endpoint_pool=endpoint_pool,
+                path="/admin/gql",
+                is_anonymous=True,
+                http_headers_to_forward_extra=None,
+                log_prefix="test",
+            )
+
+        assert resp.status == 499
 
 
 @dataclass

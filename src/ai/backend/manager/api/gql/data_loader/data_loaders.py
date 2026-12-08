@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -178,6 +179,7 @@ if TYPE_CHECKING:
     )
     from ai.backend.manager.api.gql.kernel.types import (  # pants: no-infer-dep
         KernelV2GQL,
+        KernelV2LiveStatGQL,
         ResourceAllocationGQL,
     )
     from ai.backend.manager.api.gql.kernel_group.types import (  # pants: no-infer-dep
@@ -710,11 +712,16 @@ class DataLoaders:
                 if dto is None or isinstance(dto, Exception):
                     results.append(dto)
                     continue
-                registry_url = await get_registry_url(self, dto.registry_id, dto.registry_type)
-                source_url = await get_registry_url(
-                    self, dto.source_registry_id, dto.source_registry_type
-                )
-                results.append(A.from_pydantic(to_artifact_gql_node(dto, registry_url, source_url)))
+                try:
+                    registry_url = await get_registry_url(self, dto.registry_id, dto.registry_type)
+                    source_url = await get_registry_url(
+                        self, dto.source_registry_id, dto.source_registry_type
+                    )
+                    node = to_artifact_gql_node(dto, registry_url, source_url)
+                except Exception as e:
+                    results.append(e)
+                    continue
+                results.append(A.from_pydantic(node))
             return results
 
         return DataLoader(load_fn=load_fn)
@@ -1137,6 +1144,22 @@ class DataLoaders:
 
             dtos = await adapter.batch_resource_allocation_by_kernel(kernel_ids)
             return [RA.from_pydantic(dto) for dto in dtos]
+
+        return DataLoader(load_fn=load_fn)
+
+    @cached_property
+    def kernel_live_stat_loader(
+        self,
+    ) -> DataLoader[KernelID, KernelV2LiveStatGQL | None]:
+        adapter = self._adapters.metric
+
+        async def load_fn(kernel_ids: list[KernelID]) -> list[KernelV2LiveStatGQL | None]:
+            from ai.backend.manager.api.gql.kernel.types import (  # pants: no-infer-dep
+                KernelV2LiveStatGQL as LS,
+            )
+
+            dtos = await adapter.batch_get_kernel_live_stats(kernel_ids)
+            return [None if dto is None else LS.from_pydantic(dto) for dto in dtos]
 
         return DataLoader(load_fn=load_fn)
 
@@ -1981,7 +2004,20 @@ class DataLoaders:
         async def load_fn(
             ids: list[EntityIdentifier],
         ) -> list[EntityNodeGQL | Exception | None]:
-            return [await self._entity_node(entity_id) for entity_id in ids]
+            # Concurrent loads reach each kind's loader in one batch. A failed id
+            # stays an error on its own result.
+            results = await asyncio.gather(
+                *[self._entity_node(entity_id) for entity_id in ids], return_exceptions=True
+            )
+            answers: list[EntityNodeGQL | Exception | None] = []
+            for result in results:
+                if isinstance(result, Exception):
+                    answers.append(result)
+                elif isinstance(result, BaseException):
+                    raise result
+                else:
+                    answers.append(result)
+            return answers
 
         return DataLoader(load_fn=load_fn)
 

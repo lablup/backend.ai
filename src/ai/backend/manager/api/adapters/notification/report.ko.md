@@ -23,7 +23,7 @@
   - update_rule: 대표 성공 ✓ · 대표 거부 ✓
 - 직접 구현 (2)
   - validate_channel: 성공 있음 1 · 거부 있음 2 (single_entity)
-  - validate_rule: 성공 있음 1 · 거부 있음 3 (single_entity)
+  - validate_rule: 성공 있음 1 · 거부 있음 2 (single_entity)
 
 **batch_load_channels_by_ids**
 
@@ -48,7 +48,7 @@
 | [superadmin 이 비활성으로 지정해 채널을 생성하면 비활성인 채널이 응답으로 옵니다](#creating_channels-a-channel-made-disabled-answers-disabled) | 성공 |
 | [superadmin 이 이름과 주소만 주고 webhook 채널을 생성하면, 활성 상태이고 설명이 비어 있는 채널 전체가 응답으로 옵니다](#creating_channels-the-superadmin-makes-a-webhook-channel) | 성공 |
 | [superadmin 이 SMTP 접속과 보내는 사람, 받는 사람, 인증 계정을 주고 email 채널을 생성하면, 인증 계정의 이름은 있고 비밀번호는 없는 채널 전체가 응답으로 옵니다](#creating_channels-the-superadmin-makes-an-email-channel) | 성공 |
-| [email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 쓴 행을 읽어 반환하는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려집니다](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | 거부 |
+| [email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 명세가 종류에 맞지 않아 쓰기 전에 거부됩니다](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | 거부 |
 | [webhook 도 email 도 주지 않은 명세로 생성하려 하면 잘못된 입력으로 거부됩니다](#creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused) | 거부 |
 | [superadmin 이 아닌 사용자가 채널을 생성하려 하면 역할 부족으로 거부됩니다](#creating_channels-a-user-who-is-not-the-superadmin-may-not-make-a-channel) | 거부 |
 | [모니터가 채널을 생성하려 하면 역할 부족으로 거부됩니다. 모니터는 읽기만 통과합니다](#creating_channels-the-monitor-may-not-make-a-channel) | 거부 |
@@ -58,8 +58,8 @@
 | 시나리오 | 판정 |
 |---|---|
 | [superadmin 이 비활성으로 지정해 규칙을 생성하면 비활성인 규칙이 응답으로 옵니다](#creating_rules-a-rule-made-disabled-answers-disabled) | 성공 |
-| [어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 차단되지 않고 그대로 생성됩니다. 두 테이블 사이에 외래 키가 없습니다](#creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same) | 성공 |
 | [superadmin 이 종류와 채널과 템플릿을 주고 규칙을 생성하면, 활성 상태이고 설명이 비어 있는 규칙 전체가 응답으로 옵니다](#creating_rules-the-superadmin-makes-a-rule-through-a-channel) | 성공 |
+| [어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 채널을 찾을 수 없다는 이유로 거부됩니다](#creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused) | 거부 |
 | [superadmin 이 아닌 사용자가 규칙을 생성하려 하면 역할 부족으로 거부됩니다](#creating_rules-a-user-who-is-not-the-superadmin-may-not-make-a-rule) | 거부 |
 | [모니터가 규칙을 생성하려 하면 역할 부족으로 거부됩니다. 모니터는 읽기만 통과합니다](#creating_rules-the-monitor-may-not-make-a-rule) | 거부 |
 
@@ -114,8 +114,8 @@
 
 | 시나리오 | 판정 |
 |---|---|
-| [규칙이 가리키는 채널을 superadmin 이 삭제하면 차단되지 않고 삭제한 채널의 id 가 반환됩니다. 두 테이블 사이에 외래 키가 없어 규칙은 남습니다](#retiring_channels-a-channel-a-rule-points-at-is-deleted-all-the-same) | 성공 |
 | [채널 하나가 있고 superadmin 이 삭제하면 삭제한 채널의 id 가 반환됩니다](#retiring_channels-the-superadmin-deletes-a-channel) | 성공 |
+| [규칙이 가리키는 채널을 superadmin 이 삭제하면 규칙이 아직 쓰고 있다는 이유로 거부됩니다](#retiring_channels-a-channel-a-rule-points-at-is-refused) | 거부 |
 | [아무 권한도 없는 사용자가 삭제하려 하면 권한 부족으로 거부됩니다](#retiring_channels-a-user-granted-nothing-may-not-delete-a-channel) | 거부 |
 | [superadmin 이 존재하지 않는 id 를 삭제하면 대상을 찾을 수 없다는 이유로 거부됩니다](#retiring_channels-the-superadmin-deleting-a-channel-id-nothing-answers-to-is-not-found) | 거부 |
 
@@ -188,7 +188,6 @@
 | 시나리오 | 판정 |
 |---|---|
 | [세션 시작 규칙 하나가 있고 superadmin 이 그 종류에 맞는 시험 데이터로 검증하면, 템플릿에 데이터를 넣어 생성한 문자열이 반환됩니다](#validating_rules-the-superadmin-validates-a-rule-with-test-data) | 성공 |
-| [없는 채널 id 를 가리키는 규칙을 검증하면 채널을 찾을 수 없다는 이유로 거부됩니다](#validating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused) | 거부 |
 | [아무 권한도 없는 사용자가 검증하려 하면 권한 부족으로 거부됩니다](#validating_rules-a-user-granted-nothing-may-not-validate-a-rule) | 거부 |
 | [superadmin 이 존재하지 않는 id 를 검증하면 대상을 찾을 수 없다는 이유로 거부됩니다](#validating_rules-the-superadmin-validating-a-rule-id-nothing-answers-to-is-not-found) | 거부 |
 
@@ -530,7 +529,7 @@ Then
 
 #### [a-channel-type-and-a-spec-that-disagree-are-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py): pass
 
-email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 쓴 행을 읽어 반환하는 자리에서 명세가 종류에 맞지 않아 거부되고 쓴 것은 되돌려집니다
+email 종류라고 하면서 webhook 명세를 주고 생성하려 하면, 명세가 종류에 맞지 않아 쓰기 전에 거부됩니다
 
 Given
 
@@ -549,7 +548,7 @@ When
 Then
 
 - 거부됩니다
-  - 거부: BackendAISchemaValidationFailed
+  - 거부: InvalidNotificationSpec
 
 <a id="creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused"></a>
 
@@ -664,42 +663,6 @@ Then
   - created_at: 이 실행이 쓴 시각
   - updated_at: 이 실행이 쓴 시각
 
-<a id="creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same"></a>
-
-#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
-
-어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 차단되지 않고 그대로 생성됩니다. 두 테이블 사이에 외래 키가 없습니다
-
-Given
-
-- webhook 채널 하나와, superadmin 한 명
-  - 도메인 home-1
-  - 도메인에 속한 사용자 한 명 준비
-    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
-    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
-    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
-    - superadmin user-1: 자기 키페어와 개인 프로젝트를 갖습니다
-  - webhook 채널 channel-1: https://hooks.example.test/notify 주소로 보냅니다
-
-When
-
-- NotificationAdapter.create_rule: user-1이 없는 채널 id 를 가리키는 규칙 orphan 을 생성합니다
-
-Then
-
-- 생성한 규칙 전체가 반환됩니다
-  - id: 건너뜀: 데이터베이스가 생성합니다
-  - entity_id: 노드의 id 와 같다
-  - name = 'orphan'
-  - description = None
-  - rule_type = 'session.started'
-  - channel_id: 가리키는 채널와 같다
-  - message_template = 'Session {{ session_name }} is {{ status }}'
-  - enabled = True
-  - created_by: 만든 사람와 같다
-  - created_at: 이 실행이 쓴 시각
-  - updated_at: 이 실행이 쓴 시각
-
 <a id="creating_rules-the-superadmin-makes-a-rule-through-a-channel"></a>
 
 #### [the-superadmin-makes-a-rule-through-a-channel](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
@@ -735,6 +698,32 @@ Then
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
   - updated_at: 이 실행이 쓴 시각
+
+<a id="creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"></a>
+
+#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
+
+어느 행에도 없는 채널 id 를 가리켜 규칙을 생성하면 채널을 찾을 수 없다는 이유로 거부됩니다
+
+Given
+
+- webhook 채널 하나와, superadmin 한 명
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - superadmin user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+  - webhook 채널 channel-1: https://hooks.example.test/notify 주소로 보냅니다
+
+When
+
+- NotificationAdapter.create_rule: user-1이 없는 채널 id 를 가리키는 규칙 orphan 을 생성합니다
+
+Then
+
+- 거부됩니다
+  - 거부: NotificationChannelNotFound
 
 <a id="creating_rules-a-user-who-is-not-the-superadmin-may-not-make-a-rule"></a>
 
@@ -1396,34 +1385,6 @@ Then
 
 ### purge_channel
 
-<a id="retiring_channels-a-channel-a-rule-points-at-is-deleted-all-the-same"></a>
-
-#### [a-channel-a-rule-points-at-is-deleted-all-the-same](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
-
-규칙이 가리키는 채널을 superadmin 이 삭제하면 차단되지 않고 삭제한 채널의 id 가 반환됩니다. 두 테이블 사이에 외래 키가 없어 규칙은 남습니다
-
-Given
-
-- 채널 하나와 그것을 가리키는 규칙 하나, 그리고 superadmin 한 명
-  - 도메인 home-1
-  - 도메인에 속한 사용자 한 명 준비
-    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
-    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
-    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
-    - superadmin user-1: 자기 키페어와 개인 프로젝트를 갖습니다
-  - webhook 채널 channel-1: https://hooks.example.test/notify 주소로 보냅니다
-  - 규칙 rule-1: session.started 이벤트를 알립니다
-
-When
-
-- NotificationAdapter.purge_channel: user-1이 채널 channel-1 삭제합니다
-
-Then
-
-- 삭제한 채널의 id 가 반환됩니다
-  - id: 미리 저장한 채널와 같다
-  - entity_id: 미리 저장한 채널와 같다
-
 <a id="retiring_channels-the-superadmin-deletes-a-channel"></a>
 
 #### [the-superadmin-deletes-a-channel](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
@@ -1450,6 +1411,33 @@ Then
 - 삭제한 채널의 id 가 반환됩니다
   - id: 미리 저장한 채널와 같다
   - entity_id: 미리 저장한 채널와 같다
+
+<a id="retiring_channels-a-channel-a-rule-points-at-is-refused"></a>
+
+#### [a-channel-a-rule-points-at-is-refused](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
+
+규칙이 가리키는 채널을 superadmin 이 삭제하면 규칙이 아직 쓰고 있다는 이유로 거부됩니다
+
+Given
+
+- 채널 하나와 그것을 가리키는 규칙 하나, 그리고 superadmin 한 명
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - superadmin user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+  - webhook 채널 channel-1: https://hooks.example.test/notify 주소로 보냅니다
+  - 규칙 rule-1: session.started 이벤트를 알립니다
+
+When
+
+- NotificationAdapter.purge_channel: user-1이 채널 channel-1 삭제합니다
+
+Then
+
+- 거부됩니다
+  - 거부: NotificationChannelInUse
 
 <a id="retiring_channels-a-user-granted-nothing-may-not-delete-a-channel"></a>
 
@@ -2590,33 +2578,6 @@ Then
 
 - 템플릿에 데이터를 넣어 만든 문자열이 반환됩니다
   - message = 'Session train is running'
-
-<a id="validating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"></a>
-
-#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused](/tests/scenario/bai_scenario/manager/notification/test_validating_rules.py): pass
-
-없는 채널 id 를 가리키는 규칙을 검증하면 채널을 찾을 수 없다는 이유로 거부됩니다
-
-Given
-
-- 없는 채널 id 를 가리키는 규칙 하나와, superadmin 한 명
-  - 도메인 home-1
-  - 도메인에 속한 사용자 한 명 준비
-    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
-    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
-    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
-    - superadmin user-1: 자기 키페어와 개인 프로젝트를 갖습니다
-  - webhook 채널 channel-1: https://hooks.example.test/notify 주소로 보냅니다
-  - 규칙 orphan-rule-1: 없는 채널 id 를 참조합니다
-
-When
-
-- NotificationAdapter.validate_rule: user-1이 규칙 orphan-rule-1 를 시험 데이터로 검증합니다
-
-Then
-
-- 거부됩니다
-  - 거부: NotificationChannelNotFound
 
 <a id="validating_rules-a-user-granted-nothing-may-not-validate-a-rule"></a>
 

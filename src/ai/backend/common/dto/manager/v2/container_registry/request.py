@@ -38,17 +38,20 @@ __all__ = (
 
 
 def _validate_registry_url(url: str) -> str:
-    """Strip ``url`` and reject it unless a host can be read from it.
+    """Strip ``url`` and reject it unless it is an http(s) URL with a readable host.
 
     A URL without a scheme is read as ``http://``.
     """
     stripped = url.strip()
-    with_scheme = stripped if stripped.startswith(("http://", "https://")) else f"http://{stripped}"
+    if any(c.isspace() for c in stripped):
+        raise InvalidContainerRegistryURL(f"Invalid URL format: {url}")
+    with_scheme = stripped if "://" in stripped else f"http://{stripped}"
     try:
-        netloc = urlparse(with_scheme).netloc
+        parsed = urlparse(with_scheme)
+        hostname = parsed.hostname
     except ValueError as e:
         raise InvalidContainerRegistryURL(f"Invalid URL format: {url}") from e
-    if not netloc:
+    if parsed.scheme not in ("http", "https") or not hostname:
         raise InvalidContainerRegistryURL(f"Invalid URL format: {url}")
     return stripped
 

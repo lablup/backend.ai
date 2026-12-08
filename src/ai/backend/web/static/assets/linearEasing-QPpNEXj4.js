@@ -1,0 +1,1 @@
+function e(e){return Math.max(2,Math.ceil(e/1e3*60)+1)}function t(t,n){let r=e(t),i=[];for(let e=0;e<r;e++){let a=n(e/(r-1)*t);i.push(String(Math.round(a*1e4)/1e4))}return`linear(${i.join(`, `)})`}export{e as n,t};

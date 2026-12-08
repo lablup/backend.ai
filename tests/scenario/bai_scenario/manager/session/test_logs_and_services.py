@@ -19,6 +19,7 @@ from ai.backend.common.dto.manager.v2.session.response import SessionLogsPayload
 from ai.backend.manager.api.adapters.session.adapter import SessionAdapter
 from ai.backend.manager.data.permission.types import Permission
 from ai.backend.manager.errors.common import ServiceUnavailable
+from ai.backend.manager.errors.kernel import KernelNotReady
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
@@ -177,7 +178,7 @@ class ReadingTheLogsOfASession(
 
     @override
     def given(self) -> Given[TestSeedingSession, LaidSessionAndCaller]:
-        return ASessionWithAKernelAndSomeone(granted=self.granted)
+        return ASessionWithAKernelAndSomeone(granted=self.granted, with_a_container=True)
 
     @override
     def when(self) -> When[LaidSessionAndCaller, SessionAdapter, Logs]:
@@ -188,6 +189,39 @@ class ReadingTheLogsOfASession(
         if self.granted is Granted.NOTHING:
             return TheCallIsRefused(NotEnoughPermission)
         return TheContainerLogComesBack()
+
+
+@dataclass(frozen=True)
+class ReadingTheLogsOfAKernelWithoutAContainer(
+    Scenario[TestSeedingSession, LaidSessionAndCaller, SessionAdapter, Logs]
+):
+    @override
+    def summary(self) -> str:
+        return "the-container-log-of-a-kernel-without-a-container"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "세션 읽기 권한을 받은 사용자가 아직 컨테이너가 없는 커널의 로그를 읽으면, "
+            "에이전트에 묻지 않고 커널이 준비되지 않았다고 거부됩니다",
+            english=(
+                "when a user granted session read reads the log of a kernel that has no "
+                "container yet, the call is rejected as the kernel not being ready, without "
+                "asking the agent"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, LaidSessionAndCaller]:
+        return ASessionWithAKernelAndSomeone(granted=Granted.THE_PROJECT)
+
+    @override
+    def when(self) -> When[LaidSessionAndCaller, SessionAdapter, Logs]:
+        return ReadingTheLogs()
+
+    @override
+    def then(self) -> Then[LaidSessionAndCaller, Logs]:
+        return TheCallIsRefused(KernelNotReady)
 
 
 @dataclass(frozen=True)
@@ -287,6 +321,7 @@ class StartingAService(Scenario[TestSeedingSession, LaidSessionAndCaller, Sessio
 SCENARIOS: list[Scenario[Any, Any, Any, Any]] = [
     ReadingTheLogsOfASession(granted=Granted.THE_PROJECT),
     ReadingTheLogsOfASession(granted=Granted.NOTHING),
+    ReadingTheLogsOfAKernelWithoutAContainer(),
     ShuttingDownAService(granted=True),
     ShuttingDownAService(granted=False),
     StartingAService(granted=False),

@@ -218,7 +218,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=PersonalVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, user_uuid)),
                 host=host or "",
                 creator_id=user_uuid,
@@ -240,7 +239,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=ProjectVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, project_id)),
                 host="local:volume1",
                 creator_id=user_uuid,

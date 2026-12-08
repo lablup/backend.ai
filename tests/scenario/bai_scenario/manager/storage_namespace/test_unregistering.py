@@ -24,7 +24,7 @@ from bai_scenario.components.answers import TheCallIsRefused
 from bai_scenario.components.storage_namespace import (
     ANamespaceAndACaller,
     ANamespaceAndSomeone,
-    TheUnregisteredStorageId,
+    TheUnregisteredNamespaceId,
 )
 from bai_scenario.runner.acting import ActingAs
 from bai_scenario.runner.planting import TestSeedingSession
@@ -90,10 +90,10 @@ class AUserGrantedReadAndDeleteUnregisters(
     def describe(self) -> str:
         return Says(
             "저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 "
-            "네임스페이스가 있던 object storage 의 id 가 반환됩니다",
+            "네임스페이스의 id 가 반환됩니다",
             english=(
                 "when a user granted permission to read and purge storage namespaces unregisters a "
-                "namespace, the id of the object storage it was on comes back"
+                "namespace, the id of that namespace comes back"
             ),
         )
 
@@ -111,7 +111,7 @@ class AUserGrantedReadAndDeleteUnregisters(
     def then(
         self,
     ) -> Then[ANamespaceAndACaller, UnregisterStorageNamespacePayload]:
-        return TheUnregisteredStorageId()
+        return TheUnregisteredNamespaceId()
 
 
 @dataclass(frozen=True)

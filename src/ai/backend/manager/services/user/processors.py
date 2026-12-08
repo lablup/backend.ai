@@ -51,6 +51,8 @@ from ai.backend.manager.services.user.actions.create_user import (
     CreateUserActionResult,
 )
 from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    BulkDeleteUserActionResult,
     DeleteUserAction,
     DeleteUserActionResult,
 )
@@ -137,6 +139,7 @@ class UserProcessors:
     get_user: SingleEntityActionProcessor[GetUserAction, GetUserActionResult]
     update_user: SingleEntityActionProcessor[UpdateUserAction, UpdateUserActionResult]
     delete_user: SingleEntityActionProcessor[DeleteUserAction, DeleteUserActionResult]
+    bulk_delete_users: GlobalActionProcessor[BulkDeleteUserAction, BulkDeleteUserActionResult]
     restore_user: SingleEntityActionProcessor[RestoreUserAction, RestoreUserActionResult]
     purge_user: SingleEntityActionProcessor[PurgeUserAction, PurgeUserActionResult]
     bulk_create_users: GlobalActionProcessor[BulkCreateUserAction, BulkCreateUserActionResult]
@@ -199,6 +202,9 @@ class UserProcessors:
         self.get_user = group.single_entity(GetUserAction, user_service.get_user)
         self.update_user = group.single_entity(UpdateUserAction, user_service.update_user)
         self.delete_user = group.single_entity(DeleteUserAction, user_service.delete_user)
+        self.bulk_delete_users = group.global_scope(
+            BulkDeleteUserAction, user_service.bulk_delete_users
+        )
         self.restore_user = group.single_entity(RestoreUserAction, user_service.restore_user)
         self.purge_user = group.single_entity(PurgeUserAction, user_service.purge_user)
         self.bulk_create_users = group.global_scope(

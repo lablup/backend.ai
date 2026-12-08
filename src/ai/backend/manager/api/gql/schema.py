@@ -39,11 +39,13 @@ from ai.backend.manager.api.gql.app_config_fragment.resolver import (
     admin_app_config_fragments,
     app_config_fragment,
     my_app_config_fragments_by_names,
+    my_atomic_bulk_patch_app_config_fragments,
     my_atomic_bulk_upsert_app_config_fragments,
     my_upsert_app_config_fragments,
     partial_bulk_purge_app_config_fragments,
     purge_app_config_fragment,
     scoped_app_config_fragments_by_names,
+    scoped_atomic_bulk_patch_app_config_fragments,
     scoped_atomic_bulk_upsert_app_config_fragments,
     scoped_upsert_app_config_fragments,
 )
@@ -959,7 +961,8 @@ class Query:
     resource_slot_type = resource_slot_type
     resource_slot_types = resource_slot_types
     admin_image_aliases = admin_image_aliases
-    # Prometheus Query Preset APIs (read available to any authenticated user)
+    # Prometheus Query Preset APIs (get and list available to any authenticated user;
+    # the result needs superadmin or the monitor role, the preview superadmin)
     prometheus_query_preset = prometheus_query_preset
     prometheus_query_presets = prometheus_query_presets
     prometheus_query_preset_result = prometheus_query_preset_result
@@ -1160,6 +1163,8 @@ class Mutation:
     partial_bulk_purge_app_config_allow_lists = partial_bulk_purge_app_config_allow_lists
     scoped_atomic_bulk_upsert_app_config_fragments = scoped_atomic_bulk_upsert_app_config_fragments
     my_atomic_bulk_upsert_app_config_fragments = my_atomic_bulk_upsert_app_config_fragments
+    scoped_atomic_bulk_patch_app_config_fragments = scoped_atomic_bulk_patch_app_config_fragments
+    my_atomic_bulk_patch_app_config_fragments = my_atomic_bulk_patch_app_config_fragments
     purge_app_config_fragment = purge_app_config_fragment
     partial_bulk_purge_app_config_fragments = partial_bulk_purge_app_config_fragments
     scan_artifacts = scan_artifacts

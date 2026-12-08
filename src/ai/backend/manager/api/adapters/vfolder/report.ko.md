@@ -15,7 +15,7 @@
   - bulk_delete: 성공 없음 · 거부 없음 (partial_bulk): SCENARIO-GAP
   - bulk_purge: 성공 없음 · 거부 없음 (single_entity): SCENARIO-GAP
   - clone: 성공 있음 1 · 거부 있음 2 (single_entity)
-  - create: 성공 있음 1 · 거부 있음 1 (scope)
+  - create: 성공 있음 2 · 거부 있음 2 (scope)
   - create_download_session: 성공 있음 1 · 거부 있음 1 (single_entity)
   - create_in_project: 성공 있음 1 · 거부 있음 1 (scope)
   - create_upload_session: 성공 있음 1 · 거부 있음 1 (single_entity)
@@ -97,8 +97,10 @@
 
 | 시나리오 | 판정 |
 |---|---|
+| [도메인과 키페어 정책이 허용하지 않아도, 사용자가 속한 프로젝트가 허용하는 호스트에는 그 사용자가 자기 vfolder 를 생성할 수 있습니다](#storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows) | 성공 |
 | [자기 스코프에서 vfolder 생성 권한을 받은 사용자가 vfolder 를 생성하면, 그 vfolder 의 소유는 그 사용자에게 있습니다](#vfolder-a-user-granted-folder-create-makes-one-of-their-own) | 성공 |
 | [아무 권한도 받지 않은 사용자가 vfolder 를 생성하려 하면 권한 부족으로 거부됩니다](#vfolder-a-user-granted-nothing-may-not-make-a-folder) | 거부 |
+| [도메인, 키페어 정책, 사용자가 속한 프로젝트 어디에서도 허용하지 않는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | 거부 |
 
 **create_download_session**
 
@@ -1078,6 +1080,54 @@ Then
 
 ### create
 
+<a id="storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows"></a>
+
+#### [a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+도메인과 키페어 정책이 허용하지 않아도, 사용자가 속한 프로젝트가 허용하는 호스트에는 그 사용자가 자기 vfolder 를 생성할 수 있습니다
+
+Given
+
+- 도메인과 키페어 정책은 local:volume1 를 허용하지 않고 프로젝트 하나만 허용하며, 자기 vfolder 를 생성할 수 있는 그 프로젝트 멤버인 사용자 한 명
+  - 도메인 home-1
+  - vfolder 를 생성할 수 있는 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 folder-owner-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 folder-owner-1: vfolder 전체에 CREATE 허용
+    - 역할 folder-owner-1: vfolder 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 folder-owner-1 보유
+  - 프로젝트 team-1: 이 프로젝트의 vfolder 는 local:volume1에 놓을 수 있습니다
+  - 일반 사용자 user-1: 프로젝트 team-1 멤버 목록에 추가됨
+
+When
+
+- VFolderAdapter.create: user-1이 local:volume1 에 team-work 라는 이름으로 vfolder 를 생성합니다
+
+Then
+
+- 만든 vfolder 전체가 응답으로 오고, 그 소유는 만든 사람에게 있습니다
+  - host = 'local:volume1'
+  - metadata.name = 'team-work'
+  - metadata.cloneable = False
+  - metadata.last_used = None
+  - access_control.ownership_type = 'user'
+  - ownership.user_id: 만든 사람와 같다
+  - ownership.project_id: 건너뜀: 개인 vfolder 는 그 사용자의 개인 프로젝트에 붙습니다. 그 id 는 사용자를 생성할 때 생깁니다
+  - ownership.creator_id: 만든 사람와 같다
+  - ownership.creator_email = 'user-1@scenario.local'
+  - unmanaged_path = None
+  - id: 건너뜀: 데이터베이스가 생성합니다
+  - status: 건너뜀: vfolder 가 생성되는 동안 오가는 값입니다
+  - metadata.usage_mode: 건너뜀: 타입이 이미 값을 고정합니다
+  - metadata.quota_scope_id: 건너뜀: 저장소가 정합니다
+  - access_control.permission: 건너뜀: 만든 사람에게는 확인할 것이 없습니다
+  - quota: 건너뜀: 저장소가 응답하는 값이라 여기서 말할 수 없습니다
+  - metadata.created_at: 이 실행이 쓴 시각
+
 <a id="vfolder-a-user-granted-folder-create-makes-one-of-their-own"></a>
 
 #### [a-user-granted-folder-create-makes-one-of-their-own](/tests/scenario/bai_scenario/manager/vfolder/test_vfolder.py): pass
@@ -1148,6 +1198,37 @@ Then
 
 - 거부됩니다
   - 거부: NotEnoughPermission
+
+<a id="storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host"></a>
+
+#### [a-user-outside-the-project-may-not-make-their-own-folder-on-its-host](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+도메인, 키페어 정책, 사용자가 속한 프로젝트 어디에서도 허용하지 않는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다
+
+Given
+
+- 도메인과 키페어 정책은 local:volume1 를 허용하지 않고 프로젝트 하나만 허용하며, 자기 vfolder 를 생성할 수 있는 그 프로젝트 멤버가 아닌 사용자 한 명
+  - 도메인 home-1
+  - vfolder 를 생성할 수 있는 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 folder-owner-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 folder-owner-1: vfolder 전체에 CREATE 허용
+    - 역할 folder-owner-1: vfolder 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 folder-owner-1 보유
+  - 프로젝트 team-1: 이 프로젝트의 vfolder 는 local:volume1에 놓을 수 있습니다
+
+When
+
+- VFolderAdapter.create: user-1이 local:volume1 에 team-work 라는 이름으로 vfolder 를 생성합니다
+
+Then
+
+- 거부됩니다
+  - 거부: InsufficientStoragePermission
 
 ### create_download_session
 

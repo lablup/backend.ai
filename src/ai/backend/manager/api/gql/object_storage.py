@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Self, cast, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 import strawberry
@@ -155,9 +155,11 @@ ObjectStorageEdge = Edge[ObjectStorage]
     ),
 )
 class ObjectStorageConnection(Connection[ObjectStorage]):
-    @gql_resolver(description="The count of this entity.")
-    def count(self) -> int:
-        return len(self.edges)
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
 
 
 @gql_root_field(
@@ -197,11 +199,12 @@ async def object_storages(
     return ObjectStorageConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=payload.total_count,
     )
 
 

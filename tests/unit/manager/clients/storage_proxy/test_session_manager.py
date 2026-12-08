@@ -32,22 +32,41 @@ async def storage_scenario(request: pytest.FixtureRequest) -> AsyncIterator[Stor
     overrides = getattr(request, "param", {})
     if isinstance(overrides, str):
         overrides = {"manager_api": overrides}
+    proxies = {"shared": {"manager_api": "http://a:6022,http://b:6022", **overrides}}
+    async with _storage_scenario(proxies, b'{"volumes": [], "items": []}') as scenario:
+        yield scenario
+
+
+@pytest.fixture
+async def alive_and_dead_proxies() -> AsyncIterator[StorageScenario]:
+    proxies = {
+        "alive": {"manager_api": "http://alive:6022"},
+        "dead": {"manager_api": "http://dead:6022"},
+    }
+    async with _storage_scenario(proxies, b'{"volumes": [{"name": "vol"}]}') as scenario:
+        yield scenario
+
+
+@asynccontextmanager
+async def _storage_scenario(
+    proxies: dict[str, dict[str, Any]], response_body: bytes
+) -> AsyncIterator[StorageScenario]:
     config = VolumesConfig.model_validate({
         "proxies": {
-            "shared": {
-                "manager_api": "http://a:6022,http://b:6022",
+            name: {
                 "client_api": "http://client:6021",
                 "secret": "test-secret",
                 "ssl_verify": False,
-                **overrides,
+                **proxy,
             }
+            for name, proxy in proxies.items()
         },
     })
     session_type = aiohttp.ClientSession
     failures: dict[str, Exception] = {}
     response = MagicMock(spec=aiohttp.ClientResponse)
     response.status = 200
-    response.read = AsyncMock(return_value=b'{"volumes": [], "items": []}')
+    response.read = AsyncMock(return_value=response_body)
     session = MagicMock(spec=session_type)
     session.close = AsyncMock()
     probes: dict[str, MagicMock] = {}
@@ -195,3 +214,23 @@ class TestStorageSessionManager:
             await stream.aclose()
         await client.get_volumes()
         assert storage_scenario.session.request.call_args.args[1].host == "b"
+
+
+class TestGetAllVolumes:
+    @pytest.mark.parametrize(
+        "transport_error",
+        [aiohttp.ClientConnectionError(), TimeoutError()],
+        ids=["connection-error", "timeout"],
+    )
+    async def test_an_unreachable_proxy_is_left_out_and_the_others_are_listed(
+        self,
+        alive_and_dead_proxies: StorageScenario,
+        transport_error: Exception,
+    ) -> None:
+        alive_and_dead_proxies.failures["http://dead:6022"] = transport_error
+
+        volumes = await alive_and_dead_proxies.manager.get_all_volumes()
+
+        assert [(proxy_name, volume["name"]) for proxy_name, volume in volumes] == [
+            ("alive", "vol")
+        ]

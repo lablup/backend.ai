@@ -11,6 +11,7 @@ import pytest
 from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
+from ai.backend.manager.data.error_log.types import ErrorLogSeverity
 from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.error_log.row import ErrorLogRow
@@ -185,3 +186,35 @@ class TestErrorLogListLogsAsDomainAdmin:
 
         assert total_count == 1
         assert [item.meta.user for item in items] == [admin_view.graph_member_id]
+
+    @pytest.mark.parametrize("stored_severity", [None, "info", "debug"])
+    async def test_listing_survives_severity_outside_the_enum(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        admin_view: AdminViewFixture,
+        stored_severity: str | None,
+    ) -> None:
+        async with db_with_cleanup.begin_session() as session:
+            session.add(
+                ErrorLogRow(
+                    severity=stored_severity,
+                    source="manager",
+                    user=admin_view.graph_member_id,
+                    message="odd severity",
+                    context_lang="en",
+                    context_env={},
+                )
+            )
+
+        items, total_count = await ErrorLogDBSource(db_with_cleanup).list_logs(
+            user_uuid=admin_view.admin_id,
+            user_domain=admin_view.domain_name,
+            is_superadmin=False,
+            is_admin=True,
+            page_no=1,
+            page_size=10,
+            mark_read=False,
+        )
+
+        assert total_count == 2
+        assert {item.content.severity for item in items} == {ErrorLogSeverity.ERROR}

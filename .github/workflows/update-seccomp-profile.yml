@@ -40,4 +40,6 @@ jobs:
             - Update `src/ai/backend/runner/default-seccomp.json` to the latest version from [moby/profiles](https://github.com/moby/profiles/blob/main/seccomp/default.json).
 
             This PR was automatically created by the `update-seccomp-profile` workflow.
-          labels: auto-update
+          labels: |
+            auto-update
+            skip:changelog

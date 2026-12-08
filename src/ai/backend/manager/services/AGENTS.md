@@ -90,3 +90,4 @@ grows a branch; the generic services take no hook or callback that could hide a 
 - `manager.dto` imports.
 - HTTP request/response handling.
 - Direct DB session creation (`begin_session()` / `begin_readonly_session()`).
+- Validation between the fields of one request. The request DTO does it (the "Validation" section of `src/ai/backend/common/dto/manager/v2/AGENTS.md`).

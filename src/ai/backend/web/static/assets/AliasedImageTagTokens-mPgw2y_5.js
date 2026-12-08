@@ -1,0 +1,6 @@
+import{t as e}from"./compiler-runtime-B6mv2hSz.js";import{I as t}from"./helper-CWEq2B-F.js";import{t as n}from"./jsx-runtime-BapUIyWk.js";/* empty css            */import{t as r}from"./react-relay-B0k9xlR3.js";import{n as i}from"./BAIImageNodeSimpleTagV2-WIV4l7L_.js";import{n as a}from"./ImageTags-CptnLCMn.js";var o=e(),s=(function(){var e=[{alias:null,args:null,kind:`ScalarField`,name:`key`,storageKey:null},{alias:null,args:null,kind:`ScalarField`,name:`value`,storageKey:null}];return{argumentDefinitions:[],kind:`Fragment`,metadata:null,name:`AliasedImageTagTokensFragment`,selections:[{alias:null,args:null,concreteType:`KVPair`,kind:`LinkedField`,name:`labels`,plural:!0,selections:e,storageKey:null},{alias:null,args:null,concreteType:`KVPair`,kind:`LinkedField`,name:`tags`,plural:!0,selections:e,storageKey:null}],type:`ImageNode`,abstractKey:null}})();s.hash=`944b22aafddeca28e0228e9b937d392f`;
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+*/
+var c=r(),l=n(),u=e=>{"use memo";let n=(0,o.c)(7),{imageFrgmt:r,highlightKeyword:u}=e,d=(0,c.useFragment)(s,r),[,f]=t(),{tagAlias:p}=f,m=d==null?void 0:d.tags,h=d==null?void 0:d.labels,g;n[0]!==m||n[1]!==h||n[2]!==p?(g=i(m,h,p),n[0]=m,n[1]=h,n[2]=p,n[3]=g):g=n[3];let _;return n[4]!==u||n[5]!==g?(_=(0,l.jsx)(a,{facts:g,highlightKeyword:u}),n[4]=u,n[5]=g,n[6]=_):_=n[6],_};export{u as t};

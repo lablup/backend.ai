@@ -719,8 +719,7 @@ class VFolderService:
         )
         allowed_hosts = await self._vfolder_repository.get_allowed_hosts_for_listing(
             user_uuid=action.user_uuid,
-            domain_name=action.domain_name,
-            group_id=action.group_id,
+            project_id=action.project_id,
             resource_policy=action.resource_policy,
             allowed_vfolder_types=list(allowed_vfolder_types),
         )
@@ -1209,11 +1208,6 @@ class VFolderService:
                     "You must specify the vfolder host because the default host is not configured."
                 )
         return host
-
-    def _check_name_parameter(self, name: str, is_group: bool) -> None:
-        """Dot-prefixed names (except ``.local``) cannot be used for group-owned vfolders."""
-        if name.startswith(".") and name != ".local" and is_group:
-            raise VFolderInvalidParameter("dot-prefixed vfolders cannot be a group folder.")
 
     async def _resolve_project_info(
         self, project_id: uuid.UUID, domain_name: str

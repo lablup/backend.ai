@@ -142,6 +142,11 @@ from .template import build_template_environment
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
+# The aiohttp graceful drain a worker may spend in `runner.cleanup()`.
+RUNNER_SHUTDOWN_TIMEOUT: Final = 60.0
+# Time the supervisor waits beyond the drain before killing a worker.
+SHUTDOWN_CLEANUP_MARGIN: Final = 5.0
+
 PROXIED_HTTP_METHODS: Final = ("HEAD", "GET", "PUT", "POST", "PATCH", "DELETE")
 
 
@@ -1166,7 +1171,7 @@ async def webapp_ctx(
         response.headers.popall("Server", None)
 
     app.on_response_prepare.append(on_prepare)
-    runner = web.AppRunner(app)
+    runner = web.AppRunner(app, shutdown_timeout=RUNNER_SHUTDOWN_TIMEOUT)
     await runner.setup()
     site = web.TCPSite(
         runner,
@@ -1389,6 +1394,7 @@ def main(
                         num_workers=num_workers,
                         main_ctxmgr=child_exit_monitor.main_context(),
                         args=(server_config, log_endpoint, child_statuses),
+                        wait_timeout=RUNNER_SHUTDOWN_TIMEOUT + SHUTDOWN_CLEANUP_MARGIN,
                         runner=runner,
                     )
                     child_exit_monitor.raise_system_exit()

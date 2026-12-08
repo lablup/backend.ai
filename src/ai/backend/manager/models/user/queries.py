@@ -21,6 +21,7 @@ from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntit
 
 __all__ = (
     "joined_project_ids_query",
+    "personal_project_id_query",
     "user_scope_reaches",
     "user_scope_shares",
 )
@@ -54,7 +55,7 @@ def user_scope_reaches(
     return sa.or_(
         scope_membership_exists(UserEntityType(), user_id, member_type, member_id),
         scope_membership_exists(
-            ProjectEntityType(), _personal_project_id(user_id), member_type, member_id
+            ProjectEntityType(), personal_project_id_query(user_id), member_type, member_id
         ),
     )
 
@@ -68,12 +69,13 @@ def user_scope_shares(
     return sa.or_(
         scope_share_exists(UserEntityType(), user_id, member_type, member_id),
         scope_share_exists(
-            ProjectEntityType(), _personal_project_id(user_id), member_type, member_id
+            ProjectEntityType(), personal_project_id_query(user_id), member_type, member_id
         ),
     )
 
 
-def _personal_project_id(user_id: UserID) -> sa.ScalarSelect[ProjectID]:
+def personal_project_id_query(user_id: UserID) -> sa.ScalarSelect[ProjectID]:
+    """The user's personal project."""
     return (
         sa.select(ProjectRow.id)
         .where(

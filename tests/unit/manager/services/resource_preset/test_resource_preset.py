@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.exception import InvalidAPIParameters, ResourcePresetConflict
 from ai.backend.common.types import (
@@ -378,9 +379,8 @@ class TestResourcePresetServiceCompatibility:
         """Test check presets when resources are sufficient."""
         action = CheckResourcePresetsAction(
             targets=[PublicResourcePresetTarget()],
-            domain_name="default",
-            group="default",
             user_id=uuid.uuid4(),
+            project_id=ProjectID(uuid.uuid4()),
             resource_group=None,
         )
 
@@ -673,9 +673,8 @@ class TestResourcePresetServiceCompatibility:
 
         action = CheckResourcePresetsAction(
             targets=[PublicResourcePresetTarget()],
-            domain_name="default",
-            group="default",
             user_id=uuid.uuid4(),
+            project_id=ProjectID(uuid.uuid4()),
             resource_group=None,
         )
 

@@ -7,6 +7,7 @@ from uuid import UUID
 
 import trafaret as t
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
@@ -148,9 +149,10 @@ class ResourcePresetRepository:
     async def check_presets(
         self,
         user_id: UUID,
-        group_name: str,
-        domain_name: str,
+        project_id: ProjectID,
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsResult:
         """
         Check resource presets availability and resource limits.
@@ -164,10 +166,10 @@ class ResourcePresetRepository:
         # Get all data from DB source
         db_data = await self._db_source.check_presets_data(
             user_id,
-            group_name,
-            domain_name,
+            project_id,
             known_slot_types,
             resource_group,
+            is_superadmin=is_superadmin,
         )
 
         # Process the data and build response

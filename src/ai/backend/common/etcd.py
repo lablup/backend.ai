@@ -79,6 +79,12 @@ Event = namedtuple("Event", "key event value")
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
+# An endpoint that refuses connections stays in the client's balancer, so a request that failed
+# with a connect error can reach it again. The request never reached a server, so resend it longer.
+_CONNECT_ERROR_MESSAGE = "tcp connect error"
+_CONNECT_ERROR_RETRIES = 10
+_MAX_BACKOFF_DOUBLINGS = 3
+
 
 class ConfigScopes(enum.Enum):
     MERGED = 0
@@ -506,7 +512,15 @@ class AsyncEtcd(AbstractKVStore):
             return True
         if err_detail["code"] != GRPCStatusCode.Unavailable:
             return False
-        return not conditional or err_detail.get("message") == "tcp connect error"
+        return not conditional or err_detail.get("message") == _CONNECT_ERROR_MESSAGE
+
+    def _retry_limit(self, e: GRPCStatusError) -> int:
+        if e.args[0].get("message") == _CONNECT_ERROR_MESSAGE:
+            return max(self.request_retries, _CONNECT_ERROR_RETRIES)
+        return self.request_retries
+
+    def _retry_delay(self, attempt: int) -> float:
+        return self.request_retry_intvl * (1 << min(attempt - 1, _MAX_BACKOFF_DOUBLINGS))
 
     async def _request(
         self,
@@ -536,13 +550,13 @@ class AsyncEtcd(AbstractKVStore):
                 log.warning("etcd request passed its deadline, retrying", retry_count=attempt)
                 continue
             except GRPCStatusError as e:
-                if attempt >= self.request_retries or not self._should_retry(
+                if attempt >= self._retry_limit(e) or not self._should_retry(
                     e, conditional=conditional, read=read
                 ):
                     raise
                 attempt += 1
                 log.debug("etcd request failed, retrying", retry_count=attempt)
-                await asyncio.sleep(self.request_retry_intvl * (2 ** (attempt - 1)))
+                await asyncio.sleep(self._retry_delay(attempt))
 
     async def ping(self) -> None:
         """
@@ -702,10 +716,11 @@ class AsyncEtcd(AbstractKVStore):
         """
         scope_prefix = self._merge_scope_prefix_map(scope_prefix_map)[scope]
 
+        actions = await self._replacement_ops(replacements, scope_prefix)
+        if not actions:
+            return
+
         async def _replace(communicator: EtcdCommunicator) -> None:
-            actions = await self._replacement_ops(communicator, replacements, scope_prefix)
-            if not actions:
-                return
             await communicator.txn(EtcdTransactionAction().and_then(actions).or_else([]))
 
         await self._request(_replace)
@@ -729,8 +744,9 @@ class AsyncEtcd(AbstractKVStore):
             for guard_key, guard_val in guards.items()
         ]
 
+        actions = await self._replacement_ops(replacements, scope_prefix)
+
         async def _replace(communicator: EtcdCommunicator) -> bool:
-            actions = await self._replacement_ops(communicator, replacements, scope_prefix)
             result = await communicator.txn(
                 EtcdTransactionAction().when(conditions).and_then(actions).or_else([])
             )
@@ -738,9 +754,15 @@ class AsyncEtcd(AbstractKVStore):
 
         return await self._request(_replace, conditional=True)
 
+    async def _read_prefix(self, mangled_prefix: str) -> list[tuple[bytes, bytes]]:
+        async def _get_prefix(communicator: EtcdCommunicator) -> list[tuple[bytes, bytes]]:
+            pairs = await communicator.get_prefix(mangled_prefix.encode(self.encoding))
+            return cast(list[tuple[bytes, bytes]], pairs)
+
+        return await self._request(_get_prefix)
+
     async def _replacement_ops(
         self,
-        communicator: EtcdCommunicator,
         replacements: Mapping[str, NestedStrKeyedMapping],
         scope_prefix: str,
     ) -> list[TxnOp]:
@@ -748,7 +770,7 @@ class AsyncEtcd(AbstractKVStore):
         existing_keys: set[str] = set()
         for prefix, dict_obj in replacements.items():
             mangled_prefix = self._mangle_key(f"{_slash(scope_prefix)}{prefix}")
-            pairs = await communicator.get_prefix(mangled_prefix.encode(self.encoding))
+            pairs = await self._read_prefix(mangled_prefix)
             for raw_key, _ in pairs:
                 existing_keys.add(bytes(raw_key).decode(self.encoding))
             for k, v in _flatten_nested_dict(prefix, dict_obj).items():

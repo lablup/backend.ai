@@ -9,7 +9,7 @@
 
 [BEP-1045](BEP-1045-prometheus-client-extraction-and-querier-interface-abstraction.md) 가 도입한 현재 설계에서 PromQL 템플릿은 서비스 계층에 하드코딩된다. 새 쿼리를 추가하려면 기반 Prometheus 지표가 이미 있어도 코드 변경, 리뷰, 릴리스 주기가 필요하다.
 
-이 제안은 PromQL 템플릿을 데이터베이스에 저장하고 API 로 노출하는 **프로메테우스 쿼리 프리셋 시스템**을 도입한다. 관리자는 코드 배포 없이 실행 중에 쿼리 프리셋을 생성, 변경, 삭제할 수 있다. 인증된 사용자는 파라미터를 주입해 프리셋을 실행할 수 있다.
+이 제안은 PromQL 템플릿을 데이터베이스에 저장하고 API 로 노출하는 **프로메테우스 쿼리 프리셋 시스템**을 도입한다. 관리자는 코드 배포 없이 실행 중에 쿼리 프리셋을 생성, 변경, 삭제할 수 있다. superadmin 과 monitor 역할은 파라미터를 주입해 프리셋을 실행할 수 있다.
 
 ### 목표
 
@@ -100,7 +100,7 @@ class PresetOptions(BaseModel):
 }
 ```
 
-#### 실행 엔드포인트 (인증된 모든 사용자)
+#### 실행 엔드포인트 (superadmin 과 monitor 역할)
 
 | 메서드 | 경로 | 설명 |
 |--------|------|-------------|
@@ -245,7 +245,7 @@ type Mutation {
 }
 ```
 
-**실행 쿼리 (인증된 모든 사용자):**
+**실행 쿼리 (superadmin 과 monitor 역할):**
 
 ```graphql
 type MetricLabelEntryGQL {
@@ -291,7 +291,7 @@ type Query {
 }
 ```
 
-`MetricLabelEntryGQL` 은 key-value 항목 형태를 사용하므로(`ImageV2LabelEntryGQL`, `ResourceOptsEntryGQL` 등과 같은 방식) 스키마를 변경하지 않고 프리셋마다 다른 label 집합을 반환할 수 있다. `QueryTimeRangeInput` 은 기존 `QueryTimeRange` Pydantic 모델에 대응한다. 실행 쿼리는 인증된 모든 사용자가 사용할 수 있고, 이 동작이 본질적으로 Prometheus 를 상대로 읽는 것이므로 Query 로 모델링한다.
+`MetricLabelEntryGQL` 은 key-value 항목 형태를 사용하므로(`ImageV2LabelEntryGQL`, `ResourceOptsEntryGQL` 등과 같은 방식) 스키마를 변경하지 않고 프리셋마다 다른 label 집합을 반환할 수 있다. `QueryTimeRangeInput` 은 기존 `QueryTimeRange` Pydantic 모델에 대응한다. 실행 쿼리는 프리셋 질의가 모든 사용자의 지표를 읽으므로 superadmin 과 monitor 역할만 사용할 수 있고, 이 동작이 본질적으로 Prometheus 를 상대로 읽는 것이므로 Query 로 모델링한다.
 
 #### CLI
 
@@ -313,7 +313,7 @@ backend.ai admin prometheus-query-preset modify <ID> [--name ...] [--query-templ
 backend.ai admin prometheus-query-preset delete <ID>
 ```
 
-**실행 (인증된 모든 사용자):**
+**실행 (superadmin 과 monitor 역할):**
 
 ```
 backend.ai prometheus-query-preset execute <ID> \
@@ -326,7 +326,7 @@ backend.ai prometheus-query-preset execute <ID> \
     [--window <WINDOW>]
 ```
 
-`--label` 은 `key=value` 형식을 사용하는 반복 가능한 플래그다. 실행 명령은 인증된 모든 사용자가 사용할 수 있으므로 최상위(비 admin) 명령이다.
+`--label` 은 `key=value` 형식을 사용하는 반복 가능한 플래그다. 실행 명령은 최상위(비 admin) 명령이고, 서버가 superadmin 과 monitor 역할이 아닌 호출자를 거부한다.
 
 ### 실행 흐름
 

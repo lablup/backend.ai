@@ -21,6 +21,7 @@ from ai.backend.manager.errors.base.entity import EntityError, EntityErrorCode
 __all__ = (
     "InvalidNotificationChannelType",
     "InvalidNotificationSpec",
+    "NotificationChannelInUse",
     "NotificationChannelNotFound",
     "NotificationDeliveryFailure",
     "NotificationProcessingFailure",
@@ -38,6 +39,17 @@ class NotificationChannelNotFound(EntityError, web.HTTPNotFound):
     def entity_error_code(self) -> EntityErrorCode:
         return EntityErrorCode(
             NotificationChannelEntityType(), ActionOperationType.GET, ErrorDetail.NOT_FOUND
+        )
+
+
+class NotificationChannelInUse(EntityError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/notification-channel-in-use"
+    error_title = "The notification channel is still used by a notification rule."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            NotificationChannelEntityType(), ActionOperationType.PURGE, ErrorDetail.CONFLICT
         )
 
 

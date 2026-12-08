@@ -143,6 +143,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -180,6 +181,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -216,6 +218,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -253,6 +256,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -289,6 +293,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -326,6 +331,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -362,6 +368,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -404,6 +411,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -440,6 +448,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -482,6 +491,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -518,6 +528,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -560,6 +571,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -596,6 +608,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -633,6 +646,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -669,6 +683,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -706,6 +721,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -742,6 +758,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -779,6 +796,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -815,6 +833,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -857,6 +876,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -893,6 +913,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -935,6 +956,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -971,6 +993,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -1008,6 +1031,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -1044,6 +1068,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
   - 역할 usage-reader-1: 부여된 스코프 안에서만 적용됩니다
   - 역할 usage-reader-1: domain 전체에 READ 허용
@@ -1086,6 +1111,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -1122,6 +1148,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When
@@ -1159,6 +1186,7 @@ Given
   - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
   - 일반 사용자 user-1: 기본이 아닌 활성 키페어 하나를 더 갖습니다
   - 컨테이너 레지스트리 registry-1: 이미지를 가져오는 곳
+  - 도메인 home-1 가 허용한 컨테이너 레지스트리 registry-1
   - 이미지 image-1: x86_64 이미지
 
 When

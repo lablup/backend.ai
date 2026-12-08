@@ -333,7 +333,7 @@ class DefaultSessionOptionsInputGQL(PydanticInputMixin[DefaultSessionOptionsInpu
             added_version=NEXT_RELEASE_VERSION,
             description=(
                 "Variable syntax of the service arguments, frozen onto new sessions. "
-                "Omit to use the default `${{ }}` and `{ }`."
+                "Omit to use the default `${{ }}`."
             ),
         ),
         default=None,

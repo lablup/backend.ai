@@ -236,16 +236,12 @@ class KubernetesKernel(AbstractKernel):
                 break
         else:
             return {"status": "failed", "error": "invalid service name"}
-        options = dict(opts)
-        interpolation = self.data.get("service_interpolation")
-        if interpolation is not None and options.get("interpolation") is None:
-            options["interpolation"] = interpolation
         return await self.runner.feed_start_service({
             "name": service,
             "port": sport["container_ports"][0],  # primary port
             "ports": sport["container_ports"],
             "protocol": sport["protocol"],
-            "options": options,
+            "options": opts,
         })
 
     @override

@@ -28,6 +28,7 @@ api/ → services/ → repositories/ → models/
 - Imports follow the layer order: lower layers do not import upper layers.
   (`models/` must not import `services/`; `repositories/` must not import `api/`.)
 - `data/` types flow upward freely. ORM `Row` types must not cross above `repositories/`.
+- New code that takes or passes an entity id uses the entity's `EntityIdentifier` class (`ai.backend.common.data.entity`; `UserID` for a user id), not `uuid.UUID`.
 
 ## Entry points
 

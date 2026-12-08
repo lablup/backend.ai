@@ -2,7 +2,7 @@
 
 [배경](/src/ai/backend/manager/api/adapters/user/KNOWLEDGE.md) · [어댑터](/src/ai/backend/manager/api/adapters/user/adapter.py)
 
-시나리오: 미완성 1 / 39
+시나리오: 미완성 1 / 40
 
 - ops 구성 (17)
   - admin_search: 대표 성공 ✓ · 대표 거부 ✓
@@ -35,11 +35,12 @@
   - issue_my_keypair: 성공 있음 1 · 거부 있음 2 (atomic_bulk_scoped_search_ops, single_entity)
   - update_my_keypair: 성공 있음 1 · 거부 있음 3 (atomic_bulk_scoped_search_ops, single_field)
   - update_user_by_id: 성공 있음 7 · 거부 있음 6 (atomic_bulk_get_ops, single_entity)
-- 직접 구현 (10)
+- 직접 구현 (11)
   - admin_delete_keypair: 성공 있음 1 · 거부 있음 3 (single_field)
   - admin_delete_ssh_keypair: 성공 있음 1 · 거부 있음 2 (single_entity)
   - admin_get_ssh_keypair: 성공 있음 1 · 거부 있음 1 (single_entity)
-  - admin_register_ssh_keypair: 성공 있음 1 · 거부 있음 2 (single_entity)
+  - admin_register_ssh_keypair: 성공 있음 1 · 거부 있음 3 (single_entity)
+  - bulk_delete_users: 성공 있음 1 · 거부 있음 2 (global_scope)
   - bulk_purge_users: 성공 있음 2 · 거부 있음 1 (global_scope)
   - purge_user_by_id: 성공 있음 1 · 거부 있음 2 (single_entity)
   - restore_user_by_id: 성공 있음 1 · 거부 있음 2 (single_entity)
@@ -304,9 +305,18 @@
 
 | 시나리오 | 판정 |
 |---|---|
-| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 형식 검사 없이 공개키를 덮어쓰고 access key 가 응답으로 옵니다](#managing_keypairs-a-granted-user-registering-another-users-ssh-key-gets-the-access-key) | 성공 |
+| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 공개키를 덮어쓰고 access key 가 응답으로 옵니다](#managing_keypairs-a-granted-user-registering-another-users-ssh-key-gets-the-access-key) | 성공 |
+| [대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, 공개키 형식 검사가 막습니다](#managing_keypairs-a-malformed-ssh-public-key-may-not-be-registered) | 거부 |
 | [역할 없이 등록하려 하면, 소유자 조회 단계가 막습니다](#managing_keypairs-a-user-granted-nothing-may-not-register-another-users-ssh-key) | 거부 |
 | [READ 만 받고 등록하려 하면, 엔티티 권한 문이 막습니다](#managing_keypairs-a-user-granted-only-read-may-not-register-another-users-ssh-key) | 거부 |
+
+**bulk_delete_users**
+
+| 시나리오 | 판정 |
+|---|---|
+| [superadmin 이 사용자 둘을 일괄 삭제하면, 지운 사용자 수 둘이 응답으로 옵니다](#retiring-the-superadmin-bulk-delete-answers-the-deleted-count) | 성공 |
+| [superadmin 이 있는 사용자와 없는 id 를 함께 일괄 삭제하면, 요청 전체가 거부됩니다](#retiring-a-bulk-delete-with-a-missing-id-is-refused-as-a-whole) | 거부 |
+| [도메인 스코프에서 권한을 받은 사용자라도 일괄 삭제를 하려 하면, 전역 역할 문이 막습니다](#retiring-a-user-who-is-not-the-superadmin-may-not-delete-in-bulk) | 거부 |
 
 **bulk_purge_users**
 
@@ -4064,7 +4074,7 @@ Then
 
 #### [a-granted-user-registering-another-users-ssh-key-gets-the-access-key](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py): pass
 
-대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 형식 검사 없이 공개키를 덮어쓰고 access key 가 응답으로 옵니다
+대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, 공개키를 덮어쓰고 access key 가 응답으로 옵니다
 
 Given
 
@@ -4096,7 +4106,44 @@ Then
 
 - 대상의 기본 키가 오고, 뒤이은 읽기에서 공개키가 변경되어 있습니다
   - access_key: 대상의 기본 키와 같다
-  - the ssh_public_key of the read that follows = 'ssh-rsa scenario-public-key'
+  - the ssh_public_key of the read that follows = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuqqTj6Ee2CFRyYHeq1INgqKdEoYvyazZPR69RTWOJI'
+
+<a id="managing_keypairs-a-malformed-ssh-public-key-may-not-be-registered"></a>
+
+#### [a-malformed-ssh-public-key-may-not-be-registered](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py): pass
+
+대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, 공개키 형식 검사가 막습니다
+
+Given
+
+- 도메인 하나와 대상 사용자, 호출자는 대상에 대한 사용자 READ, UPDATE 권한을 받았습니다
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-3: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-3: 동시 세션 5개까지
+    - superadmin user-3: 자기 키페어와 개인 프로젝트를 갖습니다
+  - 키페어 정책 granted-policy-1: 동시 세션 5개까지
+  - 사용자 READ, UPDATE 권한을 부여한 역할 배정
+    - 역할 user-role-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 user-role-1: user 전체에 READ 허용
+    - 역할 user-role-1: user 전체에 UPDATE 허용
+    - 일반 사용자 user-2: 역할 user-role-1 보유
+
+When
+
+- UserAdapter.admin_register_ssh_keypair: user-2이 user-1의 기본 키에 SSH 키를 등록하고 읽습니다
+
+Then
+
+- 거부됩니다
+  - 거부: InvalidSSHPublicKey
 
 <a id="managing_keypairs-a-user-granted-nothing-may-not-register-another-users-ssh-key"></a>
 
@@ -4165,6 +4212,99 @@ Then
 
 - 거부됩니다
   - 거부: NotEnoughPermission
+
+### bulk_delete_users
+
+<a id="retiring-the-superadmin-bulk-delete-answers-the-deleted-count"></a>
+
+#### [the-superadmin-bulk-delete-answers-the-deleted-count](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+superadmin 이 사용자 둘을 일괄 삭제하면, 지운 사용자 수 둘이 응답으로 옵니다
+
+Given
+
+- 도메인 하나와 superadmin 하나, 사용자 2명
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-3: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-3: 동시 세션 5개까지
+    - superadmin user-3: 자기 키페어와 개인 프로젝트를 갖습니다
+
+When
+
+- UserAdapter.bulk_delete_users: user-3이 user-1, user-2를 일괄로 삭제합니다
+
+Then
+
+- 지운 사용자 수가 응답으로 옵니다
+  - deleted_count = 2
+
+<a id="retiring-a-bulk-delete-with-a-missing-id-is-refused-as-a-whole"></a>
+
+#### [a-bulk-delete-with-a-missing-id-is-refused-as-a-whole](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+superadmin 이 있는 사용자와 없는 id 를 함께 일괄 삭제하면, 요청 전체가 거부됩니다
+
+Given
+
+- 도메인 하나와 superadmin 하나, 사용자 1명, 그리고 어떤 사용자도 아닌 id 하나
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - superadmin user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+
+When
+
+- UserAdapter.bulk_delete_users: user-2이 user-1와 없는 id 를 일괄로 삭제합니다
+
+Then
+
+- 거부됩니다
+  - 거부: UserNotFound
+
+<a id="retiring-a-user-who-is-not-the-superadmin-may-not-delete-in-bulk"></a>
+
+#### [a-user-who-is-not-the-superadmin-may-not-delete-in-bulk](/tests/scenario/bai_scenario/manager/user/test_retiring.py): pass
+
+도메인 스코프에서 권한을 받은 사용자라도 일괄 삭제를 하려 하면, 전역 역할 문이 막습니다
+
+Given
+
+- 도메인 하나와 사용자 하나, 호출자는 도메인 스코프의 사용자 HARD_DELETE 권한을 받았습니다
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+  - 사용자 HARD_DELETE 권한을 부여한 역할 배정
+    - 역할 user-role-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 user-role-1: user 전체에 HARD_DELETE 허용
+    - 일반 사용자 user-2: 역할 user-role-1 보유
+
+When
+
+- UserAdapter.bulk_delete_users: user-2이 user-1를 일괄로 삭제합니다
+
+Then
+
+- 거부됩니다
+  - 거부: InsufficientPrivilege
 
 ### bulk_purge_users
 

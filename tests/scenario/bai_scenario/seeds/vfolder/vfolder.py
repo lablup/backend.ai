@@ -92,7 +92,6 @@ class TestSeedPersonalVFolder(TestSeedRowFrom[UserData, VFolderData]):
     def seed(self, name: str, source: UserData) -> PersonalVFolderCreator:
         return PersonalVFolderCreator(
             name=name,
-            domain_name=source.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, source.id)),
             host=self.host,
             creator_id=source.id,
@@ -133,7 +132,6 @@ class TestSeedUnmanagedPersonalVFolder(TestSeedRowFrom[UserData, VFolderData]):
     def seed(self, name: str, source: UserData) -> UnmanagedPersonalVFolderCreator:
         return UnmanagedPersonalVFolderCreator(
             name=name,
-            domain_name=source.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, source.id)),
             host=self.host,
             creator_id=source.id,
@@ -194,7 +192,6 @@ class TestSeedProjectVFolder(TestSeedRowFromTwo[ProjectData, UserData, VFolderDa
     def seed(self, name: str, first: ProjectData, second: UserData) -> ProjectVFolderCreator:
         return ProjectVFolderCreator(
             name=name,
-            domain_name=first.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, first.id)),
             host=self.host,
             creator_id=second.id,

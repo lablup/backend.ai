@@ -13,7 +13,7 @@
 - 직접 구현 (5)
   - admin_preview: 성공 있음 2 · 거부 있음 2 (global_scope)
   - create: 성공 있음 4 · 거부 있음 4 (global_scope)
-  - execute_preset: 성공 있음 3 · 거부 있음 4 (single_entity)
+  - execute_preset: 성공 있음 3 · 거부 있음 5 (global_scope)
   - partial_bulk_update: 성공 있음 4 · 거부 있음 1 (partial_bulk)
   - update: 성공 있음 6 · 거부 있음 3 (single_entity)
 
@@ -89,11 +89,12 @@
 |---|---|
 | [superadmin 이 시작, 끝, 간격을 지정해 실행하면, 모의 서버가 범위 질의로 응답합니다](#executing-running-a-preset-over-a-range-is-a-range-query) | 성공 |
 | [시간 창이 없는 프리셋을 superadmin 이 시간 창을 지정하고 조회 구간 없이 실행하면, 순간 질의로 응답하고 모의 서버가 받은 질의에 요청의 시간 창이 들어 있습니다](#executing-running-a-preset-without-a-range-is-an-instant-query-carrying-the-asked-window) | 성공 |
-| [권한 검사를 끄면 아무 권한도 없는 사용자도 프리셋을 실행할 수 있습니다](#executing-turning-enforcement-off-lets-a-user-run-a-preset) | 성공 |
+| [모니터 역할이 프리셋을 실행하면, 모의 서버가 응답한 결과가 반환됩니다. superadmin 검사는 읽기에 대해서만 모니터를 허용합니다](#executing-the-monitor-role-runs-a-preset) | 성공 |
 | [라벨 없이는 빈 질의로 렌더되는 프리셋을 superadmin 이 라벨 없이 실행하면, Prometheus 가 그 질의를 거부하고 그 거부가 지표를 얻지 못했다는 이유로 그대로 전파됩니다](#executing-a-query-prometheus-refuses-is-refused-as-a-failed-metric-read) | 거부 |
-| [아무 권한도 없는 사용자가 프리셋을 실행하면 권한 부족으로 거부됩니다. 실행은 조회와 같은 권한을 요구합니다](#executing-a-user-granted-nothing-may-not-run-a-preset) | 거부 |
+| [프리셋을 읽을 수 있는 일반 사용자가 프리셋을 실행하면, 역할 부족으로 거부됩니다. 질의가 다른 사용자의 지표도 읽기 때문입니다](#executing-a-user-who-can-read-presets-may-not-run-one) | 거부 |
 | [superadmin 이 존재하지 않는 id 로 실행하면, 대상을 찾을 수 없다는 이유로 거부됩니다. 실행은 서비스가 프리셋을 직접 읽어서 발생시키는 오류라 수정과 삭제의 대상 없음과 종류가 다릅니다](#executing-running-an-id-nothing-answers-to-is-not-found-for-a-superadmin) | 거부 |
-| [아무 권한도 없는 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 권한 부족으로 거부됩니다. 없는 행에는 부여된 권한도 없기 때문입니다](#executing-running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user) | 거부 |
+| [일반 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 역할 부족으로 거부됩니다. 역할 검사가 프리셋을 읽기 전에 거부하기 때문입니다](#executing-running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user) | 거부 |
+| [권한 검사를 꺼도 일반 사용자의 프리셋 실행은 역할 부족으로 거부됩니다. 권한 검사를 끄면 superadmin 과 모니터 역할만 통과합니다](#executing-turning-enforcement-off-still-refuses-a-user-running-a-preset) | 거부 |
 
 **partial_bulk_update**
 
@@ -1204,15 +1205,15 @@ Then
   - result_type = 'vector'
   - result = [([], [(1000.0, 'avg by () (rate(container_cpu_seconds_total{}[30s]))')])]
 
-<a id="executing-turning-enforcement-off-lets-a-user-run-a-preset"></a>
+<a id="executing-the-monitor-role-runs-a-preset"></a>
 
-#### [turning-enforcement-off-lets-a-user-run-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [the-monitor-role-runs-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-권한 검사를 끄면 아무 권한도 없는 사용자도 프리셋을 실행할 수 있습니다
+모니터 역할이 프리셋을 실행하면, 모의 서버가 응답한 결과가 반환됩니다. superadmin 검사는 읽기에 대해서만 모니터를 허용합니다
 
 Given
 
-- 이미 있는 프리셋 하나와, 프리셋을 읽을 수 있는 user 한 명
+- 이미 있는 프리셋 하나와, 프리셋을 읽을 수 있는 monitor 한 명
   - 질의 프리셋 preset-1: 시간 창을 1h 값으로 설정합니다
   - 도메인 home-1
   - public 에서 prometheus_query_preset 조회 권한을 받은 사용자 준비
@@ -1220,10 +1221,10 @@ Given
       - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
       - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
       - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
-      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+      - 모니터 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
     - 역할 public-reader-1: 부여된 스코프 안에서만 적용됩니다
     - 역할 public-reader-1: prometheus_query_preset 전체에 READ 허용
-    - 일반 사용자 user-1: 역할 public-reader-1 보유
+    - 모니터 user-1: 역할 public-reader-1 보유
 
 When
 
@@ -1266,22 +1267,26 @@ Then
 - 거부됩니다
   - 거부: FailedToGetMetric
 
-<a id="executing-a-user-granted-nothing-may-not-run-a-preset"></a>
+<a id="executing-a-user-who-can-read-presets-may-not-run-one"></a>
 
-#### [a-user-granted-nothing-may-not-run-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [a-user-who-can-read-presets-may-not-run-one](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-아무 권한도 없는 사용자가 프리셋을 실행하면 권한 부족으로 거부됩니다. 실행은 조회와 같은 권한을 요구합니다
+프리셋을 읽을 수 있는 일반 사용자가 프리셋을 실행하면, 역할 부족으로 거부됩니다. 질의가 다른 사용자의 지표도 읽기 때문입니다
 
 Given
 
-- 이미 있는 프리셋 하나와, 아무 권한도 없는 user 한 명
+- 이미 있는 프리셋 하나와, 프리셋을 읽을 수 있는 user 한 명
   - 질의 프리셋 preset-1
   - 도메인 home-1
-  - 도메인에 속한 사용자 한 명 준비
-    - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
-    - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
-    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
-    - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+  - public 에서 prometheus_query_preset 조회 권한을 받은 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 public-reader-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 public-reader-1: prometheus_query_preset 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 public-reader-1 보유
 
 When
 
@@ -1290,7 +1295,7 @@ When
 Then
 
 - 거부됩니다
-  - 거부: NotEnoughPermission
+  - 거부: InsufficientPrivilege
 
 <a id="executing-running-an-id-nothing-answers-to-is-not-found-for-a-superadmin"></a>
 
@@ -1322,11 +1327,11 @@ Then
 - 거부됩니다
   - 거부: PrometheusQueryPresetNotFound
 
-<a id="executing-running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user"></a>
+<a id="executing-running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user"></a>
 
-#### [running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-아무 권한도 없는 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 권한 부족으로 거부됩니다. 없는 행에는 부여된 권한도 없기 때문입니다
+일반 사용자가 존재하지 않는 id 로 실행하면, 대상 없음이 아니라 역할 부족으로 거부됩니다. 역할 검사가 프리셋을 읽기 전에 거부하기 때문입니다
 
 Given
 
@@ -1350,7 +1355,37 @@ When
 Then
 
 - 거부됩니다
-  - 거부: NotEnoughPermission
+  - 거부: InsufficientPrivilege
+
+<a id="executing-turning-enforcement-off-still-refuses-a-user-running-a-preset"></a>
+
+#### [turning-enforcement-off-still-refuses-a-user-running-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+
+권한 검사를 꺼도 일반 사용자의 프리셋 실행은 역할 부족으로 거부됩니다. 권한 검사를 끄면 superadmin 과 모니터 역할만 통과합니다
+
+Given
+
+- 이미 있는 프리셋 하나와, 프리셋을 읽을 수 있는 user 한 명
+  - 질의 프리셋 preset-1: 시간 창을 1h 값으로 설정합니다
+  - 도메인 home-1
+  - public 에서 prometheus_query_preset 조회 권한을 받은 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 public-reader-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 public-reader-1: prometheus_query_preset 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 public-reader-1 보유
+
+When
+
+- PrometheusQueryPresetAdapter.execute_preset: user-1이 preset-1 실행합니다 (아무것도 지정하지 않음)
+
+Then
+
+- 거부됩니다
+  - 거부: InsufficientPrivilege
 
 ### partial_bulk_update
 

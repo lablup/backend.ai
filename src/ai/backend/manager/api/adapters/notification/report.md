@@ -23,7 +23,7 @@ Scenario: incomplete 3 / 18
   - update_rule: representative success ✓ · representative rejection ✓
 - direct implementation (2)
   - validate_channel: success present 1 · rejection present 2 (single_entity)
-  - validate_rule: success present 1 · rejection present 3 (single_entity)
+  - validate_rule: success present 1 · rejection present 2 (single_entity)
 
 **batch_load_channels_by_ids**
 
@@ -48,7 +48,7 @@ Scenario: incomplete 3 / 18
 | [when the superadmin creates a channel marked disabled, a disabled channel comes back](#creating_channels-a-channel-made-disabled-answers-disabled) | answered |
 | [when the superadmin creates a webhook channel with only a name and a URL, the whole channel comes back active with an empty description](#creating_channels-the-superadmin-makes-a-webhook-channel) | answered |
 | [when the superadmin creates an email channel with the SMTP connection, the sender, the recipients and the auth credentials, the whole channel comes back with the auth username and without the password](#creating_channels-the-superadmin-makes-an-email-channel) | answered |
-| [when a channel is created as the email type with a webhook spec, reading the written row back rejects it because the spec does not match the type, and the write is rolled back](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | rejected |
+| [when a channel is created as the email type with a webhook spec, it is rejected before the write because the spec does not match the type](#creating_channels-a-channel-type-and-a-spec-that-disagree-are-refused) | rejected |
 | [creating a channel with a spec naming neither webhook nor email is rejected as invalid input](#creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused) | rejected |
 | [when a user who is not the superadmin creates a channel, it is rejected for an insufficient role](#creating_channels-a-user-who-is-not-the-superadmin-may-not-make-a-channel) | rejected |
 | [when the monitor creates a channel, it is rejected for an insufficient role. The monitor passes reads only](#creating_channels-the-monitor-may-not-make-a-channel) | rejected |
@@ -58,8 +58,8 @@ Scenario: incomplete 3 / 18
 | scenario | verdict |
 |---|---|
 | [when the superadmin creates a rule marked disabled, a disabled rule comes back](#creating_rules-a-rule-made-disabled-answers-disabled) | answered |
-| [a rule created against a channel id no row answers to is created anyway. There is no foreign key between the two tables](#creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same) | answered |
 | [when the superadmin creates a rule with a type, a channel and a template, the whole rule comes back active with an empty description](#creating_rules-the-superadmin-makes-a-rule-through-a-channel) | answered |
+| [creating a rule against a channel id no row answers to is rejected because no channel is found](#creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused) | rejected |
 | [when a user who is not the superadmin creates a rule, it is rejected for an insufficient role](#creating_rules-a-user-who-is-not-the-superadmin-may-not-make-a-rule) | rejected |
 | [when the monitor creates a rule, it is rejected for an insufficient role. The monitor passes reads only](#creating_rules-the-monitor-may-not-make-a-rule) | rejected |
 
@@ -114,8 +114,8 @@ Scenario: incomplete 3 / 18
 
 | scenario | verdict |
 |---|---|
-| [when the superadmin deletes a channel a rule points at, it is deleted all the same and the id of the deleted channel comes back. There is no foreign key between the two tables, so the rule stays](#retiring_channels-a-channel-a-rule-points-at-is-deleted-all-the-same) | answered |
 | [with one channel, when the superadmin deletes it, the id of the deleted channel comes back](#retiring_channels-the-superadmin-deletes-a-channel) | answered |
+| [when the superadmin deletes a channel a rule points at, it is rejected because a rule still uses it](#retiring_channels-a-channel-a-rule-points-at-is-refused) | rejected |
 | [when a user granted nothing deletes a channel, it is rejected for not enough permission](#retiring_channels-a-user-granted-nothing-may-not-delete-a-channel) | rejected |
 | [when the superadmin deletes an id nothing answers to, it is rejected because no target is found](#retiring_channels-the-superadmin-deleting-a-channel-id-nothing-answers-to-is-not-found) | rejected |
 
@@ -188,7 +188,6 @@ Scenario: incomplete 3 / 18
 | scenario | verdict |
 |---|---|
 | [with one session-started rule, when the superadmin validates it with test data of that type, the string made by putting the data into the template comes back](#validating_rules-the-superadmin-validates-a-rule-with-test-data) | answered |
-| [validating a rule pointing at an unknown channel id is rejected because no channel is found](#validating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused) | rejected |
 | [when a user granted nothing validates a rule, it is rejected for not enough permission](#validating_rules-a-user-granted-nothing-may-not-validate-a-rule) | rejected |
 | [when the superadmin validates an id nothing answers to, it is rejected because no target is found](#validating_rules-the-superadmin-validating-a-rule-id-nothing-answers-to-is-not-found) | rejected |
 
@@ -530,7 +529,7 @@ Then
 
 #### [a-channel-type-and-a-spec-that-disagree-are-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_channels.py): pass
 
-when a channel is created as the email type with a webhook spec, reading the written row back rejects it because the spec does not match the type, and the write is rolled back
+when a channel is created as the email type with a webhook spec, it is rejected before the write because the spec does not match the type
 
 Given
 
@@ -549,7 +548,7 @@ When
 Then
 
 - the call is rejected
-  - rejected: BackendAISchemaValidationFailed
+  - rejected: InvalidNotificationSpec
 
 <a id="creating_channels-a-spec-naming-neither-webhook-nor-email-is-refused"></a>
 
@@ -664,42 +663,6 @@ Then
   - created_at: the time this run wrote
   - updated_at: the time this run wrote
 
-<a id="creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same"></a>
-
-#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-made-all-the-same](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
-
-a rule created against a channel id no row answers to is created anyway. There is no foreign key between the two tables
-
-Given
-
-- one webhook channel and one superadmin
-  - Domain home-1
-  - Prepare one user in the domain
-    - Project resource policy default: the personal project created along with a user looks it up by this name
-    - User resource policy user-policy-1: up to 10 folders per user
-    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
-    - superadmin user-1: has their own keypair and personal project
-  - Webhook channel channel-1: sends to https://hooks.example.test/notify
-
-When
-
-- NotificationAdapter.create_rule: user-1 creates the rule orphan pointing at an unknown channel id
-
-Then
-
-- the whole rule just created comes back
-  - id: skipped: the database generates it
-  - entity_id: same as the node's own id
-  - name = 'orphan'
-  - description = None
-  - rule_type = 'session.started'
-  - channel_id: same as the channel it points at
-  - message_template = 'Session {{ session_name }} is {{ status }}'
-  - enabled = True
-  - created_by: same as the user who created it
-  - created_at: the time this run wrote
-  - updated_at: the time this run wrote
-
 <a id="creating_rules-the-superadmin-makes-a-rule-through-a-channel"></a>
 
 #### [the-superadmin-makes-a-rule-through-a-channel](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
@@ -735,6 +698,32 @@ Then
   - created_by: same as the user who created it
   - created_at: the time this run wrote
   - updated_at: the time this run wrote
+
+<a id="creating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"></a>
+
+#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused](/tests/scenario/bai_scenario/manager/notification/test_creating_rules.py): pass
+
+creating a rule against a channel id no row answers to is rejected because no channel is found
+
+Given
+
+- one webhook channel and one superadmin
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+  - Webhook channel channel-1: sends to https://hooks.example.test/notify
+
+When
+
+- NotificationAdapter.create_rule: user-1 creates the rule orphan pointing at an unknown channel id
+
+Then
+
+- the call is rejected
+  - rejected: NotificationChannelNotFound
 
 <a id="creating_rules-a-user-who-is-not-the-superadmin-may-not-make-a-rule"></a>
 
@@ -1396,34 +1385,6 @@ Then
 
 ### purge_channel
 
-<a id="retiring_channels-a-channel-a-rule-points-at-is-deleted-all-the-same"></a>
-
-#### [a-channel-a-rule-points-at-is-deleted-all-the-same](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
-
-when the superadmin deletes a channel a rule points at, it is deleted all the same and the id of the deleted channel comes back. There is no foreign key between the two tables, so the rule stays
-
-Given
-
-- one channel and one rule pointing at it, and one superadmin
-  - Domain home-1
-  - Prepare one user in the domain
-    - Project resource policy default: the personal project created along with a user looks it up by this name
-    - User resource policy user-policy-1: up to 10 folders per user
-    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
-    - superadmin user-1: has their own keypair and personal project
-  - Webhook channel channel-1: sends to https://hooks.example.test/notify
-  - Rule rule-1: announces session.started events
-
-When
-
-- NotificationAdapter.purge_channel: user-1 deletes the channel channel-1
-
-Then
-
-- the id of the deleted channel comes back
-  - id: same as the channel created in advance
-  - entity_id: same as the channel created in advance
-
 <a id="retiring_channels-the-superadmin-deletes-a-channel"></a>
 
 #### [the-superadmin-deletes-a-channel](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
@@ -1450,6 +1411,33 @@ Then
 - the id of the deleted channel comes back
   - id: same as the channel created in advance
   - entity_id: same as the channel created in advance
+
+<a id="retiring_channels-a-channel-a-rule-points-at-is-refused"></a>
+
+#### [a-channel-a-rule-points-at-is-refused](/tests/scenario/bai_scenario/manager/notification/test_retiring_channels.py): pass
+
+when the superadmin deletes a channel a rule points at, it is rejected because a rule still uses it
+
+Given
+
+- one channel and one rule pointing at it, and one superadmin
+  - Domain home-1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+    - superadmin user-1: has their own keypair and personal project
+  - Webhook channel channel-1: sends to https://hooks.example.test/notify
+  - Rule rule-1: announces session.started events
+
+When
+
+- NotificationAdapter.purge_channel: user-1 deletes the channel channel-1
+
+Then
+
+- the call is rejected
+  - rejected: NotificationChannelInUse
 
 <a id="retiring_channels-a-user-granted-nothing-may-not-delete-a-channel"></a>
 
@@ -2590,33 +2578,6 @@ Then
 
 - the string made by putting the data into the template comes back
   - message = 'Session train is running'
-
-<a id="validating_rules-a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused"></a>
-
-#### [a-rule-pointing-at-a-channel-id-nothing-answers-to-is-refused](/tests/scenario/bai_scenario/manager/notification/test_validating_rules.py): pass
-
-validating a rule pointing at an unknown channel id is rejected because no channel is found
-
-Given
-
-- one rule pointing at an unknown channel id and one superadmin
-  - Domain home-1
-  - Prepare one user in the domain
-    - Project resource policy default: the personal project created along with a user looks it up by this name
-    - User resource policy user-policy-1: up to 10 folders per user
-    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
-    - superadmin user-1: has their own keypair and personal project
-  - Webhook channel channel-1: sends to https://hooks.example.test/notify
-  - Rule orphan-rule-1: refers to a channel id no row answers to
-
-When
-
-- NotificationAdapter.validate_rule: user-1 validates the rule orphan-rule-1 with test data
-
-Then
-
-- the call is rejected
-  - rejected: NotificationChannelNotFound
 
 <a id="validating_rules-a-user-granted-nothing-may-not-validate-a-rule"></a>
 

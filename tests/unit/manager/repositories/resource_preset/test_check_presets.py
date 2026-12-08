@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
@@ -39,6 +40,7 @@ from ai.backend.common.types import (
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.errors.resource import ProjectNotFound
 from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
@@ -353,7 +355,6 @@ class TestCheckPresetsOccupiedSlots:
                 sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
             )
             group_name = group_result.scalar_one()
-
         try:
             yield group_name
         finally:
@@ -666,17 +667,9 @@ class TestCheckPresetsOccupiedSlots:
             await db_sess.flush()
 
         # Test: Repository.check_presets should calculate from kernel
-        # Get group name for the API call
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            group_result = await db_sess.execute(
-                sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
-            )
-            group_name = group_result.scalar_one()
-
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -779,16 +772,9 @@ class TestCheckPresetsOccupiedSlots:
             await db_sess.flush()
 
         # Test: Repository.check_presets should include TERMINATING kernels
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            group_result = await db_sess.execute(
-                sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
-            )
-            group_name = group_result.scalar_one()
-
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -883,16 +869,9 @@ class TestCheckPresetsOccupiedSlots:
             await db_sess.flush()
 
         # Test: Repository.check_presets should ignore PENDING kernels
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            group_result = await db_sess.execute(
-                sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
-            )
-            group_name = group_result.scalar_one()
-
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -1027,16 +1006,9 @@ class TestCheckPresetsOccupiedSlots:
             await db_sess.flush()
 
         # Test: Repository.check_presets should use ACTUAL kernel occupied slots, not cached agent value
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            group_result = await db_sess.execute(
-                sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
-            )
-            group_name = group_result.scalar_one()
-
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -1057,6 +1029,7 @@ class TestCheckPresetsOccupiedSlots:
         test_user_uuid: uuid.UUID,
         test_keypair_access_key: AccessKey,
         alive_and_non_alive_agents: list[AgentId],
+        test_group_id: uuid.UUID,
     ) -> None:
         """
         Test that non-ALIVE agents (LOST, TERMINATED, RESTARTING) are excluded
@@ -1064,8 +1037,7 @@ class TestCheckPresetsOccupiedSlots:
         """
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=test_group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -1259,8 +1231,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=test_group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -1277,6 +1248,7 @@ class TestCheckPresetsOccupiedSlots:
         test_resource_policy_name: str,
         test_group_name: str,
         test_user_uuid: uuid.UUID,
+        test_group_id: uuid.UUID,
     ) -> None:
         small_policy = await self._create_keypair_policy(db_with_cleanup, Decimal("7"))
         await self._create_keypair(
@@ -1286,8 +1258,7 @@ class TestCheckPresetsOccupiedSlots:
 
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=test_group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
@@ -1301,16 +1272,78 @@ class TestCheckPresetsOccupiedSlots:
         test_group_name: str,
         test_user_uuid: uuid.UUID,
         test_keypair_access_key: AccessKey,
+        test_group_id: uuid.UUID,
     ) -> None:
         """The scheduler applies no user quota when the user has no default keypair."""
         result = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=test_group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 
         assert _qty(result.keypair_limits, "cpu") == Decimal("Infinity")
+
+    @pytest.fixture
+    async def foreign_domain(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+    ) -> DomainFixtureData:
+        """A domain other than the project's, where the caller belongs."""
+        domain_id = DomainID(uuid.uuid4())
+        domain_name = DomainName(f"caller-domain-{uuid.uuid4().hex[:8]}")
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                DomainRow(
+                    id=domain_id,
+                    name=domain_name,
+                    total_resource_slots=ResourceSlot({"cpu": Decimal("1")}),
+                )
+            )
+        return DomainFixtureData(domain_name=domain_name, domain_id=domain_id)
+
+    @pytest.fixture
+    async def foreign_user(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        foreign_domain: DomainFixtureData,
+        test_resource_policy_name: str,
+    ) -> uuid.UUID:
+        """A user of the other domain who is not a member of the project."""
+        return await self._create_user(db_with_cleanup, foreign_domain, test_resource_policy_name)
+
+    async def test_superadmin_checks_a_project_id_in_another_domain_without_membership(
+        self,
+        repository: ResourcePresetRepository,
+        foreign_domain: DomainFixtureData,
+        foreign_user: uuid.UUID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+    ) -> None:
+        """Limits and allowed resource groups come from the project and its domain."""
+        result = await repository.check_presets(
+            user_id=foreign_user,
+            project_id=ProjectID(test_group_id),
+            resource_group=test_scaling_group_name,
+            is_superadmin=True,
+        )
+
+        assert _qty(result.group_limits, "cpu") == Decimal("500")
+        assert list(result.resource_groups) == [test_scaling_group_name]
+
+    async def test_user_cannot_check_a_project_id_without_membership(
+        self,
+        repository: ResourcePresetRepository,
+        foreign_domain: DomainFixtureData,
+        foreign_user: uuid.UUID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+    ) -> None:
+        with pytest.raises(ProjectNotFound):
+            await repository.check_presets(
+                user_id=foreign_user,
+                project_id=ProjectID(test_group_id),
+                resource_group=test_scaling_group_name,
+            )
 
 
 class TestCheckPresetsZeroValues:
@@ -1708,17 +1741,9 @@ class TestCheckPresetsZeroValues:
         # Create an ALIVE agent so scaling group is available (no sessions)
         await self._create_agent(db_with_cleanup, test_scaling_group_name, "10.0.0.10:2001")
 
-        # Get group name for the API call
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            group_result = await db_sess.execute(
-                sa.select(ProjectRow.name).where(ProjectRow.id == test_group_id)
-            )
-            group_name = group_result.scalar_one()
-
         result: CheckPresetsResult = await repository.check_presets(
             user_id=test_user_uuid,
-            group_name=group_name,
-            domain_name=test_domain.domain_name,
+            project_id=ProjectID(test_group_id),
             resource_group=test_scaling_group_name,
         )
 

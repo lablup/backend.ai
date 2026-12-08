@@ -226,3 +226,7 @@ class PrometheusClient:
                 raise FailedToGetMetric(f"{error_msg} (status={response.status}, path={path})")
         except aiohttp.ClientError as e:
             raise PrometheusConnectionError(str(e)) from e
+        except TimeoutError as e:
+            # aiohttp raises the built-in TimeoutError, not a ClientError, when a request
+            # runs past its ClientTimeout, and its message is empty.
+            raise PrometheusConnectionError(f"Request to Prometheus timed out ({path})") from e

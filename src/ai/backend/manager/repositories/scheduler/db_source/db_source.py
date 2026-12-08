@@ -35,7 +35,7 @@ from ai.backend.common.data.entity.resource_group import (
     ResourceGroupName,
 )
 from ai.backend.common.data.entity.resource_slot import ResourceSlotName
-from ai.backend.common.data.entity.session import SessionID
+from ai.backend.common.data.entity.session import SessionEntityType, SessionID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.entity.user import UserEntityType, UserID
@@ -62,6 +62,7 @@ from ai.backend.common.types import (
     SlotTypes,
 )
 from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.dotfile.types import (
     DotfileBundle,
@@ -91,12 +92,18 @@ from ai.backend.manager.data.session.types import (
     SessionStatus,
 )
 from ai.backend.manager.data.session_group.types import SessionGroupData
+from ai.backend.manager.data.vfolder_auto_mount.types import VFolderAutoMountData
 from ai.backend.manager.errors.agent import AgentNotFound
 from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceGroup
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.kernel import IncompleteSessionSpec
 from ai.backend.manager.errors.network import NetworkNotFound
-from ai.backend.manager.errors.resource import DomainNotFound, ResourceGroupNotFound
+from ai.backend.manager.errors.resource import (
+    DomainNotFound,
+    ProjectNotFound,
+    ResourceGroupNotFound,
+)
 from ai.backend.manager.errors.resource_slot import AgentResourceCapacityExceeded
 from ai.backend.manager.exceptions import ErrorStatusInfo
 from ai.backend.manager.models.agent.row import AgentRow
@@ -152,6 +159,7 @@ from ai.backend.manager.models.resource_slot.row import (
 )
 from ai.backend.manager.models.scheduling_history.creators import SessionSchedulingHistoryCreator
 from ai.backend.manager.models.scheduling_history.row import SessionSchedulingHistoryRow
+from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.session.creators import SessionCreator, SessionDependencyCreator
 from ai.backend.manager.models.session.row import (
     SessionDependencyRow,
@@ -174,6 +182,7 @@ from ai.backend.manager.models.utils import (
     ExtendedAsyncSAEngine,
     sql_json_merge,
 )
+from ai.backend.manager.models.vfolder_auto_mount.searchers import VFolderAutoMountSearcher
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.reconciler.write import BatchReconcileTransition
 from ai.backend.manager.repositories.resource_slot.types import (
@@ -2037,7 +2046,8 @@ class ScheduleDBSource:
                         )
                     matched_dependency_ids.append(SessionID(dependency_id))
 
-            # Validate designated agents — each one must be registered.
+            # Validate designated agents — each one must be registered and in the
+            # session's resource group.
             requested_agent_ids = set(
                 spec.resource_spec.options.scheduling_target.designated_agents
             )
@@ -2060,6 +2070,17 @@ class ScheduleDBSource:
                 if unknown := requested_agent_ids - {agent.id for agent in registered.items}:
                     raise AgentNotFound(
                         f"Designated agents {sorted(unknown)} are not registered.",
+                    )
+                resource_group_name = spec.scope.resource_group_name
+                if outside := sorted(
+                    str(agent.id)
+                    for agent in registered.items
+                    if agent.resource_group != resource_group_name
+                ):
+                    raise DesignatedAgentOutsideResourceGroup(
+                        f"Designated agents {outside} are not in resource group {resource_group_name}.",
+                        entity_type=SessionEntityType(),
+                        operation=ActionOperationType.CREATE,
                     )
                 designated_agent_uuids = [agent.uuid for agent in registered.items]
 
@@ -2522,6 +2543,16 @@ class ScheduleDBSource:
             result = await r.search_with_scopes(search.operation_scopes(), search.searcher())
         return result.items
 
+    async def search_vfolder_auto_mounts(
+        self,
+        scopes: Sequence[OperationScope],
+        searcher: VFolderAutoMountSearcher,
+    ) -> list[VFolderAutoMountData]:
+        """Search the vfolder auto-mounts whose rows match any of ``scopes`` (OR)."""
+        async with self._reconcile_ops.read_ops() as r:
+            result = await r.search_with_scopes(scopes, searcher)
+        return list(result.items)
+
     async def get_resource_group_id_by_name(self, name: ResourceGroupName) -> ResourceGroupID:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             resource_group_id = await db_sess.scalar(
@@ -2554,6 +2585,20 @@ class ScheduleDBSource:
         if domain_id is None:
             raise DomainNotFound(name)
         return DomainID(domain_id)
+
+    async def get_project_domain(self, project_id: ProjectID) -> tuple[DomainID, DomainName]:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            row = (
+                await db_sess.execute(
+                    sa.select(DomainRow.id, DomainRow.name)
+                    .select_from(ProjectRow)
+                    .join(DomainRow, DomainRow.name == ProjectRow.domain_name)
+                    .where(ProjectRow.id == project_id)
+                )
+            ).first()
+        if row is None:
+            raise ProjectNotFound(f"Project not found (id:{project_id})")
+        return DomainID(row.id), DomainName(row.name)
 
     async def _fetch_dotfile_data(
         self,
