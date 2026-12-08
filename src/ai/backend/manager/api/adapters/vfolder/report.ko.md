@@ -100,7 +100,7 @@
 | [도메인과 키페어 정책이 허용하지 않아도, 사용자가 속한 프로젝트가 허용하는 호스트에는 그 사용자가 자기 vfolder 를 생성할 수 있습니다](#storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows) | 성공 |
 | [자기 스코프에서 vfolder 생성 권한을 받은 사용자가 vfolder 를 생성하면, 그 vfolder 의 소유는 그 사용자에게 있습니다](#vfolder-a-user-granted-folder-create-makes-one-of-their-own) | 성공 |
 | [아무 권한도 받지 않은 사용자가 vfolder 를 생성하려 하면 권한 부족으로 거부됩니다](#vfolder-a-user-granted-nothing-may-not-make-a-folder) | 거부 |
-| [사용자가 속하지 않은 프로젝트만 허용하는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | 거부 |
+| [도메인, 키페어 정책, 사용자가 속한 프로젝트 어디에서도 허용하지 않는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | 거부 |
 
 **create_download_session**
 
@@ -1203,7 +1203,7 @@ Then
 
 #### [a-user-outside-the-project-may-not-make-their-own-folder-on-its-host](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
 
-사용자가 속하지 않은 프로젝트만 허용하는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다
+도메인, 키페어 정책, 사용자가 속한 프로젝트 어디에서도 허용하지 않는 호스트에 자기 vfolder 를 생성하려 하면 거부됩니다
 
 Given
 

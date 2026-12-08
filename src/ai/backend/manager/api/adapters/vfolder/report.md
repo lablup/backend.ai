@@ -100,7 +100,7 @@ Scenario: incomplete 5 / 30
 | [a user can create their own vfolder on a host that a project they belong to allows, even when neither the domain nor the keypair policy allows it](#storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows) | answered |
 | [when a user granted vfolder create in their own scope creates a vfolder, its ownership belongs to that user](#vfolder-a-user-granted-folder-create-makes-one-of-their-own) | answered |
 | [when a user granted nothing tries to create a vfolder, it is rejected for lack of permission](#vfolder-a-user-granted-nothing-may-not-make-a-folder) | rejected |
-| [when a user tries to create their own vfolder on a host that only a project they do not belong to allows, it is rejected](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | rejected |
+| [when a user tries to create their own vfolder on a host that none of the domain, the keypair policy and the projects they belong to allows, it is rejected](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | rejected |
 
 **create_download_session**
 
@@ -1203,7 +1203,7 @@ Then
 
 #### [a-user-outside-the-project-may-not-make-their-own-folder-on-its-host](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
 
-when a user tries to create their own vfolder on a host that only a project they do not belong to allows, it is rejected
+when a user tries to create their own vfolder on a host that none of the domain, the keypair policy and the projects they belong to allows, it is rejected
 
 Given
 

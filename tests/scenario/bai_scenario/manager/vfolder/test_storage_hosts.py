@@ -152,11 +152,12 @@ class AUserOutsideTheProjectMayNotMakeAFolderOnItsHost(
     @override
     def describe(self) -> str:
         return Says(
-            "사용자가 속하지 않은 프로젝트만 허용하는 호스트에 자기 vfolder 를 생성하려 하면 "
-            "거부됩니다",
+            "도메인, 키페어 정책, 사용자가 속한 프로젝트 어디에서도 허용하지 않는 호스트에 "
+            "자기 vfolder 를 생성하려 하면 거부됩니다",
             english=(
-                "when a user tries to create their own vfolder on a host that only a project "
-                "they do not belong to allows, it is rejected"
+                "when a user tries to create their own vfolder on a host that none of the "
+                "domain, the keypair policy and the projects they belong to allows, it is "
+                "rejected"
             ),
         )
 
