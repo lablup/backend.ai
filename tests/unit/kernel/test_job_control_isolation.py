@@ -129,7 +129,7 @@ class TestIgnoreJobControlStopSignals:
                 ignore_job_control_stop_signals()
                 for sig in SIGS:
                     os.kill(os.getpid(), sig)
-                handled = all(signal.getsignal(sig) != signal.SIG_DFL for sig in SIGS)
+                handled = all(callable(signal.getsignal(sig)) for sig in SIGS)
                 child = subprocess.run(
                     [sys.executable, "-c", CHILD, *map(str, SIGS)],
                     capture_output=True,
