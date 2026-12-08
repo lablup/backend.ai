@@ -48,8 +48,7 @@ type ComplexityRoot struct {
 	}
 
 	TransitionHistory struct {
-		ActorID    func(childComplexity int) int
-		ActorType  func(childComplexity int) int
+		Actor      func(childComplexity int) int
 		Attempts   func(childComplexity int) int
 		Category   func(childComplexity int) int
 		CreatedAt  func(childComplexity int) int
@@ -63,6 +62,11 @@ type ComplexityRoot struct {
 		TargetType func(childComplexity int) int
 		ToState    func(childComplexity int) int
 		UpdatedAt  func(childComplexity int) int
+	}
+
+	TransitionHistoryActor struct {
+		ID   func(childComplexity int) int
+		Type func(childComplexity int) int
 	}
 
 	TransitionHistoryConnection struct {
@@ -174,18 +178,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.ScopedTransitionHistoryConnection(childComplexity, args["target"].(TransitionHistoryTargetInput), args["filter"].(*ScopedTransitionHistoryFilter), args["first"].(*int), args["after"].(*string)), true
 
-	case "TransitionHistory.actorId":
-		if e.ComplexityRoot.TransitionHistory.ActorID == nil {
+	case "TransitionHistory.actor":
+		if e.ComplexityRoot.TransitionHistory.Actor == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TransitionHistory.ActorID(childComplexity), true
-	case "TransitionHistory.actorType":
-		if e.ComplexityRoot.TransitionHistory.ActorType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TransitionHistory.ActorType(childComplexity), true
+		return e.ComplexityRoot.TransitionHistory.Actor(childComplexity), true
 	case "TransitionHistory.attempts":
 		if e.ComplexityRoot.TransitionHistory.Attempts == nil {
 			break
@@ -265,6 +263,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TransitionHistory.UpdatedAt(childComplexity), true
 
+	case "TransitionHistoryActor.id":
+		if e.ComplexityRoot.TransitionHistoryActor.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryActor.ID(childComplexity), true
+	case "TransitionHistoryActor.type":
+		if e.ComplexityRoot.TransitionHistoryActor.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryActor.Type(childComplexity), true
+
 	case "TransitionHistoryConnection.edges":
 		if e.ComplexityRoot.TransitionHistoryConnection.Edges == nil {
 			break
@@ -304,6 +315,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
 			graphql.NewInputUnmarshaler("ScopedTransitionHistoryFilter", ec.unmarshalInputScopedTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryActorFilter", ec.unmarshalInputTransitionHistoryActorFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryActorTypeEnumFilter", ec.unmarshalInputTransitionHistoryActorTypeEnumFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryCategoryEnumFilter", ec.unmarshalInputTransitionHistoryCategoryEnumFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryFilter", ec.unmarshalInputTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryResultEnumFilter", ec.unmarshalInputTransitionHistoryResultEnumFilter),
@@ -561,13 +574,9 @@ type TransitionHistory {
   """
   toState: String!
   """
-  Who made the change. ` + "`" + `null` + "`" + ` when no actor is known.
+  Who made the change. ` + "`" + `null` + "`" + `: a record changed by a worker, or one with no known actor.
   """
-  actorType: TransitionHistoryActorType
-  """
-  UUID of the user that made the change. ` + "`" + `null` + "`" + ` for the worker and when no actor is known.
-  """
-  actorId: UUID
+  actor: TransitionHistoryActor
   """
   Processing stage of the change.
   """
@@ -608,11 +617,24 @@ enum TransitionHistoryCategory {
 }
 
 """
-Added in 27.01.0. Who made a change: ` + "`" + `USER` + "`" + ` or ` + "`" + `WORKER` + "`" + `.
+Added in 27.01.0. Who made a change: ` + "`" + `USER` + "`" + `. A change by a worker has no actor (` + "`" + `TransitionHistory.actor` + "`" + ` is ` + "`" + `null` + "`" + `).
 """
 enum TransitionHistoryActorType {
   USER
-  WORKER
+}
+
+"""
+Added in 27.01.0. The actor of a change.
+"""
+type TransitionHistoryActor {
+  """
+  Kind of the actor.
+  """
+  type: TransitionHistoryActorType!
+  """
+  UUID of the actor.
+  """
+  id: UUID!
 }
 
 """
@@ -640,6 +662,30 @@ input TransitionHistoryCategoryEnumFilter {
 }
 
 """
+Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryActorType` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together. A record with no actor matches ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `.
+"""
+input TransitionHistoryActorTypeEnumFilter {
+  equals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryActorType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryActorType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches ` + "`" + `type` + "`" + ` and ` + "`" + `id` + "`" + ` only through their ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `.
+"""
+input TransitionHistoryActorFilter {
+  type: TransitionHistoryActorTypeEnumFilter = null
+  id: UUIDFilter = null
+}
+
+"""
 Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryResult` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
 """
 input TransitionHistoryResultEnumFilter {
@@ -664,7 +710,7 @@ input TransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
 }
@@ -678,7 +724,7 @@ input AdminTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
@@ -704,7 +750,7 @@ input ScopedTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
@@ -809,10 +855,8 @@ func (ec *executionContext) childFields_TransitionHistory(ctx context.Context, f
 		return ec.fieldContext_TransitionHistory_fromState(ctx, field)
 	case "toState":
 		return ec.fieldContext_TransitionHistory_toState(ctx, field)
-	case "actorType":
-		return ec.fieldContext_TransitionHistory_actorType(ctx, field)
-	case "actorId":
-		return ec.fieldContext_TransitionHistory_actorId(ctx, field)
+	case "actor":
+		return ec.fieldContext_TransitionHistory_actor(ctx, field)
 	case "phase":
 		return ec.fieldContext_TransitionHistory_phase(ctx, field)
 	case "result":
@@ -829,6 +873,16 @@ func (ec *executionContext) childFields_TransitionHistory(ctx context.Context, f
 		return ec.fieldContext_TransitionHistory_updatedAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TransitionHistory", field.Name)
+}
+
+func (ec *executionContext) childFields_TransitionHistoryActor(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_TransitionHistoryActor_type(ctx, field)
+	case "id":
+		return ec.fieldContext_TransitionHistoryActor_id(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryActor", field.Name)
 }
 
 func (ec *executionContext) childFields_TransitionHistoryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

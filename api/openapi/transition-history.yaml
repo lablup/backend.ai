@@ -91,15 +91,10 @@ components:
     TransitionHistory:
       description: A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
       properties:
-        actor_id:
-          description: UUID of the user that made the change. Absent for the worker and when no actor is known.
-          format: uuid
-          nullable: true
-          type: string
-        actor_type:
+        actor:
           allOf:
-          - $ref: '#/components/schemas/TransitionHistoryActorType'
-          description: Who made the change. Absent when no actor is known.
+          - $ref: '#/components/schemas/TransitionHistoryActor'
+          description: 'Who made the change. null: a record changed by a worker, or one with no known actor.'
           nullable: true
         attempts:
           description: Number of repeated failures merged into this record. At least 1.
@@ -157,12 +152,56 @@ components:
       - created_at
       - updated_at
       type: object
+    TransitionHistoryActor:
+      description: The actor of a change.
+      properties:
+        id:
+          description: UUID of the actor.
+          format: uuid
+          type: string
+        type:
+          $ref: '#/components/schemas/TransitionHistoryActorType'
+      required:
+      - type
+      - id
+      type: object
+    TransitionHistoryActorFilter:
+      description: Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches type and id only through their not_equals and not_in.
+      properties:
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        type:
+          $ref: '#/components/schemas/TransitionHistoryActorTypeEnumFilter'
+      type: object
     TransitionHistoryActorType:
-      description: 'Who made a change: user or worker.'
+      description: 'Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null).'
       enum:
       - user
-      - worker
       type: string
+    TransitionHistoryActorTypeEnumFilter:
+      description: 'Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. A record with no actor matches not_equals and not_in.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/TransitionHistoryActorType'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryActorType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+        not_equals:
+          $ref: '#/components/schemas/TransitionHistoryActorType'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/TransitionHistoryActorType'
+          minItems: 1
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=1
+      type: object
     TransitionHistoryCategory:
       description: 'What a record is about: request (a change of the requested state), lifecycle (a change of the state) or health.'
       enum:
@@ -223,8 +262,8 @@ components:
     TransitionHistoryFilter:
       description: Filter on the fields of a transition history record. The conditions that are set apply together.
       properties:
-        actor_id:
-          $ref: '#/components/schemas/UUIDFilter'
+        actor:
+          $ref: '#/components/schemas/TransitionHistoryActorFilter'
         category:
           $ref: '#/components/schemas/TransitionHistoryCategoryEnumFilter'
         created_at:

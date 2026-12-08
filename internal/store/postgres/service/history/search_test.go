@@ -270,8 +270,8 @@ func TestFilters(t *testing.T) {
 		{"target id not in", history.Filter{TargetID: &query.UUIDFilter{NotIn: []uuid.UUID{a.ID}}}, []uuid.UUID{health, failed}},
 		{"to state prefix", history.Filter{ToState: &query.StringFilter{StartsWith: new("pur")}}, []uuid.UUID{failed, request}},
 		{"from state equals", history.Filter{FromState: &query.StringFilter{Equals: new("ready")}}, []uuid.UUID{deleted}},
-		{"actor equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &actor}}, []uuid.UUID{deleted, request}},
-		{"actor not equals includes a record with no actor", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{health, failed}},
+		{"actor id equals", history.Filter{Actor: &history.ActorFilter{ID: &query.UUIDFilter{Equals: &actor}}}, []uuid.UUID{deleted, request}},
+		{"actor id not equals includes a record with no actor", history.Filter{Actor: &history.ActorFilter{ID: &query.UUIDFilter{NotEquals: &actor}}}, []uuid.UUID{health, failed}},
 		{"created after", history.Filter{CreatedAt: &query.TimeFilter{After: new(ago(4*time.Hour + time.Minute))}}, []uuid.UUID{health, failed}},
 		{"conditions apply together", history.Filter{TargetID: &query.UUIDFilter{Equals: &b.ID}, Category: catEq(history.CategoryHealth)}, []uuid.UUID{health}},
 		{"and", history.Filter{And: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}, {Category: catEq(history.CategoryLifecycle)}}}, []uuid.UUID{deleted}},
@@ -293,13 +293,75 @@ func TestFilters(t *testing.T) {
 	t.Run("a filter with no operator is rejected", func(t *testing.T) {
 		for _, f := range []history.Filter{
 			{Category: &query.EnumFilter[history.Category]{}},
-			{ActorID: &query.UUIDFilter{}},
+			{Actor: &history.ActorFilter{}},
+			{Actor: &history.ActorFilter{ID: &query.UUIDFilter{}}},
+			{Actor: &history.ActorFilter{Type: &query.EnumFilter[history.ActorType]{}}},
 			{ToState: &query.StringFilter{}},
 		} {
 			_, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: f})
 			wantCode(t, err, "transition-history_search_bad-request")
 		}
 	})
+}
+
+func TestTheActorOfARecord(t *testing.T) {
+	e := newEnv(t)
+	target := domainTarget()
+	user := uuid.Must(uuid.NewV7())
+	byUser := e.insert(t, row{target: target, to: "deleted", at: ago(3 * time.Hour), actor: &user})
+	byWorker := e.insert(t, row{target: target, to: "purging", at: ago(2 * time.Hour), worker: true})
+	unknown := e.insert(t, row{target: target, to: "purged", at: ago(time.Hour)})
+
+	page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ids(page), []uuid.UUID{unknown, byWorker, byUser}; !slices.Equal(got, want) {
+		t.Fatalf("ids = %v, want %v", got, want)
+	}
+	if a := page.Items[2].Record.Actor; a == nil || a.Type != history.ActorUser || a.ID != user {
+		t.Errorf("actor of the user record = %+v, want the user %s", a, user)
+	}
+	if a := page.Items[1].Record.Actor; a != nil {
+		t.Errorf("actor of the worker record = %+v, want nil", a)
+	}
+	if a := page.Items[0].Record.Actor; a != nil {
+		t.Errorf("actor of the record with no actor type = %+v, want nil", a)
+	}
+
+	typeUser := func(f query.EnumFilter[history.ActorType]) history.Filter {
+		return history.Filter{Actor: &history.ActorFilter{Type: &f}}
+	}
+	user1 := history.ActorUser
+	cases := []struct {
+		name   string
+		filter history.Filter
+		want   []uuid.UUID
+	}{
+		{"type equals user", typeUser(query.EnumFilter[history.ActorType]{Equals: &user1}), []uuid.UUID{byUser}},
+		{"type in user", typeUser(query.EnumFilter[history.ActorType]{In: []history.ActorType{user1}}), []uuid.UUID{byUser}},
+		{"type not equals user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotEquals: &user1}), []uuid.UUID{unknown, byWorker}},
+		{"type not in user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotIn: []history.ActorType{user1}}), []uuid.UUID{unknown, byWorker}},
+		{"type and id together", history.Filter{Actor: &history.ActorFilter{
+			Type: &query.EnumFilter[history.ActorType]{Equals: &user1},
+			ID:   &query.UUIDFilter{Equals: &user},
+		}}, []uuid.UUID{byUser}},
+		{"the type of another actor id", history.Filter{Actor: &history.ActorFilter{
+			Type: &query.EnumFilter[history.ActorType]{Equals: &user1},
+			ID:   &query.UUIDFilter{NotEquals: &user},
+		}}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			page, err := e.store.AdminSearch(e.admin, history.SearchInput{Filter: c.filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ids(page); !slices.Equal(got, c.want) && (len(got) != 0 || len(c.want) != 0) {
+				t.Errorf("ids = %v, want %v", got, c.want)
+			}
+		})
+	}
 }
 
 func TestScopedSearchDecision(t *testing.T) {

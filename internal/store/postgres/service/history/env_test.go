@@ -150,6 +150,7 @@ type row struct {
 	to       string
 	result   string
 	actor    *uuid.UUID
+	worker   bool // actor_type is worker, with no actor id
 	at       time.Time
 	id       uuid.UUID
 }
@@ -178,8 +179,8 @@ func (e *env) insert(t *testing.T, r row) uuid.UUID {
 		r.at = ago(time.Hour)
 	}
 	e.exec(t, `INSERT INTO transition_history (id, created_at, updated_at, target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-		VALUES ($1, $2, $2, $3, $4, $5, $6, $7, CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'user' END, $8, $9)`,
-		r.id, r.at, string(r.target.Type), r.target.ID, r.category, r.from, r.to, r.actor, r.result)
+		VALUES ($1, $2, $2, $3, $4, $5, $6, $7, CASE WHEN $10 THEN 'worker' WHEN $8::uuid IS NULL THEN NULL ELSE 'user' END, $8, $9)`,
+		r.id, r.at, string(r.target.Type), r.target.ID, r.category, r.from, r.to, r.actor, r.result, r.worker)
 	return r.id
 }
 

@@ -30,6 +30,18 @@ const (
 	ResultFailure Result = "failure"
 )
 
+// ActorType is the kind of the actor of a change.
+type ActorType string
+
+// ActorUser is a change made by a user. A change by a worker has no actor.
+const ActorUser ActorType = "user"
+
+// Actor is who made a change.
+type Actor struct {
+	Type ActorType
+	ID   uuid.UUID
+}
+
 // Record is a row of transition_history as the layers exchange it. The target is named by
 // its type and id: it has no foreign key, so the record stays when the target is purged.
 type Record struct {
@@ -40,9 +52,9 @@ type Record struct {
 	// FromState is nil for the creation of the first state.
 	FromState *string
 	ToState   string
-	// ActorType is "user" or "worker"; nil when no actor is known.
-	ActorType *string
-	ActorID   *uuid.UUID
+	// Actor is the user that made the change; nil for a change by a worker and when no
+	// actor is known.
+	Actor     *Actor
 	Phase     *string
 	Result    Result
 	ErrorCode *string

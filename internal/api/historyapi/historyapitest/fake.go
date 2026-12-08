@@ -37,7 +37,7 @@ func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (hi
 func Items(n int) []history.Item {
 	target := uuid.MustParse("0192f4a0-0000-7000-8000-00000000aaaa")
 	actor := uuid.MustParse("0192f4a0-0000-7000-8000-00000000bbbb")
-	from, kind, phase := "ready", "user", "apply"
+	from, phase := "ready", "apply"
 	out := make([]history.Item, n)
 	for i := range out {
 		out[i] = history.Item{
@@ -49,8 +49,7 @@ func Items(n int) []history.Item {
 				Category:   history.CategoryLifecycle,
 				FromState:  &from,
 				ToState:    "deleted",
-				ActorType:  &kind,
-				ActorID:    &actor,
+				Actor:      &history.Actor{Type: history.ActorUser, ID: actor},
 				Phase:      &phase,
 				Result:     history.ResultSuccess,
 				Attempts:   1,

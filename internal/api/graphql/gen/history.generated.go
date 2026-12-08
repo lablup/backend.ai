@@ -162,50 +162,36 @@ func (ec *executionContext) fieldContext_TransitionHistory_toState(_ context.Con
 	return graphql.NewScalarFieldContext("TransitionHistory", field, false, false, "String")
 }
 
-func (ec *executionContext) _TransitionHistory_actorType(ctx context.Context, field graphql.CollectedField, obj *TransitionHistory) (ret graphql.Marshaler) {
+func (ec *executionContext) _TransitionHistory_actor(ctx context.Context, field graphql.CollectedField, obj *TransitionHistory) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TransitionHistory_actorType(ctx, field)
+			return ec.fieldContext_TransitionHistory_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ActorType, nil
+			return obj.Actor, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *TransitionHistoryActorType) graphql.Marshaler {
-			return ec.marshalOTransitionHistoryActorType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *TransitionHistoryActor) graphql.Marshaler {
+			return ec.marshalOTransitionHistoryActor2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx, selections, v)
 		},
 		true,
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_TransitionHistory_actorType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TransitionHistory", field, false, false, "TransitionHistoryActorType")
-}
-
-func (ec *executionContext) _TransitionHistory_actorId(ctx context.Context, field graphql.CollectedField, obj *TransitionHistory) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TransitionHistory_actorId(ctx, field)
+func (ec *executionContext) fieldContext_TransitionHistory_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TransitionHistory",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TransitionHistoryActor(ctx, field)
 		},
-		func(ctx context.Context) (any, error) {
-			return obj.ActorID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
-			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TransitionHistory_actorId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TransitionHistory", field, false, false, "UUID")
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _TransitionHistory_phase(ctx context.Context, field graphql.CollectedField, obj *TransitionHistory) (ret graphql.Marshaler) {
@@ -369,6 +355,52 @@ func (ec *executionContext) fieldContext_TransitionHistory_updatedAt(_ context.C
 	return graphql.NewScalarFieldContext("TransitionHistory", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _TransitionHistoryActor_type(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryActor) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TransitionHistoryActor_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TransitionHistoryActorType) graphql.Marshaler {
+			return ec.marshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TransitionHistoryActor_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TransitionHistoryActor", field, false, false, "TransitionHistoryActorType")
+}
+
+func (ec *executionContext) _TransitionHistoryActor_id(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryActor) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TransitionHistoryActor_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TransitionHistoryActor_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TransitionHistoryActor", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _TransitionHistoryConnection_edges(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -503,7 +535,7 @@ func (ec *executionContext) unmarshalInputAdminTransitionHistoryFilter(ctx conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actorId", "result", "createdAt", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actor", "result", "createdAt", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -545,13 +577,13 @@ func (ec *executionContext) unmarshalInputAdminTransitionHistoryFilter(ctx conte
 				return it, err
 			}
 			it.ToState = data
-		case "actorId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actorId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+		case "actor":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actor"))
+			data, err := ec.unmarshalOTransitionHistoryActorFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.ActorID = data
+			it.Actor = data
 		case "result":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("result"))
 			data, err := ec.unmarshalOTransitionHistoryResultEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryResultEnumFilter(ctx, v)
@@ -615,7 +647,7 @@ func (ec *executionContext) unmarshalInputScopedTransitionHistoryFilter(ctx cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actorId", "result", "createdAt", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actor", "result", "createdAt", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -657,13 +689,13 @@ func (ec *executionContext) unmarshalInputScopedTransitionHistoryFilter(ctx cont
 				return it, err
 			}
 			it.ToState = data
-		case "actorId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actorId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+		case "actor":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actor"))
+			data, err := ec.unmarshalOTransitionHistoryActorFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.ActorID = data
+			it.Actor = data
 		case "result":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("result"))
 			data, err := ec.unmarshalOTransitionHistoryResultEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryResultEnumFilter(ctx, v)
@@ -713,6 +745,118 @@ func (ec *executionContext) unmarshalInputScopedTransitionHistoryFilter(ctx cont
 func UnmarshalScopedTransitionHistoryFilter(ctx context.Context, raw any) (ScopedTransitionHistoryFilter, error) {
 	var out ScopedTransitionHistoryFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ScopedTransitionHistoryFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputTransitionHistoryActorFilter(ctx context.Context, obj any) (TransitionHistoryActorFilter, error) {
+	var it TransitionHistoryActorFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"type", "id"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "type":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("type"))
+			data, err := ec.unmarshalOTransitionHistoryActorTypeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Type = data
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalTransitionHistoryActorFilter unmarshals raw into the TransitionHistoryActorFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalTransitionHistoryActorFilter(ctx context.Context, raw any) (TransitionHistoryActorFilter, error) {
+	var out TransitionHistoryActorFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "TransitionHistoryActorFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputTransitionHistoryActorTypeEnumFilter(ctx context.Context, obj any) (TransitionHistoryActorTypeEnumFilter, error) {
+	var it TransitionHistoryActorTypeEnumFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"equals", "in", "notEquals", "notIn"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "equals":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("equals"))
+			data, err := ec.unmarshalOTransitionHistoryActorType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Equals = data
+		case "in":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("in"))
+			data, err := ec.unmarshalOTransitionHistoryActorType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.In = data
+		case "notEquals":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notEquals"))
+			data, err := ec.unmarshalOTransitionHistoryActorType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NotEquals = data
+		case "notIn":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notIn"))
+			data, err := ec.unmarshalOTransitionHistoryActorType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NotIn = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalTransitionHistoryActorTypeEnumFilter unmarshals raw into the TransitionHistoryActorTypeEnumFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalTransitionHistoryActorTypeEnumFilter(ctx context.Context, raw any) (TransitionHistoryActorTypeEnumFilter, error) {
+	var out TransitionHistoryActorTypeEnumFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "TransitionHistoryActorTypeEnumFilter", raw, &out)
 	return out, err
 }
 
@@ -790,7 +934,7 @@ func (ec *executionContext) unmarshalInputTransitionHistoryFilter(ctx context.Co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actorId", "result", "createdAt"}
+	fieldsInOrder := [...]string{"targetType", "targetId", "category", "fromState", "toState", "actor", "result", "createdAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -832,13 +976,13 @@ func (ec *executionContext) unmarshalInputTransitionHistoryFilter(ctx context.Co
 				return it, err
 			}
 			it.ToState = data
-		case "actorId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actorId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+		case "actor":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("actor"))
+			data, err := ec.unmarshalOTransitionHistoryActorFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.ActorID = data
+			it.Actor = data
 		case "result":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("result"))
 			data, err := ec.unmarshalOTransitionHistoryResultEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryResultEnumFilter(ctx, v)
@@ -1031,13 +1175,8 @@ func (ec *executionContext) _TransitionHistory(ctx context.Context, sel ast.Sele
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "actorType":
-			out.Values[i] = ec._TransitionHistory_actorType(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "actorId":
-			out.Values[i] = ec._TransitionHistory_actorId(ctx, field, obj)
+		case "actor":
+			out.Values[i] = ec._TransitionHistory_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -1073,6 +1212,44 @@ func (ec *executionContext) _TransitionHistory(ctx context.Context, sel ast.Sele
 			}
 		case "updatedAt":
 			out.Values[i] = ec._TransitionHistory_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var transitionHistoryActorImplementors = []string{"TransitionHistoryActor"}
+
+func (ec *executionContext) _TransitionHistoryActor(ctx context.Context, sel ast.SelectionSet, obj *TransitionHistoryActor) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, transitionHistoryActorImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TransitionHistoryActor")
+		case "type":
+			out.Values[i] = ec._TransitionHistoryActor_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "id":
+			out.Values[i] = ec._TransitionHistoryActor_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -1191,6 +1368,16 @@ func (ec *executionContext) marshalNTransitionHistory2ᚖgithubᚗcomᚋlablup�
 	return ec._TransitionHistory(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx context.Context, v any) (TransitionHistoryActorType, error) {
+	var res TransitionHistoryActorType
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx context.Context, sel ast.SelectionSet, v TransitionHistoryActorType) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNTransitionHistoryCategory2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryCategory(ctx context.Context, v any) (TransitionHistoryCategory, error) {
 	var res TransitionHistoryCategory
 	err := res.UnmarshalGQL(v)
@@ -1298,6 +1485,57 @@ func (ec *executionContext) unmarshalOScopedTransitionHistoryFilter2ᚖgithubᚗ
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalOTransitionHistoryActor2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActor(ctx context.Context, sel ast.SelectionSet, v *TransitionHistoryActor) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._TransitionHistoryActor(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOTransitionHistoryActorFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorFilter(ctx context.Context, v any) (*TransitionHistoryActorFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputTransitionHistoryActorFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOTransitionHistoryActorType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeᚄ(ctx context.Context, v any) ([]TransitionHistoryActorType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]TransitionHistoryActorType, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOTransitionHistoryActorType2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeᚄ(ctx context.Context, sel ast.SelectionSet, v []TransitionHistoryActorType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTransitionHistoryActorType2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalOTransitionHistoryActorType2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorType(ctx context.Context, v any) (*TransitionHistoryActorType, error) {
 	if v == nil {
 		return nil, nil
@@ -1312,6 +1550,14 @@ func (ec *executionContext) marshalOTransitionHistoryActorType2ᚖgithubᚗcom�
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) unmarshalOTransitionHistoryActorTypeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryActorTypeEnumFilter(ctx context.Context, v any) (*TransitionHistoryActorTypeEnumFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputTransitionHistoryActorTypeEnumFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOTransitionHistoryCategory2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryCategoryᚄ(ctx context.Context, v any) ([]TransitionHistoryCategory, error) {

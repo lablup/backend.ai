@@ -41,7 +41,7 @@ input AdminTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
@@ -397,7 +397,7 @@ input ScopedTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
   """
@@ -505,13 +505,9 @@ type TransitionHistory {
   """
   toState: String!
   """
-  Who made the change. `null` when no actor is known.
+  Who made the change. `null`: a record changed by a worker, or one with no known actor.
   """
-  actorType: TransitionHistoryActorType
-  """
-  UUID of the user that made the change. `null` for the worker and when no actor is known.
-  """
-  actorId: UUID
+  actor: TransitionHistoryActor
   """
   Processing stage of the change.
   """
@@ -543,11 +539,48 @@ type TransitionHistory {
 }
 
 """
-Added in 27.01.0. Who made a change: `USER` or `WORKER`.
+Added in 27.01.0. The actor of a change.
+"""
+type TransitionHistoryActor {
+  """
+  Kind of the actor.
+  """
+  type: TransitionHistoryActorType!
+  """
+  UUID of the actor.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches `type` and `id` only through their `notEquals` and `notIn`.
+"""
+input TransitionHistoryActorFilter {
+  type: TransitionHistoryActorTypeEnumFilter = null
+  id: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. Who made a change: `USER`. A change by a worker has no actor (`TransitionHistory.actor` is `null`).
 """
 enum TransitionHistoryActorType {
   USER
-  WORKER
+}
+
+"""
+Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. A record with no actor matches `notEquals` and `notIn`.
+"""
+input TransitionHistoryActorTypeEnumFilter {
+  equals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryActorType!] = null
+  notEquals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryActorType!] = null
 }
 
 """
@@ -612,7 +645,7 @@ input TransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
-  actorId: UUIDFilter = null
+  actor: TransitionHistoryActorFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
 }

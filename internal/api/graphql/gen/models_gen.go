@@ -26,7 +26,7 @@ type AdminTransitionHistoryFilter struct {
 	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
 	FromState  *StringFilter                        `json:"fromState,omitempty"`
 	ToState    *StringFilter                        `json:"toState,omitempty"`
-	ActorID    *UUIDFilter                          `json:"actorId,omitempty"`
+	Actor      *TransitionHistoryActorFilter        `json:"actor,omitempty"`
 	Result     *TransitionHistoryResultEnumFilter   `json:"result,omitempty"`
 	CreatedAt  *DateTimeFilter                      `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
@@ -75,7 +75,7 @@ type ScopedTransitionHistoryFilter struct {
 	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
 	FromState  *StringFilter                        `json:"fromState,omitempty"`
 	ToState    *StringFilter                        `json:"toState,omitempty"`
-	ActorID    *UUIDFilter                          `json:"actorId,omitempty"`
+	Actor      *TransitionHistoryActorFilter        `json:"actor,omitempty"`
 	Result     *TransitionHistoryResultEnumFilter   `json:"result,omitempty"`
 	CreatedAt  *DateTimeFilter                      `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
@@ -136,10 +136,8 @@ type TransitionHistory struct {
 	FromState *string `json:"fromState,omitempty"`
 	// State after the change.
 	ToState string `json:"toState"`
-	// Who made the change. `null` when no actor is known.
-	ActorType *TransitionHistoryActorType `json:"actorType,omitempty"`
-	// UUID of the user that made the change. `null` for the worker and when no actor is known.
-	ActorID *uuid.UUID `json:"actorId,omitempty"`
+	// Who made the change. `null`: a record changed by a worker, or one with no known actor.
+	Actor *TransitionHistoryActor `json:"actor,omitempty"`
 	// Processing stage of the change.
 	Phase *string `json:"phase,omitempty"`
 	// Whether the change succeeded or failed.
@@ -154,6 +152,30 @@ type TransitionHistory struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the record was last updated: the last merged repeated failure.
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. The actor of a change.
+type TransitionHistoryActor struct {
+	// Kind of the actor.
+	Type TransitionHistoryActorType `json:"type"`
+	// UUID of the actor.
+	ID uuid.UUID `json:"id"`
+}
+
+// Added in 27.01.0. Filter on the actor of a record. The conditions that are set apply together. A record with no actor matches `type` and `id` only through their `notEquals` and `notIn`.
+type TransitionHistoryActorFilter struct {
+	Type *TransitionHistoryActorTypeEnumFilter `json:"type,omitempty"`
+	ID   *UUIDFilter                           `json:"id,omitempty"`
+}
+
+// Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. A record with no actor matches `notEquals` and `notIn`.
+type TransitionHistoryActorTypeEnumFilter struct {
+	Equals *TransitionHistoryActorType `json:"equals,omitempty"`
+	// At least one value.
+	In        []TransitionHistoryActorType `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *TransitionHistoryActorType  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []TransitionHistoryActorType `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. Filter for `TransitionHistoryCategory`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -189,7 +211,7 @@ type TransitionHistoryFilter struct {
 	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
 	FromState  *StringFilter                        `json:"fromState,omitempty"`
 	ToState    *StringFilter                        `json:"toState,omitempty"`
-	ActorID    *UUIDFilter                          `json:"actorId,omitempty"`
+	Actor      *TransitionHistoryActorFilter        `json:"actor,omitempty"`
 	Result     *TransitionHistoryResultEnumFilter   `json:"result,omitempty"`
 	CreatedAt  *DateTimeFilter                      `json:"createdAt,omitempty"`
 }
@@ -277,22 +299,20 @@ func (e OrderDirection) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Who made a change: `USER` or `WORKER`.
+// Added in 27.01.0. Who made a change: `USER`. A change by a worker has no actor (`TransitionHistory.actor` is `null`).
 type TransitionHistoryActorType string
 
 const (
-	TransitionHistoryActorTypeUser   TransitionHistoryActorType = "USER"
-	TransitionHistoryActorTypeWorker TransitionHistoryActorType = "WORKER"
+	TransitionHistoryActorTypeUser TransitionHistoryActorType = "USER"
 )
 
 var AllTransitionHistoryActorType = []TransitionHistoryActorType{
 	TransitionHistoryActorTypeUser,
-	TransitionHistoryActorTypeWorker,
 }
 
 func (e TransitionHistoryActorType) IsValid() bool {
 	switch e {
-	case TransitionHistoryActorTypeUser, TransitionHistoryActorTypeWorker:
+	case TransitionHistoryActorTypeUser:
 		return true
 	}
 	return false

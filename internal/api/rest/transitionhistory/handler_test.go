@@ -3,6 +3,7 @@ package transitionhistoryrest_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,7 +50,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 		"result":{"equals":"failure"},
 		"target_type":{"equals":"domain"},
 		"target_id":{"in":["0192f4a0-0000-7000-8000-00000000aaaa"]},
-		"actor_id":{"not_equals":"0192f4a0-0000-7000-8000-00000000bbbb"},
+		"actor":{"type":{"in":["user"]},"id":{"not_equals":"0192f4a0-0000-7000-8000-00000000bbbb"}},
 		"to_state":{"starts_with":"del"},
 		"created_at":{"after":"2026-12-01T00:00:00Z"},
 		"OR":[{"from_state":{"equals":"ready"}}],
@@ -77,8 +78,8 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	if f.TargetType == nil || *f.TargetType.Equals != "domain" || f.ToState == nil || *f.ToState.StartsWith != "del" {
 		t.Errorf("string filters = %+v %+v", f.TargetType, f.ToState)
 	}
-	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.ActorID == nil || f.ActorID.NotEquals == nil {
-		t.Errorf("uuid filters = %+v %+v", f.TargetID, f.ActorID)
+	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.Actor == nil || f.Actor.ID.NotEquals == nil || len(f.Actor.Type.In) != 1 || f.Actor.Type.In[0] != history.ActorUser {
+		t.Errorf("uuid filters = %+v %+v", f.TargetID, f.Actor)
 	}
 	if f.CreatedAt == nil || f.CreatedAt.After == nil || f.CreatedAt.After.Year() != 2026 {
 		t.Errorf("created_at = %+v", f.CreatedAt)
@@ -96,7 +97,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	node := first["node"].(map[string]any)
 	if first["cursor"] != "c1" || node["id"] != "0192f4a0-0000-7000-8000-000000000001" || node["target_type"] != "domain" ||
 		node["category"] != "lifecycle" || node["from_state"] != "ready" || node["to_state"] != "deleted" ||
-		node["actor_type"] != "user" || node["result"] != "success" || node["attempts"] != float64(1) {
+		fmt.Sprint(node["actor"]) != "map[id:0192f4a0-0000-7000-8000-00000000bbbb type:user]" || node["result"] != "success" || node["attempts"] != float64(1) {
 		t.Errorf("first edge = %v", first)
 	}
 	if node["error_code"] != nil || node["message"] != nil {
@@ -105,6 +106,27 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	info := got["page_info"].(map[string]any)
 	if info["has_next_page"] != true || info["has_previous_page"] != false || info["start_cursor"] != "c1" || info["end_cursor"] != "c2" {
 		t.Errorf("page_info = %v", info)
+	}
+}
+
+func TestARecordWithNoActorHasNullActor(t *testing.T) {
+	items := historyapitest.Items(1)
+	items[0].Record.Actor = nil
+	rec := serve(&historyapitest.Fake{Page: history.CursorPage{Items: items}}, adminPath, `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	node := decode(t, rec)["edges"].([]any)[0].(map[string]any)["node"].(map[string]any)
+	if v, ok := node["actor"]; !ok || v != nil {
+		t.Errorf("actor = %v (present %v), want null", v, ok)
+	}
+}
+
+func TestAnEmptyActorFilterIsBadRequest(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	rec := serve(ops, adminPath, `{"filter":{"actor":{"type":{"in":[]}}}}`)
+	if rec.Code != http.StatusBadRequest || decode(t, rec)["error_code"] != "request_validate_bad-request" || ops.Admin != nil {
+		t.Errorf("status = %d, body %s", rec.Code, rec.Body)
 	}
 }
 

@@ -21,7 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/history"
 )
 
-const nodeFields = `node { id targetType targetId category fromState toState actorType actorId phase result errorCode message attempts createdAt updatedAt } cursor`
+const nodeFields = `node { id targetType targetId category fromState toState actor { type id } phase result errorCode message attempts createdAt updatedAt } cursor`
 
 type response struct {
 	Data   map[string]json.RawMessage `json:"data"`
@@ -57,14 +57,17 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 		map[string]any{
 			"first": 2, "after": "c0",
 			"filter": map[string]any{
-				"category":   map[string]any{"in": []string{"REQUEST", "LIFECYCLE"}, "notEquals": "HEALTH"},
-				"result":     map[string]any{"equals": "FAILURE"},
-				"targetId":   map[string]any{"equals": "0192f4a0-0000-7000-8000-00000000aaaa"},
-				"toState":    map[string]any{"startsWith": "del"},
-				"createdAt":  map[string]any{"after": "2026-12-01T00:00:00Z"},
-				"OR":         []any{map[string]any{"fromState": map[string]any{"equals": "ready"}}},
-				"NOT":        []any{map[string]any{"AND": []any{map[string]any{"result": map[string]any{"equals": "SUCCESS"}}}}},
-				"actorId":    map[string]any{"notIn": []string{"0192f4a0-0000-7000-8000-00000000bbbb"}},
+				"category":  map[string]any{"in": []string{"REQUEST", "LIFECYCLE"}, "notEquals": "HEALTH"},
+				"result":    map[string]any{"equals": "FAILURE"},
+				"targetId":  map[string]any{"equals": "0192f4a0-0000-7000-8000-00000000aaaa"},
+				"toState":   map[string]any{"startsWith": "del"},
+				"createdAt": map[string]any{"after": "2026-12-01T00:00:00Z"},
+				"OR":        []any{map[string]any{"fromState": map[string]any{"equals": "ready"}}},
+				"NOT":       []any{map[string]any{"AND": []any{map[string]any{"result": map[string]any{"equals": "SUCCESS"}}}}},
+				"actor": map[string]any{
+					"type": map[string]any{"in": []string{"USER"}},
+					"id":   map[string]any{"notIn": []string{"0192f4a0-0000-7000-8000-00000000bbbb"}},
+				},
 				"targetType": map[string]any{"equals": "domain"},
 			},
 		})
@@ -83,7 +86,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	if f.Result == nil || *f.Result.Equals != history.ResultFailure || f.TargetType == nil || *f.TargetType.Equals != "domain" {
 		t.Errorf("result, target type = %+v %+v", f.Result, f.TargetType)
 	}
-	if f.TargetID == nil || f.TargetID.Equals == nil || f.ActorID == nil || len(f.ActorID.NotIn) != 1 || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
+	if f.TargetID == nil || f.TargetID.Equals == nil || f.Actor == nil || len(f.Actor.ID.NotIn) != 1 || len(f.Actor.Type.In) != 1 || f.Actor.Type.In[0] != history.ActorUser || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
 		t.Errorf("filters = %+v", f)
 	}
 	if len(f.Or) != 1 || len(f.Not) != 1 || *f.Not[0].And[0].Result.Equals != history.ResultSuccess {
@@ -105,12 +108,37 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	}
 	n := conn.Edges[0].Node
 	if n["id"] != "0192f4a0-0000-7000-8000-000000000001" || n["category"] != "LIFECYCLE" || n["result"] != "SUCCESS" ||
-		n["actorType"] != "USER" || n["fromState"] != "ready" || n["toState"] != "deleted" || n["errorCode"] != nil || n["attempts"] != float64(1) {
+		!reflect.DeepEqual(n["actor"], map[string]any{"type": "USER", "id": "0192f4a0-0000-7000-8000-00000000bbbb"}) || n["fromState"] != "ready" || n["toState"] != "deleted" || n["errorCode"] != nil || n["attempts"] != float64(1) {
 		t.Errorf("node = %v", n)
 	}
 	p := conn.PageInfo
 	if p["hasNextPage"] != true || p["hasPreviousPage"] != false || p["startCursor"] != "c1" || p["endCursor"] != "c2" {
 		t.Errorf("pageInfo = %v", p)
+	}
+}
+
+func TestARecordWithNoActorHasNullActor(t *testing.T) {
+	items := historyapitest.Items(1)
+	items[0].Record.Actor = nil
+	ops := &historyapitest.Fake{Page: history.CursorPage{Items: items}}
+	res := post(t, ops, `{ adminTransitionHistoryConnection { edges { node { actor { id } } } } }`, nil)
+	if len(res.Errors) > 0 {
+		t.Fatalf("errors = %+v", res.Errors)
+	}
+	if got, want := string(res.Data["adminTransitionHistoryConnection"]), `{"edges":[{"node":{"actor":null}}]}`; got != want {
+		t.Errorf("data = %s, want %s", got, want)
+	}
+}
+
+func TestAnEmptyActorFilterIsRejected(t *testing.T) {
+	ops := &historyapitest.Fake{}
+	res := post(t, ops, `query($f: AdminTransitionHistoryFilter) { adminTransitionHistoryConnection(filter: $f) { edges { cursor } } }`,
+		map[string]any{"f": map[string]any{"actor": map[string]any{"type": map[string]any{"in": []string{}}}}})
+	if len(res.Errors) == 0 || res.Errors[0].Extensions["code"] != "request_validate_bad-request" {
+		t.Errorf("errors = %+v", res.Errors)
+	}
+	if ops.Admin != nil {
+		t.Error("the operation ran for a bad request")
 	}
 }
 
