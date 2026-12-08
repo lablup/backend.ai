@@ -43,14 +43,19 @@ func restMounts(st stores) []restMount {
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
 // moved adds its store to the Resolver here.
 func executableSchema(st stores) (graphql.ExecutableSchema, error) {
-	if err := st.check(); err != nil {
-		return nil, err
-	}
-	root, err := resolver.New(st.domain, st.history)
+	root, err := rootResolver(st)
 	if err != nil {
 		return nil, err
 	}
 	return gen.NewExecutableSchema(gen.Config{Resolvers: root}), nil
+}
+
+// rootResolver returns the root resolver of the GraphQL schema.
+func rootResolver(st stores) (*resolver.Resolver, error) {
+	if err := st.check(); err != nil {
+		return nil, err
+	}
+	return resolver.New(st.domain, st.history)
 }
 
 // newHandler builds the handler of the server from the stores that are ready: the /api
@@ -59,13 +64,14 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	if err := st.check(); err != nil {
 		return nil, fmt.Errorf("build the routes: %w", err)
 	}
-	schema, err := executableSchema(st)
+	root, err := rootResolver(st)
 	if err != nil {
 		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
 	}
 	api := apiHandler(apiParts{
 		mounts:    restMounts(st),
-		schema:    schema,
+		schema:    gen.NewExecutableSchema(gen.Config{Resolvers: root}),
+		resolver:  root,
 		auth:      auth,
 		validator: validate.New(),
 		positions: positions,
@@ -89,6 +95,9 @@ type apiParts struct {
 	schema    graphql.ExecutableSchema
 	auth      middleware.Authenticator
 	validator *validate.Validator
+	// resolver is the root resolver of schema, whose node loaders every GraphQL request gets;
+	// nil gives the request none.
+	resolver *resolver.Resolver
 	// positions reads the write positions of the principal; nil puts none in the context,
 	// so every read runs on the primary.
 	positions middleware.PositionReader
@@ -106,7 +115,7 @@ func apiHandler(p apiParts) http.Handler {
 	for _, mount := range p.mounts {
 		mount(mux, apiPrefix, p.validator)
 	}
-	mux.Handle("POST "+graphQLPath, resolver.NewHandler(p.schema, p.validator))
+	mux.Handle("POST "+graphQLPath, resolver.NewHandler(p.schema, p.validator, p.resolver))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, errcode.NewSystem("route", "dispatch", errcode.NotFound).WithMsg("no such route"))
 	})

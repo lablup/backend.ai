@@ -217,61 +217,48 @@ func domainStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 	}, nil
 }
 
-// domainNodes returns the domains named by the ids of type Domain, in one read, in the order
-// of ids. A domain that is missing or unreadable, and an id that is not of a row, is nil.
-func (r *Resolver) domainNodes(ctx context.Context, ids []compat.NodeID) ([]gen.Node, error) {
-	out := make([]gen.Node, len(ids))
+// domainNodes is the batch function of the Domain loader: it reads the domains of keys in one
+// bulk get and answers one node per key, in the order of keys. A domain that is missing or
+// unreadable, and a key that is not of a row, is a nil node and no error.
+func (r *Resolver) domainNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
 	var want []entity.DomainID
-	seen := map[uuid.UUID]struct{}{}
-	for _, id := range ids {
-		if len(id.UUIDs) != 1 {
-			continue
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, domainID(k.First))
 		}
-		if _, ok := seen[id.UUIDs[0]]; ok {
-			continue
-		}
-		seen[id.UUIDs[0]] = struct{}{}
-		want = append(want, domainID(id.UUIDs[0]))
 	}
 	if len(want) == 0 {
 		return out, nil
 	}
 	res, err := r.Domains.BulkGet(ctx, want)
 	if err != nil {
-		return nil, err
+		return nil, []error{err}
 	}
 	found := make(map[uuid.UUID]*gen.Domain, len(res.Successes))
 	for _, d := range res.Successes {
 		found[d.ID.UUID()] = domainNode(d)
 	}
-	for i, id := range ids {
-		if len(id.UUIDs) != 1 {
-			continue
-		}
-		if d, ok := found[id.UUIDs[0]]; ok {
+	for i, k := range keys {
+		if d, ok := found[k.First]; ok && k.isRow() {
 			out[i] = d
 		}
 	}
 	return out, nil
 }
 
-// domainRegistryNodes returns the relations named by the ids of type DomainContainerRegistry,
-// in one read, in the order of ids. A pair that is not related, one with an end the caller
-// cannot read, and an id that is not of a pair, is nil.
-func (r *Resolver) domainRegistryNodes(ctx context.Context, ids []compat.NodeID) ([]gen.Node, error) {
-	out := make([]gen.Node, len(ids))
+// domainRegistryNodes is the batch function of the DomainContainerRegistry loader: one bulk
+// read of the pairs of keys, one node per key. A pair that is not related, one with an end the
+// caller cannot read, and a key that is not of a pair, is a nil node and no error.
+func (r *Resolver) domainRegistryNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	pair := func(k nodeKey) domain.RegistryRelation {
+		return domain.RegistryRelation{DomainID: domainID(k.First), RegistryID: entity.NewID[entity.ContainerRegistryKind](k.Second)}
+	}
 	var want []domain.RegistryRelation
-	seen := map[domain.RegistryRelation]struct{}{}
-	pairs := make([]domain.RegistryRelation, len(ids))
-	for i, id := range ids {
-		if len(id.UUIDs) != 2 {
-			continue
-		}
-		pair := domain.RegistryRelation{DomainID: domainID(id.UUIDs[0]), RegistryID: entity.NewID[entity.ContainerRegistryKind](id.UUIDs[1])}
-		pairs[i] = pair
-		if _, ok := seen[pair]; !ok {
-			seen[pair] = struct{}{}
-			want = append(want, pair)
+	for _, k := range keys {
+		if !k.isRow() {
+			want = append(want, pair(k))
 		}
 	}
 	if len(want) == 0 {
@@ -279,17 +266,17 @@ func (r *Resolver) domainRegistryNodes(ctx context.Context, ids []compat.NodeID)
 	}
 	res, err := r.Domains.BulkGetRegistries(ctx, want)
 	if err != nil {
-		return nil, err
+		return nil, []error{err}
 	}
 	found := make(map[domain.RegistryRelation]*gen.DomainContainerRegistry, len(res.Successes))
 	for _, rel := range res.Successes {
 		found[rel] = registryNode(rel)
 	}
-	for i, id := range ids {
-		if len(id.UUIDs) != 2 {
+	for i, k := range keys {
+		if k.isRow() {
 			continue
 		}
-		if n, ok := found[pairs[i]]; ok {
+		if n, ok := found[pair(k)]; ok {
 			out[i] = n
 		}
 	}
