@@ -35,5 +35,5 @@ depends-on: [operations.ko.md, bulk.ko.md]
 |---|---|
 | group type | `EnumGroup`, `DateTimeGroup`, `UUIDGroup`, `StringGroup`, `ToManyGroup` |
 | 값 type | `AggregateDateTime`, `AggregateDecimal`, `AggregateBoolean` |
-| 선택하지 않은 key | REST 응답에서 제외, GQL 은 그 필드만 오류 |
+| 선택하지 않은 key | `groupBy` 에 없는 key 필드는 GQL 에서 null, REST 응답에서 제외 |
 | 값이 NULL 인 key | 모든 계층에서 null |
