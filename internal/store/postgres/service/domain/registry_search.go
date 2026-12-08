@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
+	sqlgen "github.com/lablup/backend.ai/internal/store/postgres/service/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
@@ -21,7 +22,7 @@ import (
 type RegistryLists = query.Partial[entity.DomainID, domain.RegistryList]
 
 // AdminSearchRegistries searches the relations of domains and container registries of the
-// whole table (superadmin). It reads from the standby when the standby replayed the write
+// whole table (a superadmin or a monitor, the gate of AdminSearch). It reads from the standby when the standby replayed the write
 // positions of the request (BEP-1094) and records no audit entry. The order is the domain id,
 // then the registry id.
 func (s *Store) AdminSearchRegistries(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
@@ -53,7 +54,8 @@ func (s *Store) ListRegistries(ctx context.Context, in domain.RegistryListInput)
 			for i, p := range parents {
 				ids[i] = p.UUID()
 			}
-			related, err := s.q.ListRelatedRegistries(ctx, tx, ids)
+			only, except := registryNarrowing(in.Filter.RegistryID)
+			related, err := s.q.ListRelatedRegistries(ctx, tx, sqlgen.ListRelatedRegistriesParams{DomainIds: ids, Included: only, Excluded: except})
 			if err != nil {
 				return nil, postgres.TranslateError(err, domain.Type(), errcode.Search)
 			}
@@ -106,6 +108,26 @@ func (s *Store) listCond(f domain.RegistryFilter, readable operate.Readable) (se
 		ids = append(ids, id)
 	}
 	return search.And(where, search.In(schema.DomainContainerRegistryRelationsContainerRegistryID, ids)), nil
+}
+
+// registryNarrowing returns the registry ids a registry id filter of the list names, so the
+// ends the gate checks are only the candidates the filter can keep: the ids it asks for (empty
+// for all) and the ids it excludes, never nil (a nil array is NULL in SQL). The filter still applies in the page statement.
+func registryNarrowing(f *query.UUIDFilter) (only, except []uuid.UUID) {
+	only, except = []uuid.UUID{}, []uuid.UUID{}
+	if f == nil {
+		return only, except
+	}
+	switch {
+	case f.Equals != nil:
+		only = []uuid.UUID{*f.Equals}
+	case len(f.In) > 0:
+		only = f.In
+	}
+	if f.NotEquals != nil {
+		except = append(except, *f.NotEquals)
+	}
+	return only, append(except, f.NotIn...)
 }
 
 func registryColumns() []schema.AnyCol {

@@ -693,8 +693,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller is not a superadmin.
-      summary: Search the relations between domains and container registries (superadmin only). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
+          description: The caller is not a superadmin or a monitor.
+      summary: Search the relations between domains and container registries (a superadmin or a monitor, as the search of domains). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
       tags: *id001
   /v2/domains:
     post:

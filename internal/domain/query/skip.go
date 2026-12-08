@@ -9,7 +9,8 @@ type Skip struct {
 	// Items skips the rows. A cursor search still reads the cursors and the row past the
 	// page unless Cursors is skipped too.
 	Items bool
-	// Cursors skips what a cursor search answers besides the rows: the cursors and
-	// whether a row follows the page.
+	// Cursors is the part of the answer the caller does not read besides the rows: the
+	// cursors and whether a row follows the page. Skipped alone it saves no read; with Items
+	// it runs no statement.
 	Cursors bool
 }

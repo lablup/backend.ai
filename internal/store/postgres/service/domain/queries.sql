@@ -67,4 +67,6 @@ WHERE id = ANY(@ids::uuid[]);
 -- name: ListRelatedRegistries :many
 SELECT DISTINCT container_registry_id
 FROM domain_container_registry_relations
-WHERE domain_id = ANY(@domain_ids::uuid[]);
+WHERE domain_id = ANY(@domain_ids::uuid[])
+  AND (cardinality(@included::uuid[]) = 0 OR container_registry_id = ANY(@included::uuid[]))
+  AND NOT (container_registry_id = ANY(@excluded::uuid[]));

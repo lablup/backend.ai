@@ -449,7 +449,7 @@ extend type Query {
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
   """
-  Added in 27.01.0. Search the relations between domains and container registries (superadmin only). With no `limit` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
+  Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as `adminDomains`). With no `limit` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
   """
   adminDomainContainerRegistries(filter: AdminDomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
 }
