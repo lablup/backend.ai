@@ -120,8 +120,8 @@ type DateTimeFilter struct {
 type DateTimeGroup struct {
 	// Bucket size.
 	Interval AggregateInterval `json:"interval"`
-	// IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
-	Timezone string `json:"timezone"`
+	// IANA time zone name, such as `UTC` or `Asia/Seoul`, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+	Timezone string `json:"timezone" validate:"min=1,max=64"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.

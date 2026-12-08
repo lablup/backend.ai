@@ -29,7 +29,11 @@ func (h *Handler) AdminAggregateDomains(ctx context.Context, req gen.AdminAggreg
 		}
 		in.GroupBy = groups
 		if b.OrderBy != nil {
-			in.Order = aggregateOrders(*b.OrderBy)
+			orders, err := aggregateOrders(*b.OrderBy)
+			if err != nil {
+				return nil, err
+			}
+			in.Order = orders
 		}
 	}
 	res, err := h.ops.AdminAggregate(ctx, in)
@@ -84,7 +88,7 @@ func aggregateInterval(i gen.AggregateInterval) query.Interval {
 	return query.Day
 }
 
-func aggregateOrders(keys []gen.DomainAggregateOrderBy) []query.Order[domain.AggregatePart] {
+func aggregateOrders(keys []gen.DomainAggregateOrderBy) ([]query.Order[domain.AggregatePart], error) {
 	out := make([]query.Order[domain.AggregatePart], 0, len(keys))
 	for _, k := range keys {
 		for _, e := range []struct {
@@ -98,15 +102,15 @@ func aggregateOrders(keys []gen.DomainAggregateOrderBy) []query.Order[domain.Agg
 			{domain.PartIsDefaultTrueCount, k.IsDefaultTrueCount}, {domain.PartIsDefaultFalseCount, k.IsDefaultFalseCount},
 		} {
 			if e.dir != nil {
-				direction := query.Asc
-				if *e.dir == gen.Desc {
-					direction = query.Desc
+				d, err := direction(*e.dir)
+				if err != nil {
+					return nil, err
 				}
-				out = append(out, query.Order[domain.AggregatePart]{Field: e.part, Direction: direction})
+				out = append(out, query.Order[domain.AggregatePart]{Field: e.part, Direction: d})
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 func aggregateResult(groups []query.Group[domain.GroupField], res query.AggregateResult) gen.DomainAggregate {

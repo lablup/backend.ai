@@ -539,9 +539,9 @@ input DateTimeGroup {
   """
   interval: AggregateInterval!
   """
-  IANA time zone name, such as ` + "`" + `UTC` + "`" + ` or ` + "`" + `Asia/Seoul` + "`" + `. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+  IANA time zone name, such as ` + "`" + `UTC` + "`" + ` or ` + "`" + `Asia/Seoul` + "`" + `, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
   """
-  timezone: String!
+  timezone: String! @goTag(key: "validate", value: "min=1,max=64")
 }
 
 """

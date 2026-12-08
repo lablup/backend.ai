@@ -2,6 +2,7 @@ package domainsrest_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -102,6 +103,9 @@ func TestAggregateErrors(t *testing.T) {
 		{"include_empty is not supported", `{"group_by":{"state":{"include_empty":true}}}`, "domain_search_bad-request"},
 		{"three group fields", `{"group_by":{"state":{},"desired_state":{},"created_at":{"interval":"day","timezone":"UTC"}}}`, "domain_search_bad-request"},
 		{"an order by a key that is not grouped", `{"group_by":{"state":{}},"order_by":[{"created_at":"asc"}]}`, "domain_search_bad-request"},
+		{"an unknown order direction", `{"group_by":{"state":{}},"order_by":[{"state":"sideways"}]}`, "domain_search_bad-request"},
+		{"an empty time zone", `{"group_by":{"created_at":{"interval":"day","timezone":""}}}`, "request_validate_bad-request"},
+		{"a time zone over 64 characters", `{"group_by":{"created_at":{"interval":"day","timezone":"` + strings.Repeat("a", 65) + `"}}}`, "request_validate_bad-request"},
 		{"an empty order_by", `{"order_by":[]}`, "request_validate_bad-request"},
 		{"an order key with two properties", `{"order_by":[{"count":"asc","state":"asc"}]}`, "request_validate_bad-request"},
 		{"a negative limit", `{"limit":-1}`, "request_validate_bad-request"},

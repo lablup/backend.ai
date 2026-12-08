@@ -2,6 +2,7 @@ package resolver_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -103,6 +104,8 @@ func TestAdminDomainAggregateErrors(t *testing.T) {
 	a := seedAggregate(t)
 	cases := []struct{ name, args, code string }{
 		{"an unknown time zone", `groupBy: {createdAt: {interval: DAY, timezone: "Mars/Base"}}`, "domain_search_bad-request"},
+		{"an empty time zone", `groupBy: {createdAt: {interval: DAY, timezone: ""}}`, "request_validate_bad-request"},
+		{"a time zone over 64 characters", `groupBy: {createdAt: {interval: DAY, timezone: "` + strings.Repeat("a", 65) + `"}}`, "request_validate_bad-request"},
 		{"includeEmpty is not supported", `groupBy: {state: {includeEmpty: true}}`, "domain_search_bad-request"},
 		{"three group fields", `groupBy: {state: {}, desiredState: {}, createdAt: {interval: DAY, timezone: "UTC"}}`, "domain_search_bad-request"},
 		{"an order by a key that is not grouped", `groupBy: {state: {}}, orderBy: [{createdAt: ASC}]`, "domain_search_bad-request"},

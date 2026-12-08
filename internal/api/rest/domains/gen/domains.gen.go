@@ -261,8 +261,8 @@ type DateTimeGroup struct {
 	// Interval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
 	Interval AggregateInterval `json:"interval" validate:"oneof=hour day week month"`
 
-	// Timezone IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
-	Timezone string `json:"timezone"`
+	// Timezone IANA time zone name, such as UTC or Asia/Seoul, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+	Timezone string `json:"timezone" validate:"min=1,max=64"`
 }
 
 // Domain A domain, the top-level unit that groups projects and users.
