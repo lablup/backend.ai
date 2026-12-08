@@ -15,7 +15,7 @@ The rules are in `AGENTS.md` in the parent directory.
 
 Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 
-A personal vfolder is created in the scope of the user who created it. The permission to create a vfolder therefore applies to that user. The storage host the vfolder is placed on must be allowed by both the domain and the keypair policy.
+A personal vfolder is created in the scope of the user who created it. The permission to create a vfolder therefore applies to that user. The storage host the vfolder is placed on must be allowed by at least one of the domain, a project the user belongs to and the keypair policy.
 
 ## Create
 
