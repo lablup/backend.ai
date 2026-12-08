@@ -433,9 +433,9 @@ class RedisConsumer(AbstractConsumer):
         if stream_key in self._backoff_state:
             if self._backoff_state[stream_key].attempt > 0:
                 log.info(
-                    "stream read recovered",
-                    stream_key=stream_key,
-                    failure_count=self._backoff_state[stream_key].attempt,
+                    "Reading messages from stream {} recovered after {} failures",
+                    stream_key,
+                    self._backoff_state[stream_key].attempt,
                 )
             self._backoff_state[stream_key].reset()
 
@@ -463,31 +463,15 @@ class RedisConsumer(AbstractConsumer):
                     stream_key,
                 )
         else:
-<<<<<<< HEAD
-            log.exception("Error while reading messages from stream {}: {}", stream_key, e)
-=======
             state = self._backoff_state.get(stream_key)
             attempt_count = (state.attempt if state is not None else 0) + 1
-            if (
-                self._backoff_delay(attempt_count)
-                >= self._backoff_max_delay
-                > self._backoff_delay(attempt_count - 1)
-            ):
-                log.error(
-                    "stream read keeps failing, backoff reached its cap",
-                    exc_info=e,
-                    stream_key=stream_key,
-                    attempt_count=attempt_count,
-                )
-            else:
-                log.warning(
-                    "stream read failed",
-                    exc_info=e if attempt_count == 1 else None,
-                    error_repr=repr(e),
-                    stream_key=stream_key,
-                    attempt_count=attempt_count,
-                )
->>>>>>> 15a906a0 (fix(BAI-2140): stop repeating tracebacks while Valkey rejects writes (#17654))
+            log.error(
+                "Error while reading messages from stream {} (attempt {}): {}",
+                stream_key,
+                attempt_count,
+                e,
+                exc_info=e if attempt_count == 1 else None,
+            )
 
 
 def _generate_consumer_id(node_id: str | None) -> str:
