@@ -24,7 +24,11 @@ from uuid import UUID
 import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
-from ai.backend.common.data.entity.types import EntityIdentifier, FieldData
+from ai.backend.common.data.entity.types import EntityIdentifier, FieldData, FieldIdentifier
+from ai.backend.manager.actions.types import ActionOperationType
+from ai.backend.manager.actions.v2.ops.result import BulkFieldOpsResult
+from ai.backend.manager.errors.base.field import FieldNotFoundError
+from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.models.base import Base
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.mixins.history import ReconcileHistoryMixin
@@ -113,16 +117,53 @@ class ReconcileWriteOps(V2WriteOps):
     ) -> None:
         """Write each transition's status and history in this transaction."""
         for transition in transitions:
-            if transition.status_updater is not None:
-                await self._update_row_returning(
-                    transition.status_updater.row_class,
-                    transition.status_updater.target_id_column(),
-                    transition.status_updater.target_id_value(),
-                    transition.status_updater.guard_checks(),
-                    transition.status_updater.build_values(),
-                    transition.status_updater.integrity_error_checks,
-                )
-            await self._record_history(transition)
+            await self._apply_transition(transition)
+
+    async def partial_apply_transitions(
+        self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
+    ) -> BulkFieldOpsResult[Any]:
+        """Write each transition in its own savepoint and report per status row; a failed
+        one leaves neither status nor history."""
+        successes: dict[FieldIdentifier, Any] = {}
+        errors: dict[FieldIdentifier, Exception] = {}
+        for transition in transitions:
+            updater = transition.status_updater
+            if updater is None:
+                raise InternalServerError("a transition without a status updater")
+            target_id = updater.target_id_value()
+            if not isinstance(target_id, FieldIdentifier):
+                raise InternalServerError(f"status row id is not a field id: {target_id!r}")
+            try:
+                async with self._sess.begin_nested():
+                    row = await self._apply_transition(transition)
+                    if row is None:
+                        raise FieldNotFoundError(
+                            f"{updater.row_class.__name__} {target_id} not found",
+                            field_type=target_id.field_type(),
+                            operation=ActionOperationType.UPDATE,
+                        )
+                    successes[target_id] = updater.to_data(row)
+            except Exception as e:
+                errors[target_id] = e
+        return BulkFieldOpsResult(successes=successes, errors=errors)
+
+    async def _apply_transition(
+        self, transition: ReconcileTransition[Any, Any, Any, Any, Any]
+    ) -> Base | None:
+        """Write one transition's status and history; returns the written status row."""
+        row: Base | None = None
+        updater = transition.status_updater
+        if updater is not None:
+            row = await self._update_row_returning(
+                updater.row_class,
+                updater.target_id_column(),
+                updater.target_id_value(),
+                updater.guard_checks(),
+                updater.build_values(),
+                updater.integrity_error_checks,
+            )
+        await self._record_history(transition)
+        return row
 
     async def _record_history(
         self, transition: ReconcileTransition[Any, Any, Any, Any, Any]

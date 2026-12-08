@@ -6,6 +6,7 @@ from ai.backend.common.data.entity.deployment import DeploymentEntityType
 from ai.backend.common.data.entity.deployment_policy import DeploymentPolicyFieldType
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionFieldType
 from ai.backend.common.data.entity.keypair import KeyPairFieldType
+from ai.backend.common.data.entity.replica_group import ReplicaGroupFieldType
 from ai.backend.common.data.entity.session import SessionEntityType
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.entity.user import UserEntityType
@@ -206,3 +207,14 @@ class DesignatedAgentOutsideResourceGroup(EntityError, web.HTTPBadRequest):
     @override
     def entity_error_code(self) -> EntityErrorCode:
         return EntityErrorCode(self._entity_type, self._operation, ErrorDetail.INVALID_PARAMETERS)
+
+
+class ReplicaGroupLifecycleChanged(FieldError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/replica-group-lifecycle-changed"
+    error_title = "Replica group lifecycle changed since it was read."
+
+    @override
+    def field_error_code(self) -> FieldErrorCode:
+        return FieldErrorCode(
+            ReplicaGroupFieldType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
+        )
