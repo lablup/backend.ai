@@ -356,8 +356,9 @@ class VfolderRepository:
             if user_domain_name is None:
                 raise UserNotFound(f"User with UUID {user_uuid} not found.")
             conn = await db_session.connection()
-            # On main this unions the user's projects for upgraded sites;
-            # the v2 branch brings the proper rule.
+            # Keeps the union of 26.8 and earlier: every project the user belongs to
+            # counts, not only the vfolder's own project. main takes bug fixes only, so
+            # isolating hosts by the vfolder's project is left out.
             return await get_allowed_vfolder_hosts_by_user(
                 conn,
                 resource_policy={"allowed_vfolder_hosts": keypair_allowed_hosts},
