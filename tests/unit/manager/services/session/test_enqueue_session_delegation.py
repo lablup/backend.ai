@@ -69,6 +69,20 @@ def scheduling_controller() -> MagicMock:
 
 
 @pytest.fixture
+<<<<<<< HEAD
+=======
+def scheduler_repository() -> MagicMock:
+    repository = MagicMock()
+    repository.get_project_domain = AsyncMock(
+        return_value=(DomainID(uuid.uuid4()), DomainName("default"))
+    )
+    repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
+    repository.check_available_image = AsyncMock()
+    return repository
+
+
+@pytest.fixture
+>>>>>>> d3e60a482 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 async def session_service(
     user_repository: MagicMock,
     scheduling_controller: MagicMock,
