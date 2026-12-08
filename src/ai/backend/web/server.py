@@ -142,9 +142,9 @@ from .template import build_template_environment
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
-# The aiohttp graceful drain a worker may legitimately spend in `runner.cleanup()`.
+# The aiohttp graceful drain a worker may spend in `runner.cleanup()`.
 RUNNER_SHUTDOWN_TIMEOUT: Final = 60.0
-# Extra time the supervisor waits after the drain before it kills a worker.
+# Time the supervisor waits beyond the drain before killing a worker.
 SHUTDOWN_CLEANUP_MARGIN: Final = 5.0
 
 PROXIED_HTTP_METHODS: Final = ("HEAD", "GET", "PUT", "POST", "PATCH", "DELETE")
