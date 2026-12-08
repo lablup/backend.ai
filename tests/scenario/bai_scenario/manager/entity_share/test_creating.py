@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import override
@@ -16,6 +17,7 @@ from ai.backend.common.dto.manager.v2.entity_share.request import (
 from ai.backend.common.dto.manager.v2.entity_share.response import EntityShareNode
 from ai.backend.common.dto.manager.v2.entity_share.types import EntityShareStatusDTO
 from ai.backend.manager.api.adapters.entity_share.adapter import EntityShareAdapter
+from ai.backend.manager.errors.entity_share import EntityShareRecipientNotFound
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
@@ -61,6 +63,38 @@ class OfferingTheFolder(When[ASharedFolderAndACaller, EntityShareAdapter, Offere
                     target_entity_type=VFolderEntityType(),
                     target_entity_id=laid.folder.id,
                     recipient=EntityShareRecipientInput(user_id=laid.recipient.id),
+                )
+            )
+        return payload.share
+
+
+@dataclass(frozen=True)
+class OfferingTheFolderToNobody(When[ASharedFolderAndACaller, EntityShareAdapter, Offered]):
+    @override
+    def operation(self) -> str:
+        return "create"
+
+    @override
+    def describe(self, laid: ASharedFolderAndACaller) -> str:
+        return Says(
+            f"{laid.caller.username}이 폴더 {laid.folder.name}를 없는 사용자에게 "
+            "빌려주는 제안을 합니다",
+            english=(
+                f"{laid.caller.username} offers folder {laid.folder.name} to a user that does "
+                "not exist"
+            ),
+        )
+
+    @override
+    async def call(
+        self, adapter: EntityShareAdapter, laid: ASharedFolderAndACaller
+    ) -> EntityShareNode:
+        with ActingAs(laid.caller):
+            payload = await adapter.create(
+                CreateEntityShareInput(
+                    target_entity_type=VFolderEntityType(),
+                    target_entity_id=laid.folder.id,
+                    recipient=EntityShareRecipientInput(user_id=uuid.uuid4()),
                 )
             )
         return payload.share
@@ -129,11 +163,43 @@ class AUserGrantedNothingIsRefused(
         return TheCallIsRefused(NotEnoughPermission)
 
 
+@dataclass(frozen=True)
+class AnOfferToNobodyIsRefused(
+    Scenario[TestSeedingSession, ASharedFolderAndACaller, EntityShareAdapter, Offered]
+):
+    @override
+    def summary(self) -> str:
+        return "an-offer-to-a-user-that-does-not-exist-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "없는 사용자에게 폴더를 제안하면 받는 쪽이 없다는 오류로 거부됩니다",
+            english=(
+                "when the folder is offered to a user that does not exist, the call is "
+                "rejected as a missing recipient"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, ASharedFolderAndACaller]:
+        return ASharedFolderAndSomeone(who=Side.SHARER, offered=False)
+
+    @override
+    def when(self) -> When[ASharedFolderAndACaller, EntityShareAdapter, Offered]:
+        return OfferingTheFolderToNobody()
+
+    @override
+    def then(self) -> Then[ASharedFolderAndACaller, Offered]:
+        return TheCallIsRefused(EntityShareRecipientNotFound)
+
+
 STARTED = datetime.now(UTC)
 
 SCENARIOS: list[OfferStep] = [
     TheOfferStands(),
     AUserGrantedNothingIsRefused(),
+    AnOfferToNobodyIsRefused(),
 ]
 
 

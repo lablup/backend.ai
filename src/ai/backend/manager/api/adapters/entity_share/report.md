@@ -12,7 +12,7 @@ Scenario: complete
 - direct implementation (6)
   - accept: success present 2 · rejection present 3 (scope)
   - cancel: success present 1 · rejection present 1 (single_entity)
-  - create: success present 1 · rejection present 1 (scope)
+  - create: success present 1 · rejection present 2 (scope)
   - leave: success present 2 · rejection present 1 (scope)
   - reject: success present 2 · rejection present 1 (scope)
   - revoke: success present 1 · rejection present 1 (single_entity)
@@ -69,6 +69,7 @@ Scenario: complete
 |---|---|
 | [when a user granted share creation in the project offers the folder to another person, the unanswered share comes back whole](#creating-a-user-granted-on-the-project-offers-the-folder) | answered |
 | [when a user granted nothing offers the folder, the call is rejected for lack of permission](#creating-a-user-granted-nothing-cannot-offer-the-folder) | rejected |
+| [when the folder is offered to a user that does not exist, the call is rejected as a missing recipient](#creating-an-offer-to-a-user-that-does-not-exist-is-refused) | rejected |
 
 **leave**
 
@@ -1151,6 +1152,54 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="creating-an-offer-to-a-user-that-does-not-exist-is-refused"></a>
+
+#### [an-offer-to-a-user-that-does-not-exist-is-refused](/tests/scenario/bai_scenario/manager/entity_share/test_creating.py): pass
+
+when the folder is offered to a user that does not exist, the call is rejected as a missing recipient
+
+Given
+
+- one project folder and two people, and the person lending the folder
+  - Domain home-1
+  - Project resource policy default: the personal project created along with a user looks it up by this name
+  - Project team-1
+  - Prepare a user granted share permissions in the project scope
+    - Prepare one user in the domain
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role share-lender-1: applies only within the scope it is granted in
+    - Role share-lender-1: CREATE allowed on every entity_share
+    - Role share-lender-1: READ allowed on every entity_share
+    - Role share-lender-1: SOFT_DELETE allowed on every entity_share
+    - regular user user-1: holds Role share-lender-1
+  - Prepare a user who can read themselves and is granted share permissions in their own scope
+    - Role share-recipient-1: applies only within the scope it is granted in
+    - Role share-recipient-1: READ allowed on every user
+    - Role share-recipient-1: READ allowed on every entity_share
+    - regular user user-1: holds Role share-recipient-1
+    - Role share-recipient-2: applies only within the scope it is granted in
+    - Role share-recipient-2: READ allowed on every user
+    - Role share-recipient-2: READ allowed on every entity_share
+    - Role share-recipient-2: UPDATE allowed on every entity_share
+    - Role share-recipient-2: SOFT_DELETE allowed on every entity_share
+    - regular user user-2: holds Role share-recipient-2
+  - Project vfolder folder-1: is placed in the project and is ready to use
+  - Prepare one user in the domain
+    - User resource policy user-policy-2: up to 10 folders per user
+    - Keypair policy keypair-policy-2: up to 5 concurrent sessions
+    - regular user user-2: has their own keypair and personal project
+
+When
+
+- EntityShareAdapter.create: user-1 offers folder folder-1 to a user that does not exist
+
+Then
+
+- the call is rejected
+  - rejected: EntityShareRecipientNotFound
 
 ### leave
 
