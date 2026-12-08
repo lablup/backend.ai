@@ -51,13 +51,13 @@ func Partitioned[T any, K TypedID](ctx context.Context, r *Searcher[T], db DB, p
 	if p.Column.Table() != s.table {
 		return nil, foreignColumn(p.Column.Table(), p.Column.Name(), s.table)
 	}
-	if len(p.Parents) == 0 || (st.skipItems && st.skipTotal) {
-		return out, nil
-	}
 	b := &builder{}
 	where, err := s.whereParts(b, p.Query.Where, nil, false)
 	if err != nil {
 		return nil, err
+	}
+	if len(p.Parents) == 0 || (st.skipItems && st.skipTotal) {
+		return out, nil
 	}
 	ids := make([]uuid.UUID, len(p.Parents))
 	byID := make(map[uuid.UUID]K, len(p.Parents))
