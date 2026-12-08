@@ -26,6 +26,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
 )
 from ai.backend.manager.data.model_serving.types import RoutingData
+from ai.backend.manager.errors.base.field import FieldNotFoundError
 from ai.backend.manager.errors.deployment import ReplicaGroupLifecycleChanged
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.endpoint.row import EndpointRow
@@ -384,7 +385,7 @@ class ReplicaGroupDBSource:
                 self._to_ops_transition(transition) for transition in apply.transitions
             ])
             for error in result.errors.values():
-                if not isinstance(error, ReplicaGroupLifecycleChanged):
+                if not isinstance(error, ReplicaGroupLifecycleChanged | FieldNotFoundError):
                     raise error
             terminal_group_ids = [
                 group_id for group_id in apply.terminal_group_ids if group_id not in result.errors

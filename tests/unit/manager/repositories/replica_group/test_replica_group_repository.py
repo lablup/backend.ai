@@ -1269,6 +1269,35 @@ class TestAutoscaleRaceWithDestroy:
         assert unraced_view.desired_current_replica_count == 5
         assert unraced_view.last_history is not None
 
+    async def test_deleted_group_does_not_block_the_rest_of_the_batch(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.delete(ReplicaGroupRow).where(ReplicaGroupRow.id == stable_group_id)
+            )
+            await db_sess.commit()
+        gone = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        alive = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED
+        )
+
+        await replica_group_repository.apply_lifecycle_reconcile(
+            ReplicaGroupLifecycleReconcileApply(
+                transitions=[*gone.transitions, *alive.transitions],
+                terminal_group_ids=[],
+            )
+        )
+
+        view = await _view(replica_group_repository, drained_group_id)
+        assert view.desired_current_replica_count == 5
+        assert view.last_history is not None
+
     async def test_database_error_rolls_the_whole_batch_back(
         self,
         replica_group_repository: ReplicaGroupRepository,

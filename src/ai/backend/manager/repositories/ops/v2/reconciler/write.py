@@ -25,7 +25,9 @@ import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.types import EntityIdentifier, FieldData, FieldIdentifier
+from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.actions.v2.ops.result import BulkFieldOpsResult
+from ai.backend.manager.errors.base.field import FieldNotFoundError
 from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.models.base import Base
 from ai.backend.manager.models.clauses import QueryCondition
@@ -127,16 +129,20 @@ class ReconcileWriteOps(V2WriteOps):
         for transition in transitions:
             updater = transition.status_updater
             if updater is None:
-                await self._record_history(transition)
-                continue
+                raise InternalServerError("a transition without a status updater")
             target_id = updater.target_id_value()
             if not isinstance(target_id, FieldIdentifier):
                 raise InternalServerError(f"status row id is not a field id: {target_id!r}")
             try:
                 async with self._sess.begin_nested():
                     row = await self._apply_transition(transition)
-                    if row is not None:
-                        successes[target_id] = updater.to_data(row)
+                    if row is None:
+                        raise FieldNotFoundError(
+                            f"{updater.row_class.__name__} {target_id} not found",
+                            field_type=target_id.field_type(),
+                            operation=ActionOperationType.UPDATE,
+                        )
+                    successes[target_id] = updater.to_data(row)
             except Exception as e:
                 errors[target_id] = e
         return BulkFieldOpsResult(successes=successes, errors=errors)
