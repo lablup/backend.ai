@@ -170,6 +170,122 @@ input CreateDomainInput {
 }
 
 """
+Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+"""
+type DomainContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. A relation a unlink removed.
+"""
+type UnlinkedDomainContainerRegistry {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one container registry, the two ends of a relation.
+"""
+input DomainContainerRegistryPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DomainContainerRegistryFailure {
+  """
+  UUID of the domain of the pair.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry of the pair.
+  """
+  containerRegistryId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for relating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkLinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Input for unrelating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkUnlinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkLinkDomainContainerRegistryPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+"""
+type PartialBulkUnlinkDomainContainerRegistryPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
 Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
 """
 input UpdateDomainInput {
@@ -299,4 +415,12 @@ type Mutation {
   Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like `purgeDomain`, the request does not wait for the worker, and a domain whose `state` is `READY` is in `failed` with a conflict.
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Relate several domains and container registries. Each pair is answered for separately: the permission is asked of the domain and of the registry of each pair, a pair that is related already, a missing end and a domain whose purge is requested or under way are in `failed`.
+  """
+  partialBulkLinkDomainContainerRegistry(input: PartialBulkLinkDomainContainerRegistryInput!): PartialBulkLinkDomainContainerRegistryPayload!
+  """
+  Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for `partialBulkLinkDomainContainerRegistry`, and a pair that is not related is in `failed`.
+  """
+  partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
 }

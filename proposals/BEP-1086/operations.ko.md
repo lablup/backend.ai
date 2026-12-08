@@ -74,7 +74,7 @@ soft delete, restore 는 api 가 요청 안에서 `state` 를 변경하고 엔�
 | 별도 동작 | 삭제 수명, 종료, 다른 권한이나 선행 조건이 있는 변경 |
 | 상태의 요청 | `desired_state` 를 입력으로 받지 않음. session 은 stop, start, terminate, deployment 는 activate revision, terminate, 자원은 delete, restore, purge |
 | 상태의 표시 | `desiredState` 와 `state` 를 그대로 반환하고 둘을 섞은 값은 만들지 않음 |
-| 전이 history | 최상위 조회 하나. offset 과 cursor 를 모두 제공하고 cursor 를 권장. `totalCount` 가 필요하면 offset 을 쓰지만 row 가 많으면 느릴 수 있음. 전이 history 와 관측 history(`category` `observation`)를 `created_at`, `id` 순으로 합쳐 반환. 전체 시간순, `category`, 대상별 조회는 filter 로 나누고 엔티티 타입 아래의 필드로는 두지 않음 |
+| 전이 history | 최상위 조회 하나. offset 과 cursor 를 모두 제공하고 cursor 를 권장. `totalCount` 가 필요하면 offset 을 쓰지만 row 가 많으면 느릴 수 있음. 전이 history(`desired_state`, `state`)와 관측 history(`observed_state`)를 `created_at`, `id` 순으로 합쳐 반환. 전체 시간순, `category`, 대상별 조회는 filter 로 나누고 엔티티 타입 아래의 필드로는 두지 않음 |
 | 이름 | 단건 동작의 id 는 인자로 받음. UUID 는 `entityId`, Relay global ID 는 `id` |
 
 ### 요청한 필드와 중첩 필터

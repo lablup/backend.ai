@@ -82,3 +82,27 @@ func (e *Env) Create(t *testing.T, name string) domain.Domain {
 	}
 	return d
 }
+
+// Registry makes a container registry with its permission graph node, for a relation.
+func (e *Env) Registry(t *testing.T, name string) entity.ContainerRegistryID {
+	t.Helper()
+	var id uuid.UUID
+	err := e.Pool.QueryRow(t.Context(),
+		`INSERT INTO container_registries (url, registry_name) VALUES ($1, $2) RETURNING id`, "https://"+name+".example.com", name).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := entity.NewID[entity.ContainerRegistryKind](id)
+	tx, err := e.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := graph.New().ProvisionGlobal(t.Context(), tx, reg.Runtime()); err != nil {
+		t.Fatalf("provision the node of registry %s: %v", name, err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return reg
+}

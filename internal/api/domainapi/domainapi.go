@@ -26,6 +26,8 @@ type Ops interface {
 	PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 	PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 	PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
+	PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
+	PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (query.Partial[domain.RegistryRelation, domain.RegistryRelation], error)
 }
 
 // UnsupportedStringOperators is the message of a string filter that sets a list operator

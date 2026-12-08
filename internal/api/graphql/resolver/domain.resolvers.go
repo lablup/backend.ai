@@ -114,6 +114,38 @@ func (r *mutationResolver) PartialBulkPurgeDomain(ctx context.Context, input gen
 	return domainPayload(res), nil
 }
 
+// PartialBulkLinkDomainContainerRegistry is the resolver for the partialBulkLinkDomainContainerRegistry field.
+func (r *mutationResolver) PartialBulkLinkDomainContainerRegistry(ctx context.Context, input gen.PartialBulkLinkDomainContainerRegistryInput) (*gen.PartialBulkLinkDomainContainerRegistryPayload, error) {
+	res, err := r.Domains.PartialBulkLinkRegistries(ctx, domainRelations(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkLinkDomainContainerRegistryPayload{
+		Successes: make([]*gen.DomainContainerRegistry, 0, len(res.Successes)),
+		Failed:    domainRelationFailures(res.Failed),
+	}
+	for _, rel := range res.Successes {
+		out.Successes = append(out.Successes, &gen.DomainContainerRegistry{ID: relationPairID(rel), DomainID: rel.DomainID.UUID(), ContainerRegistryID: rel.RegistryID.UUID()})
+	}
+	return out, nil
+}
+
+// PartialBulkUnlinkDomainContainerRegistry is the resolver for the partialBulkUnlinkDomainContainerRegistry field.
+func (r *mutationResolver) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, input gen.PartialBulkUnlinkDomainContainerRegistryInput) (*gen.PartialBulkUnlinkDomainContainerRegistryPayload, error) {
+	res, err := r.Domains.PartialBulkUnlinkRegistries(ctx, domainRelations(input.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.PartialBulkUnlinkDomainContainerRegistryPayload{
+		Successes: make([]*gen.UnlinkedDomainContainerRegistry, 0, len(res.Successes)),
+		Failed:    domainRelationFailures(res.Failed),
+	}
+	for _, rel := range res.Successes {
+		out.Successes = append(out.Successes, &gen.UnlinkedDomainContainerRegistry{PurgedID: relationPairID(rel), DomainID: rel.DomainID.UUID(), ContainerRegistryID: rel.RegistryID.UUID()})
+	}
+	return out, nil
+}
+
 // Domain is the resolver for the domain field.
 func (r *queryResolver) Domain(ctx context.Context, id uuid.UUID) (*gen.Domain, error) {
 	d, err := r.Domains.Get(ctx, domainID(id))

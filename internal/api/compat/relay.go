@@ -62,3 +62,9 @@ func DecodeID[K entity.Kind](typeName, s string) (entity.ID[K], error) {
 	}
 	return entity.NewID[K](got.ID), nil
 }
+
+// EncodePairID returns the Relay global id of a relation that has no row id of its own: base64
+// of "<typeName>:<first end uuid>:<second end uuid>". The two ends identify the relation.
+func EncodePairID(typeName string, first, second uuid.UUID) string {
+	return base64.StdEncoding.EncodeToString([]byte(typeName + ":" + first.String() + ":" + second.String()))
+}

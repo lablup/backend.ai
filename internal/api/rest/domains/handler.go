@@ -192,6 +192,56 @@ func requiredItem(i int, it gen.PartialBulkUpdateDomainItemInput) error {
 	return nil
 }
 
+// PartialBulkLinkDomainContainerRegistry relates each domain and container registry pair.
+func (h *Handler) PartialBulkLinkDomainContainerRegistry(ctx context.Context, req gen.PartialBulkLinkDomainContainerRegistryRequestObject) (gen.PartialBulkLinkDomainContainerRegistryResponseObject, error) {
+	res, err := h.ops.PartialBulkLinkRegistries(ctx, relations(req.Body.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkLinkDomainContainerRegistryPayload{
+		Successes: make([]gen.DomainContainerRegistry, 0, len(res.Successes)),
+		Failed:    relationFailures(res.Failed),
+	}
+	for _, r := range res.Successes {
+		out.Successes = append(out.Successes, gen.DomainContainerRegistry{DomainId: r.DomainID.UUID(), ContainerRegistryId: r.RegistryID.UUID()})
+	}
+	return gen.PartialBulkLinkDomainContainerRegistry200JSONResponse(out), nil
+}
+
+// PartialBulkUnlinkDomainContainerRegistry unrelates each domain and container registry pair.
+func (h *Handler) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, req gen.PartialBulkUnlinkDomainContainerRegistryRequestObject) (gen.PartialBulkUnlinkDomainContainerRegistryResponseObject, error) {
+	res, err := h.ops.PartialBulkUnlinkRegistries(ctx, relations(req.Body.Items))
+	if err != nil {
+		return nil, err
+	}
+	out := gen.PartialBulkUnlinkDomainContainerRegistryPayload{
+		Successes: make([]gen.UnlinkedDomainContainerRegistry, 0, len(res.Successes)),
+		Failed:    relationFailures(res.Failed),
+	}
+	for _, r := range res.Successes {
+		out.Successes = append(out.Successes, gen.UnlinkedDomainContainerRegistry{DomainId: r.DomainID.UUID(), ContainerRegistryId: r.RegistryID.UUID()})
+	}
+	return gen.PartialBulkUnlinkDomainContainerRegistry200JSONResponse(out), nil
+}
+
+func relations(items []gen.DomainContainerRegistryPairInput) []domain.RegistryRelation {
+	out := make([]domain.RegistryRelation, len(items))
+	for i, it := range items {
+		out[i] = domain.RegistryRelation{DomainID: domainID(it.DomainId), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryId)}
+	}
+	return out
+}
+
+func relationFailures(failed []query.Failure[domain.RegistryRelation]) []gen.DomainContainerRegistryFailure {
+	out := make([]gen.DomainContainerRegistryFailure, 0, len(failed))
+	for _, f := range failed {
+		out = append(out, gen.DomainContainerRegistryFailure{
+			DomainId: f.ID.DomainID.UUID(), ContainerRegistryId: f.ID.RegistryID.UUID(), Message: domainapi.FailureMessage(f.Err),
+		})
+	}
+	return out
+}
+
 func domainID(id openapi_types.UUID) entity.DomainID { return entity.NewID[entity.DomainKind](id) }
 
 func domainIDs(ids []openapi_types.UUID) []entity.DomainID {

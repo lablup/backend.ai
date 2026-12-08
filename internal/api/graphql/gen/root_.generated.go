@@ -42,21 +42,42 @@ type ComplexityRoot struct {
 		UpdatedAt    func(childComplexity int) int
 	}
 
+	DomainContainerRegistry struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		ID                  func(childComplexity int) int
+	}
+
+	DomainContainerRegistryFailure struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		Message             func(childComplexity int) int
+	}
+
 	DomainPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
 	}
 
 	Mutation struct {
-		AdminCreateDomain        func(childComplexity int, input CreateDomainInput) int
-		DeleteDomain             func(childComplexity int, id uuid.UUID) int
-		PartialBulkDeleteDomain  func(childComplexity int, input PartialBulkDeleteDomainInput) int
-		PartialBulkPurgeDomain   func(childComplexity int, input PartialBulkPurgeDomainInput) int
-		PartialBulkRestoreDomain func(childComplexity int, input PartialBulkRestoreDomainInput) int
-		PartialBulkUpdateDomain  func(childComplexity int, input PartialBulkUpdateDomainInput) int
-		PurgeDomain              func(childComplexity int, id uuid.UUID) int
-		RestoreDomain            func(childComplexity int, id uuid.UUID) int
-		UpdateDomain             func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
+		AdminCreateDomain                        func(childComplexity int, input CreateDomainInput) int
+		DeleteDomain                             func(childComplexity int, id uuid.UUID) int
+		PartialBulkDeleteDomain                  func(childComplexity int, input PartialBulkDeleteDomainInput) int
+		PartialBulkLinkDomainContainerRegistry   func(childComplexity int, input PartialBulkLinkDomainContainerRegistryInput) int
+		PartialBulkPurgeDomain                   func(childComplexity int, input PartialBulkPurgeDomainInput) int
+		PartialBulkRestoreDomain                 func(childComplexity int, input PartialBulkRestoreDomainInput) int
+		PartialBulkUnlinkDomainContainerRegistry func(childComplexity int, input PartialBulkUnlinkDomainContainerRegistryInput) int
+		PartialBulkUpdateDomain                  func(childComplexity int, input PartialBulkUpdateDomainInput) int
+		PurgeDomain                              func(childComplexity int, id uuid.UUID) int
+		RestoreDomain                            func(childComplexity int, id uuid.UUID) int
+		UpdateDomain                             func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
+	}
+
+	PageInfo struct {
+		EndCursor       func(childComplexity int) int
+		HasNextPage     func(childComplexity int) int
+		HasPreviousPage func(childComplexity int) int
+		StartCursor     func(childComplexity int) int
 	}
 
 	PartialBulkDomainPayload struct {
@@ -69,11 +90,65 @@ type ComplexityRoot struct {
 		Message func(childComplexity int) int
 	}
 
+	PartialBulkLinkDomainContainerRegistryPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkUnlinkDomainContainerRegistryPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
 	Query struct {
-		AdminDomains func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
-		Domain       func(childComplexity int, id uuid.UUID) int
-		Node         func(childComplexity int, id string) int
-		Nodes        func(childComplexity int, ids []string) int
+		AdminDomains                      func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
+		AdminTransitionHistoryConnection  func(childComplexity int, filter *AdminTransitionHistoryFilter, first *int, after *string) int
+		Domain                            func(childComplexity int, id uuid.UUID) int
+		Node                              func(childComplexity int, id string) int
+		Nodes                             func(childComplexity int, ids []string) int
+		ScopedTransitionHistoryConnection func(childComplexity int, target TransitionHistoryTargetInput, filter *ScopedTransitionHistoryFilter, first *int, after *string) int
+	}
+
+	TransitionHistory struct {
+		Actor      func(childComplexity int) int
+		Attempts   func(childComplexity int) int
+		Category   func(childComplexity int) int
+		CreatedAt  func(childComplexity int) int
+		ErrorCode  func(childComplexity int) int
+		FromState  func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Message    func(childComplexity int) int
+		Phase      func(childComplexity int) int
+		Result     func(childComplexity int) int
+		TargetID   func(childComplexity int) int
+		TargetType func(childComplexity int) int
+		ToState    func(childComplexity int) int
+		UpdatedAt  func(childComplexity int) int
+	}
+
+	TransitionHistoryConnection struct {
+		Edges    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	TransitionHistoryEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	TransitionHistoryUserActor struct {
+		Type   func(childComplexity int) int
+		UserID func(childComplexity int) int
+	}
+
+	TransitionHistoryWorkerActor struct {
+		Type func(childComplexity int) int
+	}
+
+	UnlinkedDomainContainerRegistry struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		PurgedID            func(childComplexity int) int
 	}
 }
 
@@ -146,6 +221,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Domain.UpdatedAt(childComplexity), true
 
+	case "DomainContainerRegistry.containerRegistryId":
+		if e.ComplexityRoot.DomainContainerRegistry.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.ContainerRegistryID(childComplexity), true
+	case "DomainContainerRegistry.domainId":
+		if e.ComplexityRoot.DomainContainerRegistry.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.DomainID(childComplexity), true
+	case "DomainContainerRegistry.id":
+		if e.ComplexityRoot.DomainContainerRegistry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.ID(childComplexity), true
+
+	case "DomainContainerRegistryFailure.containerRegistryId":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.ContainerRegistryID(childComplexity), true
+	case "DomainContainerRegistryFailure.domainId":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.DomainID(childComplexity), true
+	case "DomainContainerRegistryFailure.message":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.Message(childComplexity), true
+
 	case "DomainPage.items":
 		if e.ComplexityRoot.DomainPage.Items == nil {
 			break
@@ -192,6 +305,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkDeleteDomain(childComplexity, args["input"].(PartialBulkDeleteDomainInput)), true
+	case "Mutation.partialBulkLinkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.PartialBulkLinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkLinkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkLinkDomainContainerRegistry(childComplexity, args["input"].(PartialBulkLinkDomainContainerRegistryInput)), true
 	case "Mutation.partialBulkPurgeDomain":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeDomain == nil {
 			break
@@ -214,6 +338,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkRestoreDomain(childComplexity, args["input"].(PartialBulkRestoreDomainInput)), true
+	case "Mutation.partialBulkUnlinkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.PartialBulkUnlinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUnlinkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUnlinkDomainContainerRegistry(childComplexity, args["input"].(PartialBulkUnlinkDomainContainerRegistryInput)), true
 	case "Mutation.partialBulkUpdateDomain":
 		if e.ComplexityRoot.Mutation.PartialBulkUpdateDomain == nil {
 			break
@@ -259,6 +394,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.UpdateDomain(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateDomainInput)), true
 
+	case "PageInfo.endCursor":
+		if e.ComplexityRoot.PageInfo.EndCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.EndCursor(childComplexity), true
+	case "PageInfo.hasNextPage":
+		if e.ComplexityRoot.PageInfo.HasNextPage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.HasNextPage(childComplexity), true
+	case "PageInfo.hasPreviousPage":
+		if e.ComplexityRoot.PageInfo.HasPreviousPage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.HasPreviousPage(childComplexity), true
+	case "PageInfo.startCursor":
+		if e.ComplexityRoot.PageInfo.StartCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
+
 	case "PartialBulkDomainPayload.failed":
 		if e.ComplexityRoot.PartialBulkDomainPayload.Failed == nil {
 			break
@@ -285,6 +445,32 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkFailure.Message(childComplexity), true
 
+	case "PartialBulkLinkDomainContainerRegistryPayload.failed":
+		if e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Failed(childComplexity), true
+	case "PartialBulkLinkDomainContainerRegistryPayload.successes":
+		if e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Successes(childComplexity), true
+
+	case "PartialBulkUnlinkDomainContainerRegistryPayload.failed":
+		if e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Failed(childComplexity), true
+	case "PartialBulkUnlinkDomainContainerRegistryPayload.successes":
+		if e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes(childComplexity), true
+
 	case "Query.adminDomains":
 		if e.ComplexityRoot.Query.AdminDomains == nil {
 			break
@@ -296,6 +482,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminDomains(childComplexity, args["filter"].(*AdminDomainFilter), args["orderBy"].([]*DomainOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminTransitionHistoryConnection":
+		if e.ComplexityRoot.Query.AdminTransitionHistoryConnection == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminTransitionHistoryConnection_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminTransitionHistoryConnection(childComplexity, args["filter"].(*AdminTransitionHistoryFilter), args["first"].(*int), args["after"].(*string)), true
 	case "Query.domain":
 		if e.ComplexityRoot.Query.Domain == nil {
 			break
@@ -330,6 +527,167 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Nodes(childComplexity, args["ids"].([]string)), true
+	case "Query.scopedTransitionHistoryConnection":
+		if e.ComplexityRoot.Query.ScopedTransitionHistoryConnection == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedTransitionHistoryConnection_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedTransitionHistoryConnection(childComplexity, args["target"].(TransitionHistoryTargetInput), args["filter"].(*ScopedTransitionHistoryFilter), args["first"].(*int), args["after"].(*string)), true
+
+	case "TransitionHistory.actor":
+		if e.ComplexityRoot.TransitionHistory.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Actor(childComplexity), true
+	case "TransitionHistory.attempts":
+		if e.ComplexityRoot.TransitionHistory.Attempts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Attempts(childComplexity), true
+	case "TransitionHistory.category":
+		if e.ComplexityRoot.TransitionHistory.Category == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Category(childComplexity), true
+	case "TransitionHistory.createdAt":
+		if e.ComplexityRoot.TransitionHistory.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.CreatedAt(childComplexity), true
+	case "TransitionHistory.errorCode":
+		if e.ComplexityRoot.TransitionHistory.ErrorCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.ErrorCode(childComplexity), true
+	case "TransitionHistory.fromState":
+		if e.ComplexityRoot.TransitionHistory.FromState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.FromState(childComplexity), true
+	case "TransitionHistory.id":
+		if e.ComplexityRoot.TransitionHistory.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.ID(childComplexity), true
+	case "TransitionHistory.message":
+		if e.ComplexityRoot.TransitionHistory.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Message(childComplexity), true
+	case "TransitionHistory.phase":
+		if e.ComplexityRoot.TransitionHistory.Phase == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Phase(childComplexity), true
+	case "TransitionHistory.result":
+		if e.ComplexityRoot.TransitionHistory.Result == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.Result(childComplexity), true
+	case "TransitionHistory.targetId":
+		if e.ComplexityRoot.TransitionHistory.TargetID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.TargetID(childComplexity), true
+	case "TransitionHistory.targetType":
+		if e.ComplexityRoot.TransitionHistory.TargetType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.TargetType(childComplexity), true
+	case "TransitionHistory.toState":
+		if e.ComplexityRoot.TransitionHistory.ToState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.ToState(childComplexity), true
+	case "TransitionHistory.updatedAt":
+		if e.ComplexityRoot.TransitionHistory.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistory.UpdatedAt(childComplexity), true
+
+	case "TransitionHistoryConnection.edges":
+		if e.ComplexityRoot.TransitionHistoryConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryConnection.Edges(childComplexity), true
+	case "TransitionHistoryConnection.pageInfo":
+		if e.ComplexityRoot.TransitionHistoryConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryConnection.PageInfo(childComplexity), true
+
+	case "TransitionHistoryEdge.cursor":
+		if e.ComplexityRoot.TransitionHistoryEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryEdge.Cursor(childComplexity), true
+	case "TransitionHistoryEdge.node":
+		if e.ComplexityRoot.TransitionHistoryEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryEdge.Node(childComplexity), true
+
+	case "TransitionHistoryUserActor.type":
+		if e.ComplexityRoot.TransitionHistoryUserActor.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryUserActor.Type(childComplexity), true
+	case "TransitionHistoryUserActor.userId":
+		if e.ComplexityRoot.TransitionHistoryUserActor.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryUserActor.UserID(childComplexity), true
+
+	case "TransitionHistoryWorkerActor.type":
+		if e.ComplexityRoot.TransitionHistoryWorkerActor.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryWorkerActor.Type(childComplexity), true
+
+	case "UnlinkedDomainContainerRegistry.containerRegistryId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.ContainerRegistryID(childComplexity), true
+	case "UnlinkedDomainContainerRegistry.domainId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.DomainID(childComplexity), true
+	case "UnlinkedDomainContainerRegistry.purgedId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.PurgedID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.PurgedID(childComplexity), true
 
 	}
 	return 0, false
@@ -341,18 +699,28 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("AdminDomainFilter", ec.unmarshalInputAdminDomainFilter),
+			graphql.NewInputUnmarshaler("AdminTransitionHistoryFilter", ec.unmarshalInputAdminTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("DomainContainerRegistryPairInput", ec.unmarshalInputDomainContainerRegistryPairInput),
 			graphql.NewInputUnmarshaler("DomainDesiredStateEnumFilter", ec.unmarshalInputDomainDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
 			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
 			graphql.NewInputUnmarshaler("DomainStateEnumFilter", ec.unmarshalInputDomainStateEnumFilter),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteDomainInput", ec.unmarshalInputPartialBulkDeleteDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkLinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkLinkDomainContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDomainInput", ec.unmarshalInputPartialBulkPurgeDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkRestoreDomainInput", ec.unmarshalInputPartialBulkRestoreDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkUnlinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkUnlinkDomainContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainInput", ec.unmarshalInputPartialBulkUpdateDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainItemInput", ec.unmarshalInputPartialBulkUpdateDomainItemInput),
+			graphql.NewInputUnmarshaler("ScopedTransitionHistoryFilter", ec.unmarshalInputScopedTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryActorTypeEnumFilter", ec.unmarshalInputTransitionHistoryActorTypeEnumFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryCategoryEnumFilter", ec.unmarshalInputTransitionHistoryCategoryEnumFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryFilter", ec.unmarshalInputTransitionHistoryFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryResultEnumFilter", ec.unmarshalInputTransitionHistoryResultEnumFilter),
+			graphql.NewInputUnmarshaler("TransitionHistoryTargetInput", ec.unmarshalInputTransitionHistoryTargetInput),
 			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
 			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 		)
@@ -565,6 +933,28 @@ type PartialBulkFailure {
   message: String!
 }
 
+"""
+Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+"""
+type PageInfo {
+  """
+  Whether a record follows the page.
+  """
+  hasNextPage: Boolean!
+  """
+  Always ` + "`" + `false` + "`" + `: a cursor search reads forward only.
+  """
+  hasPreviousPage: Boolean!
+  """
+  Cursor of the first item of the page. ` + "`" + `null` + "`" + ` for an empty page.
+  """
+  startCursor: String
+  """
+  Cursor of the last item of the page, to send as ` + "`" + `after` + "`" + ` for the next page. ` + "`" + `null` + "`" + ` for an empty page.
+  """
+  endCursor: String
+}
+
 type Query {
   """
   Relay Global Object Identification: resolve any Node by its global ID. An ID matching no node, or one the caller may not read, is null.
@@ -748,6 +1138,122 @@ input CreateDomainInput {
 }
 
 """
+Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and ` + "`" + `id` + "`" + ` is made from the pair.
+"""
+type DomainContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. A relation a unlink removed.
+"""
+type UnlinkedDomainContainerRegistry {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one container registry, the two ends of a relation.
+"""
+input DomainContainerRegistryPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DomainContainerRegistryFailure {
+  """
+  UUID of the domain of the pair.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry of the pair.
+  """
+  containerRegistryId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for relating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkLinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Input for unrelating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkUnlinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkLinkDomainContainerRegistryPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkUnlinkDomainContainerRegistryPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
 Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as ` + "`" + `null` + "`" + ` is cleared where the field allows it.
 """
 input UpdateDomainInput {
@@ -877,6 +1383,316 @@ type Mutation {
   Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like ` + "`" + `purgeDomain` + "`" + `, the request does not wait for the worker, and a domain whose ` + "`" + `state` + "`" + ` is ` + "`" + `READY` + "`" + ` is in ` + "`" + `failed` + "`" + ` with a conflict.
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Relate several domains and container registries. Each pair is answered for separately: the permission is asked of the domain and of the registry of each pair, a pair that is related already, a missing end and a domain whose purge is requested or under way are in ` + "`" + `failed` + "`" + `.
+  """
+  partialBulkLinkDomainContainerRegistry(input: PartialBulkLinkDomainContainerRegistryInput!): PartialBulkLinkDomainContainerRegistryPayload!
+  """
+  Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for ` + "`" + `partialBulkLinkDomainContainerRegistry` + "`" + `, and a pair that is not related is in ` + "`" + `failed` + "`" + `.
+  """
+  partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/history.graphqls", Input: `"""
+Added in 27.01.0. A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
+"""
+type TransitionHistory {
+  """
+  UUID of the record.
+  """
+  id: UUID!
+  """
+  Entity type of the target, for example ` + "`" + `domain` + "`" + `.
+  """
+  targetType: String!
+  """
+  UUID of the target. The target has no foreign key: the record stays when the target is purged.
+  """
+  targetId: UUID!
+  """
+  Which field of the entity the change is about: ` + "`" + `DESIRED_STATE` + "`" + ` (its ` + "`" + `desiredState` + "`" + `, a request) or ` + "`" + `STATE` + "`" + ` (its ` + "`" + `state` + "`" + `).
+  """
+  category: TransitionHistoryCategory!
+  """
+  Value of the field before the change. ` + "`" + `null` + "`" + ` for the first value of the target.
+  """
+  fromState: String
+  """
+  Value of the field after the change.
+  """
+  toState: String!
+  """
+  Who made the change: a ` + "`" + `TransitionHistoryUserActor` + "`" + `, or a ` + "`" + `TransitionHistoryWorkerActor` + "`" + ` for a change of a worker.
+  """
+  actor: TransitionHistoryActor!
+  """
+  Processing stage of the change.
+  """
+  phase: String
+  """
+  Whether the change succeeded or failed.
+  """
+  result: TransitionHistoryResult!
+  """
+  Error code of a failure.
+  """
+  errorCode: String
+  """
+  Reason of a failure.
+  """
+  message: String
+  """
+  Number of repeated failures merged into this record. At least 1.
+  """
+  attempts: Int!
+  """
+  Time the record was created. The records are ordered by it, newest first.
+  """
+  createdAt: DateTime!
+  """
+  Time the record was last updated: the last merged repeated failure.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Which field of the entity a record is about: ` + "`" + `DESIRED_STATE` + "`" + ` (a change of its ` + "`" + `desiredState` + "`" + `, a request) or ` + "`" + `STATE` + "`" + ` (a change of its ` + "`" + `state` + "`" + `). ` + "`" + `fromState` + "`" + ` and ` + "`" + `toState` + "`" + ` hold values of that field.
+"""
+enum TransitionHistoryCategory {
+  DESIRED_STATE
+  STATE
+}
+
+"""
+Added in 27.01.0. Who made a change: ` + "`" + `USER` + "`" + ` or ` + "`" + `WORKER` + "`" + `.
+"""
+enum TransitionHistoryActorType {
+  USER
+  WORKER
+}
+
+"""
+Added in 27.01.0. Who made a change. Select the concrete type with a fragment: ` + "`" + `TransitionHistoryUserActor` + "`" + ` or ` + "`" + `TransitionHistoryWorkerActor` + "`" + `.
+"""
+interface TransitionHistoryActor {
+  """
+  Kind of the actor.
+  """
+  type: TransitionHistoryActorType!
+}
+
+"""
+Added in 27.01.0. A change made by a user.
+"""
+type TransitionHistoryUserActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
+  """
+  UUID of the user.
+  """
+  userId: UUID!
+}
+
+"""
+Added in 27.01.0. A change made by a worker.
+"""
+type TransitionHistoryWorkerActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
+}
+
+"""
+Added in 27.01.0. Outcome of a change: ` + "`" + `SUCCESS` + "`" + ` or ` + "`" + `FAILURE` + "`" + `.
+"""
+enum TransitionHistoryResult {
+  SUCCESS
+  FAILURE
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryCategory` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input TransitionHistoryCategoryEnumFilter {
+  equals: TransitionHistoryCategory = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryCategory!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: TransitionHistoryCategory = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryCategory!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryActorType` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together. Select the changes of a worker with ` + "`" + `{ equals: WORKER }` + "`" + `.
+"""
+input TransitionHistoryActorTypeEnumFilter {
+  equals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryActorType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: TransitionHistoryActorType = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryActorType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `TransitionHistoryResult` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input TransitionHistoryResultEnumFilter {
+  equals: TransitionHistoryResult = null
+  """
+  At least one value.
+  """
+  in: [TransitionHistoryResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: TransitionHistoryResult = null
+  """
+  At least one value.
+  """
+  notIn: [TransitionHistoryResult!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a transition history record. The conditions that are set apply together.
+"""
+input TransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with ` + "`" + `{ equals: WORKER }` + "`" + `.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all records: the fields of ` + "`" + `TransitionHistoryFilter` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminTransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with ` + "`" + `{ equals: WORKER }` + "`" + `.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Filter for the search of the records of one target: the fields of ` + "`" + `TransitionHistoryFilter` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input ScopedTransitionHistoryFilter {
+  targetType: StringFilter = null
+  targetId: UUIDFilter = null
+  category: TransitionHistoryCategoryEnumFilter = null
+  fromState: StringFilter = null
+  toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with ` + "`" + `{ equals: WORKER }` + "`" + `.
+  """
+  actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
+  actorId: UUIDFilter = null
+  result: TransitionHistoryResultEnumFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [ScopedTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [ScopedTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [ScopedTransitionHistoryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. The entity whose records a search reads.
+"""
+input TransitionHistoryTargetInput {
+  """
+  Entity type of the target, for example ` + "`" + `domain` + "`" + `. 1 to 64 characters.
+  """
+  type: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  UUID of the target.
+  """
+  id: UUID!
+}
+
+"""
+Added in 27.01.0. A record with the cursor of its position.
+"""
+type TransitionHistoryEdge {
+  """
+  The record.
+  """
+  node: TransitionHistory!
+  """
+  Position of the record. Send it as ` + "`" + `after` + "`" + ` to read the records after it.
+  """
+  cursor: String!
+}
+
+"""
+Added in 27.01.0. One page of the records of a cursor search. The page has no total count.
+"""
+type TransitionHistoryConnection {
+  """
+  The records of the page, newest first.
+  """
+  edges: [TransitionHistoryEdge!]!
+  """
+  Position of the page.
+  """
+  pageInfo: PageInfo!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. The order is fixed to the creation time, newest first, and a record created in the last few seconds is left out until its commit order is settled. With no ` + "`" + `first` + "`" + ` the page has 10 records, and ` + "`" + `first` + "`" + ` is at most 100. Send the ` + "`" + `endCursor` + "`" + ` of the previous page as ` + "`" + `after` + "`" + ` and keep the filter between pages.
+  """
+  adminTransitionHistoryConnection(filter: AdminTransitionHistoryFilter = null, first: Int = null, after: String = null): TransitionHistoryConnection!
+  """
+  Added in 27.01.0. Search the records of one target, newest first. The caller needs the read permission of the target, or the global read of the records: the records of a purged target are read through the global read only. A target the caller may not read and a target that does not exist answer the same bad request. The page rules are those of ` + "`" + `adminTransitionHistoryConnection` + "`" + `.
+  """
+  scopedTransitionHistoryConnection(target: TransitionHistoryTargetInput!, filter: ScopedTransitionHistoryFilter = null, first: Int = null, after: String = null): TransitionHistoryConnection!
 }
 `, BuiltIn: false},
 }
@@ -910,6 +1726,30 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
 }
 
+func (ec *executionContext) childFields_DomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DomainContainerRegistry_id(ctx, field)
+	case "domainId":
+		return ec.fieldContext_DomainContainerRegistry_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_DomainContainerRegistry_containerRegistryId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistry", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainContainerRegistryFailure(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "domainId":
+		return ec.fieldContext_DomainContainerRegistryFailure_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_DomainContainerRegistryFailure_containerRegistryId(ctx, field)
+	case "message":
+		return ec.fieldContext_DomainContainerRegistryFailure_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistryFailure", field.Name)
+}
+
 func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -918,6 +1758,20 @@ func (ec *executionContext) childFields_DomainPage(ctx context.Context, field gr
 		return ec.fieldContext_DomainPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DomainPage", field.Name)
+}
+
+func (ec *executionContext) childFields_PageInfo(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "hasNextPage":
+		return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+	case "hasPreviousPage":
+		return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+	case "startCursor":
+		return ec.fieldContext_PageInfo_startCursor(ctx, field)
+	case "endCursor":
+		return ec.fieldContext_PageInfo_endCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkDomainPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -938,6 +1792,92 @@ func (ec *executionContext) childFields_PartialBulkFailure(ctx context.Context, 
 		return ec.fieldContext_PartialBulkFailure_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkLinkDomainContainerRegistryPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkLinkDomainContainerRegistryPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkUnlinkDomainContainerRegistryPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkUnlinkDomainContainerRegistryPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_TransitionHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_TransitionHistory_id(ctx, field)
+	case "targetType":
+		return ec.fieldContext_TransitionHistory_targetType(ctx, field)
+	case "targetId":
+		return ec.fieldContext_TransitionHistory_targetId(ctx, field)
+	case "category":
+		return ec.fieldContext_TransitionHistory_category(ctx, field)
+	case "fromState":
+		return ec.fieldContext_TransitionHistory_fromState(ctx, field)
+	case "toState":
+		return ec.fieldContext_TransitionHistory_toState(ctx, field)
+	case "actor":
+		return ec.fieldContext_TransitionHistory_actor(ctx, field)
+	case "phase":
+		return ec.fieldContext_TransitionHistory_phase(ctx, field)
+	case "result":
+		return ec.fieldContext_TransitionHistory_result(ctx, field)
+	case "errorCode":
+		return ec.fieldContext_TransitionHistory_errorCode(ctx, field)
+	case "message":
+		return ec.fieldContext_TransitionHistory_message(ctx, field)
+	case "attempts":
+		return ec.fieldContext_TransitionHistory_attempts(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_TransitionHistory_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_TransitionHistory_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TransitionHistory", field.Name)
+}
+
+func (ec *executionContext) childFields_TransitionHistoryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "edges":
+		return ec.fieldContext_TransitionHistoryConnection_edges(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_TransitionHistoryConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_TransitionHistoryEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "node":
+		return ec.fieldContext_TransitionHistoryEdge_node(ctx, field)
+	case "cursor":
+		return ec.fieldContext_TransitionHistoryEdge_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UnlinkedDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "purgedId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_purgedId(ctx, field)
+	case "domainId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_containerRegistryId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UnlinkedDomainContainerRegistry", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

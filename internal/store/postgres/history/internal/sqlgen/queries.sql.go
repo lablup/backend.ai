@@ -14,7 +14,7 @@ import (
 
 const insertDesiredStateChange = `-- name: InsertDesiredStateChange :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-VALUES ($1, $2, 'request', $3, $4, $5, $6, 'success')
+VALUES ($1, $2, 'desired_state', $3, $4, $5, $6, 'success')
 `
 
 type InsertDesiredStateChangeParams struct {
@@ -40,7 +40,7 @@ func (q *Queries) InsertDesiredStateChange(ctx context.Context, db DBTX, arg Ins
 
 const insertStateChange = `-- name: InsertStateChange :exec
 INSERT INTO transition_history (target_type, target_id, category, from_state, to_state, actor_type, actor_id, result)
-VALUES ($1, $2, 'lifecycle', $3, $4, $5, $6, 'success')
+VALUES ($1, $2, 'state', $3, $4, $5, $6, 'success')
 `
 
 type InsertStateChangeParams struct {

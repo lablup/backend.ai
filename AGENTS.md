@@ -13,7 +13,7 @@ Work in the order below. Move to the next step once the step's exit condition ho
 | 3. Test scenario agreement | Propose the success, error and boundary scenarios and fix them with the user | `/test-guide` | The scenario list is fixed |
 | 4. Implementation | Implement in a worktree on a branch based on `v2` and write a test for each scenario. A test that needs a database uses a local PostgreSQL | `/test-guide`, `/halfstack` | The test of each scenario passes |
 | 5. Documents | Reflect the changed rules and background in the documents | `/writing` | The document lint passes |
-| 6. Review | Get a review from another session and check each finding. Always do this before the PR | `/local-review` | The findings are checked and handled |
+| 6. Review | Get a review from another session and check each finding. Always do this before the PR. A PR review follows `REVIEW.md` | `/local-review` | The findings are checked and handled |
 | 7. Submission | Commit, create the changelog fragment and the PR, and check the CI result | `/submit` | `ci-gate` passes |
 
 ## Repository layout

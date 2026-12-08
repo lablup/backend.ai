@@ -4,7 +4,7 @@
 
 | Method | Arguments |
 |---|---|
-| `Single`, `Bulk`, `Scope`, `Relation` | the transaction: `Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `Relation(ctx, tx, op, Pair)` |
+| `Single`, `Bulk`, `Scope`, `Relation` | the transaction: `Single(ctx, tx, op, id)`, `Bulk(ctx, tx, op, ids)`, `Scope(ctx, tx, op, scopes)`, `Relation(ctx, tx, op, ends)` (`ends` is a `[]entity.RuntimeID`) |
 | `Global` | `(ctx, tx, op)` |
 | `Public` | `(ctx, op)` |
 
@@ -16,7 +16,7 @@
 |---|---|
 | `Single` | `Owned` of the id covers `op.Permission` |
 | `Bulk` | `Owned` per id; `rbac.BulkDecision` holds the ids in `Allowed` and `Denied` and no error; both lists keep the input order and a repeated id keeps each position |
-| `Relation` | `Owned` of both ends of the `Pair` cover it |
+| `Relation` | `Owned` of every end of `ends` (the domain and each registry named, for example) cover it, and one end that does not rejects all |
 | `Scope` | `Governed(op.EntityType)` of each named scope covers it; one scope without the bit is Forbidden; no scope passes |
 | `Global` | `Governed(op.EntityType)` of the `global` singleton covers it; a monitor passes without reading when `op.Permission` is `PermissionRead` |
 | `Public` | every authenticated user |

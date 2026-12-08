@@ -43,6 +43,13 @@ type ComplexityRoot struct {
 		CreateFrame func(childComplexity int, input CreateFrameInput) int
 	}
 
+	PageInfo struct {
+		EndCursor       func(childComplexity int) int
+		HasNextPage     func(childComplexity int) int
+		HasPreviousPage func(childComplexity int) int
+		StartCursor     func(childComplexity int) int
+	}
+
 	PartialBulkFailure struct {
 		ID      func(childComplexity int) int
 		Message func(childComplexity int) int
@@ -107,6 +114,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateFrame(childComplexity, args["input"].(CreateFrameInput)), true
+
+	case "PageInfo.endCursor":
+		if e.ComplexityRoot.PageInfo.EndCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.EndCursor(childComplexity), true
+	case "PageInfo.hasNextPage":
+		if e.ComplexityRoot.PageInfo.HasNextPage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.HasNextPage(childComplexity), true
+	case "PageInfo.hasPreviousPage":
+		if e.ComplexityRoot.PageInfo.HasPreviousPage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.HasPreviousPage(childComplexity), true
+	case "PageInfo.startCursor":
+		if e.ComplexityRoot.PageInfo.StartCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
 
 	case "PartialBulkFailure.id":
 		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
@@ -391,6 +423,28 @@ type PartialBulkFailure {
   Reason the item failed.
   """
   message: String!
+}
+
+"""
+Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+"""
+type PageInfo {
+  """
+  Whether a record follows the page.
+  """
+  hasNextPage: Boolean!
+  """
+  Always ` + "`" + `false` + "`" + `: a cursor search reads forward only.
+  """
+  hasPreviousPage: Boolean!
+  """
+  Cursor of the first item of the page. ` + "`" + `null` + "`" + ` for an empty page.
+  """
+  startCursor: String
+  """
+  Cursor of the last item of the page, to send as ` + "`" + `after` + "`" + ` for the next page. ` + "`" + `null` + "`" + ` for an empty page.
+  """
+  endCursor: String
 }
 
 type Query {

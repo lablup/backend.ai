@@ -247,3 +247,28 @@ func (r *Resolver) domainNodes(ctx context.Context, ids []compat.RelayID, out []
 	}
 	return nil
 }
+
+// domainRegistryTypeName is the GraphQL type name of the relation of a domain and a container registry.
+const domainRegistryTypeName = "DomainContainerRegistry"
+
+func domainRelations(items []*gen.DomainContainerRegistryPairInput) []domain.RegistryRelation {
+	out := make([]domain.RegistryRelation, len(items))
+	for i, it := range items {
+		out[i] = domain.RegistryRelation{DomainID: domainID(it.DomainID), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryID)}
+	}
+	return out
+}
+
+func domainRelationFailures(failed []query.Failure[domain.RegistryRelation]) []*gen.DomainContainerRegistryFailure {
+	out := make([]*gen.DomainContainerRegistryFailure, 0, len(failed))
+	for _, f := range failed {
+		out = append(out, &gen.DomainContainerRegistryFailure{
+			DomainID: f.ID.DomainID.UUID(), ContainerRegistryID: f.ID.RegistryID.UUID(), Message: domainapi.FailureMessage(f.Err),
+		})
+	}
+	return out
+}
+
+func relationPairID(r domain.RegistryRelation) string {
+	return compat.EncodePairID(domainRegistryTypeName, r.DomainID.UUID(), r.RegistryID.UUID())
+}

@@ -132,6 +132,28 @@ type PartialBulkFailure {
   message: String!
 }
 
+"""
+Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
+"""
+type PageInfo {
+  """
+  Whether a record follows the page.
+  """
+  hasNextPage: Boolean!
+  """
+  Always `false`: a cursor search reads forward only.
+  """
+  hasPreviousPage: Boolean!
+  """
+  Cursor of the first item of the page. `null` for an empty page.
+  """
+  startCursor: String
+  """
+  Cursor of the last item of the page, to send as `after` for the next page. `null` for an empty page.
+  """
+  endCursor: String
+}
+
 type Query {
   """
   Relay Global Object Identification: resolve any Node by its global ID. An ID matching no node, or one the caller may not read, is null.

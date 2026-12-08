@@ -26,6 +26,8 @@ type MutationResolver interface {
 	PartialBulkDeleteDomain(ctx context.Context, input PartialBulkDeleteDomainInput) (*PartialBulkDomainPayload, error)
 	PartialBulkRestoreDomain(ctx context.Context, input PartialBulkRestoreDomainInput) (*PartialBulkDomainPayload, error)
 	PartialBulkPurgeDomain(ctx context.Context, input PartialBulkPurgeDomainInput) (*PartialBulkDomainPayload, error)
+	PartialBulkLinkDomainContainerRegistry(ctx context.Context, input PartialBulkLinkDomainContainerRegistryInput) (*PartialBulkLinkDomainContainerRegistryPayload, error)
+	PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, input PartialBulkUnlinkDomainContainerRegistryInput) (*PartialBulkUnlinkDomainContainerRegistryPayload, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -74,6 +76,20 @@ func (ec *executionContext) field_Mutation_partialBulkDeleteDomain_args(ctx cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_partialBulkLinkDomainContainerRegistry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkLinkDomainContainerRegistryInput, error) {
+			return ec.unmarshalNPartialBulkLinkDomainContainerRegistryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkLinkDomainContainerRegistryInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_partialBulkPurgeDomain_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -94,6 +110,20 @@ func (ec *executionContext) field_Mutation_partialBulkRestoreDomain_args(ctx con
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (PartialBulkRestoreDomainInput, error) {
 			return ec.unmarshalNPartialBulkRestoreDomainInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkRestoreDomainInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_partialBulkUnlinkDomainContainerRegistry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PartialBulkUnlinkDomainContainerRegistryInput, error) {
+			return ec.unmarshalNPartialBulkUnlinkDomainContainerRegistryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUnlinkDomainContainerRegistryInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -375,6 +405,144 @@ func (ec *executionContext) _Domain_updatedAt(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_Domain_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Domain", field, false, false, "DateTime")
+}
+
+func (ec *executionContext) _DomainContainerRegistry_id(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistry_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistry_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistry", field, false, false, "ID")
+}
+
+func (ec *executionContext) _DomainContainerRegistry_domainId(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistry_domainId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DomainID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistry_domainId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistry", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DomainContainerRegistry_containerRegistryId(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistry_containerRegistryId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerRegistryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistry_containerRegistryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistry", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DomainContainerRegistryFailure_domainId(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistryFailure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistryFailure_domainId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DomainID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistryFailure_domainId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistryFailure", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DomainContainerRegistryFailure_containerRegistryId(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistryFailure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistryFailure_containerRegistryId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerRegistryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistryFailure_containerRegistryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistryFailure", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DomainContainerRegistryFailure_message(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistryFailure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistryFailure_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistryFailure_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistryFailure", field, false, false, "String")
 }
 
 func (ec *executionContext) _DomainPage_items(ctx context.Context, field graphql.CollectedField, obj *DomainPage) (ret graphql.Marshaler) {
@@ -828,6 +996,94 @@ func (ec *executionContext) fieldContext_Mutation_partialBulkPurgeDomain(ctx con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_partialBulkLinkDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkLinkDomainContainerRegistry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkLinkDomainContainerRegistry(ctx, fc.Args["input"].(PartialBulkLinkDomainContainerRegistryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkLinkDomainContainerRegistryPayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkLinkDomainContainerRegistryPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkLinkDomainContainerRegistryPayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkLinkDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkLinkDomainContainerRegistryPayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkLinkDomainContainerRegistry_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_partialBulkUnlinkDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_partialBulkUnlinkDomainContainerRegistry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PartialBulkUnlinkDomainContainerRegistry(ctx, fc.Args["input"].(PartialBulkUnlinkDomainContainerRegistryInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PartialBulkUnlinkDomainContainerRegistryPayload) graphql.Marshaler {
+			return ec.marshalNPartialBulkUnlinkDomainContainerRegistryPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUnlinkDomainContainerRegistryPayload(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_partialBulkUnlinkDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PartialBulkUnlinkDomainContainerRegistryPayload(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_partialBulkUnlinkDomainContainerRegistry_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _PartialBulkDomainPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDomainPayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -890,6 +1146,203 @@ func (ec *executionContext) fieldContext_PartialBulkDomainPayload_failed(_ conte
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkLinkDomainContainerRegistryPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkLinkDomainContainerRegistryPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DomainContainerRegistry) graphql.Marshaler {
+			return ec.marshalNDomainContainerRegistry2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkLinkDomainContainerRegistryPayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkLinkDomainContainerRegistryPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainContainerRegistry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkLinkDomainContainerRegistryPayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkLinkDomainContainerRegistryPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DomainContainerRegistryFailure) graphql.Marshaler {
+			return ec.marshalNDomainContainerRegistryFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkLinkDomainContainerRegistryPayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkLinkDomainContainerRegistryPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainContainerRegistryFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkUnlinkDomainContainerRegistryPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkUnlinkDomainContainerRegistryPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_successes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Successes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*UnlinkedDomainContainerRegistry) graphql.Marshaler {
+			return ec.marshalNUnlinkedDomainContainerRegistry2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnlinkedDomainContainerRegistryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkUnlinkDomainContainerRegistryPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_UnlinkedDomainContainerRegistry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PartialBulkUnlinkDomainContainerRegistryPayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkUnlinkDomainContainerRegistryPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DomainContainerRegistryFailure) graphql.Marshaler {
+			return ec.marshalNDomainContainerRegistryFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFailureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PartialBulkUnlinkDomainContainerRegistryPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainContainerRegistryFailure(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _UnlinkedDomainContainerRegistry_purgedId(ctx context.Context, field graphql.CollectedField, obj *UnlinkedDomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnlinkedDomainContainerRegistry_purgedId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PurgedID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnlinkedDomainContainerRegistry_purgedId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnlinkedDomainContainerRegistry", field, false, false, "ID")
+}
+
+func (ec *executionContext) _UnlinkedDomainContainerRegistry_domainId(ctx context.Context, field graphql.CollectedField, obj *UnlinkedDomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnlinkedDomainContainerRegistry_domainId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DomainID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnlinkedDomainContainerRegistry_domainId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnlinkedDomainContainerRegistry", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _UnlinkedDomainContainerRegistry_containerRegistryId(ctx context.Context, field graphql.CollectedField, obj *UnlinkedDomainContainerRegistry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnlinkedDomainContainerRegistry_containerRegistryId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerRegistryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnlinkedDomainContainerRegistry_containerRegistryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnlinkedDomainContainerRegistry", field, false, false, "UUID")
 }
 
 // endregion **************************** field.gotpl *****************************
@@ -1047,6 +1500,55 @@ func (ec *executionContext) unmarshalInputCreateDomainInput(ctx context.Context,
 func UnmarshalCreateDomainInput(ctx context.Context, raw any) (CreateDomainInput, error) {
 	var out CreateDomainInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateDomainInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputDomainContainerRegistryPairInput(ctx context.Context, obj any) (DomainContainerRegistryPairInput, error) {
+	var it DomainContainerRegistryPairInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"domainId", "containerRegistryId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "domainId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("domainId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DomainID = data
+		case "containerRegistryId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("containerRegistryId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContainerRegistryID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDomainContainerRegistryPairInput unmarshals raw into the DomainContainerRegistryPairInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDomainContainerRegistryPairInput(ctx context.Context, raw any) (DomainContainerRegistryPairInput, error) {
+	var out DomainContainerRegistryPairInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainContainerRegistryPairInput", raw, &out)
 	return out, err
 }
 
@@ -1358,6 +1860,48 @@ func UnmarshalPartialBulkDeleteDomainInput(ctx context.Context, raw any) (Partia
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPartialBulkLinkDomainContainerRegistryInput(ctx context.Context, obj any) (PartialBulkLinkDomainContainerRegistryInput, error) {
+	var it PartialBulkLinkDomainContainerRegistryInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNDomainContainerRegistryPairInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkLinkDomainContainerRegistryInput unmarshals raw into the PartialBulkLinkDomainContainerRegistryInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkLinkDomainContainerRegistryInput(ctx context.Context, raw any) (PartialBulkLinkDomainContainerRegistryInput, error) {
+	var out PartialBulkLinkDomainContainerRegistryInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkLinkDomainContainerRegistryInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputPartialBulkPurgeDomainInput(ctx context.Context, obj any) (PartialBulkPurgeDomainInput, error) {
 	var it PartialBulkPurgeDomainInput
 	if obj == nil {
@@ -1439,6 +1983,48 @@ func (ec *executionContext) unmarshalInputPartialBulkRestoreDomainInput(ctx cont
 func UnmarshalPartialBulkRestoreDomainInput(ctx context.Context, raw any) (PartialBulkRestoreDomainInput, error) {
 	var out PartialBulkRestoreDomainInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkRestoreDomainInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPartialBulkUnlinkDomainContainerRegistryInput(ctx context.Context, obj any) (PartialBulkUnlinkDomainContainerRegistryInput, error) {
+	var it PartialBulkUnlinkDomainContainerRegistryInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNDomainContainerRegistryPairInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPartialBulkUnlinkDomainContainerRegistryInput unmarshals raw into the PartialBulkUnlinkDomainContainerRegistryInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPartialBulkUnlinkDomainContainerRegistryInput(ctx context.Context, raw any) (PartialBulkUnlinkDomainContainerRegistryInput, error) {
+	var out PartialBulkUnlinkDomainContainerRegistryInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkUnlinkDomainContainerRegistryInput", raw, &out)
 	return out, err
 }
 
@@ -1663,6 +2249,92 @@ func (ec *executionContext) _Domain(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var domainContainerRegistryImplementors = []string{"DomainContainerRegistry", "Node"}
+
+func (ec *executionContext) _DomainContainerRegistry(ctx context.Context, sel ast.SelectionSet, obj *DomainContainerRegistry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, domainContainerRegistryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DomainContainerRegistry")
+		case "id":
+			out.Values[i] = ec._DomainContainerRegistry_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "domainId":
+			out.Values[i] = ec._DomainContainerRegistry_domainId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerRegistryId":
+			out.Values[i] = ec._DomainContainerRegistry_containerRegistryId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var domainContainerRegistryFailureImplementors = []string{"DomainContainerRegistryFailure"}
+
+func (ec *executionContext) _DomainContainerRegistryFailure(ctx context.Context, sel ast.SelectionSet, obj *DomainContainerRegistryFailure) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, domainContainerRegistryFailureImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DomainContainerRegistryFailure")
+		case "domainId":
+			out.Values[i] = ec._DomainContainerRegistryFailure_domainId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerRegistryId":
+			out.Values[i] = ec._DomainContainerRegistryFailure_containerRegistryId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._DomainContainerRegistryFailure_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var domainPageImplementors = []string{"DomainPage"}
 
 func (ec *executionContext) _DomainPage(ctx context.Context, sel ast.SelectionSet, obj *DomainPage) graphql.Marshaler {
@@ -1783,6 +2455,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "partialBulkLinkDomainContainerRegistry":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkLinkDomainContainerRegistry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "partialBulkUnlinkDomainContainerRegistry":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_partialBulkUnlinkDomainContainerRegistry(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -1818,6 +2504,125 @@ func (ec *executionContext) _PartialBulkDomainPayload(ctx context.Context, sel a
 			}
 		case "failed":
 			out.Values[i] = ec._PartialBulkDomainPayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var partialBulkLinkDomainContainerRegistryPayloadImplementors = []string{"PartialBulkLinkDomainContainerRegistryPayload"}
+
+func (ec *executionContext) _PartialBulkLinkDomainContainerRegistryPayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkLinkDomainContainerRegistryPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkLinkDomainContainerRegistryPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkLinkDomainContainerRegistryPayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkLinkDomainContainerRegistryPayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkLinkDomainContainerRegistryPayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var partialBulkUnlinkDomainContainerRegistryPayloadImplementors = []string{"PartialBulkUnlinkDomainContainerRegistryPayload"}
+
+func (ec *executionContext) _PartialBulkUnlinkDomainContainerRegistryPayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkUnlinkDomainContainerRegistryPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkUnlinkDomainContainerRegistryPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PartialBulkUnlinkDomainContainerRegistryPayload")
+		case "successes":
+			out.Values[i] = ec._PartialBulkUnlinkDomainContainerRegistryPayload_successes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._PartialBulkUnlinkDomainContainerRegistryPayload_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var unlinkedDomainContainerRegistryImplementors = []string{"UnlinkedDomainContainerRegistry"}
+
+func (ec *executionContext) _UnlinkedDomainContainerRegistry(ctx context.Context, sel ast.SelectionSet, obj *UnlinkedDomainContainerRegistry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, unlinkedDomainContainerRegistryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("UnlinkedDomainContainerRegistry")
+		case "purgedId":
+			out.Values[i] = ec._UnlinkedDomainContainerRegistry_purgedId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "domainId":
+			out.Values[i] = ec._UnlinkedDomainContainerRegistry_domainId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerRegistryId":
+			out.Values[i] = ec._UnlinkedDomainContainerRegistry_containerRegistryId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -1876,6 +2681,73 @@ func (ec *executionContext) marshalNDomain2ᚖgithubᚗcomᚋlablupᚋbackendᚗ
 	return ec._Domain(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNDomainContainerRegistry2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryᚄ(ctx context.Context, sel ast.SelectionSet, v []*DomainContainerRegistry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDomainContainerRegistry2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDomainContainerRegistry2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistry(ctx context.Context, sel ast.SelectionSet, v *DomainContainerRegistry) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DomainContainerRegistry!")
+		return graphql.Null
+	}
+	return ec._DomainContainerRegistry(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDomainContainerRegistryFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFailureᚄ(ctx context.Context, sel ast.SelectionSet, v []*DomainContainerRegistryFailure) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDomainContainerRegistryFailure2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFailure(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDomainContainerRegistryFailure2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFailure(ctx context.Context, sel ast.SelectionSet, v *DomainContainerRegistryFailure) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DomainContainerRegistryFailure!")
+		return graphql.Null
+	}
+	return ec._DomainContainerRegistryFailure(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDomainContainerRegistryPairInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInputᚄ(ctx context.Context, v any) ([]*DomainContainerRegistryPairInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*DomainContainerRegistryPairInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDomainContainerRegistryPairInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNDomainContainerRegistryPairInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInput(ctx context.Context, v any) (*DomainContainerRegistryPairInput, error) {
+	res, err := ec.unmarshalInputDomainContainerRegistryPairInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNDomainDesiredState2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainDesiredState(ctx context.Context, v any) (DomainDesiredState, error) {
 	var res DomainDesiredState
 	err := res.UnmarshalGQL(v)
@@ -1922,6 +2794,19 @@ func (ec *executionContext) marshalNPartialBulkDomainPayload2ᚖgithubᚗcomᚋl
 	return ec._PartialBulkDomainPayload(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNPartialBulkLinkDomainContainerRegistryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkLinkDomainContainerRegistryInput(ctx context.Context, v any) (PartialBulkLinkDomainContainerRegistryInput, error) {
+	res, err := ec.unmarshalInputPartialBulkLinkDomainContainerRegistryInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkLinkDomainContainerRegistryPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkLinkDomainContainerRegistryPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkLinkDomainContainerRegistryPayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkLinkDomainContainerRegistryPayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkLinkDomainContainerRegistryPayload(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNPartialBulkPurgeDomainInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeDomainInput(ctx context.Context, v any) (PartialBulkPurgeDomainInput, error) {
 	res, err := ec.unmarshalInputPartialBulkPurgeDomainInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -1930,6 +2815,19 @@ func (ec *executionContext) unmarshalNPartialBulkPurgeDomainInput2githubᚗcom�
 func (ec *executionContext) unmarshalNPartialBulkRestoreDomainInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkRestoreDomainInput(ctx context.Context, v any) (PartialBulkRestoreDomainInput, error) {
 	res, err := ec.unmarshalInputPartialBulkRestoreDomainInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPartialBulkUnlinkDomainContainerRegistryInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUnlinkDomainContainerRegistryInput(ctx context.Context, v any) (PartialBulkUnlinkDomainContainerRegistryInput, error) {
+	res, err := ec.unmarshalInputPartialBulkUnlinkDomainContainerRegistryInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPartialBulkUnlinkDomainContainerRegistryPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUnlinkDomainContainerRegistryPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkUnlinkDomainContainerRegistryPayload) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PartialBulkUnlinkDomainContainerRegistryPayload!")
+		return graphql.Null
+	}
+	return ec._PartialBulkUnlinkDomainContainerRegistryPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNPartialBulkUpdateDomainInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDomainInput(ctx context.Context, v any) (PartialBulkUpdateDomainInput, error) {
@@ -1954,6 +2852,30 @@ func (ec *executionContext) unmarshalNPartialBulkUpdateDomainItemInput2ᚕᚖgit
 func (ec *executionContext) unmarshalNPartialBulkUpdateDomainItemInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkUpdateDomainItemInput(ctx context.Context, v any) (*PartialBulkUpdateDomainItemInput, error) {
 	res, err := ec.unmarshalInputPartialBulkUpdateDomainItemInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNUnlinkedDomainContainerRegistry2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnlinkedDomainContainerRegistryᚄ(ctx context.Context, sel ast.SelectionSet, v []*UnlinkedDomainContainerRegistry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNUnlinkedDomainContainerRegistry2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnlinkedDomainContainerRegistry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNUnlinkedDomainContainerRegistry2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUnlinkedDomainContainerRegistry(ctx context.Context, sel ast.SelectionSet, v *UnlinkedDomainContainerRegistry) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "UnlinkedDomainContainerRegistry!")
+		return graphql.Null
+	}
+	return ec._UnlinkedDomainContainerRegistry(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNUpdateDomainInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateDomainInput(ctx context.Context, v any) (UpdateDomainInput, error) {

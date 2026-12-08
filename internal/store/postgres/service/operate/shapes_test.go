@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 	"github.com/lablup/backend.ai/internal/store/postgres/graph"
-	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
@@ -93,7 +92,7 @@ func TestRelation(t *testing.T) {
 	run := func(h *harness, ctx context.Context, from, to entity.RuntimeID) (string, error) {
 		return operate.Relation(ctx, h.env, operate.RelationCall[string]{
 			Op:   rbac.RelationOp{Operation: op()},
-			Pair: rbacstore.Pair{From: from, To: to},
+			Ends: []entity.RuntimeID{from, to},
 			Body: write("v", false),
 		})
 	}
@@ -115,6 +114,43 @@ func TestRelation(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantScopeRows(t, wantLogCount(t, h, 1)[0], scopeText("domain", end.UUID))
+	})
+	t.Run("every end of three is a scope row, a repeated one once", func(t *testing.T) {
+		h := newHarness(t)
+		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
+		_, err := operate.Relation(ctxOf(rbac.Superadmin), h.env, operate.RelationCall[string]{
+			Op:   rbac.RelationOp{Operation: op()},
+			Ends: []entity.RuntimeID{a, b, c, b},
+			Body: write("v", false),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantScopeRows(t, wantLogCount(t, h, 1)[0], scopeText("domain", a.UUID), scopeText("domain", b.UUID), scopeText("domain", c.UUID))
+	})
+	t.Run("one end without the bit refuses all", func(t *testing.T) {
+		h := newHarness(t)
+		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
+		h.grants.owned[a] = rbac.PermissionUpdate
+		h.grants.owned[b] = rbac.PermissionUpdate
+		_, err := operate.Relation(ctxOf(rbac.User), h.env, operate.RelationCall[string]{
+			Op:   rbac.RelationOp{Operation: op()},
+			Ends: []entity.RuntimeID{a, b, c},
+			Body: write("v", false),
+		})
+		wantCode(t, err, "domain_update_forbidden")
+		wantWrites(t, h)
+		wantRow(t, wantLogCount(t, h, 1)[0], "relation", "denied")
+	})
+	t.Run("no end is invalid input and leaves no row", func(t *testing.T) {
+		h := newHarness(t)
+		_, err := operate.Relation(ctxOf(rbac.Superadmin), h.env, operate.RelationCall[string]{
+			Op:   rbac.RelationOp{Operation: op()},
+			Body: write("v", false),
+		})
+		wantCode(t, err, "domain_update_bad-request")
+		wantWrites(t, h)
+		wantLogCount(t, h, 0)
 	})
 	t.Run("both ends need the bit", func(t *testing.T) {
 		h := newHarness(t)

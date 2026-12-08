@@ -180,6 +180,36 @@ type Domain struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// DomainContainerRegistry A relation between one domain and one container registry. The pair of both ends identifies it.
+type DomainContainerRegistry struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+}
+
+// DomainContainerRegistryFailure One pair a partial bulk link or unlink did not process.
+type DomainContainerRegistryFailure struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+
+	// Message Reason the pair failed.
+	Message string `json:"message"`
+}
+
+// DomainContainerRegistryPairInput One domain and one container registry, the two ends of a relation.
+type DomainContainerRegistryPairInput struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+}
+
 // DomainDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
 type DomainDesiredState string
 
@@ -318,6 +348,21 @@ type PartialBulkFailure struct {
 	Message string `json:"message"`
 }
 
+// PartialBulkLinkDomainContainerRegistryInput defines model for PartialBulkLinkDomainContainerRegistryInput.
+type PartialBulkLinkDomainContainerRegistryInput struct {
+	// Items The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+	Items []DomainContainerRegistryPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// PartialBulkLinkDomainContainerRegistryPayload Result of a partial bulk link. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.
+type PartialBulkLinkDomainContainerRegistryPayload struct {
+	// Failed The pairs not processed, each with the reason. A pair that is related already is a conflict.
+	Failed []DomainContainerRegistryFailure `json:"failed"`
+
+	// Successes The relations this request created.
+	Successes []DomainContainerRegistry `json:"successes"`
+}
+
 // PartialBulkPurgeDomainInput defines model for PartialBulkPurgeDomainInput.
 type PartialBulkPurgeDomainInput struct {
 	// Ids UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
@@ -328,6 +373,21 @@ type PartialBulkPurgeDomainInput struct {
 type PartialBulkRestoreDomainInput struct {
 	// Ids UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
 	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// PartialBulkUnlinkDomainContainerRegistryInput defines model for PartialBulkUnlinkDomainContainerRegistryInput.
+type PartialBulkUnlinkDomainContainerRegistryInput struct {
+	// Items The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+	Items []DomainContainerRegistryPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// PartialBulkUnlinkDomainContainerRegistryPayload Result of a partial bulk unlink. A pair that could not be processed is in failed and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check failed.
+type PartialBulkUnlinkDomainContainerRegistryPayload struct {
+	// Failed The pairs not processed, each with the reason. A pair that is not related is not found.
+	Failed []DomainContainerRegistryFailure `json:"failed"`
+
+	// Successes The relations this request removed, by the ends of each.
+	Successes []UnlinkedDomainContainerRegistry `json:"successes"`
 }
 
 // PartialBulkUpdateDomainInput defines model for PartialBulkUpdateDomainInput.
@@ -453,6 +513,15 @@ type UUIDFilter struct {
 	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
 }
 
+// UnlinkedDomainContainerRegistry A relation a unlink removed, by the ends it had.
+type UnlinkedDomainContainerRegistry struct {
+	// ContainerRegistryId UUID of the container registry.
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+}
+
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
 	// Description Description, at most 512 characters.
@@ -461,6 +530,12 @@ type UpdateDomainInput struct {
 	// Name New domain name. 1 to 64 characters, unique across the system.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 }
+
+// PartialBulkLinkDomainContainerRegistryJSONRequestBody defines body for PartialBulkLinkDomainContainerRegistry for application/json ContentType.
+type PartialBulkLinkDomainContainerRegistryJSONRequestBody = PartialBulkLinkDomainContainerRegistryInput
+
+// PartialBulkUnlinkDomainContainerRegistryJSONRequestBody defines body for PartialBulkUnlinkDomainContainerRegistry for application/json ContentType.
+type PartialBulkUnlinkDomainContainerRegistryJSONRequestBody = PartialBulkUnlinkDomainContainerRegistryInput
 
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
 type AdminCreateDomainJSONRequestBody = CreateDomainInput
@@ -485,6 +560,12 @@ type UpdateDomainJSONRequestBody = UpdateDomainInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// PartialBulkLinkDomainContainerRegistry Relate several domains and container registries. Each pair is answered for separately.
+	// (POST /v2/domain-container-registries/partial-bulk-link)
+	PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
+	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
+	// (POST /v2/domain-container-registries/partial-bulk-unlink)
+	PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
@@ -528,6 +609,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// PartialBulkLinkDomainContainerRegistry operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkLinkDomainContainerRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PartialBulkUnlinkDomainContainerRegistry operation middleware
+func (siw *ServerInterfaceWrapper) PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PartialBulkUnlinkDomainContainerRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // AdminCreateDomain operation middleware
 func (siw *ServerInterfaceWrapper) AdminCreateDomain(w http.ResponseWriter, r *http.Request) {
@@ -863,6 +972,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-link", wrapper.PartialBulkLinkDomainContainerRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-unlink", wrapper.PartialBulkUnlinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.AdminCreateDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.UpdateDomain)
@@ -876,6 +987,78 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/search", wrapper.AdminSearchDomains)
 
 	return m
+}
+
+type PartialBulkLinkDomainContainerRegistryRequestObject struct {
+	Body *PartialBulkLinkDomainContainerRegistryJSONRequestBody
+}
+
+type PartialBulkLinkDomainContainerRegistryResponseObject interface {
+	VisitPartialBulkLinkDomainContainerRegistryResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkLinkDomainContainerRegistry200JSONResponse PartialBulkLinkDomainContainerRegistryPayload
+
+func (response PartialBulkLinkDomainContainerRegistry200JSONResponse) VisitPartialBulkLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkLinkDomainContainerRegistry400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkLinkDomainContainerRegistry400ApplicationProblemPlusJSONResponse) VisitPartialBulkLinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUnlinkDomainContainerRegistryRequestObject struct {
+	Body *PartialBulkUnlinkDomainContainerRegistryJSONRequestBody
+}
+
+type PartialBulkUnlinkDomainContainerRegistryResponseObject interface {
+	VisitPartialBulkUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error
+}
+
+type PartialBulkUnlinkDomainContainerRegistry200JSONResponse PartialBulkUnlinkDomainContainerRegistryPayload
+
+func (response PartialBulkUnlinkDomainContainerRegistry200JSONResponse) VisitPartialBulkUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PartialBulkUnlinkDomainContainerRegistry400ApplicationProblemPlusJSONResponse Problem
+
+func (response PartialBulkUnlinkDomainContainerRegistry400ApplicationProblemPlusJSONResponse) VisitPartialBulkUnlinkDomainContainerRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AdminCreateDomainRequestObject struct {
@@ -1473,6 +1656,12 @@ func (response RestoreDomain409ApplicationProblemPlusJSONResponse) VisitRestoreD
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// PartialBulkLinkDomainContainerRegistry Relate several domains and container registries. Each pair is answered for separately.
+	// (POST /v2/domain-container-registries/partial-bulk-link)
+	PartialBulkLinkDomainContainerRegistry(ctx context.Context, request PartialBulkLinkDomainContainerRegistryRequestObject) (PartialBulkLinkDomainContainerRegistryResponseObject, error)
+	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
+	// (POST /v2/domain-container-registries/partial-bulk-unlink)
+	PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, request PartialBulkUnlinkDomainContainerRegistryRequestObject) (PartialBulkUnlinkDomainContainerRegistryResponseObject, error)
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
@@ -1548,6 +1737,68 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// PartialBulkLinkDomainContainerRegistry operation middleware
+func (sh *strictHandler) PartialBulkLinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkLinkDomainContainerRegistryRequestObject
+
+	var body PartialBulkLinkDomainContainerRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkLinkDomainContainerRegistry(ctx, request.(PartialBulkLinkDomainContainerRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkLinkDomainContainerRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkLinkDomainContainerRegistryResponseObject); ok {
+		if err := validResponse.VisitPartialBulkLinkDomainContainerRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PartialBulkUnlinkDomainContainerRegistry operation middleware
+func (sh *strictHandler) PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request) {
+	var request PartialBulkUnlinkDomainContainerRegistryRequestObject
+
+	var body PartialBulkUnlinkDomainContainerRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PartialBulkUnlinkDomainContainerRegistry(ctx, request.(PartialBulkUnlinkDomainContainerRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PartialBulkUnlinkDomainContainerRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PartialBulkUnlinkDomainContainerRegistryResponseObject); ok {
+		if err := validResponse.VisitPartialBulkUnlinkDomainContainerRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // AdminCreateDomain operation middleware
