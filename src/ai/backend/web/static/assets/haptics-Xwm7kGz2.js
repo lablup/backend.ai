@@ -1,0 +1,1 @@
+import{Qc as e,qs as t}from"./astryx-Bz8_Hhsn.js";function n(){return typeof navigator<`u`&&typeof navigator.vibrate==`function`}function r(e){return n()?navigator.vibrate([...t[e].value]):!1}e(`gestures/haptics/label-id`,1);export{r as n,n as t};

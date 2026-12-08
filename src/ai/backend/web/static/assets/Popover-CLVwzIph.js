@@ -1,0 +1,1 @@
+import{r as e}from"./framework-CVPMN6D0.js";import{Rn as t}from"./ui-DN0-KC5t.js";import{t as n}from"./Popover-BMWLi7XK.js";var r=e();function i({content:e,...i}){return(0,r.jsx)(n,{...i,content:(0,r.jsx)(t,{children:e})})}export{i as t};
