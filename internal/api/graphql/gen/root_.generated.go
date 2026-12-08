@@ -112,10 +112,12 @@ type ComplexityRoot struct {
 	Query struct {
 		AdminDomainContainerRegistries    func(childComplexity int, filter *AdminDomainContainerRegistryFilter, limit *int, offset *int) int
 		AdminDomains                      func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
+		AdminTransitionHistories          func(childComplexity int, filter *AdminTransitionHistoryFilter, limit *int, offset *int) int
 		AdminTransitionHistoryConnection  func(childComplexity int, filter *AdminTransitionHistoryFilter, first *int, after *string) int
 		Domain                            func(childComplexity int, id uuid.UUID) int
 		Node                              func(childComplexity int, id string) int
 		Nodes                             func(childComplexity int, ids []string) int
+		ScopedTransitionHistories         func(childComplexity int, target TransitionHistoryTargetInput, filter *ScopedTransitionHistoryFilter, limit *int, offset *int) int
 		ScopedTransitionHistoryConnection func(childComplexity int, target TransitionHistoryTargetInput, filter *ScopedTransitionHistoryFilter, first *int, after *string) int
 	}
 
@@ -144,6 +146,11 @@ type ComplexityRoot struct {
 	TransitionHistoryEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	TransitionHistoryPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	TransitionHistoryUserActor struct {
@@ -549,6 +556,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminDomains(childComplexity, args["filter"].(*AdminDomainFilter), args["orderBy"].([]*DomainOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminTransitionHistories":
+		if e.ComplexityRoot.Query.AdminTransitionHistories == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminTransitionHistories_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminTransitionHistories(childComplexity, args["filter"].(*AdminTransitionHistoryFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminTransitionHistoryConnection":
 		if e.ComplexityRoot.Query.AdminTransitionHistoryConnection == nil {
 			break
@@ -594,6 +612,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Nodes(childComplexity, args["ids"].([]string)), true
+	case "Query.scopedTransitionHistories":
+		if e.ComplexityRoot.Query.ScopedTransitionHistories == nil {
+			break
+		}
+
+		args, err := ec.field_Query_scopedTransitionHistories_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ScopedTransitionHistories(childComplexity, args["target"].(TransitionHistoryTargetInput), args["filter"].(*ScopedTransitionHistoryFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.scopedTransitionHistoryConnection":
 		if e.ComplexityRoot.Query.ScopedTransitionHistoryConnection == nil {
 			break
@@ -716,6 +745,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TransitionHistoryEdge.Node(childComplexity), true
+
+	case "TransitionHistoryPage.items":
+		if e.ComplexityRoot.TransitionHistoryPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryPage.Items(childComplexity), true
+	case "TransitionHistoryPage.totalCount":
+		if e.ComplexityRoot.TransitionHistoryPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TransitionHistoryPage.TotalCount(childComplexity), true
 
 	case "TransitionHistoryUserActor.type":
 		if e.ComplexityRoot.TransitionHistoryUserActor.Type == nil {
@@ -1838,7 +1880,30 @@ type TransitionHistoryConnection {
   pageInfo: PageInfo!
 }
 
+"""
+Added in 27.01.0. One page of the records of an offset search.
+"""
+type TransitionHistoryPage {
+  """
+  The records of the page, newest first.
+  """
+  items: [TransitionHistory!]!
+  """
+  Number of records that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
 extend type Query {
+  """
+  Added in 27.01.0. Search the records of every target by offset (superadmin, monitor, or a role with the global read of the records), newest first, with the total count. The order is fixed to the creation time, then the id, newest first. With no ` + "`" + `limit` + "`" + ` the page has 10 records. Prefer ` + "`" + `adminTransitionHistoryConnection` + "`" + ` when the total is not needed.
+  """
+  adminTransitionHistories(filter: AdminTransitionHistoryFilter = null, limit: Int = null, offset: Int = null): TransitionHistoryPage!
+  """
+  Added in 27.01.0. Search the records of one target by offset, newest first, with the total count. The permission and the target rules are those of ` + "`" + `scopedTransitionHistoryConnection` + "`" + `.
+  """
+  scopedTransitionHistories(target: TransitionHistoryTargetInput!, filter: ScopedTransitionHistoryFilter = null, limit: Int = null, offset: Int = null): TransitionHistoryPage!
+
   """
   Added in 27.01.0. Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. The order is fixed to the creation time, newest first, and a record created in the last few seconds is left out until its commit order is settled. With no ` + "`" + `first` + "`" + ` the page has 10 records, and ` + "`" + `first` + "`" + ` is at most 100. Send the ` + "`" + `endCursor` + "`" + ` of the previous page as ` + "`" + `after` + "`" + ` and keep the filter between pages.
   """
@@ -2032,6 +2097,16 @@ func (ec *executionContext) childFields_TransitionHistoryEdge(ctx context.Contex
 		return ec.fieldContext_TransitionHistoryEdge_cursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_TransitionHistoryPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_TransitionHistoryPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_TransitionHistoryPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryPage", field.Name)
 }
 
 func (ec *executionContext) childFields_UnlinkedDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

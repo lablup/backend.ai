@@ -8,14 +8,19 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Ops are the operations of the transition history the API calls.
 type Ops interface {
-	// AdminSearch reads the records of every target after a cursor.
-	AdminSearch(ctx context.Context, in history.SearchInput) (history.CursorPage, error)
-	// ScopedSearch reads the records of one target after a cursor.
-	ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (history.CursorPage, error)
+	// AdminSearch reads one page of the records of every target by offset, with the total.
+	AdminSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error)
+	// ScopedSearch reads one page of the records of one target by offset, with the total.
+	ScopedSearch(ctx context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error)
+	// AdminCursorSearch reads the records of every target after a cursor.
+	AdminCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error)
+	// ScopedCursorSearch reads the records of one target after a cursor.
+	ScopedCursorSearch(ctx context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error)
 }
 
 // InvalidFilter is the error of a filter operator the search does not support.

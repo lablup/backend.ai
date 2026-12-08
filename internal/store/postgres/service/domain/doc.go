@@ -4,7 +4,8 @@
 // operation commits with it (a read has none). There is no service layer.
 //
 //   - Create is an ops.CreateWithRoles spec: the row, the permission graph node, the preset
-//     roles and the global scope that owns and governs the domain.
+//     roles and the global scope that owns and governs the domain. It then records the first
+//     state (NULL to ready) in the transition history, in the same transaction.
 //   - Get, BulkGet and AdminSearch read after the gate and record no audit entry. Each
 //     declares its read target (BEP-1094): AdminSearch is ReadStandby, and Get and BulkGet
 //     read the primary. AdminSearchRegistries and ListRegistries are ReadStandby, and

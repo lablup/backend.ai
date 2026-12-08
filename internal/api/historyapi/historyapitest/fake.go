@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Fake records the input of the last call and answers Page and Err.
@@ -17,18 +18,35 @@ type Fake struct {
 	Page history.CursorPage
 	Err  error
 
-	Admin  *history.SearchInput
-	Scoped *history.ScopedSearchInput
+	Admin  *history.CursorSearchInput
+	Scoped *history.ScopedCursorSearchInput
+
+	// Offset is the answer of the offset searches, and OffsetAdmin and OffsetScoped their input.
+	Offset       query.Result[history.Record]
+	OffsetAdmin  *history.SearchInput
+	OffsetScoped *history.ScopedSearchInput
 }
 
 // AdminSearch records the input.
-func (f *Fake) AdminSearch(_ context.Context, in history.SearchInput) (history.CursorPage, error) {
+func (f *Fake) AdminSearch(_ context.Context, in history.SearchInput) (query.Result[history.Record], error) {
+	f.OffsetAdmin = &in
+	return f.Offset, f.Err
+}
+
+// ScopedSearch records the input.
+func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (query.Result[history.Record], error) {
+	f.OffsetScoped = &in
+	return f.Offset, f.Err
+}
+
+// AdminCursorSearch records the input.
+func (f *Fake) AdminCursorSearch(_ context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
 	f.Admin = &in
 	return f.Page, f.Err
 }
 
-// ScopedSearch records the input.
-func (f *Fake) ScopedSearch(_ context.Context, in history.ScopedSearchInput) (history.CursorPage, error) {
+// ScopedCursorSearch records the input.
+func (f *Fake) ScopedCursorSearch(_ context.Context, in history.ScopedCursorSearchInput) (history.CursorPage, error) {
 	f.Scoped = &in
 	return f.Page, f.Err
 }

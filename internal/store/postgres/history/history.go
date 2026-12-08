@@ -38,7 +38,8 @@ type DesiredStateChange struct {
 	To     lifecycle.DesiredState
 }
 
-// StateChange is a change of the state of an entity the API made.
+// StateChange is a change of the state of an entity the API made. From is empty for the
+// first state of a created entity (a NULL from_state).
 type StateChange struct {
 	Target entity.RuntimeID
 	From   lifecycle.State
@@ -63,13 +64,13 @@ func (w *Writer) RecordDesiredState(ctx context.Context, tx pgx.Tx, r DesiredSta
 	return nil
 }
 
-// RecordState records a change of the state the API made (a soft delete or a restore) with
+// RecordState records a change of the state the API made (a creation, a soft delete or a restore) with
 // the user of the context as the actor. The caller records a change that happened.
 func (w *Writer) RecordState(ctx context.Context, tx pgx.Tx, r StateChange) error {
 	p := sqlgen.InsertStateChangeParams{
 		TargetType: string(r.Target.Type),
 		TargetID:   r.Target.UUID,
-		FromState:  pgtype.Text{String: string(r.From), Valid: true},
+		FromState:  pgtype.Text{String: string(r.From), Valid: r.From != ""},
 		ToState:    string(r.To),
 	}
 	p.ActorType, p.ActorID = actor(ctx)

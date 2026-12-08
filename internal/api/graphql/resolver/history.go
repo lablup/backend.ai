@@ -30,6 +30,16 @@ func historyConnection(p history.CursorPage, skip query.Skip) *gen.TransitionHis
 	return out
 }
 
+// historyPage turns the result of an offset search into the page. A page that skipped the rows
+// has no item.
+func historyPage(res query.Result[history.Record]) *gen.TransitionHistoryPage {
+	out := &gen.TransitionHistoryPage{Items: make([]*gen.TransitionHistory, 0, len(res.Items)), TotalCount: res.Total}
+	for _, r := range res.Items {
+		out.Items = append(out.Items, historyRecord(r))
+	}
+	return out
+}
+
 func historyRecord(r history.Record) *gen.TransitionHistory {
 	out := &gen.TransitionHistory{
 		ID:         r.ID.UUID(),

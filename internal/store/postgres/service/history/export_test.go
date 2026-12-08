@@ -9,7 +9,7 @@ import (
 
 // PageOn runs the search of a page on db, with the records of target only when it is not
 // nil, so a test can see the statement the store builds.
-func (s *Store) PageOn(ctx context.Context, db search.DB, in history.SearchInput, target *history.Target) (history.CursorPage, error) {
+func (s *Store) PageOn(ctx context.Context, db search.DB, in history.CursorSearchInput, target *history.Target) (history.CursorPage, error) {
 	fixed := search.Cond{}
 	if target != nil {
 		fixed = targetCond(*target)

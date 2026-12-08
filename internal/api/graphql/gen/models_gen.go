@@ -465,6 +465,14 @@ type TransitionHistoryFilter struct {
 	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
 }
 
+// Added in 27.01.0. One page of the records of an offset search.
+type TransitionHistoryPage struct {
+	// The records of the page, newest first.
+	Items []*TransitionHistory `json:"items"`
+	// Number of records that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. Filter for `TransitionHistoryResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
 type TransitionHistoryResultEnumFilter struct {
 	Equals *TransitionHistoryResult `json:"equals,omitempty"`

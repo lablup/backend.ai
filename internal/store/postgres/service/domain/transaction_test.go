@@ -46,7 +46,7 @@ func TestAnOperationIsAsAtomicAsItsAuditRecord(t *testing.T) {
 	if st := e.stored(t, d.ID); st.life() != lifeReady || !st.updatedAt.Equal(d.UpdatedAt) {
 		t.Errorf("stored = %+v: a request without an audit record must not stay", st)
 	}
-	if n := e.count(t, `SELECT count(*) FROM transition_history`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE `+notCreation); n != 0 {
 		t.Errorf("history rows = %d, want 0", n)
 	}
 }

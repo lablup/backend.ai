@@ -32,7 +32,7 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 	if err := in.Validate(); err != nil {
 		return domain.Domain{}, err
 	}
-	return ops.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global})
+	return ops.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global, history: s.history})
 }
 
 // Get returns a domain whatever its desired state is, read from the primary (BEP-1094: a

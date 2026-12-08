@@ -55,6 +55,14 @@ type EntityWithRolesCreator[T any] interface {
 	Template(v T) graph.RoleTemplate
 }
 
+// Recorder is an optional method of an EntityCreator and an EntityWithRolesCreator. Create
+// and CreateWithRoles call Record after the node, the preset roles and the scopes are
+// written, with the value Insert returned. It writes what follows the permission graph, the
+// history record of the first state.
+type Recorder[T any] interface {
+	Record(ctx context.Context, tx pgx.Tx, v T) error
+}
+
 // FieldCreator declares the insert of a field row of an owner entity. It has no graph row.
 type FieldCreator[T any] interface {
 	InsertField(ctx context.Context, tx pgx.Tx, owner entity.RuntimeID) (T, error)

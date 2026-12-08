@@ -232,10 +232,15 @@ type historyRow struct {
 	attempts   int
 }
 
+// notCreation selects the history rows of a request: every row but the first state a creation
+// records.
+const notCreation = `NOT (category = 'state' AND from_state IS NULL)`
+
+// history returns the rows of the changes after the creation of the domain, oldest first.
 func (e *env) history(t *testing.T, id entity.DomainID) []historyRow {
 	t.Helper()
 	rows, err := e.pool.Query(t.Context(), `SELECT target_type, category, from_state, to_state, actor_type, actor_id, result, attempts
-		FROM transition_history WHERE target_id = $1 ORDER BY created_at, id`, id.UUID())
+		FROM transition_history WHERE target_id = $1 AND NOT (category = 'state' AND from_state IS NULL) ORDER BY created_at, id`, id.UUID())
 	if err != nil {
 		t.Fatal(err)
 	}

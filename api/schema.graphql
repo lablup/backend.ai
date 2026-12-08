@@ -846,6 +846,20 @@ input TransitionHistoryFilter {
 }
 
 """
+Added in 27.01.0. One page of the records of an offset search.
+"""
+type TransitionHistoryPage {
+  """
+  The records of the page, newest first.
+  """
+  items: [TransitionHistory!]!
+  """
+  Number of records that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. Outcome of a change: `SUCCESS` or `FAILURE`.
 """
 enum TransitionHistoryResult {
@@ -964,6 +978,14 @@ extend type Query {
 }
 
 extend type Query {
+  """
+  Added in 27.01.0. Search the records of every target by offset (superadmin, monitor, or a role with the global read of the records), newest first, with the total count. The order is fixed to the creation time, then the id, newest first. With no `limit` the page has 10 records. Prefer `adminTransitionHistoryConnection` when the total is not needed.
+  """
+  adminTransitionHistories(filter: AdminTransitionHistoryFilter = null, limit: Int = null, offset: Int = null): TransitionHistoryPage!
+  """
+  Added in 27.01.0. Search the records of one target by offset, newest first, with the total count. The permission and the target rules are those of `scopedTransitionHistoryConnection`.
+  """
+  scopedTransitionHistories(target: TransitionHistoryTargetInput!, filter: ScopedTransitionHistoryFilter = null, limit: Int = null, offset: Int = null): TransitionHistoryPage!
   """
   Added in 27.01.0. Search the records of every target (superadmin, monitor, or a role with the global read of the records), newest first. The order is fixed to the creation time, newest first, and a record created in the last few seconds is left out until its commit order is settled. With no `first` the page has 10 records, and `first` is at most 100. Send the `endCursor` of the previous page as `after` and keep the filter between pages.
   """

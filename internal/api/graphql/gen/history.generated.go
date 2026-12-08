@@ -476,6 +476,61 @@ func (ec *executionContext) fieldContext_TransitionHistoryEdge_cursor(_ context.
 	return graphql.NewScalarFieldContext("TransitionHistoryEdge", field, false, false, "String")
 }
 
+func (ec *executionContext) _TransitionHistoryPage_items(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TransitionHistoryPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*TransitionHistory) graphql.Marshaler {
+			return ec.marshalNTransitionHistory2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TransitionHistoryPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TransitionHistoryPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TransitionHistory(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TransitionHistoryPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TransitionHistoryPage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TransitionHistoryPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TransitionHistoryPage", field, false, false, "Int")
+}
+
 func (ec *executionContext) _TransitionHistoryUserActor_type(ctx context.Context, field graphql.CollectedField, obj *TransitionHistoryUserActor) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1332,6 +1387,44 @@ func (ec *executionContext) _TransitionHistoryEdge(ctx context.Context, sel ast.
 	return out
 }
 
+var transitionHistoryPageImplementors = []string{"TransitionHistoryPage"}
+
+func (ec *executionContext) _TransitionHistoryPage(ctx context.Context, sel ast.SelectionSet, obj *TransitionHistoryPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, transitionHistoryPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TransitionHistoryPage")
+		case "items":
+			out.Values[i] = ec._TransitionHistoryPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._TransitionHistoryPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var transitionHistoryUserActorImplementors = []string{"TransitionHistoryUserActor", "TransitionHistoryActor"}
 
 func (ec *executionContext) _TransitionHistoryUserActor(ctx context.Context, sel ast.SelectionSet, obj *TransitionHistoryUserActor) graphql.Marshaler {
@@ -1417,6 +1510,22 @@ func (ec *executionContext) unmarshalNScopedTransitionHistoryFilter2ᚖgithubᚗ
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNTransitionHistory2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryᚄ(ctx context.Context, sel ast.SelectionSet, v []*TransitionHistory) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTransitionHistory2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistory(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNTransitionHistory2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistory(ctx context.Context, sel ast.SelectionSet, v *TransitionHistory) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "TransitionHistory!")
@@ -1483,6 +1592,14 @@ func (ec *executionContext) marshalNTransitionHistoryEdge2ᚖgithubᚗcomᚋlabl
 		return graphql.Null
 	}
 	return ec._TransitionHistoryEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNTransitionHistoryPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryPage(ctx context.Context, sel ast.SelectionSet, v *TransitionHistoryPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TransitionHistoryPage!")
+		return graphql.Null
+	}
+	return ec._TransitionHistoryPage(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNTransitionHistoryResult2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐTransitionHistoryResult(ctx context.Context, v any) (TransitionHistoryResult, error) {
