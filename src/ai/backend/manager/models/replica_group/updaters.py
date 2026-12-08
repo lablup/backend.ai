@@ -124,11 +124,7 @@ class ReplicaGroupScalingUpdater(DataUpdater[ReplicaGroupRow, ReplicaGroupData])
 @dataclass
 class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGroupData]):
     """Lifecycle-reconcile update: the rolling/draining step writes both axes at once —
-    the next desired counts + scaling status (re-arm scaling) and the lifecycle transition.
-
-    ``from_lifecycle`` is the lifecycle the decision was made from; when set, the write
-    is refused if the group has moved on (e.g. a destroy set it to DRAINING) since.
-    """
+    the next desired counts + scaling status (re-arm scaling) and the lifecycle transition."""
 
     replica_group_id: ReplicaGroupID
     lifecycle: OptionalState[ReplicaGroupLifecycle] = field(default_factory=OptionalState.nop)
@@ -140,6 +136,7 @@ class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGr
     # On rollout convergence the group promotes its target revision to current and clears target.
     current_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
     target_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
+    # When set, the write is refused if the group is no longer in this lifecycle.
     from_lifecycle: ReplicaGroupLifecycle | None = None
 
     @property

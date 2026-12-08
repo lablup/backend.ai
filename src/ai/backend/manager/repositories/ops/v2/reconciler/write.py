@@ -120,12 +120,8 @@ class ReconcileWriteOps(V2WriteOps):
     async def partial_apply_transitions(
         self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
     ) -> BulkFieldOpsResult[Any]:
-        """Write each transition in its own savepoint and report per status row.
-
-        A failed transition leaves neither status nor history; the rest are applied.
-        Each savepoint is a subtransaction, so a batch writing more than 64 of them
-        can overflow the Postgres subxid cache and slow other sessions.
-        """
+        """Write each transition in its own savepoint and report per status row; a failed
+        one leaves neither status nor history."""
         successes: dict[FieldIdentifier, Any] = {}
         errors: dict[FieldIdentifier, Exception] = {}
         for transition in transitions:
