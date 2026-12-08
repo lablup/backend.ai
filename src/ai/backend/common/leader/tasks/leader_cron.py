@@ -52,14 +52,26 @@ class LeaderCron(LeaderTask):
             await self._run_task_in_scope(task)
 
     async def _run_task_in_scope(self, task: PeriodicTask) -> None:
+        failure_count = 0
         try:
             await asyncio.sleep(task.initial_delay)
             while not self._stopped:
                 if self._leadership_checker.is_leader:
                     try:
                         await task.run()
-                    except Exception:
-                        log.exception("periodic task failed")
+                        if failure_count > 0:
+                            log.info("periodic task recovered", failure_count=failure_count)
+                        failure_count = 0
+                    except Exception as e:
+                        failure_count += 1
+                        if failure_count == 1:
+                            log.exception("periodic task failed")
+                        else:
+                            log.warning(
+                                "periodic task failed",
+                                error_repr=repr(e),
+                                failure_count=failure_count,
+                            )
                 await asyncio.sleep(task.interval)
         except asyncio.CancelledError:
             log.debug("periodic task cancelled")

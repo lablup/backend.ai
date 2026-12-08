@@ -49,12 +49,9 @@ class EventProducerTask(PeriodicTask):
     @override
     async def run(self) -> None:
         """Execute the task - produce an event."""
-        try:
-            event = self._spec.event_factory()
-            await self._event_producer.anycast_event(event)
-            log.debug("leader event produced")
-        except Exception:
-            log.exception("leader event production failed")
+        event = self._spec.event_factory()
+        await self._event_producer.anycast_event(event)
+        log.debug("leader event produced")
 
     @property
     @override

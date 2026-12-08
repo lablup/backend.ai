@@ -110,6 +110,12 @@ class ValkeyLeaderElection(AbstractLeaderElection):
             was_leader = self._is_leader
             try:
                 acquired = await self._try_acquire_or_renew_leadership()
+                if failure_count > 0:
+                    log.info(
+                        "leadership renewal recovered",
+                        leader_key=self._config.leader_key,
+                        failure_count=failure_count,
+                    )
                 failure_count = 0
                 if acquired:
                     if not was_leader:
@@ -126,11 +132,12 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                         server_id=self._config.server_id,
                         leader_key=self._config.leader_key,
                     )
-            except Exception:
+            except Exception as e:
                 failure_count += 1
                 log.warning(
                     "leadership renewal failed",
-                    exc_info=True,
+                    exc_info=failure_count == 1,
+                    error_repr=repr(e),
                     leader_key=self._config.leader_key,
                     failure_count=failure_count,
                     failure_threshold=self._config.failure_threshold,
@@ -145,7 +152,6 @@ class ValkeyLeaderElection(AbstractLeaderElection):
                             failure_count=self._config.failure_threshold,
                         )
                     self._is_leader = False
-                    failure_count = 0  # Reset after losing leadership
 
             await asyncio.sleep(self._config.renewal_interval)
 

@@ -279,8 +279,17 @@ class RedisConsumer(AbstractConsumer):
                 except glide.GlideError as e:
                     await self._failover_consumer(stream_key, e)
                     await self._handle_backoff(stream_key)
-                except Exception:
-                    log.exception("stream read failed", stream_key=stream_key)
+                except Exception as e:
+                    attempt_count = self._attempt_count_with_current_failure(stream_key)
+                    if attempt_count == 1:
+                        log.exception("stream read failed", stream_key=stream_key)
+                    else:
+                        log.warning(
+                            "stream read failed",
+                            error_repr=repr(e),
+                            stream_key=stream_key,
+                            attempt_count=attempt_count,
+                        )
                     await self._handle_backoff(stream_key)
         finally:
             await client.close()
@@ -347,8 +356,17 @@ class RedisConsumer(AbstractConsumer):
                 await self._failover_consumer(stream_key, e)
                 await self._handle_backoff(stream_key)
                 continue
-            except Exception:
-                log.exception("stream auto claim failed", stream_key=stream_key)
+            except Exception as e:
+                attempt_count = self._attempt_count_with_current_failure(stream_key)
+                if attempt_count == 1:
+                    log.exception("stream auto claim failed", stream_key=stream_key)
+                else:
+                    log.warning(
+                        "stream auto claim failed",
+                        error_repr=repr(e),
+                        stream_key=stream_key,
+                        attempt_count=attempt_count,
+                    )
                 await self._handle_backoff(stream_key)
                 continue
 
@@ -453,7 +471,16 @@ class RedisConsumer(AbstractConsumer):
             stream_key: The Redis stream key that successfully completed operation
         """
         if stream_key in self._backoff_state:
-            self._backoff_state[stream_key].reset()
+            state = self._backoff_state[stream_key]
+            if state.attempt > 0:
+                log.info(
+                    "stream read recovered", stream_key=stream_key, failure_count=state.attempt
+                )
+            state.reset()
+
+    def _attempt_count_with_current_failure(self, stream_key: str) -> int:
+        state = self._backoff_state.get(stream_key)
+        return (state.attempt if state is not None else 0) + 1
 
     async def _failover_consumer(self, stream_key: str, e: Exception) -> None:
         """
@@ -479,8 +506,7 @@ class RedisConsumer(AbstractConsumer):
                     stream_key=stream_key,
                 )
         else:
-            state = self._backoff_state.get(stream_key)
-            attempt_count = (state.attempt if state is not None else 0) + 1
+            attempt_count = self._attempt_count_with_current_failure(stream_key)
             if (
                 self._backoff_delay(attempt_count)
                 >= self._backoff_max_delay
@@ -495,7 +521,8 @@ class RedisConsumer(AbstractConsumer):
             else:
                 log.warning(
                     "stream read failed",
-                    exc_info=e,
+                    exc_info=e if attempt_count == 1 else None,
+                    error_repr=repr(e),
                     stream_key=stream_key,
                     attempt_count=attempt_count,
                 )
