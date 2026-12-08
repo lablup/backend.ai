@@ -257,3 +257,33 @@ func TestMonitorPassesUnrestrictedOnlyForARead(t *testing.T) {
 		}
 	}
 }
+
+func TestMonitorPassesScopeAndRelationOnlyForARead(t *testing.T) {
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
+	id := newID()
+	for perm, want := range map[rbac.Permission]bool{
+		rbac.PermissionRead:       true,
+		rbac.PermissionCreate:     false,
+		rbac.PermissionUpdate:     false,
+		rbac.PermissionSoftDelete: false,
+	} {
+		op := rbac.Operation{EntityType: "domain", Permission: perm, CodeOperation: errcode.Read}
+		calls := map[string]func() error{
+			"Scope": func() error {
+				return g.Scope(ctxOf(rbac.Monitor), nil, rbac.ScopeOp{Operation: op}, []entity.RuntimeID{id})
+			},
+			"Relation": func() error {
+				return g.Relation(ctxOf(rbac.Monitor), nil, rbac.RelationOp{Operation: op}, []entity.RuntimeID{id, id})
+			},
+		}
+		for name, call := range calls {
+			err := call()
+			if want && err != nil {
+				t.Errorf("%s %v: monitor refused: %v", name, perm, err)
+			}
+			if !want && err == nil {
+				t.Errorf("%s %v: monitor passed a write without the reader", name, perm)
+			}
+		}
+	}
+}

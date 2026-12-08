@@ -1,0 +1,75 @@
+---
+name: v2-entity-rollout-precedents
+type: decision-table
+description: "Precedents settled in the domain pilot for the v2 entity rollout: polymorphic owner and RBAC ownership, relation operation names and permissions, history layers and actor, DataLoader and GraphQL selected reads, scope of the domain port and field mapping"
+scope: internal
+keywords: [domain pilot, entity rollout, relation, link, unlink, enable, disable, virtual_entities, Gate, monitor, DataLoader, transition_history, EncodePairID]
+sources:
+  - migrations/0001_initial_schema.sql
+  - migrations/0003_domain_drop_legacy_columns.sql
+  - internal/domain/rbac
+  - internal/store/postgres/service/operate
+  - internal/store/postgres/rbac/gate.go
+  - internal/store/postgres/ops/write.go
+  - internal/store/postgres/service/domain/relations.go
+  - internal/domain/domain/registry.go
+  - internal/api/compat/relay.go
+  - internal/api/graphql/resolver/node.go
+generated:
+  by: claude-code/opus-5.5
+  at: 2026-12-09
+status: stable
+---
+
+# Precedents settled in the v2 entity rollout
+
+These are the decisions made in the domain pilot. Follow the decisions in these tables when porting the next entity and do not decide them again. One row is one decision and the place where it is fixed.
+
+## Ownership and permission keep the structure of main
+
+| Decision | Where it is fixed |
+|---|---|
+| A polymorphic owner is the composite FK `(entity_type, entity_id)` to `virtual_entities` | `migrations/0001_initial_schema.sql` (`fk_*_entity_type_virtual_entities`) |
+| The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.md` |
+| monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/postgres/rbac/gate.go` (`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
+| A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/postgres/ops/write.go` (`Recorder`), `internal/store/postgres/service/AGENTS.md` |
+
+## Relation operations have fixed names and permissions
+
+| Decision | Where it is fixed |
+|---|---|
+| The operations are named link, unlink, enable and disable, and bulk takes the `partialBulk` prefix. A business verb such as assign or revoke is not used | `proposals/BEP-1086/scoped-writes.md` |
+| The permission is required on both ends. link is CREATE, unlink is SOFT_DELETE, and enable and disable are SOFT_DELETE (the restore and the soft delete of a relation) | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.md` |
+| A value change of a relation is `update<Relation>` and requires UPDATE on both ends. Only the rule exists and there is no implementation | `proposals/BEP-1086/scoped-writes.md` |
+| link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/postgres/service/domain/relations.go` |
+| The Node id of a relation is a composite key of both end ids (`compat.EncodePairID`). `node` returns it only when READ on both ends exists and the pair is joined, otherwise null | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
+| The default registry is the `is_default` of the relation between a project and a registry (`association_container_registries_groups`), as in main. A change is `update<Relation>`, implemented when the project moves to v2 | `migrations/0001_initial_schema.sql` (`uq_project_default_registry`) |
+| The relation between a domain and a registry has only the two id columns. It has no enable, disable or update | `migrations/0001_initial_schema.sql` (`domain_container_registry_relations`) |
+
+## history has three layers and the actor is an interface
+
+| Decision | Where it is fixed |
+|---|---|
+| The `category` of history has three layers: `desired_state`, `state` and `observed_state`. health is an observed value | `proposals/BEP-1095-v2-transition-history.md` |
+| The completion of a purge is recorded as `purging` → `purged` of `state` | `proposals/BEP-1095-v2-transition-history.md` |
+| The actor is a GraphQL interface (user, worker) and REST uses oneOf | `proposals/BEP-1095-v2-transition-history.md` |
+
+## DataLoader and GraphQL selected reads
+
+| Decision | Where it is fixed |
+|---|---|
+| Each Node type has one id loader. A single-reference field reuses the loader of the target type, and a list field under a parent uses a loader keyed by the parent id and the arguments. A top-level search has no loader. `node` and `nodes` use a per-request loader | `proposals/BEP-1086/operations.md`, `internal/api/graphql/resolver/node.go` |
+| `totalCount` is counted only when selected, and rows are read only when a row field is selected. When only `pageInfo` is selected, only the order columns of limit+1 rows are read | `proposals/BEP-1086/operations.md` |
+
+## Scope and field mapping decided in the domain port
+
+| Decision | Where it is fixed |
+|---|---|
+| domain does not provide cursor search and uses offset search only, because it has few rows | `proposals/BEP-1086/operations.md` |
+| A lookup operation that reads one row by name is not provided. A read uses search, and the UI changes to read by id | `proposals/BEP-1086/operations.md` |
+| domain is not owned by a scope, so it has no scoped bulk write | `proposals/BEP-1086/scoped-writes.md` |
+| `allowed_docker_registries` of main moves to the relation table between a domain and a registry | `migrations/0001_initial_schema.sql` |
+| `dotfiles` of main moves to `auto_generated_files` | `migrations/0001_initial_schema.sql` |
+| `is_active` and `status` of main move to `state` and `deleted_at` | `proposals/BEP-1086-v2-api.md` |
+| `total_resource_slots` and `allowed_vfolder_hosts` move to the resource policy later. They stay in the DB and are not exposed in the API | `migrations/0001_initial_schema.sql` (`domains`) |
+| The comment of the `0003` migration is wrong about why `allowed_docker_registries` and `dotfiles` were dropped. The migration is not edited and this row is the record | `migrations/0003_domain_drop_legacy_columns.sql` |

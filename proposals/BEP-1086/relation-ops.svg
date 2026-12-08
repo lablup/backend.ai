@@ -16,13 +16,13 @@
 <path class="ac" d="M340 104 L340 124"/>
 <polygon class="ah" points="334,118 346,118 340,124"/>
 <rect class="acc" x="30" y="124" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="147.0" text-anchor="middle">link, unlink</text>
-<text class="s" x="340.0" y="165.0" text-anchor="middle">Permission = left scope AND right scope. Identified by both ends, no row id</text>
+<text class="t" x="340.0" y="147.0" text-anchor="middle">link, unlink, enable, disable</text>
+<text class="s" x="340.0" y="165.0" text-anchor="middle">Permission = left AND right scope. link is CREATE, the others SOFT_DELETE</text>
 <rect class="box" x="30" y="200" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="223.0" text-anchor="middle">soft delete, restore</text>
-<text class="s" x="340.0" y="241.0" text-anchor="middle">Only relations with deleted_at. Same permission as unlink</text>
+<text class="t" x="340.0" y="223.0" text-anchor="middle">enable, disable</text>
+<text class="s" x="340.0" y="241.0" text-anchor="middle">Only relations with deleted_at. disable writes deleted_at, enable restores</text>
 <rect class="acc" x="30" y="276" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="299.0" text-anchor="middle">bulk link, bulk unlink (partial bulk)</text>
+<text class="t" x="340.0" y="299.0" text-anchor="middle">partialBulkLink, Unlink, Enable, Disable</text>
 <text class="s" x="340.0" y="317.0" text-anchor="middle">Decided per pair. Items and failed carry both end UUIDs (failed adds message)</text>
 <rect class="box" x="30" y="352" width="620" height="40" rx="10"/>
 <text class="t" x="340.0" y="376.0" text-anchor="middle">unlink response: purgedId and both end UUIDs</text>

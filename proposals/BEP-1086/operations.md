@@ -23,6 +23,7 @@ A single-entity operation targets an entity by id, so it takes no scope. An upda
 | soft delete | `POST /v2/<entity>/{id}/delete` | Entity |
 | restore | `POST /v2/<entity>/{id}/restore` | Entity |
 | purge | `POST /v2/<entity>/{id}/purge` | The deletion lifecycle table below |
+| lookup | Not provided. Reading by name also uses search | |
 
 ### search
 
@@ -40,14 +41,14 @@ search is of two kinds, admin and scoped, and the input is filter, order and pag
 | Filter types | `<X>Filter` holds only the entity's own fields (the common `state` and `desiredState` included) and is reused by the `filter` argument of a nested list and by `<Y>RelationFilter`. The top-level `Admin<X>Filter` (superadmin) and `Scoped<X>Filter` (scoped search) add only `AND`, `OR`, `NOT` (upper case) and relation filters to the fields of `<X>Filter`. REST refers to `<X>Filter` with `allOf`, GQL spreads the fields out (not wrapped in `own`), and `apischema check` checks that the fields match and that no other field is present. A filter on an enum field takes `<Enum>EnumFilter` (`equals`, `in`, `notEquals`, `notIn`), not a list of values, and `check` rejects a list of an enum |
 | soft delete | A list selects by `state` of the filter. With no `state` condition in the filter or a nested filter, only the rows with `state` `ready` are returned. get returns a soft deleted row as well |
 
-cursor search is provided as an operation separate from offset search only for the entities that need it, an entity that provides cursor also provides offset, and one field never mixes the arguments of the two modes. cursor search is not implemented.
+cursor search is provided as an operation separate from offset search only for the entities that need it, an entity that provides cursor also provides offset, and one field never mixes the arguments of the two modes. cursor search is implemented for the transition history and not yet for entity search.
 
 | Layer | offset (default, every entity) | cursor (only entities that need it) |
 |---|---|---|
 | REST | `POST /v2/<entity>/search`, `.../scoped/search` | `POST /v2/<entity>/search/cursor`, `.../scoped/search/cursor` |
 | GQL field | `admin<X>s`, `scoped<X>s` | `admin<X>Connection`, `scoped<X>Connection` |
 | Arguments | `limit`, `offset` | `first`, `after` in GQL, `limit`, `after` in REST |
-| Response | `<X>Page { items, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. No total count field |
+| Response | `<X>Page { items, totalCount }` | `<X>Connection { edges { node, cursor }, pageInfo }`. No total count field. In GQL, selecting only `pageInfo` reads only the order columns of limit+1 rows |
 | `pageInfo` | None | The four fields of the Relay Cursor Connections spec: `hasNextPage`, `hasPreviousPage`, `startCursor`, `endCursor` |
 | Order and cursor | The requested `orderBy` | Fixed to `created_at DESC, id DESC`, and `orderBy`, `last` and `before` are not accepted. A `(created_at, id)` index is needed. The cursor is base64url JSON `{v, t, id}` (version, order time of the last row, id). The filter and the scope must not change between pages, and the server may reject a cursor of a different condition. No filter hash is put in |
 | Operation interface, store | `AdminSearch`, `ScopedSearch` | `AdminCursorSearch`, `ScopedCursorSearch` |
@@ -70,7 +71,7 @@ soft delete and restore change `state` in the api inside the request and answer 
 
 | Rule for splitting operations | Rule |
 |---|---|
-| update | A simple reversible value change. Deactivating a user, replica count |
+| update | A simple reversible value change. Replica count. A disable that pauses a relation without cutting it is not an update but the soft delete of the relation |
 | Separate operation | Deletion lifecycle, termination, a change with a different permission or a precondition |
 | Request of a state | `desired_state` is not an input. session has stop, start and terminate, deployment has activate revision and terminate, resources have delete, restore and purge |
 | Display of a state | `desiredState` and `state` are returned as they are, with no value that mixes the two |
@@ -81,12 +82,12 @@ soft delete and restore change `state` in the api inside the request and answer 
 
 ![Requested field read and nested filter](read-shape.svg)
 
-As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<Y>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and `search.Exists` is one level).
+As BEP-1082 says, GQL reads only the columns of the selected top-level fields and REST reads every field, and reading an unselected field returns an error. A to-many nested filter uses `some`, `every`, `none` and `exists` of BEP-1060, and a matching mode without a condition is rejected with 400. The nested filter type (`<Y>RelationFilter`) and the nested rules of scoped search are not implemented (`Gate.Scope` passes only superadmin and a monitor on READ, and `search.Exists` is one level).
 
 | Item | Rule |
 |---|---|
 | Read fields | The id always, the others as selected |
-| DataLoader | A batch read reads every field and returns the gate result per id |
+| DataLoader | A batch read reads every field and returns the gate result per id. Each Node type has one id loader, and a single-reference field reuses the loader of the target type. A list field under a parent uses a loader keyed by the parent id and the arguments, and a top-level search has no loader. `node` and `nodes` use a per-request loader |
 | Filter name | The plural to-many relation name (`replicas`, `aliases`) |
 | Filter type | One `<Y>RelationFilter { some, every, none, exists }` per target entity `<Y>`. `some`, `every` and `none` are `<Y>Filter`. nested is one level |
 | `every` | A parent with no children is true as well. Existence is `exists` |

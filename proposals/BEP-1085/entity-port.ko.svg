@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="엔티티 하나의 이관 순서"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="820" height="300" rx="12"/>
+<rect class="box" x="30" y="40" width="170" height="56" rx="10"/>
+<text class="t" x="115.0" y="63" text-anchor="middle">main 엔티티</text>
+<text class="s" x="115.0" y="81" text-anchor="middle">row 분류, 동작, 상태</text>
+<rect class="acc" x="250" y="40" width="220" height="56" rx="10"/>
+<text class="t" x="360.0" y="63" text-anchor="middle">기준 표와 대조</text>
+<text class="s" x="360.0" y="81" text-anchor="middle">ops, operate, Gate, 상태</text>
+<rect class="acc" x="560" y="40" width="230" height="56" rx="10"/>
+<text class="t" x="675.0" y="63" text-anchor="middle">엔티티 이관 PR</text>
+<text class="s" x="675.0" y="81" text-anchor="middle">store, API 스키마, 테스트</text>
+<rect class="box" x="250" y="170" width="220" height="56" rx="10"/>
+<text class="t" x="360.0" y="193" text-anchor="middle">기반 작업 PR</text>
+<text class="s" x="360.0" y="211" text-anchor="middle">operate 모양, Gate 판정, graph 동작</text>
+<rect class="ext" x="30" y="200" width="170" height="56" rx="10"/>
+<text class="t" x="115.0" y="223" text-anchor="middle">연결 이관 PR</text>
+<text class="s" x="115.0" y="241" text-anchor="middle">배열, JSONB → relation table</text>
+<rect class="ext" x="560" y="200" width="230" height="56" rx="10"/>
+<text class="t" x="675.0" y="223" text-anchor="middle">resource policy 이관</text>
+<text class="s" x="675.0" y="241" text-anchor="middle">자원 값 column</text>
+<path class="ln" d="M200 68 L250 68"/>
+<polygon class="al" points="244,62 244,74 250,68"/>
+<path class="ac" d="M470 68 L560 68"/>
+<polygon class="ah" points="554,62 554,74 560,68"/>
+<text class="h" x="515" y="60" text-anchor="middle">맞음</text>
+<path class="ln" d="M360 96 L360 170"/>
+<polygon class="al" points="354,164 366,164 360,170"/>
+<text class="h" x="372" y="138">부족</text>
+<path class="ac" d="M470 198 L520 198 L520 80 L560 80"/>
+<polygon class="ah" points="554,74 554,86 560,80"/>
+<text class="h" x="528" y="150">먼저</text>
+<path class="ac" d="M115 256 L115 282 L540 282 L540 92 L560 92"/>
+<polygon class="ah" points="554,86 554,98 560,92"/>
+</svg>

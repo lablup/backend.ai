@@ -10,7 +10,7 @@
 <text class="s" x="340.0" y="61.0" text-anchor="middle">total and groups in one GROUPING SETS query</text>
 <rect class="box" x="30" y="96" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="119.0" text-anchor="middle">Consistency</text>
-<text class="s" x="340.0" y="137.0" text-anchor="middle">Per-measure queries run in one REPEATABLE READ transaction</text>
+<text class="s" x="340.0" y="137.0" text-anchor="middle">One statement, so no REPEATABLE READ transaction is needed</text>
 <rect class="box" x="30" y="172" width="620" height="56" rx="10"/>
 <text class="t" x="340.0" y="195.0" text-anchor="middle">Limits</text>
 <text class="s" x="340.0" y="213.0" text-anchor="middle">Scope count, groupBy field count and group count are config values</text>

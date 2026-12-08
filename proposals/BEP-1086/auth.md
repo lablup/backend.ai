@@ -33,10 +33,10 @@ Each operation shape has a gate that decides permission, and the decision combin
 | single entity | Permission on the entity id |
 | bulk | Per entity. partial puts denied items in the result |
 | scope | search and create. Per named scope, and one denial denies the whole request |
-| relation | Both end scopes |
-| global | Permission bits of the `global` singleton. MONITOR is the same as superadmin for reads only |
-| lookup | A missing key and a denial get the same response |
+| relation | Both end scopes. link is CREATE, unlink, enable and disable are SOFT_DELETE, and a value change is UPDATE |
+| global | Permission bits of the `global` singleton |
 | public | Every authenticated user. Used for reads only |
+| superadmin, MONITOR | superadmin passes every shape. MONITOR passes only a READ operation, in every shape, as superadmin does |
 
 ### Where login methods attach
 

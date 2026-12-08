@@ -38,7 +38,7 @@ v2 Go API 가 기존 REST 와 GQL 스키마와 호환되는 표준 동작, 오�
 |---|---|
 | [표준 동작](./BEP-1086/operations.ko.md) | create, get, search, update, soft delete, restore, purge, 요청한 필드, 중첩 필터 |
 | [bulk](./BEP-1086/bulk.ko.md) | partial bulk update, soft delete, restore, purge, bulk get, bulk create, 전체 교체의 요청, gate, 응답 |
-| [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산과 bulk link, unlink |
+| [scope 쓰기와 관계](./BEP-1086/scoped-writes.ko.md) | scope 를 붙인 bulk 쓰기, 관계 연산(link, unlink, enable, disable 과 bulk) |
 | [aggregate](./BEP-1086/aggregate.ko.md) | admin, scoped aggregate 의 입력, 응답, 계산 |
 | [상태 변경 조회](./BEP-1086/events.ko.md) | 상태 polling 의 주기와 읽기 위치, 기각한 대안 |
 | [인증 틀](./BEP-1086/auth.ko.md) | 자격 증명, 권한 판정, 로그인 방식을 붙이는 위치, 파일 토큰 서명 |
@@ -125,7 +125,7 @@ non-admin 의 search 는 scope 가 필수이고, scope 는 요청 본문의 엔�
 
 1. 공통 층과 오류 형식: gate, 감사 기록, guard, 오류 코드, page 가 엔티티 하나에서 동작(이슈 미정)
 2. 표준 동작과 bulk: 엔티티 하나의 스키마 PR 이 relay 컴파일을 통과(이슈 미정)
-3. scope 쓰기와 관계 연산: scope 쓰기, link, unlink, bulk link, bulk unlink 동작(이슈 미정)
+3. scope 쓰기와 관계 연산: scope 쓰기, link, unlink, enable, disable 과 각 bulk 동작(이슈 미정)
 4. aggregate: admin, scoped aggregate 가 동작(이슈 미정)
 5. 상태 변경 조회: 상태 필드만 골라 조회하는 query 가 polling 으로 동작(이슈 미정)
 6. 인증 틀과 파일 토큰: 개인 토큰, 쿠키 세션, 서명 토큰이 동작(이슈 미정)
