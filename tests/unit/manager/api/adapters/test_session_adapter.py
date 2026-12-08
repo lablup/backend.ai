@@ -568,7 +568,6 @@ class TestEnqueueActionBuilding:
             user_role="user",
             access_key="TESTKEY",
             domain_name="default",
-            group_id=project_id,
         )
         assert result.session is not None
         mock_processors.session.enqueue_session.run.assert_called_once()
@@ -596,7 +595,6 @@ class TestEnqueueActionBuilding:
             user_role="user",
             access_key="TESTKEY",
             domain_name="default",
-            group_id=dto.project_id,
         )
         action = mock_processors.session.enqueue_session.run.call_args[0][0]
         assert action.session_type == SessionTypes.BATCH
@@ -624,7 +622,6 @@ class TestEnqueueActionBuilding:
             user_role="user",
             access_key="TESTKEY",
             domain_name="default",
-            group_id=dto.project_id,
         )
         action = mock_processors.session.enqueue_session.run.call_args[0][0]
         assert action.resource.cluster_mode == ClusterMode.MULTI_NODE
@@ -651,7 +648,6 @@ class TestEnqueueActionBuilding:
             user_role="user",
             access_key="TESTKEY",
             domain_name="default",
-            group_id=dto.project_id,
         )
         action = mock_processors.session.enqueue_session.run.call_args[0][0]
         assert action.scheduling.agent_list == ["agent-1"]
@@ -676,7 +672,6 @@ class TestEnqueueActionBuilding:
             user_role="user",
             access_key="TESTKEY",
             domain_name="default",
-            group_id=dto.project_id,
         )
         action = mock_processors.session.enqueue_session.run.call_args[0][0]
         assert action.scheduling.agent_selection_policy is None

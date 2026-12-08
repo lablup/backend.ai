@@ -251,7 +251,6 @@ async def enqueue_session(
         user_role=str(user_data.role),
         access_key="",
         domain_name=user_data.domain_name,
-        group_id=pydantic_input.project_id,
     )
     return EnqueueSessionPayloadGQL(
         session=SessionV2GQL.from_pydantic(payload.session),

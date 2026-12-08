@@ -265,7 +265,6 @@ class SessionAdapter(BaseAdapter):
         user_role: str,
         access_key: str,
         domain_name: str,
-        group_id: UUID,
     ) -> EnqueueSessionPayload:
         """Enqueue a new session for scheduling.
 
@@ -331,7 +330,7 @@ class SessionAdapter(BaseAdapter):
                 )
             )
         action = EnqueueSessionAction(
-            project_id=ProjectID(group_id),
+            project_id=ProjectID(input.project_id),
             session_name=input.session_name,
             session_type=SessionTypes(input.session_type.value),
             image_id=input.image_id,
@@ -371,7 +370,6 @@ class SessionAdapter(BaseAdapter):
             user_role=UserRole(user_role),
             access_key=AccessKey(access_key),
             domain_name=domain_name,
-            group_id=group_id,
             owner_id=input.owner_id,
         )
 

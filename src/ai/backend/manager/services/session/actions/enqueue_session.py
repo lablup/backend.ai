@@ -102,7 +102,6 @@ class EnqueueSessionAction(SessionScopeAction):
     user_role: UserRole = UserRole.USER
     access_key: AccessKey = AccessKey("")
     domain_name: str = ""
-    group_id: uuid.UUID = field(default_factory=lambda: uuid.UUID(int=0))
     owner_id: uuid.UUID | None = None
     """Delegated owner user UUID. When set, the service checks that the caller
     may act for that user and replaces ``user_id``, ``access_key``, and

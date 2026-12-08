@@ -79,7 +79,11 @@ from ai.backend.manager.data.session.types import (
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.network import NetworkNotFound
-from ai.backend.manager.errors.resource import DomainNotFound, ResourceGroupNotFound
+from ai.backend.manager.errors.resource import (
+    DomainNotFound,
+    ProjectNotFound,
+    ResourceGroupNotFound,
+)
 from ai.backend.manager.errors.resource_slot import AgentResourceCapacityExceeded
 from ai.backend.manager.exceptions import ErrorStatusInfo
 from ai.backend.manager.models.agent import AgentRow
@@ -2309,6 +2313,20 @@ class ScheduleDBSource:
         if domain_id is None:
             raise DomainNotFound(name)
         return DomainID(domain_id)
+
+    async def get_project_domain(self, project_id: ProjectID) -> tuple[DomainID, DomainName]:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            row = (
+                await db_sess.execute(
+                    sa.select(DomainRow.id, DomainRow.name)
+                    .select_from(ProjectRow)
+                    .join(DomainRow, DomainRow.name == ProjectRow.domain_name)
+                    .where(ProjectRow.id == project_id)
+                )
+            ).first()
+        if row is None:
+            raise ProjectNotFound(f"Project not found (id:{project_id})")
+        return DomainID(row.id), DomainName(row.name)
 
     async def _fetch_dotfile_data(
         self,

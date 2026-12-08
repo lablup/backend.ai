@@ -19,9 +19,7 @@ from aiohttp.multipart import BodyPartReader
 from dateutil.tz import tzutc
 
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
-from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.image import ImageID
-from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_slot import ResourceSlotName
 from ai.backend.common.data.entity.session import SessionID
@@ -1489,7 +1487,6 @@ class SessionService:
         """
         user_id = action.user_id
         access_key = action.access_key
-        domain_name = action.domain_name
         if action.owner_id is not None:
             owner = await self._user_repository.get_user_by_uuid(action.owner_id)
             if action.owner_id != action.user_id:
@@ -1519,14 +1516,10 @@ class SessionService:
                 )
             user_id = owner.id
             access_key = owner_access_key
-            domain_name = owner.domain_name
 
         # Keep the image resolve so callers passing a stale UUID get a
         # sharp error here instead of deep inside the preparer chain.
         await self._session_repository.resolve_image_by_id(action.image_id)
-        await self._scheduler_repository.check_available_image(
-            ImageID(action.image_id), domain_name, UserID(user_id)
-        )
 
         resource_entries = tuple(
             ResourceSlotEntry(
@@ -1559,7 +1552,12 @@ class SessionService:
         dependencies = tuple(SessionID(dep_id) for dep_id in (action.scheduling.dependencies or ()))
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
-        domain_id = await self._scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
+        domain_id, domain_name = await self._scheduler_repository.get_project_domain(
+            action.project_id
+        )
+        await self._scheduler_repository.check_available_image(
+            ImageID(action.image_id), domain_name, UserID(user_id)
+        )
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1573,7 +1571,7 @@ class SessionService:
         else:
             resource_group_id = await self._scheduler_repository.pick_default_resource_group(
                 domain_id=domain_id,
-                project_id=ProjectID(action.group_id),
+                project_id=action.project_id,
                 user_id=UserID(user_id),
             )
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1642,8 +1640,8 @@ class SessionService:
             ),
             scope=SessionScopeDraft(
                 domain_id=domain_id,
-                domain_name=DomainName(domain_name),
-                project_id=ProjectID(action.group_id),
+                domain_name=domain_name,
+                project_id=action.project_id,
                 resource_group_id=resource_group_id,
                 resource_group_name=resource_group_name,
             ),
