@@ -41,9 +41,7 @@ class VFolderAutoMountService:
         self, action: CreateVFolderAutoMountAction
     ) -> CreateVFolderAutoMountActionResult:
         spec = action.creator.spec
-        self._reject_unmountable_destination_or_subpath(
-            spec.mount_destination, spec.subpath, ActionOperationType.CREATE
-        )
+        self._check_mount_paths(spec.mount_destination, spec.subpath, ActionOperationType.CREATE)
         data = await self._repository.create(action.creator)
         return CreateVFolderAutoMountActionResult(data=data)
 
@@ -51,7 +49,7 @@ class VFolderAutoMountService:
         self, action: UpdateVFolderAutoMountAction
     ) -> UpdateVFolderAutoMountActionResult:
         updater = action.updater
-        self._reject_unmountable_destination_or_subpath(
+        self._check_mount_paths(
             updater.mount_destination.optional_value(),
             updater.subpath.optional_value(),
             ActionOperationType.UPDATE,
@@ -59,7 +57,7 @@ class VFolderAutoMountService:
         data = await self._ops_repository.update(updater)
         return UpdateVFolderAutoMountActionResult(data=data)
 
-    def _reject_unmountable_destination_or_subpath(
+    def _check_mount_paths(
         self,
         mount_destination: str | None,
         subpath: str | None,
