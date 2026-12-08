@@ -258,7 +258,7 @@ input TransitionHistoryTargetInput {
   """
   UUID of the target.
   """
-  id: UUID!
+  id: UUID! @goTag(key: "validate", value: "required")
 }
 
 """

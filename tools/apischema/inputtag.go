@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -200,6 +201,7 @@ func inputTagProblems(doc object) []string {
 	for _, sn := range sortedKeys(schemas) {
 		s, _ := schemas[sn].(object)
 		props := inlineProps(s)
+		required := requiredNames(s)
 		_, skip := exempt[sn]
 		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
 			out = append(out, restOneOfProblems(sn, s, props)...)
@@ -214,6 +216,11 @@ func inputTagProblems(doc object) []string {
 			}
 			if !skip && reached[sn] {
 				out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
+				if required[pn] {
+					if msg := requiredTagProblem(schemas, sn+"."+pn, p); msg != "" {
+						out = append(out, msg)
+					}
+				}
 			}
 		}
 	}
@@ -294,6 +301,9 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 					out = append(out, fmt.Sprintf("graphql: %s.%s: the @goTag %s %q is not usable: %s", d.Name, f.Name, tagKey, tag, msg))
 				}
 			}
+			if msg := gqlRequiredTagProblem(d, f); msg != "" {
+				out = append(out, msg)
+			}
 			if f.Type.Elem == nil {
 				continue
 			}
@@ -307,6 +317,31 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 		}
 	}
 	return out
+}
+
+// gqlRequiredTagProblem reports an input field of type `UUID!` with no default whose
+// `@goTag(key: "validate")` has no `required`: the Go type holds the nil UUID for a value
+// that is left out or sent as the nil UUID, and only the tag answers 400, as the REST
+// request does. A missing non-null input object or scalar is rejected by the GraphQL layer.
+func gqlRequiredTagProblem(d *ast.Definition, f *ast.FieldDefinition) string {
+	if f.Type.Elem != nil || !f.Type.NonNull || f.Type.NamedType != "UUID" || f.DefaultValue != nil {
+		return ""
+	}
+	tag, _ := gqlValidateTag(f)
+	if skipsRequired(tag) {
+		return fmt.Sprintf("graphql: %s.%s: `omitnil` or `omitempty` in @goTag(key: %q) skips `required`, so the nil UUID is accepted", d.Name, f.Name, tagKey)
+	}
+	if slices.Contains(strings.Split(tag, ","), "required") {
+		return ""
+	}
+	return fmt.Sprintf("graphql: %s.%s: a UUID! input field needs `required` in @goTag(key: %q), or the nil UUID is accepted", d.Name, f.Name, tagKey)
+}
+
+// skipsRequired reports whether a validate tag has `required` together with `omitnil` or
+// `omitempty`: the validator stops at the omit rule for a zero value, so `required` never runs.
+func skipsRequired(tag string) bool {
+	rules := strings.Split(tag, ",")
+	return slices.Contains(rules, "required") && (slices.Contains(rules, "omitnil") || slices.Contains(rules, "omitempty"))
 }
 
 // gqlValidateTag returns the value of the @goTag(key: "validate") of an input field.
@@ -326,4 +361,65 @@ func gqlValidateTag(f *ast.FieldDefinition) (string, bool) {
 func gqlTagDives(f *ast.FieldDefinition) bool {
 	tag, ok := gqlValidateTag(f)
 	return ok && parseTag(tag).dive
+}
+
+// requiredNames returns the names a schema requires: its own `required` list and the lists
+// of the inline members of its `allOf`.
+func requiredNames(s object) map[string]bool {
+	out := map[string]bool{}
+	add := func(o object) {
+		list, _ := o["required"].([]any)
+		for _, n := range list {
+			if name, ok := n.(string); ok {
+				out[name] = true
+			}
+		}
+	}
+	add(s)
+	members, _ := s["allOf"].([]any)
+	for _, m := range members {
+		if o, ok := m.(object); ok {
+			add(o)
+		}
+	}
+	return out
+}
+
+// zeroWhenLeftOut tells whether the generated Go type of the property holds a zero value
+// the handler cannot tell from a sent value: a UUID, or an object (an inline one, or a
+// `$ref` to an object schema). A `$ref` to an enum or to a string schema is left to its own
+// rule.
+func zeroWhenLeftOut(schemas object, p object) bool {
+	if ref := refName(p); ref != "" {
+		target, _ := schemas[ref].(object)
+		return zeroWhenLeftOut(schemas, target)
+	}
+	if p["format"] == "uuid" {
+		return true
+	}
+	if p["type"] == "object" {
+		return true
+	}
+	_, hasProps := p["properties"]
+	_, hasAllOf := p["allOf"]
+	return hasProps || hasAllOf
+}
+
+// requiredTagProblem returns why a required property of a request schema is not enforced, or
+// "". The generated Go type of a UUID or of an object holds the zero value for a property the
+// client left out, so the handler cannot tell it from a value; the tag `required` rejects
+// the zero value with a 400 for every operation that takes the schema.
+func requiredTagProblem(schemas object, where string, p object) string {
+	if !zeroWhenLeftOut(schemas, p) {
+		return ""
+	}
+	extra, _ := p["x-oapi-codegen-extra-tags"].(object)
+	tag, _ := extra[tagKey].(string)
+	if skipsRequired(tag) {
+		return fmt.Sprintf("openapi: %s: `omitnil` or `omitempty` in the validate tag skips `required`, so the zero value is accepted", where)
+	}
+	if slices.Contains(strings.Split(tag, ","), "required") {
+		return ""
+	}
+	return fmt.Sprintf("openapi: %s: a required UUID or object property needs the validate tag required (it is the zero value when left out)", where)
 }

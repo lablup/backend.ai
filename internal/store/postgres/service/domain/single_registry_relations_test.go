@@ -32,12 +32,15 @@ func TestLinkRegistry(t *testing.T) {
 	}
 	e.wantRows(t, rel(d, a))
 
-	t.Run("a pair related already answers the relation", func(t *testing.T) {
-		got, err := e.store.LinkRegistry(e.admin, rel(d, a))
-		if err != nil || got != rel(d, a) {
-			t.Fatalf("link again = %v, %v", got, err)
-		}
+	t.Run("a pair related already is a conflict, the one of the bulk link", func(t *testing.T) {
+		_, err := e.store.LinkRegistry(e.admin, rel(d, a))
+		wantCode(t, err, "domain_create_conflict")
 		e.wantRows(t, rel(d, a))
+		res, err := e.store.PartialBulkLinkRegistries(e.admin, []domain.RegistryRelation{rel(d, a)})
+		if err != nil || len(res.Failed) != 1 {
+			t.Fatalf("bulk link = %+v, %v", res, err)
+		}
+		wantCode(t, res.Failed[0].Err, "domain_create_conflict")
 	})
 	t.Run("a soft deleted domain takes it", func(t *testing.T) {
 		if _, err := e.store.LinkRegistry(e.admin, rel(deleted, a)); err != nil {

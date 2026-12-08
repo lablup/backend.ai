@@ -234,17 +234,18 @@ func TestServerServesTheTransitionHistory(t *testing.T) {
 // The domain and container registry relations are served by both APIs.
 func TestServerServesTheRegistryRelations(t *testing.T) {
 	base := startedServer(t)
-	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-link", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	missing := uuid.Must(uuid.NewV7()).String()
+	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-link", `{"items":[{"domain_id":"`+missing+`","container_registry_id":"`+missing+`"}]}`)
 	wantStatus(t, "link", r, http.StatusOK)
 	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
 		t.Errorf("link body = %v, want the one pair in failed", r.body)
 	}
-	r = as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-unlink", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	r = as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-unlink", `{"items":[{"domain_id":"`+missing+`","container_registry_id":"`+missing+`"}]}`)
 	wantStatus(t, "unlink", r, http.StatusOK)
 	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
 		t.Errorf("unlink body = %v, want the one pair in failed", r.body)
 	}
-	pair := `{"domain_id":"` + uuid.Nil.String() + `","container_registry_id":"` + uuid.Nil.String() + `"}`
+	pair := `{"domain_id":"` + missing + `","container_registry_id":"` + missing + `"}`
 	wantStatus(t, "single link", as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/link", pair), http.StatusNotFound)
 	wantStatus(t, "single unlink", as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/unlink", pair), http.StatusNotFound)
 	wantStatus(t, "single link as user", as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/link", pair), http.StatusForbidden)
@@ -259,7 +260,7 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 		wantStatus(t, query, r, http.StatusOK)
 		return r
 	}
-	const ends = `{domainId: "00000000-0000-0000-0000-000000000000", containerRegistryId: "00000000-0000-0000-0000-000000000000"}`
+	ends := `{domainId: "` + missing + `", containerRegistryId: "` + missing + `"}`
 	for _, field := range []string{"linkDomainContainerRegistry", "unlinkDomainContainerRegistry"} {
 		r = gql(`mutation { ` + field + `(input: ` + ends + `) { domainId } }`)
 		errs, _ := r.body["errors"].([]any)
@@ -267,7 +268,7 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 			t.Errorf("%s of a missing pair: body = %v, want one not found error", field, r.body)
 		}
 	}
-	id := base64.StdEncoding.EncodeToString([]byte("DomainContainerRegistry:" + uuid.Nil.String() + ":" + uuid.Nil.String()))
+	id := base64.StdEncoding.EncodeToString([]byte("DomainContainerRegistry:" + missing + ":" + missing))
 	r = gql(`{ node(id: "` + id + `") { id } }`)
 	if data, _ := r.body["data"].(map[string]any); r.body["errors"] != nil || data["node"] != nil {
 		t.Errorf("node of a relation that is not linked: body = %v, want null", r.body)

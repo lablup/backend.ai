@@ -570,9 +570,10 @@ func TestPartialBulkInputErrors(t *testing.T) {
 	for name, item := range map[string]string{
 		"missing id":    `{"input":{"name":"x"}}`,
 		"missing input": `{"id":"` + id + `"}`,
+		"nil id":        `{"id":"00000000-0000-0000-0000-000000000000","input":{"name":"x"}}`,
 	} {
 		t.Run("required property: "+name, func(t *testing.T) {
-			wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[`+item+`]}`), http.StatusBadRequest, "domain_update_bad-request")
+			wantStatus(t, a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[`+item+`]}`), http.StatusBadRequest, "request_validate_bad-request")
 		})
 	}
 	t.Run("name rule inside an item", func(t *testing.T) {

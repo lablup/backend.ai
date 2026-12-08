@@ -217,7 +217,7 @@ type ScopedSearchTransitionHistoryInput struct {
 	Limit *int `json:"limit,omitempty"`
 
 	// Target The entity whose records a search reads.
-	Target TransitionHistoryTargetInput `json:"target"`
+	Target TransitionHistoryTargetInput `json:"target" validate:"required"`
 }
 
 // ScopedTransitionHistoryFilter Filter for the search of the records of one target: the properties of TransitionHistoryFilter, and AND, OR, NOT.
@@ -513,7 +513,7 @@ type TransitionHistoryResultEnumFilter struct {
 // TransitionHistoryTargetInput The entity whose records a search reads.
 type TransitionHistoryTargetInput struct {
 	// Id UUID of the target.
-	Id openapi_types.UUID `json:"id"`
+	Id openapi_types.UUID `json:"id" validate:"required"`
 
 	// Type Entity type of the target, for example domain. 1 to 64 characters.
 	Type string `json:"type" validate:"min=1,max=64"`

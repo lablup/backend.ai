@@ -262,10 +262,10 @@ type DomainContainerRegistryPage struct {
 // DomainContainerRegistryPairInput One domain and one container registry, the two ends of a relation.
 type DomainContainerRegistryPairInput struct {
 	// ContainerRegistryId UUID of the container registry.
-	ContainerRegistryId openapi_types.UUID `json:"container_registry_id"`
+	ContainerRegistryId openapi_types.UUID `json:"container_registry_id" validate:"required"`
 
 	// DomainId UUID of the domain.
-	DomainId openapi_types.UUID `json:"domain_id"`
+	DomainId openapi_types.UUID `json:"domain_id" validate:"required"`
 }
 
 // DomainContainerRegistryRelationFilter Condition of a domain search on the relations to container registries. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
@@ -472,10 +472,10 @@ type PartialBulkUpdateDomainInput struct {
 // PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.
 type PartialBulkUpdateDomainItemInput struct {
 	// Id UUID of the domain to update.
-	Id *openapi_types.UUID `json:"id"`
+	Id openapi_types.UUID `json:"id" validate:"required"`
 
 	// Input A field left out stays as it is and a field sent as null is cleared where the field allows it.
-	Input *UpdateDomainInput `json:"input"`
+	Input *UpdateDomainInput `json:"input" validate:"required"`
 }
 
 // Problem The body of an error response (application/problem+json).

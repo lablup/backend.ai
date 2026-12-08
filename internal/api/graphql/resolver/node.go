@@ -17,8 +17,8 @@ import (
 // MaxNodes is the number of ids `nodes` takes at most (BEP-1086).
 const MaxNodes = 100
 
-// defaultNodeWait is the wait of a node loader when Options.NodeWait is zero.
-const defaultNodeWait = 2 * time.Millisecond
+// DefaultNodeWait is the wait of a node loader when Options.NodeWait is zero.
+const DefaultNodeWait = 2 * time.Millisecond
 
 // Options are the settings of the resolver.
 type Options struct {
@@ -63,7 +63,7 @@ type requestLoaders struct {
 func (r *Resolver) newLoaders() *requestLoaders {
 	wait := r.Options.NodeWait
 	if wait <= 0 {
-		wait = defaultNodeWait
+		wait = DefaultNodeWait
 	}
 	opts := []dataloadgen.Option{dataloadgen.WithWait(wait), dataloadgen.WithBatchCapacity(domain.MaxBulkItems)}
 	return &requestLoaders{

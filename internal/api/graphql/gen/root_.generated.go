@@ -1322,11 +1322,11 @@ input DomainContainerRegistryPairInput {
   """
   UUID of the domain.
   """
-  domainId: UUID!
+  domainId: UUID! @goTag(key: "validate", value: "required")
   """
   UUID of the container registry.
   """
-  containerRegistryId: UUID!
+  containerRegistryId: UUID! @goTag(key: "validate", value: "required")
 }
 
 """
@@ -1416,7 +1416,7 @@ input PartialBulkUpdateDomainItemInput {
   """
   UUID of the domain to update.
   """
-  id: UUID!
+  id: UUID! @goTag(key: "validate", value: "required")
   """
   Fields to update on the domain.
   """
@@ -1530,7 +1530,7 @@ type Mutation {
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
   """
-  Added in 27.01.0. Relate one domain and one container registry. The permission is asked of the domain and of the registry. A pair that is related already answers the relation as it stands. A missing end answers not found, and a domain whose purge is requested or under way answers a conflict.
+  Added in 27.01.0. Relate one domain and one container registry. The permission is asked of the domain and of the registry. A missing end answers not found, and a pair that is related already and a domain whose purge is requested or under way answer a conflict.
   """
   linkDomainContainerRegistry(input: DomainContainerRegistryPairInput!): DomainContainerRegistry!
   """
@@ -1807,7 +1807,7 @@ input TransitionHistoryTargetInput {
   """
   UUID of the target.
   """
-  id: UUID!
+  id: UUID! @goTag(key: "validate", value: "required")
 }
 
 """
