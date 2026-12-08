@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
+	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
@@ -61,6 +62,7 @@ type auditRow struct {
 type env struct {
 	pool  *pgxpool.Pool
 	store *domainstore.Store
+	wake  *wakeup.Notifier
 	rec   *recorder
 	admin context.Context
 	user  context.Context
@@ -120,6 +122,10 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 	if err != nil {
 		t.Fatal(err)
 	}
+	wake, err := wakeup.New(pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
 		Gate:      rbacstore.NewGate(reader, globalID),
@@ -127,11 +133,12 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
+		Wakeup:    wake,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store, rec: rec, admin: principalCtx(rbac.Superadmin), user: principalCtx(rbac.User)}
+	return &env{pool: pool, store: store, rec: rec, wake: wake, admin: principalCtx(rbac.Superadmin), user: principalCtx(rbac.User)}
 }
 
 // addPreset adds a role preset of the domain entity type.

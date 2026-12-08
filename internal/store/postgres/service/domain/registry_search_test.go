@@ -325,7 +325,7 @@ func tracedStore(t *testing.T, e *env, reader rbacstore.PermissionReader) (*doma
 	}
 	store, err := domainstore.New(domainstore.Deps{
 		Pools: postgres.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, globalID), Audit: &recorder{},
-		Graph: graph.New(), History: history.New(), Positions: writepos.New(),
+		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: e.wake,
 	})
 	if err != nil {
 		t.Fatal(err)
