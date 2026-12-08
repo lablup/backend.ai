@@ -22,6 +22,25 @@ func TestAdminSearchRegistriesTakesAMonitor(t *testing.T) {
 	}
 }
 
+// A monitor lists the registries of the domains a search returned, as the field
+// Domain.containerRegistries under adminDomains does, and gets every row.
+func TestMonitorListsTheRegistriesOfTheDomains(t *testing.T) {
+	e := newEnv(t)
+	f := seedRelations(t, e)
+	res, err := e.store.ListRegistries(principalCtx(rbac.Monitor), domain.RegistryListInput{
+		Domains: []entity.DomainID{f.d1.ID, f.d2.ID, f.d3.ID},
+	})
+	if err != nil || len(res.Failed) != 0 || len(res.Successes) != 3 {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	want := map[entity.DomainID]int{f.d1.ID: 3, f.d2.ID: 2, f.d3.ID: 0}
+	for _, l := range res.Successes {
+		if p := l.Page; len(p.Items) != want[l.DomainID] || p.Total != want[l.DomainID] {
+			t.Errorf("page of %v = %+v, want %d rows", l.DomainID, p, want[l.DomainID])
+		}
+	}
+}
+
 // A caller that reads a domain and none of its registries has an empty page and a total of 0.
 func TestListRegistriesWithNoReadableRegistry(t *testing.T) {
 	e, reader := partialEnv(t)
