@@ -3,6 +3,7 @@ package historystore_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -665,4 +666,35 @@ func hasNode(t *testing.T, raw []byte, nodeType string) bool {
 		return slices.ContainsFunc(children, walk)
 	}
 	return len(plans) > 0 && walk(plans[0].Plan)
+}
+
+func TestSkippedRowsLeaveTheCursorsAndTheNextFlagOfTheFullRead(t *testing.T) {
+	e := newEnv(t)
+	seedOrdered(t, e, domainTarget(), 5)
+	for _, limit := range []int{2, 5, 9} {
+		full, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: &limit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cursors, err := e.store.AdminSearch(e.admin, history.SearchInput{Limit: &limit, Skip: query.Skip{Items: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cursors.HasNext != full.HasNext || len(cursors.Items) != len(full.Items) {
+			t.Fatalf("limit %d: next %v with %d items, want %v with %d", limit, cursors.HasNext, len(cursors.Items), full.HasNext, len(full.Items))
+		}
+		for i, it := range cursors.Items {
+			if it.Cursor != full.Items[i].Cursor || !reflect.DeepEqual(it.Record, history.Record{}) {
+				t.Errorf("limit %d item %d = %+v, want only the cursor %s", limit, i, it, full.Items[i].Cursor)
+			}
+		}
+	}
+
+	none, err := e.store.AdminSearch(e.admin, history.SearchInput{Skip: query.Skip{Items: true, Cursors: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Items) != 0 || none.HasNext {
+		t.Errorf("page = %+v, want empty", none)
+	}
 }

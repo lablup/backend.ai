@@ -15,7 +15,7 @@ import (
 
 // AdminTransitionHistoryConnection is the resolver for the adminTransitionHistoryConnection field.
 func (r *queryResolver) AdminTransitionHistoryConnection(ctx context.Context, filter *gen.AdminTransitionHistoryFilter, first *int, after *string) (*gen.TransitionHistoryConnection, error) {
-	in := history.SearchInput{After: after, Limit: first}
+	in := history.SearchInput{After: after, Limit: first, Skip: connectionSkip(ctx)}
 	if filter != nil {
 		f, err := adminHistoryFilter(*filter)
 		if err != nil {
@@ -27,13 +27,13 @@ func (r *queryResolver) AdminTransitionHistoryConnection(ctx context.Context, fi
 	if err != nil {
 		return nil, err
 	}
-	return historyConnection(page), nil
+	return historyConnection(page, in.Skip), nil
 }
 
 // ScopedTransitionHistoryConnection is the resolver for the scopedTransitionHistoryConnection field.
 func (r *queryResolver) ScopedTransitionHistoryConnection(ctx context.Context, target gen.TransitionHistoryTargetInput, filter *gen.ScopedTransitionHistoryFilter, first *int, after *string) (*gen.TransitionHistoryConnection, error) {
 	in := history.ScopedSearchInput{Target: history.Target{Type: entity.Type(target.Type), ID: target.ID}}
-	in.After, in.Limit = after, first
+	in.After, in.Limit, in.Skip = after, first, connectionSkip(ctx)
 	if filter != nil {
 		f, err := scopedHistoryFilter(*filter)
 		if err != nil {
@@ -45,5 +45,5 @@ func (r *queryResolver) ScopedTransitionHistoryConnection(ctx context.Context, t
 	if err != nil {
 		return nil, err
 	}
-	return historyConnection(page), nil
+	return historyConnection(page, in.Skip), nil
 }

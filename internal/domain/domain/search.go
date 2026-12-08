@@ -54,4 +54,6 @@ type SearchInput struct {
 	// created_at descending.
 	Order []query.Order[OrderField]
 	Page  query.Page
+	// Skip leaves out the parts of the answer the caller does not read. The zero value reads all.
+	Skip query.Skip
 }

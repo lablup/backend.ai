@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 const (
@@ -235,5 +236,22 @@ func TestStringFilterWithoutListOperatorsPasses(t *testing.T) {
 	got := ops.Admin.Filter.FromState
 	if got == nil || got.IContains == nil || *got.IContains != "rea" || got.NotEquals == nil || *got.NotEquals != "x" {
 		t.Errorf("from_state = %+v", got)
+	}
+}
+
+// A REST search reads every part of the answer.
+func TestSearchesSkipNothing(t *testing.T) {
+	ops := &historyapitest.Fake{Page: history.CursorPage{Items: historyapitest.Items(1)}}
+	for _, path := range []string{adminPath, scopedPath} {
+		body := `{}`
+		if path == scopedPath {
+			body = `{"target":{"type":"domain","id":"0192f4a0-0000-7000-8000-00000000aaaa"}}`
+		}
+		if rec := serve(ops, path, body); rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, body %s", path, rec.Code, rec.Body)
+		}
+	}
+	if ops.Admin == nil || ops.Admin.Skip != (query.Skip{}) || ops.Scoped == nil || ops.Scoped.Skip != (query.Skip{}) {
+		t.Errorf("skips = %+v %+v, want none", ops.Admin, ops.Scoped)
 	}
 }

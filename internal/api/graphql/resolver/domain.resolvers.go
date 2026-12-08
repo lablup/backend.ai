@@ -179,7 +179,7 @@ func (r *queryResolver) AdminDomains(ctx context.Context, filter *gen.AdminDomai
 	if err != nil {
 		return nil, err
 	}
-	in := domain.SearchInput{Page: page}
+	in := domain.SearchInput{Page: page, Skip: pageSkip(ctx)}
 	if filter != nil {
 		if in.Filter, err = adminDomainFilter(*filter); err != nil {
 			return nil, err

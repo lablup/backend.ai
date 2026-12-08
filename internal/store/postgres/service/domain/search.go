@@ -30,7 +30,7 @@ func (s *Store) AdminSearch(ctx context.Context, in domain.SearchInput) (query.R
 			if err != nil {
 				return query.Result[domain.Domain]{}, err
 			}
-			return s.searcher.Admin(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns()})
+			return s.searcher.Admin(ctx, tx, search.Query{Where: s.withDefaultState(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip})
 		},
 	})
 }

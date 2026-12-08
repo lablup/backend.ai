@@ -62,6 +62,9 @@ type SearchInput struct {
 	After *string
 	// Limit is the page size; nil is query.DefaultLimit.
 	Limit *int
+	// Skip leaves out the parts of the answer the caller does not read. The zero value reads
+	// all. With Items skipped the records of the page are zero and only the cursors are set.
+	Skip query.Skip
 }
 
 // ScopedSearchInput is the input of the search of one target.
