@@ -1,6 +1,10 @@
 package query
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // Interval is the bucket size of a time group.
 type Interval int
@@ -33,12 +37,14 @@ const (
 	ByCount
 	// ByValueCount sorts by the number of rows with a value in the measure at Index.
 	ByValueCount
-	// ByMin and ByMax sort by a time measure.
+	// ByMin and ByMax sort by a time or a decimal measure.
 	ByMin
 	ByMax
 	// ByTrueCount and ByFalseCount sort by a boolean measure.
 	ByTrueCount
 	ByFalseCount
+	// BySum sorts by a decimal measure.
+	BySum
 )
 
 // AggregateOrder is one order key of the groups. Index is the position in the request's
@@ -53,6 +59,7 @@ type AggregateOrder struct {
 type GroupKey struct {
 	Text *string
 	Time *time.Time
+	UUID *uuid.UUID
 }
 
 // TimeValue is the AggregateDateTime of a time measure. Min and Max are nil when no row has a value.
@@ -69,12 +76,26 @@ type BoolValue struct {
 	FalseCount int
 }
 
-// AggregateValues are the values of a set of rows: the number of rows and the value of each
-// measure. Times and Bools list the measures of the request of each kind, in request order.
-type AggregateValues struct {
+// Decimal is a decimal number in the text form of PostgreSQL numeric, such as "12" or "0.50".
+type Decimal string
+
+// DecimalValue is the AggregateDecimal of an integer or numeric measure. Sum, Min and Max are
+// nil when no row has a value.
+type DecimalValue struct {
 	Count int
-	Times []TimeValue
-	Bools []BoolValue
+	Sum   *Decimal
+	Min   *Decimal
+	Max   *Decimal
+}
+
+// AggregateValues are the values of a set of rows: the number of rows and the value of each
+// measure. Times, Bools and Decimals list the measures of the request of each kind, in request
+// order.
+type AggregateValues struct {
+	Count    int
+	Times    []TimeValue
+	Bools    []BoolValue
+	Decimals []DecimalValue
 }
 
 // AggregateGroup is the values of the rows of one group. Keys lists the group fields of the

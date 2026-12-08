@@ -14,9 +14,10 @@
 // inside the settle window of WithSettle.
 //
 // Spec.Aggregate computes the total and the groups of an entity in one GROUPING SETS statement:
-// the group fields (a text column, or a time column cut into buckets), the measures (a time
-// column's count, min and max, a boolean column's count, true and false) and the order of the
-// groups are columns of the Spec table named by the store.
+// the group fields (a text or uuid column, a time column cut into buckets, or a column of the
+// child rows with ToManyGroup), the measures (a time column's count, min and max, a boolean
+// column's count, true and false, an integer or numeric column's count, sum, min and max) and
+// the order of the groups are columns named by the store.
 //
 // internal/AGENTS.md ("Search frame") holds the rules a store follows.
 package search
