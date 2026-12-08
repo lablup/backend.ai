@@ -1,0 +1,22 @@
+ToManyGroup:
+  description: Group an aggregate by a field of the child rows of a row. Set exactly one property, the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+  maxProperties: 1
+  minProperties: 1
+  properties:
+    date_time:
+      $ref: '#/components/schemas/DateTimeGroup'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=Enum String UUID,excluded_with=Enum String UUID
+    enum:
+      $ref: '#/components/schemas/EnumGroup'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=DateTime String UUID,excluded_with=DateTime String UUID
+    string:
+      $ref: '#/components/schemas/StringGroup'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=DateTime Enum UUID,excluded_with=DateTime Enum UUID
+    uuid:
+      $ref: '#/components/schemas/UUIDGroup'
+      x-oapi-codegen-extra-tags:
+        validate: required_without_all=DateTime Enum String,excluded_with=DateTime Enum String
+  type: object

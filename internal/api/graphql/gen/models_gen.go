@@ -100,6 +100,18 @@ type AggregateDateTime struct {
 	Max *time.Time `json:"max,omitempty"`
 }
 
+// Added in 27.01.0. The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+type AggregateDecimal struct {
+	// Number of rows whose value is not null.
+	Count int `json:"count"`
+	// The sum of the values, or null when no row has a value (absent in REST).
+	Sum *string `json:"sum,omitempty"`
+	// The smallest value, or null when no row has a value (absent in REST).
+	Min *string `json:"min,omitempty"`
+	// The largest value, or null when no row has a value (absent in REST).
+	Max *string `json:"max,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating a domain.
 type CreateDomainInput struct {
 	// Domain name. 1 to 64 characters, unique across the system.
@@ -474,6 +486,20 @@ type StringFilter struct {
 	INotIn []string `json:"iNotIn,omitempty"`
 }
 
+// Added in 27.01.0. Group an aggregate by a string field.
+type StringGroup struct {
+	// Return the rows with no value as one group with a null key. `false` leaves that group out of the groups; the total still counts those rows. Default `true`.
+	IncludeNull *bool `json:"includeNull,omitempty"`
+}
+
+// Added in 27.01.0. Group an aggregate by a field of the child rows of a row. Set exactly one field: the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+type ToManyGroup struct {
+	UUID     *UUIDGroup     `json:"uuid,omitempty" validate:"required_without_all=DateTime Enum String,excluded_with=DateTime Enum String"`
+	String   *StringGroup   `json:"string,omitempty" validate:"required_without_all=DateTime Enum UUID,excluded_with=DateTime Enum UUID"`
+	Enum     *EnumGroup     `json:"enum,omitempty" validate:"required_without_all=DateTime String UUID,excluded_with=DateTime String UUID"`
+	DateTime *DateTimeGroup `json:"dateTime,omitempty" validate:"required_without_all=Enum String UUID,excluded_with=Enum String UUID"`
+}
+
 // Added in 27.01.0. A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
 type TransitionHistory struct {
 	// UUID of the record.
@@ -612,6 +638,12 @@ type UUIDFilter struct {
 	In        []uuid.UUID `json:"in,omitempty"`
 	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
+}
+
+// Added in 27.01.0. Group an aggregate by a UUID field.
+type UUIDGroup struct {
+	// Return the rows with no value as one group with a null key. `false` leaves that group out of the groups; the total still counts those rows. Default `true`.
+	IncludeNull *bool `json:"includeNull,omitempty"`
 }
 
 // Added in 27.01.0. A relation a unlink removed.

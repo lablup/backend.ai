@@ -169,6 +169,24 @@ components:
       required:
         - count
       type: object
+    AggregateDecimal:
+      description: The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+      properties:
+        count:
+          description: Number of rows whose value is not null.
+          type: integer
+        max:
+          description: The largest value. Absent when no row has a value.
+          type: string
+        min:
+          description: The smallest value. Absent when no row has a value.
+          type: string
+        sum:
+          description: The sum of the values. Absent when no row has a value.
+          type: string
+      required:
+        - count
+      type: object
     AggregateInterval:
       description: Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
       enum:
@@ -1034,6 +1052,27 @@ components:
           title: Starts With
       title: StringFilter
       type: object
+    StringGroup:
+      description: Group an aggregate by a string field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
+      type: object
+    ToManyGroup:
+      description: Group an aggregate by a field of the child rows of a row. Set exactly one property, the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        date_time:
+          $ref: '#/components/schemas/DateTimeGroup'
+        enum:
+          $ref: '#/components/schemas/EnumGroup'
+        string:
+          $ref: '#/components/schemas/StringGroup'
+        uuid:
+          $ref: '#/components/schemas/UUIDGroup'
+      type: object
     TransitionHistory:
       description: A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
       properties:
@@ -1329,6 +1368,13 @@ components:
           description: UUID is not in list
           title: Not In
       title: UUIDFilter
+      type: object
+    UUIDGroup:
+      description: Group an aggregate by a UUID field.
+      properties:
+        include_null:
+          description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+          type: boolean
       type: object
     UnlinkedDomainContainerRegistry:
       description: A relation a unlink removed, by the ends it had.

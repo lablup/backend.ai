@@ -1,0 +1,7 @@
+UUIDGroup:
+  description: Group an aggregate by a UUID field.
+  properties:
+    include_null:
+      description: Return the rows with no value as one group with a null key. false leaves that group out of the groups; the total still counts those rows. Default true.
+      type: boolean
+  type: object

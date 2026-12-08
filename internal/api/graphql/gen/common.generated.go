@@ -476,6 +476,98 @@ func (ec *executionContext) fieldContext_AggregateDateTime_max(_ context.Context
 	return graphql.NewScalarFieldContext("AggregateDateTime", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _AggregateDecimal_count(ctx context.Context, field graphql.CollectedField, obj *AggregateDecimal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AggregateDecimal_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AggregateDecimal_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AggregateDecimal", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AggregateDecimal_sum(ctx context.Context, field graphql.CollectedField, obj *AggregateDecimal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AggregateDecimal_sum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sum, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AggregateDecimal_sum(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AggregateDecimal", field, false, false, "String")
+}
+
+func (ec *executionContext) _AggregateDecimal_min(ctx context.Context, field graphql.CollectedField, obj *AggregateDecimal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AggregateDecimal_min(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Min, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AggregateDecimal_min(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AggregateDecimal", field, false, false, "String")
+}
+
+func (ec *executionContext) _AggregateDecimal_max(ctx context.Context, field graphql.CollectedField, obj *AggregateDecimal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AggregateDecimal_max(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Max, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AggregateDecimal_max(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AggregateDecimal", field, false, false, "String")
+}
+
 func (ec *executionContext) _PageInfo_hasNextPage(ctx context.Context, field graphql.CollectedField, obj *PageInfo) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1463,6 +1555,111 @@ func UnmarshalStringFilter(ctx context.Context, raw any) (StringFilter, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputStringGroup(ctx context.Context, obj any) (StringGroup, error) {
+	var it StringGroup
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"includeNull"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "includeNull":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("includeNull"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IncludeNull = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalStringGroup unmarshals raw into the StringGroup input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalStringGroup(ctx context.Context, raw any) (StringGroup, error) {
+	var out StringGroup
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "StringGroup", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputToManyGroup(ctx context.Context, obj any) (ToManyGroup, error) {
+	var it ToManyGroup
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"uuid", "string", "enum", "dateTime"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "uuid":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("uuid"))
+			data, err := ec.unmarshalOUUIDGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDGroup(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UUID = data
+		case "string":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("string"))
+			data, err := ec.unmarshalOStringGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringGroup(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.String = data
+		case "enum":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("enum"))
+			data, err := ec.unmarshalOEnumGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐEnumGroup(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Enum = data
+		case "dateTime":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("dateTime"))
+			data, err := ec.unmarshalODateTimeGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeGroup(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DateTime = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalToManyGroup unmarshals raw into the ToManyGroup input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalToManyGroup(ctx context.Context, raw any) (ToManyGroup, error) {
+	var out ToManyGroup
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ToManyGroup", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUUIDFilter(ctx context.Context, obj any) (UUIDFilter, error) {
 	var it UUIDFilter
 	if obj == nil {
@@ -1523,6 +1720,48 @@ func (ec *executionContext) unmarshalInputUUIDFilter(ctx context.Context, obj an
 func UnmarshalUUIDFilter(ctx context.Context, raw any) (UUIDFilter, error) {
 	var out UUIDFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "UUIDFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputUUIDGroup(ctx context.Context, obj any) (UUIDGroup, error) {
+	var it UUIDGroup
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"includeNull"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "includeNull":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("includeNull"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IncludeNull = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUUIDGroup unmarshals raw into the UUIDGroup input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUUIDGroup(ctx context.Context, raw any) (UUIDGroup, error) {
+	var out UUIDGroup
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UUIDGroup", raw, &out)
 	return out, err
 }
 
@@ -1627,6 +1866,54 @@ func (ec *executionContext) _AggregateDateTime(ctx context.Context, sel ast.Sele
 			}
 		case "max":
 			out.Values[i] = ec._AggregateDateTime_max(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var aggregateDecimalImplementors = []string{"AggregateDecimal"}
+
+func (ec *executionContext) _AggregateDecimal(ctx context.Context, sel ast.SelectionSet, obj *AggregateDecimal) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, aggregateDecimalImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AggregateDecimal")
+		case "count":
+			out.Values[i] = ec._AggregateDecimal_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sum":
+			out.Values[i] = ec._AggregateDecimal_sum(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "min":
+			out.Values[i] = ec._AggregateDecimal_min(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "max":
+			out.Values[i] = ec._AggregateDecimal_max(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -2045,6 +2332,14 @@ func (ec *executionContext) unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋba
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalOStringGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringGroup(ctx context.Context, v any) (*StringGroup, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputStringGroup(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx context.Context, v any) ([]uuid.UUID, error) {
 	if v == nil {
 		return nil, nil
@@ -2103,6 +2398,14 @@ func (ec *executionContext) unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋback
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputUUIDFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOUUIDGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDGroup(ctx context.Context, v any) (*UUIDGroup, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputUUIDGroup(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
