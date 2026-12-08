@@ -7,7 +7,7 @@ import sys
 import textwrap
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -29,6 +29,7 @@ class _Runner(BaseRunner):
 
     log_prefix = "test-runner"
     service_cmd: list[str]
+    send_multipart: AsyncMock
 
     def __init__(self) -> None:
         self.subproc = None
@@ -37,17 +38,22 @@ class _Runner(BaseRunner):
         self._background_tasks = set()
         self._service_lock = asyncio.Lock()
         self.child_env = dict(os.environ)
-        self.outsock = MagicMock(send_multipart=AsyncMock())
+        self.send_multipart = AsyncMock()
+        self.outsock = MagicMock(send_multipart=self.send_multipart)
 
+    @override
     async def init_with_loop(self) -> None:
         pass
 
+    @override
     async def build_heuristic(self) -> int:
         return 0
 
+    @override
     async def execute_heuristic(self) -> int:
         return 0
 
+    @override
     async def start_service(
         self, service_info: Mapping[str, Any]
     ) -> tuple[list[str], dict[str, str]]:
@@ -74,7 +80,7 @@ class TestRunnerChildIsolation:
             if frames[0] == b"stdout":
                 stdout.append(frames[1])
 
-        runner.outsock.send_multipart.side_effect = collect
+        runner.send_multipart.side_effect = collect
 
         retcode = await runner.run_subproc([sys.executable, "-c", _PROBE])
 
