@@ -14,13 +14,10 @@ status: draft
 규칙은 상위 디렉터리의 `AGENTS.md`에 있다.
 
 개인 폴더는 만든 사람의 스코프에 생긴다. 그래서 폴더를 만들 권한은 그 사용자 자신에게
-걸린다. 폴더가 놓일 스토리지 호스트는 도메인과 키페어 정책이 함께 허용해야 한다.
+걸린다. 폴더가 놓일 스토리지 호스트는 도메인, 사용자가 속한 프로젝트, 키페어 정책 중 하나라도
+허용해야 한다.
 
-<<<<<<< HEAD
 ## 만들기
-=======
-A personal vfolder is created in the scope of the user who created it. The permission to create a vfolder therefore applies to that user. The storage host the vfolder is placed on must be allowed by at least one of the domain, a project the user belongs to and the keypair policy.
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
 
 | 시나리오 | 상황 | 요청 | 결과 |
 |---|---|---|---|

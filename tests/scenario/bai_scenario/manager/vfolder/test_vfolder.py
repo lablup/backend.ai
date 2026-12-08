@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import override
+from uuid import UUID
 
 import pytest
 
@@ -20,31 +21,25 @@ from ai.backend.manager.api.adapters.vfolder.adapter import VFolderAdapter
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
+    Answered,
     Given,
-<<<<<<< HEAD
     Held,
     Refused,
     Same,
     SameAs,
-=======
-    Says,
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
     Scenario,
+    Skipped,
     Then,
+    Verdict,
     When,
 )
-<<<<<<< HEAD
 from bai_scenario.components.answers import NothingIsFound, TheCallIsRefused
 from bai_scenario.components.domain import WrittenByThisRun
-=======
-from bai_scenario.components.answers import TheCallIsRefused
-from bai_scenario.components.nothing_is_found import NothingIsFound
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
 from bai_scenario.components.vfolder import (
+    STORAGE_HOST,
     AFolderMakerAndTheirDomain,
     SomeoneWhoMayMakeFolders,
     SomeoneWithNoGrant,
-    TheFolderBelongsToTheMaker,
 )
 from bai_scenario.runner.acting import ActingAs
 from bai_scenario.runner.planting import SeedingSession
@@ -96,7 +91,6 @@ class ListingMyFolders(When[AFolderMakerAndTheirDomain, VFolderAdapter, Answer])
 
 
 @dataclass(frozen=True)
-<<<<<<< HEAD
 class TheFolderBelongsToTheMaker(Then[AFolderMakerAndTheirDomain, Answer]):
     """만든 폴더가 통째로 오고, 그 소유는 만든 사람에게 있다."""
 
@@ -144,8 +138,6 @@ class TheFolderBelongsToTheMaker(Then[AFolderMakerAndTheirDomain, Answer]):
 
 
 @dataclass(frozen=True)
-=======
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
 class AGrantedUserMakesAFolderOfTheirOwn(
     Scenario[SeedingSession, AFolderMakerAndTheirDomain, VFolderAdapter, Answer]
 ):
@@ -172,7 +164,7 @@ class AGrantedUserMakesAFolderOfTheirOwn(
 
     @override
     def then(self) -> Then[AFolderMakerAndTheirDomain, Answer]:
-        return TheFolderBelongsToTheMaker(started=self.started, named=MADE)
+        return TheFolderBelongsToTheMaker(started=self.started)
 
 
 @dataclass(frozen=True)

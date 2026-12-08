@@ -262,14 +262,9 @@ class VfolderRepository:
         """
         Get the allowed VFolder hosts for a user.
 
-<<<<<<< HEAD
         A project unions its domain's hosts with its own. Otherwise the user's
-        domain's hosts are unioned with the default keypair policy's.
-=======
-        A non-personal project unions its domain's hosts with its own. Otherwise the
-        user's domain, every project the user belongs to and the default keypair
-        policy are unioned.
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
+        domain, every project the user belongs to and the default keypair policy
+        are unioned.
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if group_uuid:

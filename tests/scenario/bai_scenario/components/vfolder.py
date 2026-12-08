@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, override
@@ -17,25 +17,8 @@ from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.dto.manager.v2.vfolder.response import VFolderNode
 from ai.backend.manager.data.domain.types import DomainData
 from ai.backend.manager.data.user.types import UserData
-<<<<<<< HEAD
 from ai.backend.manager.data.vfolder.types import VFolderData
 from ai.backend.testutils.scenario_steps import Given, Held, Same, SameAs, Skipped, Verdict
-=======
-from ai.backend.manager.data.vfolder.types import VFolderData, VFolderOperationStatus
-from ai.backend.manager.errors.permission import NotEnoughPermission
-from ai.backend.testutils.scenario_steps import (
-    Answered,
-    Given,
-    Held,
-    Refused,
-    Same,
-    SameAs,
-    Says,
-    Skipped,
-    Then,
-    Verdict,
-)
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
 from bai_scenario.components.domain import WAS_HERE, GrantedUser, SomeoneOf, WrittenByThisRun
 from bai_scenario.seeds.domain.domain import SeedDomain
 from bai_scenario.seeds.entity_share.share import SeedShareTaken, SeedVFolderShare
@@ -109,20 +92,14 @@ class SomeoneMakingFolders(SeedNest[GrantedUser]):
     """
 
     domain: Laid[DomainData]
-    vfolder_hosts: Sequence[str] = (STORAGE_HOST,)
 
     @override
     def kind(self) -> str:
         return "폴더를 만들 수 있는 사용자 준비"
 
     @override
-<<<<<<< HEAD
     def lay(self, seed: Seeder) -> GrantedUser:
         someone = seed.within(SomeoneOf(self.domain, vfolder_hosts=[STORAGE_HOST]))
-=======
-    def lay(self, seed: TestSeeder) -> GrantedUser:
-        someone = seed.within(SomeoneOf(self.domain, vfolder_hosts=self.vfolder_hosts))
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
         role = seed.creating_from(
             SeedRole(lambda u: UserID(u.id), name_hint="folder-owner"), someone
         )
@@ -162,98 +139,7 @@ class SomeoneWhoMayMakeFolders(Given[Any, AFolderMakerAndTheirDomain]):
 
 
 @dataclass(frozen=True)
-<<<<<<< HEAD
 class SomeoneReadingFoldersIn[S](SeedNest[Laid[None]]):
-=======
-class TheFolderBelongsToTheMaker(Then[AFolderMakerAndTheirDomain, Any]):
-    """만든 폴더가 통째로 오고, 그 소유는 만든 사람에게 있다."""
-
-    started: datetime
-    named: str
-
-    @override
-    def says(self) -> str:
-        return Says(
-            "만든 vfolder 전체가 응답으로 오고, 그 소유는 만든 사람에게 있습니다",
-            english=(
-                "the whole vfolder just created comes back and its ownership belongs to the creator"
-            ),
-        )
-
-    @override
-    def look(self, laid: AFolderMakerAndTheirDomain, answered: Answered[Any]) -> list[Verdict]:
-        node = answered.response
-        if not isinstance(node, VFolderNode):
-            return [Refused(NotEnoughPermission, answered.raised)]
-        return [
-            Same("host", node.host, STORAGE_HOST),
-            Same("metadata.name", node.metadata.name, self.named),
-            Same("metadata.cloneable", node.metadata.cloneable, False),
-            Same("metadata.last_used", node.metadata.last_used, None),
-            Same("access_control.ownership_type", node.access_control.ownership_type, "user"),
-            Held(
-                "ownership.user_id",
-                node.ownership.user_id,
-                SameAs[UUID | None](laid.caller.id, Says("만든 사람", english="the creator")),
-            ),
-            Skipped(
-                "ownership.project_id",
-                Says(
-                    "개인 vfolder 는 그 사용자의 개인 프로젝트에 붙습니다. 그 id 는 사용자를 "
-                    "생성할 때 생깁니다",
-                    english=(
-                        "a personal vfolder belongs to the user's personal project. That id is "
-                        "made when the user is created"
-                    ),
-                ),
-            ),
-            Held(
-                "ownership.creator_id",
-                node.ownership.creator_id,
-                SameAs[UUID | None](laid.caller.id, Says("만든 사람", english="the creator")),
-            ),
-            Same("ownership.creator_email", node.ownership.creator_email, laid.caller.email),
-            Same("unmanaged_path", node.unmanaged_path, None),
-            Skipped(
-                "id",
-                Says("데이터베이스가 생성합니다", english="the database generates it"),
-            ),
-            Skipped(
-                "status",
-                Says(
-                    "vfolder 가 생성되는 동안 오가는 값입니다",
-                    english="a value that moves while the vfolder is being created",
-                ),
-            ),
-            Skipped(
-                "metadata.usage_mode",
-                Says("타입이 이미 값을 고정합니다", english="the type already fixes the value"),
-            ),
-            Skipped(
-                "metadata.quota_scope_id",
-                Says("저장소가 정합니다", english="the storage decides it"),
-            ),
-            Skipped(
-                "access_control.permission",
-                Says(
-                    "만든 사람에게는 확인할 것이 없습니다",
-                    english="there is nothing to check for the creator",
-                ),
-            ),
-            Skipped(
-                "quota",
-                Says(
-                    "저장소가 응답하는 값이라 여기서 말할 수 없습니다",
-                    english="the storage answers it, so it cannot be stated here",
-                ),
-            ),
-            Held("metadata.created_at", node.metadata.created_at, WrittenByThisRun(self.started)),
-        ]
-
-
-@dataclass(frozen=True)
-class SomeoneReadingFoldersIn[S](TestSeedNest[Laid[None]]):
->>>>>>> 2fe9e6f1 (fix(BAI-2012): apply a project's allowed hosts to its members' vfolders (#17624))
     """그 스코프에서 폴더를 읽을 수 있게 된 사용자."""
 
     scope: Laid[S]
