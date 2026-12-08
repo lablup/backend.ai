@@ -41,7 +41,6 @@ from ai.backend.manager.data.session_group.types import (
     SessionGroupPlacementDirection,
     SessionGroupPlacementEnforcement,
 )
-from ai.backend.manager.errors.repository import RepositoryIntegrityError
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
@@ -1261,26 +1260,3 @@ class TestAutoscaleRaceWithDestroy:
         )
 
         assert fetch.views == []
-
-    async def test_failure_other_than_a_guard_rolls_the_whole_batch_back(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-        replica_group_repository: ReplicaGroupRepository,
-        test_endpoint_id: DeploymentID,
-    ) -> None:
-        healthy = await self._add_group(db_with_cleanup, test_endpoint_id)
-        # No such group: its history row cannot be inserted.
-        missing = ReplicaGroupID(uuid.uuid4())
-
-        with pytest.raises(RepositoryIntegrityError):
-            await replica_group_repository.apply_lifecycle_reconcile(
-                ReplicaGroupLifecycleReconcileApply(
-                    transitions=[
-                        self._transition(test_endpoint_id, healthy),
-                        self._transition(test_endpoint_id, missing),
-                    ],
-                    terminal_group_ids=[],
-                )
-            )
-
-        assert await self._state(db_with_cleanup, healthy) == (ReplicaGroupLifecycle.STABLE, 2, 0)

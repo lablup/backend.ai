@@ -26,6 +26,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.types import EntityIdentifier, FieldData, FieldIdentifier
 from ai.backend.manager.actions.v2.ops.result import BulkFieldOpsResult
+from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.models.base import Base
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.mixins.history import ReconcileHistoryMixin
@@ -142,7 +143,7 @@ class ReconcileWriteOps(V2WriteOps):
                 continue
             target_id = updater.target_id_value()
             if not isinstance(target_id, FieldIdentifier):
-                raise TypeError(f"status row id is not a field id: {target_id!r}")
+                raise InternalServerError(f"status row id is not a field id: {target_id!r}")
             try:
                 async with self._sess.begin_nested():
                     row = await self._update_row_returning(
