@@ -21,27 +21,49 @@ branch_labels = None
 depends_on = None
 
 
-def upgrade() -> None:
-    conn = op.get_bind()
-    column_type = conn.execute(
-        sa.text(
-            "SELECT data_type FROM information_schema.columns"
-            " WHERE table_schema = current_schema()"
-            " AND table_name = 'kernels' AND column_name = 'vfolder_mounts'"
-        )
-    ).scalar()
-    if column_type == "json":
-        op.execute(
-            "ALTER TABLE kernels ALTER COLUMN vfolder_mounts TYPE jsonb USING vfolder_mounts::jsonb"
+_COLUMN_INFO = sa.text(
+    "SELECT data_type, udt_name, column_default FROM information_schema.columns"
+    " WHERE table_schema = current_schema() AND table_name = :t AND column_name = :c"
+)
+_TYPE_EXISTS = sa.text(
+    "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'imagetype'"
+    " AND typnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema()))"
+)
+_TYPE_USERS = sa.text(
+    "SELECT count(*) FROM information_schema.columns"
+    " WHERE table_schema = current_schema() AND udt_name = 'image_type'"
+)
+
+
+def align_vfolder_mounts_and_imagetype(conn: sa.Connection) -> None:
+    mounts = conn.execute(_COLUMN_INFO, {"t": "kernels", "c": "vfolder_mounts"}).first()
+    if mounts is not None and mounts.data_type == "json":
+        conn.execute(
+            sa.text(
+                "ALTER TABLE kernels ALTER COLUMN vfolder_mounts TYPE jsonb"
+                " USING vfolder_mounts::jsonb"
+            )
         )
 
-    type_names = set(
-        conn.execute(
-            sa.text("SELECT typname FROM pg_type WHERE typname IN ('image_type', 'imagetype')")
-        ).scalars()
+    # Decide by the type images.type uses, not by which type names exist.
+    image_type = conn.execute(_COLUMN_INFO, {"t": "images", "c": "type"}).first()
+    if image_type is None or image_type.udt_name != "image_type":
+        return
+    if not conn.execute(_TYPE_EXISTS).scalar():
+        conn.execute(sa.text("ALTER TYPE image_type RENAME TO imagetype"))
+        return
+    # create_all ran on a migrated DB: both types exist and the column uses the old one.
+    if image_type.column_default is not None:
+        conn.execute(sa.text("ALTER TABLE images ALTER COLUMN type DROP DEFAULT"))
+    conn.execute(
+        sa.text("ALTER TABLE images ALTER COLUMN type TYPE imagetype USING type::text::imagetype")
     )
-    if "image_type" in type_names and "imagetype" not in type_names:
-        op.execute("ALTER TYPE image_type RENAME TO imagetype")
+    if conn.execute(_TYPE_USERS).scalar() == 0:
+        conn.execute(sa.text("DROP TYPE image_type"))
+
+
+def upgrade() -> None:
+    align_vfolder_mounts_and_imagetype(op.get_bind())
 
 
 def downgrade() -> None:
