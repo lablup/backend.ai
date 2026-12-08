@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/search"
@@ -148,6 +149,9 @@ func TestCursorSearchSkipsWhatTheCallerDoesNotRead(t *testing.T) {
 			if !slices.Equal(ordinals(res.Items), ordinals(full.Items)) {
 				t.Errorf("items = %v, want %v", ordinals(res.Items), ordinals(full.Items))
 			}
+			if res.HasNext != full.HasNext {
+				t.Errorf("has next = %v, want %v: Cursors alone does not reduce the read", res.HasNext, full.HasNext)
+			}
 		})
 	}
 }
@@ -164,4 +168,85 @@ func TestCursorSearchThatSkipsEverythingRunsNothing(t *testing.T) {
 	if len(db.sql) != 0 || len(res.Items) != 0 || res.HasNext {
 		t.Errorf("statements = %q, result = %+v, want none and an empty result", db.sql, res)
 	}
+}
+
+func TestScopedSearchesSkipWhatTheCallerDoesNotRead(t *testing.T) {
+	pool := seed(t)
+	searcher := search.New(newSpec(t), scanItem)
+	scope := []entity.RuntimeID{{Type: ownerEntity, UUID: uid(101)}}
+	t.Run("offset, total only", func(t *testing.T) {
+		full, err := searcher.Scoped(t.Context(), pool, scope, adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		db := &statements{DB: pool}
+		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q.Skip = query.Skip{Items: true}
+		res, err := searcher.Scoped(t.Context(), db, scope, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(db.sql) != 1 || !counts(db.sql[0]) || len(res.Items) != 0 || res.Total != full.Total || res.HasNext != full.HasNext {
+			t.Errorf("statements = %q, result = %+v, want one count of %+v", db.sql, res, full)
+		}
+	})
+	t.Run("offset, rows only", func(t *testing.T) {
+		db := &statements{DB: pool}
+		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q.Skip = query.Skip{Total: true}
+		res, err := searcher.Scoped(t.Context(), db, scope, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(db.sql) != 1 || counts(db.sql[0]) || !slices.Equal(ordinals(res.Items), []int{5, 2}) {
+			t.Errorf("statements = %q, items = %v, want one read of [5 2] with no count", db.sql, ordinals(res.Items))
+		}
+	})
+	t.Run("offset, nothing", func(t *testing.T) {
+		db := &statements{DB: pool}
+		q := adminQuery(nil, query.Page{Limit: new(2)}, search.Cond{})
+		q.Skip = query.Skip{Total: true, Items: true}
+		if _, err := searcher.Scoped(t.Context(), db, scope, q); err != nil || len(db.sql) != 0 {
+			t.Errorf("statements = %q, err = %v, want none", db.sql, err)
+		}
+	})
+	t.Run("cursor, cursors only", func(t *testing.T) {
+		full, err := searcher.ScopedCursor(t.Context(), pool, scope, cursorQuery(2, nil, search.Cond{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		db := &statements{DB: pool}
+		q := cursorQuery(2, nil, search.Cond{})
+		q.Skip = query.Skip{Items: true}
+		res, err := searcher.ScopedCursor(t.Context(), db, scope, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(db.sql) != 1 || len(res.Items) != 0 || !slices.Equal(res.Cursors, full.Cursors) || res.HasNext != full.HasNext {
+			t.Errorf("statements = %q, result = %+v, want the cursors of %+v", db.sql, res, full)
+		}
+	})
+	t.Run("cursor, rows only", func(t *testing.T) {
+		full, err := searcher.ScopedCursor(t.Context(), pool, scope, cursorQuery(2, nil, search.Cond{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := cursorQuery(2, nil, search.Cond{})
+		q.Skip = query.Skip{Cursors: true}
+		res, err := searcher.ScopedCursor(t.Context(), pool, scope, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(ordinals(res.Items), ordinals(full.Items)) || res.HasNext != full.HasNext {
+			t.Errorf("items = %v has next %v, want %v %v", ordinals(res.Items), res.HasNext, ordinals(full.Items), full.HasNext)
+		}
+	})
+	t.Run("cursor, nothing", func(t *testing.T) {
+		db := &statements{DB: pool}
+		q := cursorQuery(2, nil, search.Cond{})
+		q.Skip = query.Skip{Items: true, Cursors: true}
+		if _, err := searcher.ScopedCursor(t.Context(), db, scope, q); err != nil || len(db.sql) != 0 {
+			t.Errorf("statements = %q, err = %v, want none", db.sql, err)
+		}
+	})
 }
