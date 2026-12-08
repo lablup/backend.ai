@@ -149,15 +149,41 @@ func TestServerStopWithoutStart(t *testing.T) {
 }
 
 func TestServerHandler(t *testing.T) {
+	s, err := app.New(t.Context(), completedAt(t, databaseURL(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	if s.Handler() != nil {
+		t.Error("Handler() before Start is not nil: no handler exists before the stores")
+	}
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	if h == nil {
+		t.Fatal("Handler() after Start is nil")
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status of / = %d, want 404", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, app.APIPrefix+"/v2/domains/0196a5a0-0000-7000-8000-000000000000", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status of an /api request without an authenticator = %d, want 401", rec.Code)
+	}
+}
+
+func TestServerNewBuildsNoHandler(t *testing.T) {
 	s, err := app.New(t.Context(), completed(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Stop(t.Context()) }()
-	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404 with no routes", rec.Code)
+	if s.Handler() != nil {
+		t.Error("New built a handler")
 	}
 }
 

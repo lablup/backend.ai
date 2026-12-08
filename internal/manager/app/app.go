@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
-	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
@@ -88,6 +87,7 @@ type Server struct {
 	gate    *rbacstore.Gate
 	stores  stores
 	handler http.Handler
+	auth    middleware.Authenticator
 	http    *http.Server
 	addr    string
 
@@ -99,38 +99,31 @@ type Server struct {
 	stopped bool
 }
 
-// New opens the connection pools and builds the handler. The REST tags and the GraphQL
-// endpoint are registered under /api (routes.go); the entity assemblies are called
-// there.
+// New opens the connection pools. It reads nothing from the database and builds no
+// handler: Start builds the gate, the stores, the handlers and the router, in this order.
 func New(ctx context.Context, c Completed) (*Server, error) {
 	pools, err := postgres.OpenPools(ctx, c.postgres)
 	if err != nil {
 		return nil, err
 	}
 	writePositions := writepos.New()
-	reader := newPositionReader(pools, writePositions)
-	mux := http.NewServeMux()
-	api := apiHandler(apiParts{
-		mounts:    restMounts(),
-		schema:    executableSchema(),
-		auth:      c.authenticator,
-		validator: validate.New(),
-		positions: reader,
-	})
-	mux.Handle(apiPrefix, api)
-	mux.Handle(apiPrefix+"/", api)
 	return &Server{
 		pools:     pools,
 		positions: writePositions,
-		reader:    reader,
-		handler:   mux,
-		http:      &http.Server{Handler: mux, ReadHeaderTimeout: c.readHeaderTimeout},
+		reader:    newPositionReader(pools, writePositions),
+		auth:      c.authenticator,
+		http:      &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
 		addr:      c.listenAddr,
 	}, nil
 }
 
-// Handler returns the HTTP handler, for an integration test that uses httptest.
-func (s *Server) Handler() http.Handler { return s.handler }
+// Handler returns the HTTP handler, for an integration test that uses httptest. It is nil
+// before Start: no handler exists before the stores do.
+func (s *Server) Handler() http.Handler {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.handler
+}
 
 // Addr returns the address the server listens on. It is nil before Start.
 func (s *Server) Addr() net.Addr {
@@ -142,8 +135,10 @@ func (s *Server) Addr() net.Addr {
 	return s.ln.Addr()
 }
 
-// Start reads the id of the global singleton, begins to listen and returns once the
-// server accepts connections. It fails when the singleton or its node does not exist.
+// Start reads the id of the global singleton, builds the gate and the stores, then the REST
+// handlers, the GraphQL resolvers and the router that hold them, begins to listen and
+// returns once the server accepts connections. It fails when the singleton or its node
+// does not exist.
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -159,6 +154,11 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
 	}
+	s.handler, err = newHandler(s.stores, s.auth, s.reader)
+	if err != nil {
+		return fmt.Errorf("build the handler: %w", err)
+	}
+	s.http.Handler = s.handler
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.addr)
 	if err != nil {
