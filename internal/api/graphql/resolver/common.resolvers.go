@@ -8,25 +8,34 @@ package resolver
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 )
 
 // Node is the resolver for the node field.
 func (r *queryResolver) Node(ctx context.Context, id string) (gen.Node, error) {
-	if _, err := DecodeNodeID(id); err != nil {
+	nodes, err := r.Nodes(ctx, []string{id})
+	if err != nil {
 		return nil, err
 	}
-	return nil, nil
+	return nodes[0], nil
 }
 
 // Nodes is the resolver for the nodes field.
 func (r *queryResolver) Nodes(ctx context.Context, ids []string) ([]gen.Node, error) {
-	for _, id := range ids {
-		if _, err := DecodeNodeID(id); err != nil {
+	decoded := make([]compat.RelayID, len(ids))
+	for i, id := range ids {
+		v, err := DecodeNodeID(id)
+		if err != nil {
 			return nil, err
 		}
+		decoded[i] = v
 	}
-	return make([]gen.Node, len(ids)), nil
+	out := make([]gen.Node, len(ids))
+	if err := r.domainNodes(ctx, decoded, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Query returns gen.QueryResolver implementation.

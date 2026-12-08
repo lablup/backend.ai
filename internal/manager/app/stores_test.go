@@ -158,3 +158,26 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 		t.Error("a server with a standby does not read the write positions")
 	}
 }
+
+// Every store the server assembles is built at Start, and the GraphQL schema of the
+// assembly refuses to build without any one of them. A store added to stores is checked
+// without a change here.
+func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
+	pool := dbtest.New(t)
+	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Stop(t.Context()) }()
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if missing := app.MissingStores(s); len(missing) != 0 {
+		t.Fatalf("stores missing after Start: %v", missing)
+	}
+	for _, name := range app.StoreNames() {
+		if err := app.SchemaWithout(s, name); err == nil {
+			t.Errorf("the GraphQL schema builds without the %s store", name)
+		}
+	}
+}

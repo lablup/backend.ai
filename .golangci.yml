@@ -31,6 +31,11 @@ linters:
       - path: internal/api/(frametest/)?graphql/resolver/
         linters:
           - revive
+      # gqlgen writes the imports of a resolver file in one group, and `go generate` must leave
+      # the file as it is.
+      - path: internal/api/(frametest/)?graphql/resolver/.*\.resolvers\.go$
+        linters:
+          - goimports
       # errors.Is, errors.As, errors.AsType and errcode.KindOf are allowed in a test file, in the
       # directories below (no subdirectory) and in the tree of tools.
       - linters:

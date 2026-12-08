@@ -296,7 +296,7 @@ input UpdateDomainInput {
   """
   Description, at most 512 characters.
   """
-  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
 }
 
 """

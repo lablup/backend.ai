@@ -1,7 +1,7 @@
 schema:
   - ../../../api/graphql/common.graphqls
+  - ../../../api/graphql/domain.graphqls
   - ../../../api/graphql/history.graphqls
-  # domain.graphqls joins here with the resolver of the domain, in the implementation PR.
 exec:
   layout: follow-schema
   dir: gen

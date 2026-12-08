@@ -260,7 +260,7 @@ func TestServerServesTheFrame(t *testing.T) {
 	ctx := t.Context()
 	c, err := app.Options{
 		ListenAddr:    "127.0.0.1:0",
-		Postgres:      postgres.Options{URL: unreachableURL},
+		Postgres:      postgres.Options{URL: databaseURL(t)},
 		Authenticator: testAuth{},
 	}.Complete()
 	if err != nil {
@@ -271,6 +271,9 @@ func TestServerServesTheFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Stop(context.WithoutCancel(ctx)) })
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Run("graphql endpoint answers", func(t *testing.T) {
 		got := gql(t, s.Handler(), `{ __schema { queryType { name } } }`)
@@ -285,7 +288,7 @@ func TestServerServesTheFrame(t *testing.T) {
 			t.Fatalf("response = %v", got)
 		}
 	})
-	for _, path := range []string{"/api/v2/domains", "/api/v2/frames/" + frameID(1).String(), "/v2/domains", "/"} {
+	for _, path := range []string{"/api/v2/frames/" + frameID(1).String(), "/v2/domains", "/"} {
 		t.Run("unmoved path "+path, func(t *testing.T) {
 			if rec := serve(s.Handler(), http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", rec.Code)
@@ -296,15 +299,18 @@ func TestServerServesTheFrame(t *testing.T) {
 
 func TestNoAuthenticatorRejectsAPI(t *testing.T) {
 	ctx := t.Context()
-	s, err := app.New(ctx, completed(t))
+	s, err := app.New(ctx, completedAt(t, databaseURL(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Stop(context.WithoutCancel(ctx)) })
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tt := range []struct{ method, path, body string }{
 		{http.MethodPost, app.APIPrefix + "/admin/gql", `{"query":"{ __typename }"}`},
-		{http.MethodGet, app.APIPrefix + "/v2/domains", ""},
+		{http.MethodPost, app.APIPrefix + "/v2/domains", `{"name":"x"}`},
 	} {
 		rec := serve(s.Handler(), tt.method, tt.path, tt.body)
 		if rec.Code != http.StatusUnauthorized {

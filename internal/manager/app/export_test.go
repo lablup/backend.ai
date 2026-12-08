@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"reflect"
+	"unsafe"
 
 	"github.com/99designs/gqlgen/graphql"
 
@@ -55,3 +58,39 @@ func PositionReader(s *Server) middleware.PositionReader { return s.reader }
 
 // APIPrefix is the path the API lives under.
 const APIPrefix = apiPrefix
+
+// MissingStores returns the names of the stores the server did not assemble at Start. It
+// reads every field of stores, so a store added later is checked without a change here.
+func MissingStores(s *Server) []string {
+	var missing []string
+	v := reflect.ValueOf(s.stores)
+	for i := range v.NumField() {
+		if v.Field(i).IsNil() {
+			missing = append(missing, v.Type().Field(i).Name)
+		}
+	}
+	return missing
+}
+
+// SchemaWithout builds the GraphQL schema of the assembly from the stores of s with the
+// named store left out, and returns the error.
+func SchemaWithout(s *Server, name string) error {
+	st := s.stores
+	f := reflect.ValueOf(&st).Elem().FieldByName(name)
+	if !f.IsValid() {
+		return errors.New("no store " + name)
+	}
+	reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().SetZero()
+	_, err := executableSchema(st)
+	return err
+}
+
+// StoreNames returns the names of the fields of stores.
+func StoreNames() []string {
+	t := reflect.TypeFor[stores]()
+	out := make([]string, t.NumField())
+	for i := range out {
+		out[i] = t.Field(i).Name
+	}
+	return out
+}

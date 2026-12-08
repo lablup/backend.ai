@@ -1,0 +1,237 @@
+package app_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres"
+)
+
+// bearerAuth authenticates a request that carries a bearer token: "admin" is a superadmin,
+// "user" a user with no permission, anything else is refused.
+type bearerAuth struct{ admin, user entity.UserID }
+
+func (a bearerAuth) Authenticate(r *http.Request) (rbac.Principal, error) {
+	switch r.Header.Get("Authorization") {
+	case "Bearer admin":
+		return rbac.Principal{UserID: a.admin, Role: rbac.Superadmin}, nil
+	case "Bearer user":
+		return rbac.Principal{UserID: a.user, Role: rbac.User}, nil
+	}
+	return rbac.Principal{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
+}
+
+// startedServer runs the production assembly on a test database with a standby that no
+// server answers, so the write positions middleware is in the chain. It returns the base
+// URL of the server.
+func startedServer(t *testing.T) string {
+	t.Helper()
+	c, err := app.Options{
+		ListenAddr: "127.0.0.1:0",
+		Postgres: postgres.Options{
+			URL:                    databaseURL(t),
+			StandbyURL:             unreachableURL,
+			StandbyApplicationName: "standby-1",
+			StandbyProbeInterval:   time.Second,
+		},
+		Authenticator: bearerAuth{
+			admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+			user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+		},
+	}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(t.Context()) })
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return "http://" + s.Addr().String()
+}
+
+type reply struct {
+	status int
+	body   map[string]any
+}
+
+// client sends the requests of a test with a bearer token.
+type client struct {
+	t     *testing.T
+	token string
+}
+
+func as(t *testing.T, token string) client { return client{t: t, token: token} }
+
+func (c client) do(method, url, body string) reply {
+	t, token := c.t, c.token
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := reply{status: resp.StatusCode}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &out.body); err != nil {
+			t.Fatalf("body %q is not JSON: %v", raw, err)
+		}
+	}
+	return out
+}
+
+func wantStatus(t *testing.T, step string, r reply, status int) {
+	t.Helper()
+	if r.status != status {
+		t.Fatalf("%s: status = %d, want %d, body %v", step, r.status, status, r.body)
+	}
+}
+
+// The server built by New and Start takes each domain request through the router, the
+// authentication and write positions middleware, the REST handler and the store.
+func TestServerServesTheDomainLifecycle(t *testing.T) {
+	base := startedServer(t)
+	domains := base + app.APIPrefix + "/v2/domains"
+
+	r := as(t, "admin").do(http.MethodPost, domains, `{"name":"served","description":"first"}`)
+	wantStatus(t, "create", r, http.StatusCreated)
+	id, _ := r.body["id"].(string)
+	if id == "" || r.body["name"] != "served" {
+		t.Fatalf("create body = %v", r.body)
+	}
+	one := domains + "/" + id
+
+	r = as(t, "admin").do(http.MethodGet, one, "")
+	wantStatus(t, "get", r, http.StatusOK)
+	if r.body["name"] != "served" || r.body["state"] != "ready" {
+		t.Errorf("get body = %v", r.body)
+	}
+
+	r = as(t, "admin").do(http.MethodPost, domains+"/search", `{}`)
+	wantStatus(t, "search", r, http.StatusOK)
+	if items, _ := r.body["items"].([]any); len(items) == 0 {
+		t.Errorf("search body = %v, want the created domain", r.body)
+	}
+
+	r = as(t, "admin").do(http.MethodPatch, one, `{"description":"changed"}`)
+	wantStatus(t, "update", r, http.StatusOK)
+	if r.body["description"] != "changed" {
+		t.Errorf("update body = %v", r.body)
+	}
+
+	r = as(t, "admin").do(http.MethodPost, one+"/delete", "")
+	wantStatus(t, "soft delete", r, http.StatusOK)
+	if r.body["state"] != "deleted" {
+		t.Errorf("soft delete body = %v", r.body)
+	}
+	r = as(t, "admin").do(http.MethodPost, one+"/restore", "")
+	wantStatus(t, "restore", r, http.StatusOK)
+	if r.body["state"] != "ready" {
+		t.Errorf("restore body = %v", r.body)
+	}
+
+	wantStatus(t, "delete before purge", as(t, "admin").do(http.MethodPost, one+"/delete", ""), http.StatusOK)
+	wantStatus(t, "purge", as(t, "admin").do(http.MethodPost, one+"/purge", ""), http.StatusAccepted)
+}
+
+func TestServerRefusesACallerWithoutPermission(t *testing.T) {
+	base := startedServer(t)
+	domains := base + app.APIPrefix + "/v2/domains"
+	wantStatus(t, "no token", as(t, "").do(http.MethodPost, domains, `{"name":"x"}`), http.StatusUnauthorized)
+	wantStatus(t, "unknown token", as(t, "nobody").do(http.MethodPost, domains, `{"name":"x"}`), http.StatusUnauthorized)
+	wantStatus(t, "user", as(t, "user").do(http.MethodPost, domains, `{"name":"x"}`), http.StatusForbidden)
+}
+
+func TestServerServesTheDomainOverGraphQL(t *testing.T) {
+	base := startedServer(t)
+	gql := base + app.APIPrefix + "/admin/gql"
+	post := func(query string) reply {
+		b, err := json.Marshal(map[string]any{"query": query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := as(t, "admin").do(http.MethodPost, gql, string(b))
+		wantStatus(t, query, r, http.StatusOK)
+		if r.body["errors"] != nil {
+			t.Fatalf("%s: errors = %v", query, r.body["errors"])
+		}
+		return r
+	}
+	r := post(`mutation { adminCreateDomain(input: {name: "gql"}) { id name } }`)
+	data, _ := r.body["data"].(map[string]any)
+	created, _ := data["adminCreateDomain"].(map[string]any)
+	id, _ := created["id"].(string)
+	if id == "" {
+		t.Fatalf("create data = %v", data)
+	}
+	r = post(`{ node(id: "` + id + `") { ... on Domain { name } } }`)
+	data, _ = r.body["data"].(map[string]any)
+	got, _ := data["node"].(map[string]any)
+	if got["name"] != "gql" {
+		t.Errorf("domain = %v, want the created domain", got)
+	}
+}
+
+// The REST route and the GraphQL fields of the transition history are served by the
+// assembly and read the store.
+func TestServerServesTheTransitionHistory(t *testing.T) {
+	base := startedServer(t)
+	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/transition-history/search/cursor", `{}`)
+	wantStatus(t, "history search", r, http.StatusOK)
+	if _, ok := r.body["edges"].([]any); !ok {
+		t.Errorf("history search body = %v, want a connection", r.body)
+	}
+	wantStatus(t, "history search as user", as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/v2/transition-history/search/cursor", `{}`), http.StatusForbidden)
+
+	b, err := json.Marshal(map[string]any{"query": `{ adminTransitionHistoryConnection { edges { cursor } pageInfo { hasNextPage } } }`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/admin/gql", string(b))
+	wantStatus(t, "history over GraphQL", g, http.StatusOK)
+	if g.body["errors"] != nil {
+		t.Errorf("history over GraphQL: errors = %v", g.body["errors"])
+	}
+}
+
+// The domain and container registry relations are served by both APIs.
+func TestServerServesTheRegistryRelations(t *testing.T) {
+	base := startedServer(t)
+	r := as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-link", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	wantStatus(t, "link", r, http.StatusOK)
+	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
+		t.Errorf("link body = %v, want the one pair in failed", r.body)
+	}
+	r = as(t, "admin").do(http.MethodPost, base+app.APIPrefix+"/v2/domain-container-registries/partial-bulk-unlink", `{"items":[{"domain_id":"`+uuid.Nil.String()+`","container_registry_id":"`+uuid.Nil.String()+`"}]}`)
+	wantStatus(t, "unlink", r, http.StatusOK)
+	if failed, _ := r.body["failed"].([]any); len(failed) != 1 {
+		t.Errorf("unlink body = %v, want the one pair in failed", r.body)
+	}
+}

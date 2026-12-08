@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 )
 
@@ -24,6 +25,24 @@ type TransitionHistoryActor interface {
 	IsTransitionHistoryActor()
 	// Kind of the actor.
 	GetType() TransitionHistoryActorType
+}
+
+// Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, and `AND`, `OR`, `NOT`.
+type AdminDomainFilter struct {
+	Name         *StringFilter                 `json:"name,omitempty"`
+	Description  *StringFilter                 `json:"description,omitempty"`
+	EntityID     *UUIDFilter                   `json:"entityId,omitempty"`
+	DesiredState *DomainDesiredStateEnumFilter `json:"desiredState,omitempty"`
+	// Without a condition on `state`, only the domains with `state` `READY` are returned.
+	State     *DomainStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDomainFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDomainFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. Filter for the search of all records: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
@@ -47,12 +66,130 @@ type AdminTransitionHistoryFilter struct {
 	Not []*AdminTransitionHistoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Input for creating a domain.
+type CreateDomainInput struct {
+	// Domain name. 1 to 64 characters, unique across the system.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// Description, at most 512 characters.
+	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
+}
+
 // Added in 27.01.0. Filter for datetime fields supporting range and equality operations.
 type DateTimeFilter struct {
 	Before    *time.Time `json:"before,omitempty"`
 	After     *time.Time `json:"after,omitempty"`
 	Equals    *time.Time `json:"equals,omitempty"`
 	NotEquals *time.Time `json:"notEquals,omitempty"`
+}
+
+// Added in 27.01.0. A domain, the top-level unit that groups projects and users.
+type Domain struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the domain.
+	EntityID uuid.UUID `json:"entityId"`
+	// Domain name, unique across the system.
+	Name string `json:"name"`
+	// Description of the domain.
+	Description *string `json:"description,omitempty"`
+	// Whether this is the default domain. At most one domain carries the marker.
+	IsDefault bool `json:"isDefault"`
+	// The purge request the worker handles. `null` while there is none. Read only.
+	DesiredState *DomainDesiredState `json:"desiredState,omitempty"`
+	// The state of the domain: a soft delete and a restore change it between `READY` and `DELETED`, and the worker sets `PURGING`. Read only.
+	State DomainState `json:"state"`
+	// Time the domain was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the domain was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (Domain) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this Domain) GetID() string { return this.ID }
+
+// Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
+type DomainContainerRegistry struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the container registry.
+	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+}
+
+func (DomainContainerRegistry) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this DomainContainerRegistry) GetID() string { return this.ID }
+
+// Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+type DomainContainerRegistryFailure struct {
+	// UUID of the domain of the pair.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the container registry of the pair.
+	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+	// Reason the pair failed.
+	Message string `json:"message"`
+}
+
+// Added in 27.01.0. One domain and one container registry, the two ends of a relation.
+type DomainContainerRegistryPairInput struct {
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the container registry.
+	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+}
+
+// Added in 27.01.0. Filter for `DomainDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type DomainDesiredStateEnumFilter struct {
+	Equals *DomainDesiredState `json:"equals,omitempty"`
+	// At least one value.
+	In        []DomainDesiredState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DomainDesiredState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DomainDesiredState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without a condition on `state`, a search returns the domains with `state` `READY` only.
+type DomainFilter struct {
+	Name         *StringFilter                 `json:"name,omitempty"`
+	Description  *StringFilter                 `json:"description,omitempty"`
+	EntityID     *UUIDFilter                   `json:"entityId,omitempty"`
+	DesiredState *DomainDesiredStateEnumFilter `json:"desiredState,omitempty"`
+	// Without a condition on `state`, only the domains with `state` `READY` are returned.
+	State     *DomainStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
+	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
+type DomainOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=CreatedAt Name,excluded_with=CreatedAt Name"`
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt"`
+}
+
+// Added in 27.01.0. One page of domains.
+type DomainPage struct {
+	// The domains of the page.
+	Items []*Domain `json:"items"`
+	// Number of domains that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `DomainState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type DomainStateEnumFilter struct {
+	Equals *DomainState `json:"equals,omitempty"`
+	// At least one value.
+	In        []DomainState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DomainState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DomainState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+type Mutation struct {
 }
 
 // Added in 27.01.0. Position of a page of a cursor search (Relay Cursor Connections).
@@ -67,12 +204,80 @@ type PageInfo struct {
 	EndCursor *string `json:"endCursor,omitempty"`
 }
 
+// Added in 27.01.0. Input for soft deleting several domains, each answered for separately.
+type PartialBulkDeleteDomainInput struct {
+	// UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Result of a partial bulk operation on domains. A domain that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all domains failed, so the client has to check `failed`.
+type PartialBulkDomainPayload struct {
+	// The domains processed, as they stand after the request. After a soft delete `state` is `DELETED`, and after a purge request `desiredState` is `PURGED` and `state` is `PURGING` while the cleanup runs.
+	Successes []*Domain `json:"successes"`
+	// The domains not processed, each with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. One entity a partial bulk operation named and did not process.
 type PartialBulkFailure struct {
 	// ID of the entity the failed item named.
 	ID uuid.UUID `json:"id"`
 	// Reason the item failed.
 	Message string `json:"message"`
+}
+
+// Added in 27.01.0. Input for relating several domains and container registries, each pair answered for separately.
+type PartialBulkLinkDomainContainerRegistryInput struct {
+	// The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+	Items []*DomainContainerRegistryPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+type PartialBulkLinkDomainContainerRegistryPayload struct {
+	// The relations this request created.
+	Successes []*DomainContainerRegistry `json:"successes"`
+	// The pairs not processed, each with the reason. A pair that is related already is a conflict.
+	Failed []*DomainContainerRegistryFailure `json:"failed"`
+}
+
+// Added in 27.01.0. Input for requesting the permanent deletion of several domains, each answered for separately.
+type PartialBulkPurgeDomainInput struct {
+	// UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for restoring several soft deleted domains, each answered for separately.
+type PartialBulkRestoreDomainInput struct {
+	// UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Input for unrelating several domains and container registries, each pair answered for separately.
+type PartialBulkUnlinkDomainContainerRegistryInput struct {
+	// The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+	Items []*DomainContainerRegistryPairInput `json:"items" validate:"min=1,max=100,unique,dive"`
+}
+
+// Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check `failed`.
+type PartialBulkUnlinkDomainContainerRegistryPayload struct {
+	// The relations this request removed.
+	Successes []*UnlinkedDomainContainerRegistry `json:"successes"`
+	// The pairs not processed, each with the reason. A pair that is not related is not found.
+	Failed []*DomainContainerRegistryFailure `json:"failed"`
+}
+
+// Added in 27.01.0. Input for updating several domains, each answered for separately.
+type PartialBulkUpdateDomainInput struct {
+	// The domains to update. At least one and at most 100, and a domain at most once.
+	Items []*PartialBulkUpdateDomainItemInput `json:"items" validate:"min=1,max=100,unique=ID,dive"`
+}
+
+// Added in 27.01.0. One domain of a partial bulk update with its fields.
+type PartialBulkUpdateDomainItemInput struct {
+	// UUID of the domain to update.
+	ID uuid.UUID `json:"id"`
+	// Fields to update on the domain.
+	Input *UpdateDomainInput `json:"input"`
 }
 
 type Query struct {
@@ -265,6 +470,136 @@ type UUIDFilter struct {
 	In        []uuid.UUID `json:"in,omitempty"`
 	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
+}
+
+// Added in 27.01.0. A relation a unlink removed.
+type UnlinkedDomainContainerRegistry struct {
+	// The Globally Unique ID the relation had, for a client to delete it from its store.
+	PurgedID string `json:"purgedId"`
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the container registry.
+	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+}
+
+// Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
+type UpdateDomainInput struct {
+	// New domain name. 1 to 64 characters, unique across the system.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+	// Description, at most 512 characters.
+	Description graphql.Omittable[*string] `json:"description,omitempty" validate:"omitnil,max=512"`
+}
+
+// Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+type DomainDesiredState string
+
+const (
+	DomainDesiredStatePurged DomainDesiredState = "PURGED"
+)
+
+var AllDomainDesiredState = []DomainDesiredState{
+	DomainDesiredStatePurged,
+}
+
+func (e DomainDesiredState) IsValid() bool {
+	switch e {
+	case DomainDesiredStatePurged:
+		return true
+	}
+	return false
+}
+
+func (e DomainDesiredState) String() string {
+	return string(e)
+}
+
+func (e *DomainDesiredState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DomainDesiredState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DomainDesiredState", str)
+	}
+	return nil
+}
+
+func (e DomainDesiredState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DomainDesiredState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DomainDesiredState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The state of a domain: `READY` (kept), `DELETED` (soft deleted, restorable) or `PURGING` (cleanup in progress, set by the worker; the domain is gone when `node` returns nothing).
+type DomainState string
+
+const (
+	DomainStateReady   DomainState = "READY"
+	DomainStateDeleted DomainState = "DELETED"
+	DomainStatePurging DomainState = "PURGING"
+)
+
+var AllDomainState = []DomainState{
+	DomainStateReady,
+	DomainStateDeleted,
+	DomainStatePurging,
+}
+
+func (e DomainState) IsValid() bool {
+	switch e {
+	case DomainStateReady, DomainStateDeleted, DomainStatePurging:
+		return true
+	}
+	return false
+}
+
+func (e DomainState) String() string {
+	return string(e)
+}
+
+func (e *DomainState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DomainState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DomainState", str)
+	}
+	return nil
+}
+
+func (e DomainState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DomainState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DomainState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // Added in 27.01.0. Sort direction for ordering

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -398,10 +399,10 @@ type PartialBulkUpdateDomainInput struct {
 // PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.
 type PartialBulkUpdateDomainItemInput struct {
 	// Id UUID of the domain to update.
-	Id openapi_types.UUID `json:"id"`
+	Id *openapi_types.UUID `json:"id"`
 
 	// Input A field left out stays as it is and a field sent as null is cleared where the field allows it.
-	Input UpdateDomainInput `json:"input"`
+	Input *UpdateDomainInput `json:"input"`
 }
 
 // Problem The body of an error response (application/problem+json).
@@ -524,7 +525,7 @@ type UnlinkedDomainContainerRegistry struct {
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
 	// Description Description, at most 512 characters.
-	Description *string `json:"description" validate:"omitnil,max=512"`
+	Description patch.Value[string] `json:"description,omitzero" validate:"omitnil,max=512"`
 
 	// Name New domain name. 1 to 64 characters, unique across the system.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/99designs/gqlgen/graphql"
+	"github.com/google/uuid"
 	gqlparser "github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -21,6 +22,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	Mutation() MutationResolver
 	Query() QueryResolver
 }
 
@@ -28,6 +30,49 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	Domain struct {
+		CreatedAt    func(childComplexity int) int
+		Description  func(childComplexity int) int
+		DesiredState func(childComplexity int) int
+		EntityID     func(childComplexity int) int
+		ID           func(childComplexity int) int
+		IsDefault    func(childComplexity int) int
+		Name         func(childComplexity int) int
+		State        func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
+	}
+
+	DomainContainerRegistry struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		ID                  func(childComplexity int) int
+	}
+
+	DomainContainerRegistryFailure struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		Message             func(childComplexity int) int
+	}
+
+	DomainPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	Mutation struct {
+		AdminCreateDomain                        func(childComplexity int, input CreateDomainInput) int
+		DeleteDomain                             func(childComplexity int, id uuid.UUID) int
+		PartialBulkDeleteDomain                  func(childComplexity int, input PartialBulkDeleteDomainInput) int
+		PartialBulkLinkDomainContainerRegistry   func(childComplexity int, input PartialBulkLinkDomainContainerRegistryInput) int
+		PartialBulkPurgeDomain                   func(childComplexity int, input PartialBulkPurgeDomainInput) int
+		PartialBulkRestoreDomain                 func(childComplexity int, input PartialBulkRestoreDomainInput) int
+		PartialBulkUnlinkDomainContainerRegistry func(childComplexity int, input PartialBulkUnlinkDomainContainerRegistryInput) int
+		PartialBulkUpdateDomain                  func(childComplexity int, input PartialBulkUpdateDomainInput) int
+		PurgeDomain                              func(childComplexity int, id uuid.UUID) int
+		RestoreDomain                            func(childComplexity int, id uuid.UUID) int
+		UpdateDomain                             func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
+	}
+
 	PageInfo struct {
 		EndCursor       func(childComplexity int) int
 		HasNextPage     func(childComplexity int) int
@@ -35,13 +80,30 @@ type ComplexityRoot struct {
 		StartCursor     func(childComplexity int) int
 	}
 
+	PartialBulkDomainPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
 	PartialBulkFailure struct {
 		ID      func(childComplexity int) int
 		Message func(childComplexity int) int
 	}
 
+	PartialBulkLinkDomainContainerRegistryPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
+	PartialBulkUnlinkDomainContainerRegistryPayload struct {
+		Failed    func(childComplexity int) int
+		Successes func(childComplexity int) int
+	}
+
 	Query struct {
+		AdminDomains                      func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
 		AdminTransitionHistoryConnection  func(childComplexity int, filter *AdminTransitionHistoryFilter, first *int, after *string) int
+		Domain                            func(childComplexity int, id uuid.UUID) int
 		Node                              func(childComplexity int, id string) int
 		Nodes                             func(childComplexity int, ids []string) int
 		ScopedTransitionHistoryConnection func(childComplexity int, target TransitionHistoryTargetInput, filter *ScopedTransitionHistoryFilter, first *int, after *string) int
@@ -82,6 +144,12 @@ type ComplexityRoot struct {
 	TransitionHistoryWorkerActor struct {
 		Type func(childComplexity int) int
 	}
+
+	UnlinkedDomainContainerRegistry struct {
+		ContainerRegistryID func(childComplexity int) int
+		DomainID            func(childComplexity int) int
+		PurgedID            func(childComplexity int) int
+	}
 }
 
 type executableSchema graphql.ExecutableSchemaState[ResolverRoot, DirectiveRoot, ComplexityRoot]
@@ -97,6 +165,234 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "Domain.createdAt":
+		if e.ComplexityRoot.Domain.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.CreatedAt(childComplexity), true
+	case "Domain.description":
+		if e.ComplexityRoot.Domain.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.Description(childComplexity), true
+	case "Domain.desiredState":
+		if e.ComplexityRoot.Domain.DesiredState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.DesiredState(childComplexity), true
+	case "Domain.entityId":
+		if e.ComplexityRoot.Domain.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.EntityID(childComplexity), true
+	case "Domain.id":
+		if e.ComplexityRoot.Domain.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.ID(childComplexity), true
+	case "Domain.isDefault":
+		if e.ComplexityRoot.Domain.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.IsDefault(childComplexity), true
+	case "Domain.name":
+		if e.ComplexityRoot.Domain.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.Name(childComplexity), true
+	case "Domain.state":
+		if e.ComplexityRoot.Domain.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.State(childComplexity), true
+	case "Domain.updatedAt":
+		if e.ComplexityRoot.Domain.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Domain.UpdatedAt(childComplexity), true
+
+	case "DomainContainerRegistry.containerRegistryId":
+		if e.ComplexityRoot.DomainContainerRegistry.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.ContainerRegistryID(childComplexity), true
+	case "DomainContainerRegistry.domainId":
+		if e.ComplexityRoot.DomainContainerRegistry.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.DomainID(childComplexity), true
+	case "DomainContainerRegistry.id":
+		if e.ComplexityRoot.DomainContainerRegistry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistry.ID(childComplexity), true
+
+	case "DomainContainerRegistryFailure.containerRegistryId":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.ContainerRegistryID(childComplexity), true
+	case "DomainContainerRegistryFailure.domainId":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.DomainID(childComplexity), true
+	case "DomainContainerRegistryFailure.message":
+		if e.ComplexityRoot.DomainContainerRegistryFailure.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainContainerRegistryFailure.Message(childComplexity), true
+
+	case "DomainPage.items":
+		if e.ComplexityRoot.DomainPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainPage.Items(childComplexity), true
+	case "DomainPage.totalCount":
+		if e.ComplexityRoot.DomainPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainPage.TotalCount(childComplexity), true
+
+	case "Mutation.adminCreateDomain":
+		if e.ComplexityRoot.Mutation.AdminCreateDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminCreateDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminCreateDomain(childComplexity, args["input"].(CreateDomainInput)), true
+	case "Mutation.deleteDomain":
+		if e.ComplexityRoot.Mutation.DeleteDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteDomain(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.partialBulkDeleteDomain":
+		if e.ComplexityRoot.Mutation.PartialBulkDeleteDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkDeleteDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkDeleteDomain(childComplexity, args["input"].(PartialBulkDeleteDomainInput)), true
+	case "Mutation.partialBulkLinkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.PartialBulkLinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkLinkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkLinkDomainContainerRegistry(childComplexity, args["input"].(PartialBulkLinkDomainContainerRegistryInput)), true
+	case "Mutation.partialBulkPurgeDomain":
+		if e.ComplexityRoot.Mutation.PartialBulkPurgeDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkPurgeDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkPurgeDomain(childComplexity, args["input"].(PartialBulkPurgeDomainInput)), true
+	case "Mutation.partialBulkRestoreDomain":
+		if e.ComplexityRoot.Mutation.PartialBulkRestoreDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkRestoreDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkRestoreDomain(childComplexity, args["input"].(PartialBulkRestoreDomainInput)), true
+	case "Mutation.partialBulkUnlinkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.PartialBulkUnlinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUnlinkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUnlinkDomainContainerRegistry(childComplexity, args["input"].(PartialBulkUnlinkDomainContainerRegistryInput)), true
+	case "Mutation.partialBulkUpdateDomain":
+		if e.ComplexityRoot.Mutation.PartialBulkUpdateDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_partialBulkUpdateDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PartialBulkUpdateDomain(childComplexity, args["input"].(PartialBulkUpdateDomainInput)), true
+	case "Mutation.purgeDomain":
+		if e.ComplexityRoot.Mutation.PurgeDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeDomain(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.restoreDomain":
+		if e.ComplexityRoot.Mutation.RestoreDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreDomain(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.updateDomain":
+		if e.ComplexityRoot.Mutation.UpdateDomain == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateDomain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateDomain(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateDomainInput)), true
 
 	case "PageInfo.endCursor":
 		if e.ComplexityRoot.PageInfo.EndCursor == nil {
@@ -123,6 +419,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
 
+	case "PartialBulkDomainPayload.failed":
+		if e.ComplexityRoot.PartialBulkDomainPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkDomainPayload.Failed(childComplexity), true
+	case "PartialBulkDomainPayload.successes":
+		if e.ComplexityRoot.PartialBulkDomainPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkDomainPayload.Successes(childComplexity), true
+
 	case "PartialBulkFailure.id":
 		if e.ComplexityRoot.PartialBulkFailure.ID == nil {
 			break
@@ -136,6 +445,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkFailure.Message(childComplexity), true
 
+	case "PartialBulkLinkDomainContainerRegistryPayload.failed":
+		if e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Failed(childComplexity), true
+	case "PartialBulkLinkDomainContainerRegistryPayload.successes":
+		if e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkLinkDomainContainerRegistryPayload.Successes(childComplexity), true
+
+	case "PartialBulkUnlinkDomainContainerRegistryPayload.failed":
+		if e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Failed(childComplexity), true
+	case "PartialBulkUnlinkDomainContainerRegistryPayload.successes":
+		if e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes(childComplexity), true
+
+	case "Query.adminDomains":
+		if e.ComplexityRoot.Query.AdminDomains == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDomains_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDomains(childComplexity, args["filter"].(*AdminDomainFilter), args["orderBy"].([]*DomainOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminTransitionHistoryConnection":
 		if e.ComplexityRoot.Query.AdminTransitionHistoryConnection == nil {
 			break
@@ -147,6 +493,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminTransitionHistoryConnection(childComplexity, args["filter"].(*AdminTransitionHistoryFilter), args["first"].(*int), args["after"].(*string)), true
+	case "Query.domain":
+		if e.ComplexityRoot.Query.Domain == nil {
+			break
+		}
+
+		args, err := ec.field_Query_domain_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Domain(childComplexity, args["id"].(uuid.UUID)), true
 
 	case "Query.node":
 		if e.ComplexityRoot.Query.Node == nil {
@@ -313,6 +670,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TransitionHistoryWorkerActor.Type(childComplexity), true
 
+	case "UnlinkedDomainContainerRegistry.containerRegistryId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.ContainerRegistryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.ContainerRegistryID(childComplexity), true
+	case "UnlinkedDomainContainerRegistry.domainId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.DomainID(childComplexity), true
+	case "UnlinkedDomainContainerRegistry.purgedId":
+		if e.ComplexityRoot.UnlinkedDomainContainerRegistry.PurgedID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnlinkedDomainContainerRegistry.PurgedID(childComplexity), true
+
 	}
 	return 0, false
 }
@@ -322,8 +698,22 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("AdminDomainFilter", ec.unmarshalInputAdminDomainFilter),
 			graphql.NewInputUnmarshaler("AdminTransitionHistoryFilter", ec.unmarshalInputAdminTransitionHistoryFilter),
+			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("DomainContainerRegistryPairInput", ec.unmarshalInputDomainContainerRegistryPairInput),
+			graphql.NewInputUnmarshaler("DomainDesiredStateEnumFilter", ec.unmarshalInputDomainDesiredStateEnumFilter),
+			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
+			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
+			graphql.NewInputUnmarshaler("DomainStateEnumFilter", ec.unmarshalInputDomainStateEnumFilter),
+			graphql.NewInputUnmarshaler("PartialBulkDeleteDomainInput", ec.unmarshalInputPartialBulkDeleteDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkLinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkLinkDomainContainerRegistryInput),
+			graphql.NewInputUnmarshaler("PartialBulkPurgeDomainInput", ec.unmarshalInputPartialBulkPurgeDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkRestoreDomainInput", ec.unmarshalInputPartialBulkRestoreDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkUnlinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkUnlinkDomainContainerRegistryInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainInput", ec.unmarshalInputPartialBulkUpdateDomainInput),
+			graphql.NewInputUnmarshaler("PartialBulkUpdateDomainItemInput", ec.unmarshalInputPartialBulkUpdateDomainItemInput),
 			graphql.NewInputUnmarshaler("ScopedTransitionHistoryFilter", ec.unmarshalInputScopedTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryActorTypeEnumFilter", ec.unmarshalInputTransitionHistoryActorTypeEnumFilter),
@@ -332,6 +722,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("TransitionHistoryResultEnumFilter", ec.unmarshalInputTransitionHistoryResultEnumFilter),
 			graphql.NewInputUnmarshaler("TransitionHistoryTargetInput", ec.unmarshalInputTransitionHistoryTargetInput),
 			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
+			graphql.NewInputUnmarshaler("UpdateDomainInput", ec.unmarshalInputUpdateDomainInput),
 		)
 	}
 	first := true
@@ -366,6 +757,21 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			}
 
 			return &response
+		}
+	case ast.Mutation:
+		return func(ctx context.Context) *graphql.Response {
+			if !first {
+				return nil
+			}
+			first = false
+			ctx = graphql.WithLazyInputUnmarshalerIndex(ctx, inputUnmarshalers)
+			data := ec._Mutation(ctx, opCtx.Operation.SelectionSet)
+			var buf bytes.Buffer
+			data.MarshalGQL(&buf)
+
+			return &graphql.Response{
+				Data: buf.Bytes(),
+			}
 		}
 
 	default:
@@ -404,6 +810,11 @@ scalar UUID
 Server only. Adds a struct tag to the Go field generated from the input field: ` + "`" + `@goTag(key: "validate", value: "min=1,max=64")` + "`" + `. The ` + "`" + `validate` + "`" + ` tag is the input rule the server checks.
 """
 directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+"""
+Server only. Makes the Go field of the input field tell an omitted value from ` + "`" + `null` + "`" + `: ` + "`" + `@goField(omittable: true)` + "`" + `.
+"""
+directive @goField(omittable: Boolean) on INPUT_FIELD_DEFINITION
 
 """
 An object with a Globally Unique ID
@@ -553,6 +964,433 @@ type Query {
   Relay Global Object Identification: resolve Nodes by their global IDs, in the given order. An ID matching no node, or one the caller may not read, is null.
   """
   nodes(ids: [ID!]!): [Node]!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/domain.graphqls", Input: `"""
+Added in 27.01.0. A domain, the top-level unit that groups projects and users.
+"""
+type Domain implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  entityId: UUID!
+  """
+  Domain name, unique across the system.
+  """
+  name: String!
+  """
+  Description of the domain.
+  """
+  description: String
+  """
+  Whether this is the default domain. At most one domain carries the marker.
+  """
+  isDefault: Boolean!
+  """
+  The purge request the worker handles. ` + "`" + `null` + "`" + ` while there is none. Read only.
+  """
+  desiredState: DomainDesiredState
+  """
+  The state of the domain: a soft delete and a restore change it between ` + "`" + `READY` + "`" + ` and ` + "`" + `DELETED` + "`" + `, and the worker sets ` + "`" + `PURGING` + "`" + `. Read only.
+  """
+  state: DomainState!
+  """
+  Time the domain was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the domain was last updated.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. The request the worker handles: ` + "`" + `PURGED` + "`" + ` (permanent deletion requested, finished by the worker).
+"""
+enum DomainDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of a domain: ` + "`" + `READY` + "`" + ` (kept), ` + "`" + `DELETED` + "`" + ` (soft deleted, restorable) or ` + "`" + `PURGING` + "`" + ` (cleanup in progress, set by the worker; the domain is gone when ` + "`" + `node` + "`" + ` returns nothing).
+"""
+enum DomainState {
+  READY
+  DELETED
+  PURGING
+}
+
+"""
+Added in 27.01.0. One page of domains.
+"""
+type DomainPage {
+  """
+  The domains of the page.
+  """
+  items: [Domain!]!
+  """
+  Number of domains that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `DomainDesiredState` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input DomainDesiredStateEnumFilter {
+  equals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  in: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `DomainState` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input DomainStateEnumFilter {
+  equals: DomainState = null
+  """
+  At least one value.
+  """
+  in: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: DomainState = null
+  """
+  At least one value.
+  """
+  notIn: [DomainState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a domain. The conditions that are set apply together. Without a condition on ` + "`" + `state` + "`" + `, a search returns the domains with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` only.
+"""
+input DomainFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
+  """
+  Without a condition on ` + "`" + `state` + "`" + `, only the domains with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
+  """
+  state: DomainStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level domain search: the fields of ` + "`" + `DomainFilter` + "`" + `, and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminDomainFilter {
+  name: StringFilter = null
+  description: StringFilter = null
+  entityId: UUIDFilter = null
+  desiredState: DomainDesiredStateEnumFilter = null
+  """
+  Without a condition on ` + "`" + `state` + "`" + `, only the domains with ` + "`" + `state` + "`" + ` ` + "`" + `READY` + "`" + ` are returned.
+  """
+  state: DomainStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminDomainFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input DomainOrderBy @oneOf {
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt Name,excluded_with=CreatedAt Name")
+  name: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt,excluded_with=CreatedAt UpdatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating a domain.
+"""
+input CreateDomainInput {
+  """
+  Domain name. 1 to 64 characters, unique across the system.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  Description, at most 512 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+}
+
+"""
+Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and ` + "`" + `id` + "`" + ` is made from the pair.
+"""
+type DomainContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. A relation a unlink removed.
+"""
+type UnlinkedDomainContainerRegistry {
+  """
+  The Globally Unique ID the relation had, for a client to delete it from its store.
+  """
+  purgedId: ID!
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one container registry, the two ends of a relation.
+"""
+input DomainContainerRegistryPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry.
+  """
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 27.01.0. One pair a partial bulk link or unlink did not process.
+"""
+type DomainContainerRegistryFailure {
+  """
+  UUID of the domain of the pair.
+  """
+  domainId: UUID!
+  """
+  UUID of the container registry of the pair.
+  """
+  containerRegistryId: UUID!
+  """
+  Reason the pair failed.
+  """
+  message: String!
+}
+
+"""
+Added in 27.01.0. Input for relating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkLinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to relate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Input for unrelating several domains and container registries, each pair answered for separately.
+"""
+input PartialBulkUnlinkDomainContainerRegistryInput {
+  """
+  The domain and container registry pairs to unrelate. At least one and at most 100, and a pair at most once.
+  """
+  items: [DomainContainerRegistryPairInput!]! @goTag(key: "validate", value: "min=1,max=100,unique,dive")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk link. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkLinkDomainContainerRegistryPayload {
+  """
+  The relations this request created.
+  """
+  successes: [DomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is related already is a conflict.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk unlink. A pair that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all pairs failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkUnlinkDomainContainerRegistryPayload {
+  """
+  The relations this request removed.
+  """
+  successes: [UnlinkedDomainContainerRegistry!]!
+  """
+  The pairs not processed, each with the reason. A pair that is not related is not found.
+  """
+  failed: [DomainContainerRegistryFailure!]!
+}
+
+"""
+Added in 27.01.0. Input for updating a domain. A field left out stays as it is and a field sent as ` + "`" + `null` + "`" + ` is cleared where the field allows it.
+"""
+input UpdateDomainInput {
+  """
+  New domain name. 1 to 64 characters, unique across the system.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  Description, at most 512 characters.
+  """
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
+}
+
+"""
+Added in 27.01.0. One domain of a partial bulk update with its fields.
+"""
+input PartialBulkUpdateDomainItemInput {
+  """
+  UUID of the domain to update.
+  """
+  id: UUID!
+  """
+  Fields to update on the domain.
+  """
+  input: UpdateDomainInput!
+}
+
+"""
+Added in 27.01.0. Input for updating several domains, each answered for separately.
+"""
+input PartialBulkUpdateDomainInput {
+  """
+  The domains to update. At least one and at most 100, and a domain at most once.
+  """
+  items: [PartialBulkUpdateDomainItemInput!]! @goTag(key: "validate", value: "min=1,max=100,unique=ID,dive")
+}
+
+"""
+Added in 27.01.0. Input for soft deleting several domains, each answered for separately.
+"""
+input PartialBulkDeleteDomainInput {
+  """
+  UUIDs of the domains to soft delete. At least one and at most 100, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for restoring several soft deleted domains, each answered for separately.
+"""
+input PartialBulkRestoreDomainInput {
+  """
+  UUIDs of the domains to restore. At least one and at most 100, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several domains, each answered for separately.
+"""
+input PartialBulkPurgeDomainInput {
+  """
+  UUIDs of the domains to purge. At least one and at most 100, and a domain at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on domains. A domain that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all domains failed, so the client has to check ` + "`" + `failed` + "`" + `.
+"""
+type PartialBulkDomainPayload {
+  """
+  The domains processed, as they stand after the request. After a soft delete ` + "`" + `state` + "`" + ` is ` + "`" + `DELETED` + "`" + `, and after a purge request ` + "`" + `desiredState` + "`" + ` is ` + "`" + `PURGED` + "`" + ` and ` + "`" + `state` + "`" + ` is ` + "`" + `PURGING` + "`" + ` while the cleanup runs.
+  """
+  successes: [Domain!]!
+  """
+  The domains not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a domain by its UUID. A soft deleted domain is returned too.
+  """
+  domain(id: UUID!): Domain
+  """
+  Added in 27.01.0. Search domains (superadmin only). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+}
+
+type Mutation {
+  """
+  Added in 27.01.0. Create a domain (superadmin only).
+  """
+  adminCreateDomain(input: CreateDomainInput!): Domain!
+  """
+  Added in 27.01.0. Update a domain. Only the fields sent are changed. A domain whose purge is requested or under way answers a conflict.
+  """
+  updateDomain(id: UUID!, input: UpdateDomainInput!): Domain!
+  """
+  Added in 27.01.0. Soft delete a domain. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `DELETED` + "`" + `. A domain whose purge is requested or under way answers a conflict.
+  """
+  deleteDomain(id: UUID!): Domain!
+  """
+  Added in 27.01.0. Restore a soft deleted domain. The request sets ` + "`" + `state` + "`" + ` to ` + "`" + `READY` + "`" + `. A domain whose purge is requested or under way answers a conflict.
+  """
+  restoreDomain(id: UUID!): Domain!
+  """
+  Added in 27.01.0. Request the permanent deletion of a soft deleted domain and its data (superadmin only). The request sets ` + "`" + `desiredState` + "`" + ` to ` + "`" + `PURGED` + "`" + ` and does not wait for the worker. A domain whose ` + "`" + `state` + "`" + ` is not ` + "`" + `DELETED` + "`" + ` answers a conflict, and sending it again to a domain whose ` + "`" + `desiredState` + "`" + ` is ` + "`" + `PURGED` + "`" + ` returns the same domain. The purge is in progress while ` + "`" + `state` + "`" + ` is ` + "`" + `PURGING` + "`" + ` and done when ` + "`" + `node` + "`" + ` returns nothing.
+  """
+  purgeDomain(id: UUID!): Domain!
+  """
+  Added in 27.01.0. Update several domains. Each item is answered for separately.
+  """
+  partialBulkUpdateDomain(input: PartialBulkUpdateDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Soft delete several domains. Each item is answered for separately.
+  """
+  partialBulkDeleteDomain(input: PartialBulkDeleteDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Restore several soft deleted domains. Each item is answered for separately.
+  """
+  partialBulkRestoreDomain(input: PartialBulkRestoreDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like ` + "`" + `purgeDomain` + "`" + `, the request does not wait for the worker, and a domain whose ` + "`" + `state` + "`" + ` is ` + "`" + `READY` + "`" + ` is in ` + "`" + `failed` + "`" + ` with a conflict.
+  """
+  partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Relate several domains and container registries. Each pair is answered for separately: the permission is asked of the domain and of the registry of each pair, a pair that is related already, a missing end and a domain whose purge is requested or under way are in ` + "`" + `failed` + "`" + `.
+  """
+  partialBulkLinkDomainContainerRegistry(input: PartialBulkLinkDomainContainerRegistryInput!): PartialBulkLinkDomainContainerRegistryPayload!
+  """
+  Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for ` + "`" + `partialBulkLinkDomainContainerRegistry` + "`" + `, and a pair that is not related is in ` + "`" + `failed` + "`" + `.
+  """
+  partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/history.graphqls", Input: `"""
@@ -864,6 +1702,64 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_Domain(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Domain_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_Domain_entityId(ctx, field)
+	case "name":
+		return ec.fieldContext_Domain_name(ctx, field)
+	case "description":
+		return ec.fieldContext_Domain_description(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_Domain_isDefault(ctx, field)
+	case "desiredState":
+		return ec.fieldContext_Domain_desiredState(ctx, field)
+	case "state":
+		return ec.fieldContext_Domain_state(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Domain_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Domain_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DomainContainerRegistry_id(ctx, field)
+	case "domainId":
+		return ec.fieldContext_DomainContainerRegistry_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_DomainContainerRegistry_containerRegistryId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistry", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainContainerRegistryFailure(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "domainId":
+		return ec.fieldContext_DomainContainerRegistryFailure_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_DomainContainerRegistryFailure_containerRegistryId(ctx, field)
+	case "message":
+		return ec.fieldContext_DomainContainerRegistryFailure_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistryFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DomainPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DomainPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainPage", field.Name)
+}
+
 func (ec *executionContext) childFields_PageInfo(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "hasNextPage":
@@ -876,6 +1772,46 @@ func (ec *executionContext) childFields_PageInfo(ctx context.Context, field grap
 		return ec.fieldContext_PageInfo_endCursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkDomainPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkDomainPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkDomainPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkDomainPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkFailure(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PartialBulkFailure_id(ctx, field)
+	case "message":
+		return ec.fieldContext_PartialBulkFailure_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkLinkDomainContainerRegistryPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkLinkDomainContainerRegistryPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkLinkDomainContainerRegistryPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_PartialBulkUnlinkDomainContainerRegistryPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "successes":
+		return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_successes(ctx, field)
+	case "failed":
+		return ec.fieldContext_PartialBulkUnlinkDomainContainerRegistryPayload_failed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PartialBulkUnlinkDomainContainerRegistryPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_TransitionHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -930,6 +1866,18 @@ func (ec *executionContext) childFields_TransitionHistoryEdge(ctx context.Contex
 		return ec.fieldContext_TransitionHistoryEdge_cursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TransitionHistoryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UnlinkedDomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "purgedId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_purgedId(ctx, field)
+	case "domainId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_domainId(ctx, field)
+	case "containerRegistryId":
+		return ec.fieldContext_UnlinkedDomainContainerRegistry_containerRegistryId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UnlinkedDomainContainerRegistry", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

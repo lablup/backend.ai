@@ -409,8 +409,13 @@ components:
           description: UUID of the domain to update.
           format: uuid
           type: string
+          x-go-type: '*openapi_types.UUID'
+          x-go-type-import:
+            path: github.com/oapi-codegen/runtime/types
+            name: openapi_types
         input:
           $ref: '#/components/schemas/UpdateDomainInput'
+          x-go-type: '*UpdateDomainInput'
       required:
       - id
       - input
@@ -438,6 +443,11 @@ components:
           maxLength: 512
           nullable: true
           type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=512
         name:
