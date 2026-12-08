@@ -56,7 +56,7 @@ func shapesOf(g *rbacstore.Gate, op rbac.Operation, id entity.RuntimeID) map[str
 			return g.Scope(ctx, nil, rbac.ScopeOp{Operation: op}, []entity.RuntimeID{id})
 		},
 		"Relation": func(ctx context.Context) error {
-			return g.Relation(ctx, nil, rbac.RelationOp{Operation: op}, rbacstore.Pair{From: id, To: id})
+			return g.Relation(ctx, nil, rbac.RelationOp{Operation: op}, []entity.RuntimeID{id, id})
 		},
 		"Global": func(ctx context.Context) error { return g.Global(ctx, nil, rbac.GlobalOp{Operation: op}) },
 		"Public": func(ctx context.Context) error { return g.Public(ctx, rbac.PublicOp{Operation: op}) },
@@ -145,10 +145,10 @@ func TestShapesDecideByTheBitsRead(t *testing.T) {
 		}, false},
 		{"scope none named", nil, func(g *rbacstore.Gate) error { return g.Scope(user, nil, rbac.ScopeOp{Operation: update}, nil) }, true},
 		{"relation both ends", full, func(g *rbacstore.Gate) error {
-			return g.Relation(user, nil, rbac.RelationOp{Operation: update}, rbacstore.Pair{From: a, To: b})
+			return g.Relation(user, nil, rbac.RelationOp{Operation: update}, []entity.RuntimeID{a, b})
 		}, true},
 		{"relation one end refused", missing, func(g *rbacstore.Gate) error {
-			return g.Relation(user, nil, rbac.RelationOp{Operation: update}, rbacstore.Pair{From: a, To: b})
+			return g.Relation(user, nil, rbac.RelationOp{Operation: update}, []entity.RuntimeID{a, b})
 		}, false},
 	}
 	for _, tt := range tests {

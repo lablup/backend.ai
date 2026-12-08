@@ -17,6 +17,13 @@
 //     transition_history (a lifecycle row for state, a request row for desired_state). A
 //     repeated request writes and records nothing. The worker sets state to purging and
 //     cleans up after a purge.
+//   - PartialBulkLinkRegistries and PartialBulkUnlinkRegistries are an operate.RelationBulk run
+//     each, on a list of domain and registry pairs: the permission is asked of the domain and
+//     of the registry of each pair, and a pair with a refused end is in Failed. Each pair runs in
+//     a savepoint, names a domain whose purge is requested or under way a conflict, and relates
+//     (ops.CreateRelation) or unrelates (ops.PurgeRelation) the pair. A pair related already is a
+//     conflict, and a pair that is not related is not found. One audit row names each pair's
+//     ends as scopes.
 //   - The PartialBulk methods run one item at a time in a savepoint, decide each item
 //     with Gate.Bulk and record an audit entry per item.
 //

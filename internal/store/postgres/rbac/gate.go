@@ -17,11 +17,6 @@ type ScopeQuery struct {
 	Scopes []entity.RuntimeID
 }
 
-// Pair is the two entities of a relation operation.
-type Pair struct {
-	From, To entity.RuntimeID
-}
-
 // PermissionReader reads the permission bits a principal holds, in the transaction of
 // the operation. It runs the own check and the govern check SQL.
 type PermissionReader interface {
@@ -38,7 +33,7 @@ type PermissionReader interface {
 // A superadmin passes every shape, as the validators of the Python manager do. Any other
 // role is decided by the bits the PermissionReader reads:
 //
-//	Single, Bulk, Relation  own: the entity (each end of a pair) holds the bit
+//	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
 //	Scope                   govern: each named scope holds the bit for the entity type
 //	Global                  govern on the global singleton; a monitor passes a read
 //	Public                  every authenticated user
@@ -123,8 +118,9 @@ func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []e
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: scopes})
 }
 
-// Relation decides an operation that relates two entities: both ends must hold the bit.
-func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, pair Pair) error {
+// Relation decides an operation that relates entities: every end must hold the bit, and
+// one refused end refuses all.
+func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, ends []entity.RuntimeID) error {
 	p, err := g.principal(ctx, op.Operation)
 	if err != nil {
 		return err
@@ -132,7 +128,6 @@ func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, pair
 	if p.Role == rbac.Superadmin {
 		return nil
 	}
-	ends := []entity.RuntimeID{pair.From, pair.To}
 	owned, err := g.reader.Owned(ctx, tx, p, ends)
 	if err != nil {
 		return err

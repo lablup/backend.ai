@@ -1,14 +1,16 @@
 package operate
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
-	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 )
 
 // ScopeCall is an operation on the entities within scopes. TargetsOf names the entities
@@ -20,10 +22,11 @@ type ScopeCall[T any] struct {
 	Body      Body[T]
 }
 
-// RelationCall is an operation that relates two entities.
+// RelationCall is an operation that relates entities. Ends are the entities the relations
+// of the body touch, each needing the bit of the operation; a repeated end counts once.
 type RelationCall[T any] struct {
 	Op   rbac.RelationOp
-	Pair rbacstore.Pair
+	Ends []entity.RuntimeID
 	Body Body[T]
 }
 
@@ -50,20 +53,31 @@ func Scope[T any](ctx context.Context, env Env, c ScopeCall[T]) (T, error) {
 	})
 }
 
-// Relation runs the operation that relates the two ends of the pair: the gate (both ends
-// need the bit), the body and one audit entry that names no entity and names the two ends
-// as its scopes, as one transaction.
+// Relation runs the operation that relates the entities of Ends: the gate (every end needs
+// the bit), the body and one audit entry that names no entity and names each end once as
+// its scopes, as one transaction. No end is an error.
 func Relation[T any](ctx context.Context, env Env, c RelationCall[T]) (T, error) {
+	var zero T
 	r, err := begin(ctx, c.Op.Operation, audit.KindRelation)
 	if err != nil {
-		var zero T
 		return zero, err
 	}
+	if len(c.Ends) == 0 {
+		return zero, invalidInput(c.Op.Operation, "no entity is named")
+	}
+	ends := slices.Compact(slices.SortedFunc(slices.Values(c.Ends), compareRuntimeID))
 	return write(ctx, env, r, step[T]{
-		scopes: []entity.RuntimeID{c.Pair.From, c.Pair.To},
+		scopes: ends,
 		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
-			return env.Gate.Relation(ctx, tx, c.Op, c.Pair)
+			return env.Gate.Relation(ctx, tx, c.Op, ends)
 		},
 		body: c.Body,
 	})
+}
+
+func compareRuntimeID(a, b entity.RuntimeID) int {
+	if c := cmp.Compare(a.Type, b.Type); c != 0 {
+		return c
+	}
+	return bytes.Compare(a.UUID[:], b.UUID[:])
 }

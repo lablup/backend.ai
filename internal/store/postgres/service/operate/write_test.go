@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
-	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
 
@@ -93,7 +92,7 @@ func writeShapes() []writeShape {
 			run: func(h *harness, ctx context.Context, body operate.Body[string], id entity.DomainID) (string, error) {
 				return operate.Relation(ctx, h.env, operate.RelationCall[string]{
 					Op:   rbac.RelationOp{Operation: op()},
-					Pair: rbacstore.Pair{From: id.Runtime(), To: id.Runtime()},
+					Ends: []entity.RuntimeID{id.Runtime(), id.Runtime()},
 					Body: body,
 				})
 			},
