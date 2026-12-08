@@ -1322,11 +1322,11 @@ input DomainContainerRegistryPairInput {
   """
   UUID of the domain.
   """
-  domainId: UUID!
+  domainId: UUID! @goTag(key: "validate", value: "required")
   """
   UUID of the container registry.
   """
-  containerRegistryId: UUID!
+  containerRegistryId: UUID! @goTag(key: "validate", value: "required")
 }
 
 """
@@ -1416,7 +1416,7 @@ input PartialBulkUpdateDomainItemInput {
   """
   UUID of the domain to update.
   """
-  id: UUID!
+  id: UUID! @goTag(key: "validate", value: "required")
   """
   Fields to update on the domain.
   """
@@ -1807,7 +1807,7 @@ input TransitionHistoryTargetInput {
   """
   UUID of the target.
   """
-  id: UUID!
+  id: UUID! @goTag(key: "validate", value: "required")
 }
 
 """

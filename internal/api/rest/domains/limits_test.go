@@ -74,7 +74,7 @@ func distinctIDs(n int) []uuid.UUID {
 func distinctItems(n int) []gen.PartialBulkUpdateDomainItemInput {
 	items := make([]gen.PartialBulkUpdateDomainItemInput, n)
 	for i, id := range distinctIDs(n) {
-		items[i] = gen.PartialBulkUpdateDomainItemInput{Id: &id, Input: &gen.UpdateDomainInput{}}
+		items[i] = gen.PartialBulkUpdateDomainItemInput{Id: id, Input: &gen.UpdateDomainInput{}}
 	}
 	return items
 }
@@ -127,11 +127,11 @@ func TestPartialBulkInputs(t *testing.T) {
 		{"purge one", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{a}}, true},
 		{"purge empty", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{}}, false},
 		{"purge repeats an id", gen.PartialBulkPurgeDomainInput{Ids: []uuid.UUID{b, b}}, false},
-		{"update one", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: &a, Input: &gen.UpdateDomainInput{Name: &ok}}}}, true},
-		{"update two", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: &a, Input: &gen.UpdateDomainInput{}}, {Id: &b, Input: &gen.UpdateDomainInput{}}}}, true},
+		{"update one", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: &gen.UpdateDomainInput{Name: &ok}}}}, true},
+		{"update two", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: &gen.UpdateDomainInput{}}, {Id: b, Input: &gen.UpdateDomainInput{}}}}, true},
 		{"update empty", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{}}, false},
-		{"update repeats an id", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: &a, Input: &gen.UpdateDomainInput{}}, {Id: &a, Input: &gen.UpdateDomainInput{Name: &ok}}}}, false},
-		{"update with a name over the limit", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: &a, Input: &gen.UpdateDomainInput{Name: &long}}}}, false},
+		{"update repeats an id", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: &gen.UpdateDomainInput{}}, {Id: a, Input: &gen.UpdateDomainInput{Name: &ok}}}}, false},
+		{"update with a name over the limit", gen.PartialBulkUpdateDomainInput{Items: []gen.PartialBulkUpdateDomainItemInput{{Id: a, Input: &gen.UpdateDomainInput{Name: &long}}}}, false},
 	}
 	v := validate.New()
 	for _, c := range cases {

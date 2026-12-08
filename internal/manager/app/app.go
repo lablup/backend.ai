@@ -21,7 +21,7 @@ const (
 	defaultListenAddr        = "127.0.0.1:8091"
 	defaultShutdownTimeout   = 30 * time.Second
 	defaultReadHeaderTimeout = 10 * time.Second
-	defaultNodeWait          = 2 * time.Millisecond
+	maxNodeWait              = 100 * time.Millisecond
 )
 
 // Options is the input of the manager. Complete fills the defaults and checks it.
@@ -34,7 +34,7 @@ type Options struct {
 	// ReadHeaderTimeout limits reading a request header. Zero means 10s.
 	ReadHeaderTimeout time.Duration
 	// NodeWait is how long a GraphQL node loader waits for more ids before it reads. Zero
-	// means 2ms.
+	// means resolver.DefaultNodeWait; at most 100ms.
 	NodeWait time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
@@ -74,8 +74,11 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait < 0 {
 		return Completed{}, fmt.Errorf("node wait must not be negative: %s", o.NodeWait)
 	}
+	if o.NodeWait > maxNodeWait {
+		return Completed{}, fmt.Errorf("node wait must not exceed %s: %s", maxNodeWait, o.NodeWait)
+	}
 	if o.NodeWait == 0 {
-		o.NodeWait = defaultNodeWait
+		o.NodeWait = resolver.DefaultNodeWait
 	}
 	pg, err := o.Postgres.Complete()
 	if err != nil {

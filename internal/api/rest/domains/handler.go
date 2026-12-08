@@ -141,7 +141,7 @@ func (h *Handler) PartialBulkUpdateDomain(ctx context.Context, req gen.PartialBu
 		if err != nil {
 			return nil, err
 		}
-		items[i] = domain.UpdateItem{ID: domainID(*it.Id), Input: in}
+		items[i] = domain.UpdateItem{ID: domainID(it.Id), Input: in}
 	}
 	res, err := h.ops.PartialBulkUpdate(ctx, items)
 	if err != nil {

@@ -472,7 +472,7 @@ type PartialBulkUpdateDomainInput struct {
 // PartialBulkUpdateDomainItemInput defines model for PartialBulkUpdateDomainItemInput.
 type PartialBulkUpdateDomainItemInput struct {
 	// Id UUID of the domain to update.
-	Id *openapi_types.UUID `json:"id" validate:"required"`
+	Id openapi_types.UUID `json:"id" validate:"required"`
 
 	// Input A field left out stays as it is and a field sent as null is cleared where the field allows it.
 	Input *UpdateDomainInput `json:"input" validate:"required"`

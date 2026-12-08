@@ -201,6 +201,7 @@ func inputTagProblems(doc object) []string {
 	for _, sn := range sortedKeys(schemas) {
 		s, _ := schemas[sn].(object)
 		props := inlineProps(s)
+		required := requiredNames(s)
 		_, skip := exempt[sn]
 		if reached[sn] && fmt.Sprint(s["maxProperties"]) == "1" {
 			out = append(out, restOneOfProblems(sn, s, props)...)
@@ -215,8 +216,10 @@ func inputTagProblems(doc object) []string {
 			}
 			if !skip && reached[sn] {
 				out = append(out, propertyTagProblems(schemas, sn+"."+pn, p)...)
-				if msg := requiredTagProblem(s, sn+"."+pn, pn, p); msg != "" {
-					out = append(out, msg)
+				if required[pn] {
+					if msg := requiredTagProblem(schemas, sn+"."+pn, p); msg != "" {
+						out = append(out, msg)
+					}
 				}
 			}
 		}
@@ -332,17 +335,54 @@ func gqlTagDives(f *ast.FieldDefinition) bool {
 	return ok && parseTag(tag).dive
 }
 
+// requiredNames returns the names a schema requires: its own `required` list and the lists
+// of the inline members of its `allOf`.
+func requiredNames(s object) map[string]bool {
+	out := map[string]bool{}
+	add := func(o object) {
+		list, _ := o["required"].([]any)
+		for _, n := range list {
+			if name, ok := n.(string); ok {
+				out[name] = true
+			}
+		}
+	}
+	add(s)
+	members, _ := s["allOf"].([]any)
+	for _, m := range members {
+		if o, ok := m.(object); ok {
+			add(o)
+		}
+	}
+	return out
+}
+
+// zeroWhenLeftOut tells whether the generated Go type of the property holds a zero value
+// the handler cannot tell from a sent value: a UUID, or an object (an inline one, or a
+// `$ref` to an object schema). A `$ref` to an enum or to a string schema is left to its own
+// rule.
+func zeroWhenLeftOut(schemas object, p object) bool {
+	if ref := refName(p); ref != "" {
+		target, _ := schemas[ref].(object)
+		return zeroWhenLeftOut(schemas, target)
+	}
+	if p["format"] == "uuid" {
+		return true
+	}
+	if p["type"] == "object" {
+		return true
+	}
+	_, hasProps := p["properties"]
+	_, hasAllOf := p["allOf"]
+	return hasProps || hasAllOf
+}
+
 // requiredTagProblem returns why a required property of a request schema is not enforced, or
 // "". The generated Go type of a UUID or of an object holds the zero value for a property the
 // client left out, so the handler cannot tell it from a value; the tag `required` rejects
 // the zero value with a 400 for every operation that takes the schema.
-func requiredTagProblem(schema object, where, name string, p object) string {
-	req, _ := schema["required"].([]any)
-	if !slices.Contains(req, any(name)) {
-		return ""
-	}
-	_, isRef := p["$ref"]
-	if !isRef && p["format"] != "uuid" {
+func requiredTagProblem(schemas object, where string, p object) string {
+	if !zeroWhenLeftOut(schemas, p) {
 		return ""
 	}
 	extra, _ := p["x-oapi-codegen-extra-tags"].(object)

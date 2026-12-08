@@ -94,11 +94,16 @@ func TestCheckRESTRequiredTag(t *testing.T) {
 		{"required object without the tag", "          $ref: '#/components/schemas/Item'\n", "needs the validate tag required"},
 		{"required object with the tag", "          $ref: '#/components/schemas/Item'\n          x-oapi-codegen-extra-tags:\n            validate: omitnil,required\n", ""},
 		{"required string is left to its length rule", "          type: string\n", ""},
+		{"required inline object without the tag", "          type: object\n          properties:\n            a:\n              type: string\n", "needs the validate tag required"},
+		{"required inline object with the tag", "          type: object\n          properties:\n            a:\n              type: string\n          x-oapi-codegen-extra-tags:\n            validate: required\n", ""},
+		{"required ref to an enum is left to its own rule", "          $ref: '#/components/schemas/Kind'\n", ""},
+		{"required ref to a uuid schema without the tag", "          $ref: '#/components/schemas/Ident'\n", "needs the validate tag required"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := setup(t)
 			src := strings.Replace(tagSource(tt.prop), "      type: object\n      properties:\n        name:", "      type: object\n      required:\n      - name\n      properties:\n        name:", 1)
+			src = strings.Replace(src, "    Item:\n", "    Kind:\n      type: string\n      enum: [a, b]\n    Ident:\n      type: string\n      format: uuid\n    Item:\n", 1)
 			writeNewREST(t, root, src)
 			err := run([]string{"check", "--root", root})
 			switch {
@@ -108,6 +113,18 @@ func TestCheckRESTRequiredTag(t *testing.T) {
 				t.Fatalf("check = %v, want a problem with %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// A required list inside an allOf member counts as the schema's own.
+func TestCheckRESTRequiredTagInAllOf(t *testing.T) {
+	src := strings.Replace(tagSource("          type: string\n          format: uuid\n"), "      type: object\n      properties:\n        name:\n          type: string\n          format: uuid\n",
+		"      allOf:\n      - type: object\n        required:\n        - name\n        properties:\n          name:\n            type: string\n            format: uuid\n", 1)
+	root := setup(t)
+	writeNewREST(t, root, src)
+	err := run([]string{"check", "--root", root})
+	if err == nil || !strings.Contains(err.Error(), "needs the validate tag required") {
+		t.Fatalf("check = %v, want a problem with the required tag", err)
 	}
 }
 

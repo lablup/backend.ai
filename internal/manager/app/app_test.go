@@ -51,6 +51,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 		{name: "listen addr without port", opts: app.Options{ListenAddr: "localhost", Postgres: pg}},
 		{name: "negative shutdown timeout", opts: app.Options{Postgres: pg, ShutdownTimeout: -time.Second}},
 		{name: "negative read header timeout", opts: app.Options{Postgres: pg, ReadHeaderTimeout: -time.Second}},
+		{name: "node wait over 100ms", opts: app.Options{Postgres: pg, NodeWait: 101 * time.Millisecond}},
 		{name: "negative node wait", opts: app.Options{Postgres: pg, NodeWait: -time.Millisecond}},
 	}
 	for _, tt := range tests {

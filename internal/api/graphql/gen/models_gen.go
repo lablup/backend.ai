@@ -167,9 +167,9 @@ type DomainContainerRegistryPage struct {
 // Added in 27.01.0. One domain and one container registry, the two ends of a relation.
 type DomainContainerRegistryPairInput struct {
 	// UUID of the domain.
-	DomainID uuid.UUID `json:"domainId"`
+	DomainID uuid.UUID `json:"domainId" validate:"required"`
 	// UUID of the container registry.
-	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+	ContainerRegistryID uuid.UUID `json:"containerRegistryId" validate:"required"`
 }
 
 // Added in 27.01.0. Condition of a domain search on the relations to container registries. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
@@ -317,7 +317,7 @@ type PartialBulkUpdateDomainInput struct {
 // Added in 27.01.0. One domain of a partial bulk update with its fields.
 type PartialBulkUpdateDomainItemInput struct {
 	// UUID of the domain to update.
-	ID uuid.UUID `json:"id"`
+	ID uuid.UUID `json:"id" validate:"required"`
 	// Fields to update on the domain.
 	Input *UpdateDomainInput `json:"input"`
 }
@@ -480,7 +480,7 @@ type TransitionHistoryTargetInput struct {
 	// Entity type of the target, for example `domain`. 1 to 64 characters.
 	Type string `json:"type" validate:"min=1,max=64"`
 	// UUID of the target.
-	ID uuid.UUID `json:"id"`
+	ID uuid.UUID `json:"id" validate:"required"`
 }
 
 // Added in 27.01.0. A change made by a user.

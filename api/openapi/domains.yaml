@@ -491,10 +491,6 @@ components:
           description: UUID of the domain to update.
           format: uuid
           type: string
-          x-go-type: '*openapi_types.UUID'
-          x-go-type-import:
-            path: github.com/oapi-codegen/runtime/types
-            name: openapi_types
           x-oapi-codegen-extra-tags:
             validate: required
         input:
