@@ -109,17 +109,31 @@ class ReconcileWriteOps(V2WriteOps):
         ]
 
     async def apply_transitions(
+        self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
+    ) -> None:
+        """Write each transition's status and history in this transaction."""
+        for transition in transitions:
+            if transition.status_updater is not None:
+                await self._update_row_returning(
+                    transition.status_updater.row_class,
+                    transition.status_updater.target_id_column(),
+                    transition.status_updater.target_id_value(),
+                    transition.status_updater.guard_checks(),
+                    transition.status_updater.build_values(),
+                    transition.status_updater.integrity_error_checks,
+                )
+            await self._record_history(transition)
+
+    async def partial_apply_transitions(
         self,
         transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]],
         *,
-        skip_on: tuple[type[Exception], ...] = (),
+        skip_on: tuple[type[Exception], ...],
     ) -> list[EntityIdentifier | FieldIdentifier]:
-        """Write each transition's status and history in this transaction.
-
-        A status write refused by a guard raises, and the batch rolls back. A guard refusal
-        is not a database error, so the transaction stays usable: with the error type in
-        ``skip_on``, that transition writes neither status nor history, the rest go on, and
-        the id of each skipped status row is returned. Any other error propagates.
+        """Like :meth:`apply_transitions`, but a transition whose status write raises one
+        of ``skip_on`` is left out: no status, no history. A guard refusal is a zero-row
+        write answered in Python, not a database error, so the transaction stays usable
+        and the rest go on. Any other error propagates. Returns the skipped status row ids.
         """
         skipped: list[EntityIdentifier | FieldIdentifier] = []
         for transition in transitions:

@@ -79,18 +79,6 @@ from ai.backend.manager.views.replica_group import (
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
 
-def _deployment_not_destroying() -> sa.sql.expression.ColumnElement[bool]:
-    """Groups of a deployment being destroyed are the destroy's to write, not autoscale's."""
-    return ReplicaGroupRow.deployment_id.not_in(
-        sa.select(EndpointRow.id).where(
-            EndpointRow.lifecycle_stage.in_([
-                EndpointLifecycle.DESTROYING,
-                EndpointLifecycle.DESTROYED,
-            ])
-        )
-    )
-
-
 class ReplicaGroupDBSource:
     _ops: ReplicaGroupOpsProvider
 
@@ -218,7 +206,21 @@ class ReplicaGroupDBSource:
     ) -> AutoscaleReconcileFetch:
         async with self._ops.read_ops() as r:
             now = await r.current_time()
-            groups = await self._search_groups(r, [*conditions, _deployment_not_destroying])
+            # Groups of a deployment being destroyed are the destroy's to write, not autoscale's.
+            groups = await self._search_groups(
+                r,
+                [
+                    *conditions,
+                    lambda: ReplicaGroupRow.deployment_id.not_in(
+                        sa.select(EndpointRow.id).where(
+                            EndpointRow.lifecycle_stage.in_([
+                                EndpointLifecycle.DESTROYING,
+                                EndpointLifecycle.DESTROYED,
+                            ])
+                        )
+                    ),
+                ],
+            )
             group_ids = [group.id for group in groups]
             deployment_ids = [group.deployment_id for group in groups]
             counts = await r.live_serving_counts_by_revision(group_ids)
@@ -378,7 +380,7 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
-            skipped = await w.apply_transitions(
+            skipped = await w.partial_apply_transitions(
                 [self._to_ops_transition(transition) for transition in apply.transitions],
                 skip_on=(ReplicaGroupLifecycleChanged,),
             )

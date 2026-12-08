@@ -1114,9 +1114,9 @@ class TestApplyLifecycleReconcileSessionGroupBoundary:
 def _autoscale_apply(
     endpoint_id: DeploymentID,
     group_ids: list[ReplicaGroupID],
-    expected_lifecycle: ReplicaGroupLifecycle,
+    from_lifecycle: ReplicaGroupLifecycle,
 ) -> ReplicaGroupLifecycleReconcileApply:
-    """An autoscale write per group, decided while each group had ``expected_lifecycle``."""
+    """An autoscale write per group, decided while each group had ``from_lifecycle``."""
     return ReplicaGroupLifecycleReconcileApply(
         transitions=[
             ReplicaGroupReconcileTransition(
@@ -1127,12 +1127,12 @@ def _autoscale_apply(
                     phase="autoscale",
                     result=SchedulingResult.SUCCESS,
                     message="",
-                    from_status=expected_lifecycle.value,
+                    from_status=from_lifecycle.value,
                 ),
                 status_updater=ReplicaGroupLifecycleUpdater(
                     replica_group_id=group_id,
                     desired_current_replica_count=OptionalState.update(5),
-                    expected_lifecycle=expected_lifecycle,
+                    from_lifecycle=from_lifecycle,
                 ),
             )
             for group_id in group_ids

@@ -126,7 +126,7 @@ class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGr
     """Lifecycle-reconcile update: the rolling/draining step writes both axes at once —
     the next desired counts + scaling status (re-arm scaling) and the lifecycle transition.
 
-    ``expected_lifecycle`` is the lifecycle the decision was made from; when set, the write
+    ``from_lifecycle`` is the lifecycle the decision was made from; when set, the write
     is refused if the group has moved on (e.g. a destroy set it to DRAINING) since.
     """
 
@@ -140,7 +140,7 @@ class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGr
     # On rollout convergence the group promotes its target revision to current and clears target.
     current_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
     target_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
-    expected_lifecycle: ReplicaGroupLifecycle | None = None
+    from_lifecycle: ReplicaGroupLifecycle | None = None
 
     @property
     @override
@@ -157,9 +157,9 @@ class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGr
 
     @override
     def guard_checks(self) -> Sequence[GuardCheck]:
-        if self.expected_lifecycle is None:
+        if self.from_lifecycle is None:
             return ()
-        expected = self.expected_lifecycle
+        expected = self.from_lifecycle
         return (
             GuardCheck(
                 condition=lambda: ReplicaGroupRow.lifecycle == expected,
