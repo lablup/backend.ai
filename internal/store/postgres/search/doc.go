@@ -13,7 +13,8 @@
 // read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows
 // inside the settle window of WithSettle.
 //
-// Spec.Aggregate computes the total and the groups of an entity in one GROUPING SETS statement:
+// Spec.Aggregate computes the total and the groups of an entity in one statement (GROUPING SETS;
+// with a ToManyGroup, DISTINCT ON, GROUP BY and UNION ALL):
 // the group fields (a text or uuid column, a time column cut into buckets, or a column of the
 // child rows with ToManyGroup), the measures (a time column's count, min and max, a boolean
 // column's count, true and false, an integer or numeric column's count, sum, min and max) and

@@ -2,6 +2,7 @@ package search_test
 
 import (
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
@@ -398,6 +399,23 @@ func TestAggregateToManyGroup(t *testing.T) {
 			t.Errorf("groups = %+v", res.Groups)
 		}
 	})
+	t.Run("two columns of the same children group the same child row", func(t *testing.T) {
+		q := search.AggregateQuery{Groups: []search.Group{tag, search.ToManyGroup(kidParent, search.UUIDGroup(kidOwner))}}
+		res, err := numSpec(t).Aggregate(t.Context(), pool, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// a has the children (p, A) and (q, B): it is not in (p, B) or (q, A).
+		if res.Total.Count != 5 || len(res.Groups) != 3 {
+			t.Fatalf("result = %+v, want the total of 5 and the groups (p, A), (q, B) and (NULL, NULL)", res)
+		}
+		g := res.Groups
+		if *g[0].Keys[0].Text != "p" || *g[0].Keys[1].UUID != ownerA() || g[0].Values.Count != 2 ||
+			*g[1].Keys[0].Text != "q" || *g[1].Keys[1].UUID != ownerB() || g[1].Values.Count != 2 ||
+			g[2].Keys[0].Text != nil || g[2].Keys[1].UUID != nil || g[2].Values.Count != 2 {
+			t.Errorf("groups = %+v", g)
+		}
+	})
 	t.Run("the condition applies to the total and the groups", func(t *testing.T) {
 		q := search.AggregateQuery{Groups: []search.Group{tag}, Where: search.Eq(numName, "y")}
 		res, err := numSpec(t).Aggregate(t.Context(), pool, q)
@@ -469,4 +487,19 @@ func TestAggregateRejectsABadToManyGroup(t *testing.T) {
 		_, err = spec.Aggregate(t.Context(), pool, q)
 		wantKind(t, err, errcode.InvalidInput)
 	})
+}
+
+func TestAggregateToManySQLHasNoStar(t *testing.T) {
+	pool, _ := seedNums(t)
+	db := &recordingDB{DB: pool}
+	q := search.AggregateQuery{
+		Groups:   []search.Group{search.TextGroup(numName), search.ToManyGroup(kidParent, search.TextGroup(kidTag))},
+		Measures: []search.Measure{search.DecimalMeasure(numSmall)},
+	}
+	if _, err := numSpec(t).Aggregate(t.Context(), db, q); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.sql) != 1 || strings.Contains(db.sql[0], "*") && strings.Contains(strings.ReplaceAll(db.sql[0], "count(*)", ""), "*") {
+		t.Errorf("SQL = %v", db.sql)
+	}
 }

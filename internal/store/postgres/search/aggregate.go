@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -131,8 +132,10 @@ func intervalUnit(i query.Interval) (string, bool) {
 }
 
 // Aggregate computes the values of the rows that match the condition, in total and for each
-// group, in one statement: one GROUPING SETS query reads the total and the groups, so
-// the total counts the rows the search of the same condition counts. A Limit cuts the groups
+// group, in one statement, so the total counts the rows the search of the same condition
+// counts. One GROUPING SETS query reads the total and the groups; with a ToManyGroup the groups
+// come from a DISTINCT ON subquery with GROUP BY and the total from the table, joined by
+// UNION ALL. A Limit cuts the groups
 // and not the total.
 func (s *Spec) Aggregate(ctx context.Context, db DB, q AggregateQuery) (query.AggregateResult, error) {
 	st, err := s.buildAggregate(q)
@@ -241,7 +244,7 @@ func (s *Spec) buildAggregate(q AggregateQuery) (aggregateStatement, error) {
 		cte = "SELECT " + strings.Join(sel, ", ") + " FROM " + table + whereSQL +
 			" GROUP BY GROUPING SETS ((" + strings.Join(exprs, ", ") + "), ())"
 	} else {
-		cte, aliases = s.toManyStatement(gs, aggregateParts{items: items, where: whereSQL, mask: st.mask})
+		cte, aliases = s.toManyStatement(gs, aggregateParts{items: items, where: whereSQL, mask: st.mask, cols: s.readColumns(q)})
 	}
 	aliases = append(aliases, "g")
 	list := strings.Join(aliases, ", ")
@@ -273,14 +276,16 @@ func (s *Spec) toManyStatement(gs groupSQL, p aggregateParts) (string, []string)
 			alias := "_tm" + strconv.Itoa(i)
 			inner = append(inner, e+" AS "+pgx.Identifier{alias}.Sanitize())
 			distinct = append(distinct, e)
-			joins = append(joins, j)
+			if j != "" {
+				joins = append(joins, j)
+			}
 			keys[i] = ident(s.table, schema.Column(alias))
 			continue
 		}
 		keys[i] = e
 	}
 	rootKey := ident(s.table, s.rootKey())
-	src := "(SELECT DISTINCT ON (" + rootKey + ", " + strings.Join(distinct, ", ") + ") " + table + ".*, " +
+	src := "(SELECT DISTINCT ON (" + rootKey + ", " + strings.Join(distinct, ", ") + ") " + strings.Join(p.cols, ", ") + ", " +
 		strings.Join(inner, ", ") + " FROM " + table + strings.Join(joins, "") + whereSQL + ") AS " + table
 	sel, aliases := items(keys)
 	groups := "SELECT " + strings.Join(sel, ", ") + ", 0 AS g FROM " + src + " GROUP BY " + strings.Join(keys, ", ")
@@ -291,6 +296,26 @@ func (s *Spec) toManyStatement(gs groupSQL, p aggregateParts) (string, []string)
 	tsel, _ := items(nulls)
 	total := "SELECT " + strings.Join(tsel, ", ") + ", " + strconv.Itoa(mask) + " AS g FROM " + table + whereSQL
 	return groups + " UNION ALL " + total, aliases
+}
+
+// readColumns returns the columns of the Spec table a to-many statement selects: the row key,
+// the measure columns and the columns of the groups that are not to-many.
+func (s *Spec) readColumns(q AggregateQuery) []string {
+	cols := []string{ident(s.table, s.rootKey())}
+	add := func(c schema.AnyCol) {
+		if id := ident(c.Table(), c.Name()); !slices.Contains(cols, id) {
+			cols = append(cols, id)
+		}
+	}
+	for _, g := range q.Groups {
+		if g.join == nil {
+			add(g.col)
+		}
+	}
+	for _, m := range q.Measures {
+		add(m.col)
+	}
+	return cols
 }
 
 // checkAggregateColumns checks that each column is of the table the query reads: a group column of the
@@ -337,16 +362,20 @@ type aggregateParts struct {
 	items func([]string) ([]string, []string)
 	where string
 	mask  int
+	cols  []string // the columns of the table the groups and the measures read
 }
 
 // groupExprs returns the SQL of each group field. A time group's expression repeats the
 // same text, and so the same bind argument, wherever it appears, so the database matches it.
-// A ToManyGroup reads a column of its own child join, "_c<i>", which joined holds by the index
-// of the group.
+// A ToManyGroup reads a column of a child join, "_c<i>" of the first group that names the
+// join column: the groups of one join column share one join, so their values come from the
+// same child row. joined holds the join clause by the index of the group, empty for a group
+// that shares the join of an earlier one.
 func (s *Spec) groupExprs(b *builder, groups []Group) (groupSQL, error) {
 	exprs := make([]string, len(groups))
 	var joined map[int]string
 	seen := map[string]bool{}
+	aliases := map[string]schema.Table{}
 	for i, g := range groups {
 		col := ident(g.col.Table(), g.col.Name())
 		name := col
@@ -354,9 +383,16 @@ func (s *Spec) groupExprs(b *builder, groups []Group) (groupSQL, error) {
 			if joined == nil {
 				joined = map[int]string{}
 			}
-			alias := schema.Table("_c" + strconv.Itoa(i))
-			joined[i] = " LEFT JOIN " + tableIdent(g.join.Table()) + " AS " + tableIdent(alias) +
-				" ON " + ident(alias, g.join.Name()) + " = " + ident(s.table, s.rootKey())
+			key := ident(g.join.Table(), g.join.Name())
+			alias, shared := aliases[key]
+			if !shared {
+				alias = schema.Table("_c" + strconv.Itoa(i))
+				aliases[key] = alias
+				joined[i] = " LEFT JOIN " + tableIdent(g.join.Table()) + " AS " + tableIdent(alias) +
+					" ON " + ident(alias, g.join.Name()) + " = " + ident(s.table, s.rootKey())
+			} else {
+				joined[i] = ""
+			}
 			col = ident(alias, g.col.Name())
 		}
 		if seen[name] {
