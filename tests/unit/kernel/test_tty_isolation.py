@@ -6,14 +6,11 @@ import sys
 import textwrap
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-
 from ai.backend.kernel.base import BaseRunner
 
 _PROBE = "import os,sys;print(os.getpgrp(),os.getsid(0),sys.stdin.isatty())"
 
 
-@pytest.mark.asyncio
 async def test_run_subproc_uses_own_session_without_tty_stdin() -> None:
     chunks: list[bytes] = []
 
@@ -45,6 +42,6 @@ def test_tty_stop_signals_do_not_stop_runner_and_reset_in_children() -> None:
         """
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=30
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=30, check=False
     )
     assert result.stdout.strip() == "True", result.stderr
