@@ -223,10 +223,10 @@ type AggregateDateTime struct {
 	Count int `json:"count"`
 
 	// Max The latest value. Absent when no row has a value.
-	Max *time.Time `json:"max"`
+	Max *time.Time `json:"max,omitempty"`
 
 	// Min The earliest value. Absent when no row has a value.
-	Min *time.Time `json:"min"`
+	Min *time.Time `json:"min,omitempty"`
 }
 
 // AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.

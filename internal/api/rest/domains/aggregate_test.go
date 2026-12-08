@@ -115,6 +115,24 @@ func TestAggregateErrors(t *testing.T) {
 	}
 }
 
+func TestAggregateMeasureWithNoValueLeavesOutMinAndMax(t *testing.T) {
+	a := seedAggregate(t)
+	r := a.admin(t, http.MethodPost, "/aggregate", `{"filter":{"name":{"starts_with":"zzz"}}}`)
+	wantStatus(t, r, http.StatusOK, "")
+	total := asMap(t, r.body["total"])
+	for _, field := range []string{"created_at", "updated_at"} {
+		m := asMap(t, total[field])
+		if m["count"] != float64(0) {
+			t.Errorf("%s = %v, want count 0", field, m)
+		}
+		for _, bound := range []string{"min", "max"} {
+			if v, ok := m[bound]; ok {
+				t.Errorf("%s.%s = %v, want the key left out when no row has a value", field, bound, v)
+			}
+		}
+	}
+}
+
 func TestAggregateGate(t *testing.T) {
 	a := seedAggregate(t)
 	wantStatus(t, a.as(a.env.User).do(t, http.MethodPost, "/aggregate", `{}`), http.StatusForbidden, "domain_search_forbidden")
