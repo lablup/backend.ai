@@ -164,13 +164,19 @@ func (s *Spec) buildAggregate(q AggregateQuery) (aggregateStatement, error) {
 		return st, err
 	}
 
-	var sel []string
+	var sel, aliases []string
 	for i, e := range exprs {
-		sel = append(sel, e+" AS k"+strconv.Itoa(i))
+		alias := "k" + strconv.Itoa(i)
+		sel = append(sel, e+" AS "+alias)
+		aliases = append(aliases, alias)
 	}
 	sel = append(sel, "count(*) AS n")
+	aliases = append(aliases, "n")
 	for j, m := range q.Measures {
-		sel = append(sel, measureSQL(j, m)...)
+		for _, item := range measureSQL(j, m) {
+			sel = append(sel, item.sql+" AS "+item.alias)
+			aliases = append(aliases, item.alias)
+		}
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -184,10 +190,12 @@ func (s *Spec) buildAggregate(q AggregateQuery) (aggregateStatement, error) {
 	}
 	st.mask = 1<<len(exprs) - 1
 	sel = append(sel, "GROUPING("+strings.Join(exprs, ", ")+") AS g")
+	aliases = append(aliases, "g")
+	list := strings.Join(aliases, ", ")
 	st.sql = "WITH a AS (SELECT " + strings.Join(sel, ", ") + from +
 		" GROUP BY GROUPING SETS ((" + strings.Join(exprs, ", ") + "), ())) " +
-		"SELECT * FROM ((SELECT * FROM a WHERE g = " + strconv.Itoa(st.mask) + ") UNION ALL " +
-		"(SELECT * FROM a WHERE g = 0 ORDER BY " + order + " LIMIT " + b.arg(limit) + ")) u " +
+		"SELECT " + list + " FROM ((SELECT " + list + " FROM a WHERE g = " + strconv.Itoa(st.mask) + ") UNION ALL " +
+		"(SELECT " + list + " FROM a WHERE g = 0 ORDER BY " + order + " LIMIT " + b.arg(limit) + ")) u " +
 		"ORDER BY g DESC, " + order
 	st.args = b.args
 	return st, nil
@@ -234,14 +242,17 @@ func (s *Spec) groupExprs(b *builder, groups []Group) ([]string, error) {
 	return exprs, nil
 }
 
-func measureSQL(j int, m Measure) []string {
+func measureSQL(j int, m Measure) []measureItem {
 	col := ident(m.col.Table(), m.col.Name())
 	p := "m" + strconv.Itoa(j)
 	if m.kind == timeMeasure {
-		return []string{"count(" + col + ") AS " + p + "n", "min(" + col + ") AS " + p + "a", "max(" + col + ") AS " + p + "b"}
+		return []measureItem{{"count(" + col + ")", p + "n"}, {"min(" + col + ")", p + "a"}, {"max(" + col + ")", p + "b"}}
 	}
-	return []string{"count(" + col + ") AS " + p + "n", "count(*) FILTER (WHERE " + col + ") AS " + p + "t", "count(*) FILTER (WHERE NOT " + col + ") AS " + p + "f"}
+	return []measureItem{{"count(" + col + ")", p + "n"}, {"count(*) FILTER (WHERE " + col + ")", p + "t"}, {"count(*) FILTER (WHERE NOT " + col + ")", p + "f"}}
 }
+
+// measureItem is one select item of a measure and its alias.
+type measureItem struct{ sql, alias string }
 
 // aggregateOrder returns the ORDER BY list of the groups: the requested keys, then every
 // group key ascending, so the order is total.

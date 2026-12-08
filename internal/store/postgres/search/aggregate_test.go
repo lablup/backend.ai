@@ -1,9 +1,12 @@
 package search_test
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -250,5 +253,39 @@ func TestAggregateSpecMaxGroupBy(t *testing.T) {
 	wantKind(t, err, errcode.InvalidInput)
 	if _, err := search.NewSpec(aggs, search.WithEntity(entity.Type("x")), search.WithID(aggID), search.WithCreatedAt(aggCreated), search.WithMaxGroupBy(-1)); err == nil {
 		t.Error("a negative max group by was accepted")
+	}
+}
+
+// recordingDB keeps the text of the statements it runs.
+type recordingDB struct {
+	search.DB
+	sql []string
+}
+
+func (r *recordingDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	r.sql = append(r.sql, sql)
+	return r.DB.Query(ctx, sql, args...)
+}
+
+func TestAggregateSQLHasNoStar(t *testing.T) {
+	pool := seedAggs(t)
+	spec := aggSpec(t)
+	cases := map[string]search.AggregateQuery{
+		"no group": {Measures: []search.Measure{search.BoolMeasure(aggFlag)}},
+		"groups and measures": {
+			Groups:   []search.Group{search.TextGroup(aggStatus), search.TimeGroup(aggAt, query.Day, "UTC")},
+			Measures: []search.Measure{search.TimeMeasure(aggAt), search.BoolMeasure(aggFlag)},
+		},
+	}
+	for name, q := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := &recordingDB{DB: pool}
+			if _, err := spec.Aggregate(t.Context(), db, q); err != nil {
+				t.Fatal(err)
+			}
+			if len(db.sql) != 1 || strings.Contains(db.sql[0], "SELECT *") {
+				t.Errorf("SQL = %v", db.sql)
+			}
+		})
 	}
 }
