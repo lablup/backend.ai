@@ -31,8 +31,9 @@ type PermissionReader interface {
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
 // A superadmin passes every shape, as the validators of the Python manager do. A monitor
-// passes Single, Bulk, Unrestricted and Global when the permission is READ, as a superadmin
-// does, and is decided like any other role for any other permission. Any other role is
+// passes every shape that reads the permission graph (Single, Bulk, Unrestricted, Scope,
+// Relation and Global) when the permission is READ, as a superadmin does, and is decided
+// like any other role for any other permission. Any other role is
 // decided by the bits the PermissionReader reads:
 //
 //	Single, Bulk, Relation  own: the entity (each end of a relation) holds the bit
@@ -125,26 +126,27 @@ func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rb
 	return d
 }
 
-// Scope decides an operation within the scopes. One refused scope refuses all.
+// Scope decides an operation within the scopes. One refused scope refuses all. A
+// superadmin passes, and a monitor passes a read.
 func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []entity.RuntimeID) error {
 	p, err := g.principal(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
-	if p.Role == rbac.Superadmin {
+	if passesAll(p, op.Operation) {
 		return nil
 	}
 	return g.governs(ctx, tx, p, governCheck{op: op.Operation, scopes: scopes})
 }
 
 // Relation decides an operation that relates entities: every end must hold the bit, and
-// one refused end refuses all.
+// one refused end refuses all. A superadmin passes, and a monitor passes a read.
 func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, ends []entity.RuntimeID) error {
 	p, err := g.principal(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
-	if p.Role == rbac.Superadmin {
+	if passesAll(p, op.Operation) {
 		return nil
 	}
 	owned, err := g.reader.Owned(ctx, tx, p, ends)

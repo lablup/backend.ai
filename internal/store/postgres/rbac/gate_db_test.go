@@ -271,11 +271,48 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			},
 		},
 		{
-			name: "scope: monitor holds no bit without a role",
+			name: "scope: monitor passes a read without a role",
 			role: rbac.Monitor,
 			build: func(f *graphFixture, _ entity.RuntimeID) call {
 				s, _ := f.node(typeProject)
 				return scope(read, s)
+			},
+			allowed: true,
+		},
+		{
+			name: "scope: monitor holds no create bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				s, _ := f.node(typeProject)
+				return scope(create, s)
+			},
+		},
+		{
+			name: "relation: monitor passes a read without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				b, _ := f.node(typeFolder)
+				return relation(a, b, read)
+			},
+			allowed: true,
+		},
+		{
+			name: "relation: monitor holds no update bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				b, _ := f.node(typeFolder)
+				return relation(a, b, update)
+			},
+		},
+		{
+			name: "relation: monitor holds no soft delete bit without a role",
+			role: rbac.Monitor,
+			build: func(f *graphFixture, _ entity.RuntimeID) call {
+				a, _ := f.node(typeFolder)
+				b, _ := f.node(typeFolder)
+				return relation(a, b, rbac.PermissionSoftDelete)
 			},
 		},
 		{
