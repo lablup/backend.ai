@@ -1,0 +1,8 @@
+AggregateInterval:
+  description: Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+  enum:
+  - hour
+  - day
+  - week
+  - month
+  type: string

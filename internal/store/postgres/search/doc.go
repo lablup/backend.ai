@@ -13,5 +13,10 @@
 // read a keyset page of (created_at DESC, id DESC) after a Cursor and leave out the rows
 // inside the settle window of WithSettle.
 //
+// Spec.Aggregate computes the total and the groups of an entity in one GROUPING SETS statement:
+// the group fields (a text column, or a time column cut into buckets), the measures (a time
+// column's count, min and max, a boolean column's count, true and false) and the order of the
+// groups are columns of the Spec table named by the store.
+//
 // internal/AGENTS.md ("Search frame") holds the rules a store follows.
 package search

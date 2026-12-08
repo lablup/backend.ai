@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres"
@@ -154,4 +155,118 @@ func uuidConds[K entity.Kind](col schema.Col[entity.ID[K]], ids []uuid.UUID) []s
 		out[i] = search.Eq(col, entity.NewID[K](id))
 	}
 	return out
+}
+
+// AdminAggregate computes the values of the domains of the whole table, in total and for each
+// group (a superadmin or a monitor, the gate of AdminSearch). The filter is that of AdminSearch,
+// the default ready state included, so the count of the total is the total of a search with
+// the same filter. One statement reads the total and the groups.
+func (s *Store) AdminAggregate(ctx context.Context, in domain.AggregateInput) (query.AggregateResult, error) {
+	return operate.ReadGlobal(ctx, s.env, operate.GlobalReadCall[query.AggregateResult]{
+		Op:   domain.AggregateOperation(),
+		Read: postgres.ReadStandby,
+		Body: func(ctx context.Context, tx pgx.Tx) (query.AggregateResult, error) {
+			groups, err := aggregateGroups(in.GroupBy)
+			if err != nil {
+				return query.AggregateResult{}, err
+			}
+			order, err := aggregateOrder(in)
+			if err != nil {
+				return query.AggregateResult{}, err
+			}
+			return s.spec.Aggregate(ctx, tx, search.AggregateQuery{
+				Where:  s.withDefaultState(in.Filter),
+				Groups: groups,
+				Measures: []search.Measure{
+					domain.MeasureCreatedAt: search.TimeMeasure(schema.DomainsCreatedAt),
+					domain.MeasureUpdatedAt: search.TimeMeasure(schema.DomainsUpdatedAt),
+					domain.MeasureIsDefault: search.BoolMeasure(schema.DomainsIsDefault),
+				},
+				Order: order,
+				Limit: in.Limit,
+			})
+		},
+	})
+}
+
+// aggregateGroups maps the group fields of a request to the columns. A time field needs an
+// interval and a time zone, and an enum field takes neither.
+func aggregateGroups(in []query.Group[domain.GroupField]) ([]search.Group, error) {
+	out := make([]search.Group, len(in))
+	for i, g := range in {
+		if g.Field.IsTime() != (g.Interval != nil) || g.Field.IsTime() != (g.Timezone != nil) {
+			return nil, errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).
+				WithMsg("a time group takes an interval and a time zone, and any other group takes neither")
+		}
+		switch g.Field {
+		case domain.GroupState:
+			out[i] = search.TextGroup(schema.DomainsState)
+		case domain.GroupDesiredState:
+			out[i] = search.TextGroup(schema.DomainsDesiredState)
+		case domain.GroupCreatedAt:
+			out[i] = search.TimeGroup(schema.DomainsCreatedAt, *g.Interval, *g.Timezone)
+		case domain.GroupUpdatedAt:
+			out[i] = search.TimeGroup(schema.DomainsUpdatedAt, *g.Interval, *g.Timezone)
+		default:
+			return nil, errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).WithMsg("unknown group field")
+		}
+	}
+	return out, nil
+}
+
+// aggregateOrder maps the order parts of a request to the order keys of the framework. A key part
+// needs its field in the group list.
+func aggregateOrder(in domain.AggregateInput) ([]query.AggregateOrder, error) {
+	if in.Order == nil {
+		return nil, nil
+	}
+	keyIndex := func(f domain.GroupField) (int, error) {
+		for i, g := range in.GroupBy {
+			if g.Field == f {
+				return i, nil
+			}
+		}
+		return 0, errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).
+			WithMsg("an order by a group key needs the field in groupBy")
+	}
+	out := make([]query.AggregateOrder, len(in.Order))
+	for i, o := range in.Order {
+		ao := query.AggregateOrder{Direction: o.Direction}
+		var err error
+		switch o.Field {
+		case domain.PartState:
+			ao.By = query.ByKey
+			ao.Index, err = keyIndex(domain.GroupState)
+		case domain.PartDesiredState:
+			ao.By = query.ByKey
+			ao.Index, err = keyIndex(domain.GroupDesiredState)
+		case domain.PartCreatedAt:
+			ao.By = query.ByKey
+			ao.Index, err = keyIndex(domain.GroupCreatedAt)
+		case domain.PartUpdatedAt:
+			ao.By = query.ByKey
+			ao.Index, err = keyIndex(domain.GroupUpdatedAt)
+		case domain.PartCount:
+			ao.By = query.ByCount
+		case domain.PartCreatedAtMin:
+			ao.By, ao.Index = query.ByMin, domain.MeasureCreatedAt
+		case domain.PartCreatedAtMax:
+			ao.By, ao.Index = query.ByMax, domain.MeasureCreatedAt
+		case domain.PartUpdatedAtMin:
+			ao.By, ao.Index = query.ByMin, domain.MeasureUpdatedAt
+		case domain.PartUpdatedAtMax:
+			ao.By, ao.Index = query.ByMax, domain.MeasureUpdatedAt
+		case domain.PartIsDefaultTrueCount:
+			ao.By, ao.Index = query.ByTrueCount, domain.MeasureIsDefault
+		case domain.PartIsDefaultFalseCount:
+			ao.By, ao.Index = query.ByFalseCount, domain.MeasureIsDefault
+		default:
+			err = errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).WithMsg("unknown order part")
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[i] = ao
+	}
+	return out, nil
 }

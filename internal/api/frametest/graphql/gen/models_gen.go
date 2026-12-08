@@ -19,6 +19,26 @@ type Node interface {
 	GetID() string
 }
 
+// Added in 27.01.0. The aggregate of a boolean field.
+type AggregateBoolean struct {
+	// Number of rows whose value is not null.
+	Count int `json:"count"`
+	// Number of rows whose value is true.
+	TrueCount int `json:"trueCount"`
+	// Number of rows whose value is false.
+	FalseCount int `json:"falseCount"`
+}
+
+// Added in 27.01.0. The aggregate of a datetime field.
+type AggregateDateTime struct {
+	// Number of rows whose value is not null.
+	Count int `json:"count"`
+	// The earliest value, or null when no row has a value (absent in REST).
+	Min *time.Time `json:"min,omitempty"`
+	// The latest value, or null when no row has a value (absent in REST).
+	Max *time.Time `json:"max,omitempty"`
+}
+
 type CreateFrameInput struct {
 	Name   string            `json:"name" validate:"min=1,max=64"`
 	Note   *string           `json:"note,omitempty" validate:"omitnil,max=200"`
@@ -34,6 +54,20 @@ type DateTimeFilter struct {
 	After     *time.Time `json:"after,omitempty"`
 	Equals    *time.Time `json:"equals,omitempty"`
 	NotEquals *time.Time `json:"notEquals,omitempty"`
+}
+
+// Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+type DateTimeGroup struct {
+	// Bucket size.
+	Interval AggregateInterval `json:"interval"`
+	// IANA time zone name, such as `UTC` or `Asia/Seoul`, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+	Timezone string `json:"timezone" validate:"min=1,max=64"`
+}
+
+// Added in 27.01.0. Group an aggregate by an enum field.
+type EnumGroup struct {
+	// Reserved: also return the enum values with no rows. `true` is rejected until it is supported.
+	IncludeEmpty *bool `json:"includeEmpty,omitempty"`
 }
 
 // A test entity of the API frame.
@@ -134,6 +168,66 @@ type UUIDFilter struct {
 	In        []uuid.UUID `json:"in,omitempty"`
 	NotEquals *uuid.UUID  `json:"notEquals,omitempty"`
 	NotIn     []uuid.UUID `json:"notIn,omitempty"`
+}
+
+// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+type AggregateInterval string
+
+const (
+	AggregateIntervalHour  AggregateInterval = "HOUR"
+	AggregateIntervalDay   AggregateInterval = "DAY"
+	AggregateIntervalWeek  AggregateInterval = "WEEK"
+	AggregateIntervalMonth AggregateInterval = "MONTH"
+)
+
+var AllAggregateInterval = []AggregateInterval{
+	AggregateIntervalHour,
+	AggregateIntervalDay,
+	AggregateIntervalWeek,
+	AggregateIntervalMonth,
+}
+
+func (e AggregateInterval) IsValid() bool {
+	switch e {
+	case AggregateIntervalHour, AggregateIntervalDay, AggregateIntervalWeek, AggregateIntervalMonth:
+		return true
+	}
+	return false
+}
+
+func (e AggregateInterval) String() string {
+	return string(e)
+}
+
+func (e *AggregateInterval) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AggregateInterval(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AggregateInterval", str)
+	}
+	return nil
+}
+
+func (e AggregateInterval) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AggregateInterval) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AggregateInterval) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // Added in 27.01.0. Sort direction for ordering

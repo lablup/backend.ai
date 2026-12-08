@@ -35,5 +35,5 @@ As in BEP-1080, total and groups come from one `GROUPING SETS` query, and the pe
 |---|---|
 | group type | `EnumGroup`, `DateTimeGroup`, `UUIDGroup`, `StringGroup`, `ToManyGroup` |
 | value type | `AggregateDateTime`, `AggregateDecimal`, `AggregateBoolean` |
-| Unselected key | Left out of the REST response, only that field is an error in GQL |
+| Unselected key | A key field outside `groupBy` is null in GQL and left out of the REST response |
 | Key whose value is NULL | null in every layer |

@@ -164,3 +164,73 @@ type Query {
   """
   nodes(ids: [ID!]!): [Node]!
 }
+
+"""
+Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+"""
+enum AggregateInterval {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+}
+
+"""
+Added in 27.01.0. Group an aggregate by an enum field.
+"""
+input EnumGroup {
+  """
+  Reserved: also return the enum values with no rows. `true` is rejected until it is supported.
+  """
+  includeEmpty: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+"""
+input DateTimeGroup {
+  """
+  Bucket size.
+  """
+  interval: AggregateInterval!
+  """
+  IANA time zone name, such as `UTC` or `Asia/Seoul`, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+  """
+  timezone: String! @goTag(key: "validate", value: "min=1,max=64")
+}
+
+"""
+Added in 27.01.0. The aggregate of a datetime field.
+"""
+type AggregateDateTime {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The earliest value, or null when no row has a value (absent in REST).
+  """
+  min: DateTime
+  """
+  The latest value, or null when no row has a value (absent in REST).
+  """
+  max: DateTime
+}
+
+"""
+Added in 27.01.0. The aggregate of a boolean field.
+"""
+type AggregateBoolean {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  Number of rows whose value is true.
+  """
+  trueCount: Int!
+  """
+  Number of rows whose value is false.
+  """
+  falseCount: Int!
+}

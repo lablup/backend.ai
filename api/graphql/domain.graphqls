@@ -449,6 +449,10 @@ extend type Query {
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
   """
+  Added in 27.01.0. Aggregate domains in total and by group (a superadmin or a monitor, as `adminDomains`). The filter is that of `adminDomains`, so with no state condition only the ready domains count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminDomainAggregate(filter: AdminDomainFilter = null, groupBy: DomainGroupBy = null, orderBy: [DomainAggregateOrderBy!] = null, limit: Int = null): DomainAggregate!
+  """
   Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as `adminDomains`). With no `limit` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
   """
   adminDomainContainerRegistries(filter: AdminDomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
@@ -507,4 +511,83 @@ type Mutation {
   Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for `partialBulkLinkDomainContainerRegistry`, and a pair that is not related is in `failed`.
   """
   partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
+}
+
+"""
+Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `createdAt`, `updatedAt`.
+"""
+input DomainGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  createdAt: DateTimeGroup = null
+  updatedAt: DateTimeGroup = null
+}
+
+
+"""
+Added in 27.01.0. Order of the groups of the domain aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `createdAt` and `updatedAt` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of domains of a group, and the others by the value of the field.
+"""
+input DomainAggregateOrderBy @oneOf {
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  desiredState: OrderDirection @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAtMin: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAtMax: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAtMin: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAtMax: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount")
+  isDefaultTrueCount: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount")
+  isDefaultFalseCount: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `createdAt` or `updatedAt` key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type DomainGroupKey {
+  state: DomainState
+  desiredState: DomainDesiredState
+  createdAt: DateTime
+  updatedAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the domains of the whole result.
+"""
+type DomainAggregateValues {
+  """
+  Number of domains. It equals the `totalCount` of `adminDomains` with the same filter.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
+}
+
+"""
+Added in 27.01.0. A group of the domain aggregate: its key and the values of its domains.
+"""
+type DomainAggregateGroup {
+  key: DomainGroupKey!
+  """
+  Number of domains of the group.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
+}
+
+"""
+Added in 27.01.0. The answer of the domain aggregate.
+"""
+type DomainAggregate {
+  """
+  The values of every domain that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: DomainAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [DomainAggregateGroup!]!
 }

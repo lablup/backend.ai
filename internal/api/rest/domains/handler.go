@@ -322,16 +322,24 @@ func orders(keys []gen.DomainOrderBy) ([]query.Order[domain.OrderField], error) 
 		default:
 			continue
 		}
-		if !dir.Valid() {
-			return nil, domainapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
-		}
-		d := query.Asc
-		if dir == gen.Desc {
-			d = query.Desc
+		d, err := direction(dir)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, query.Order[domain.OrderField]{Field: field, Direction: d})
 	}
 	return out, nil
+}
+
+// direction converts an order direction; a value that is not asc or desc is invalid input.
+func direction(dir gen.OrderDirection) (query.Direction, error) {
+	switch dir {
+	case gen.Asc:
+		return query.Asc, nil
+	case gen.Desc:
+		return query.Desc, nil
+	}
+	return query.Asc, domainapi.InvalidFilter(fmt.Sprintf("%q is not an order direction", string(dir)))
 }
 
 func adminFilter(f gen.AdminDomainFilter) (domain.Filter, error) {

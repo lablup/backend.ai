@@ -31,6 +31,18 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AggregateBoolean struct {
+		Count      func(childComplexity int) int
+		FalseCount func(childComplexity int) int
+		TrueCount  func(childComplexity int) int
+	}
+
+	AggregateDateTime struct {
+		Count func(childComplexity int) int
+		Max   func(childComplexity int) int
+		Min   func(childComplexity int) int
+	}
+
 	Domain struct {
 		ContainerRegistries func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
 		CreatedAt           func(childComplexity int) int
@@ -42,6 +54,26 @@ type ComplexityRoot struct {
 		Name                func(childComplexity int) int
 		State               func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
+	}
+
+	DomainAggregate struct {
+		Groups func(childComplexity int) int
+		Total  func(childComplexity int) int
+	}
+
+	DomainAggregateGroup struct {
+		Count     func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		IsDefault func(childComplexity int) int
+		Key       func(childComplexity int) int
+		UpdatedAt func(childComplexity int) int
+	}
+
+	DomainAggregateValues struct {
+		Count     func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		IsDefault func(childComplexity int) int
+		UpdatedAt func(childComplexity int) int
 	}
 
 	DomainContainerRegistry struct {
@@ -59,6 +91,13 @@ type ComplexityRoot struct {
 	DomainContainerRegistryPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	DomainGroupKey struct {
+		CreatedAt    func(childComplexity int) int
+		DesiredState func(childComplexity int) int
+		State        func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
 	}
 
 	DomainPage struct {
@@ -110,6 +149,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		AdminDomainAggregate              func(childComplexity int, filter *AdminDomainFilter, groupBy *DomainGroupBy, orderBy []*DomainAggregateOrderBy, limit *int) int
 		AdminDomainContainerRegistries    func(childComplexity int, filter *AdminDomainContainerRegistryFilter, limit *int, offset *int) int
 		AdminDomains                      func(childComplexity int, filter *AdminDomainFilter, orderBy []*DomainOrderBy, limit *int, offset *int) int
 		AdminTransitionHistories          func(childComplexity int, filter *AdminTransitionHistoryFilter, limit *int, offset *int) int
@@ -183,6 +223,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	_ = ec
 	switch typeName + "." + field {
 
+	case "AggregateBoolean.count":
+		if e.ComplexityRoot.AggregateBoolean.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.Count(childComplexity), true
+	case "AggregateBoolean.falseCount":
+		if e.ComplexityRoot.AggregateBoolean.FalseCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.FalseCount(childComplexity), true
+	case "AggregateBoolean.trueCount":
+		if e.ComplexityRoot.AggregateBoolean.TrueCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.TrueCount(childComplexity), true
+
+	case "AggregateDateTime.count":
+		if e.ComplexityRoot.AggregateDateTime.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Count(childComplexity), true
+	case "AggregateDateTime.max":
+		if e.ComplexityRoot.AggregateDateTime.Max == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Max(childComplexity), true
+	case "AggregateDateTime.min":
+		if e.ComplexityRoot.AggregateDateTime.Min == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Min(childComplexity), true
+
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
 			break
@@ -249,6 +327,75 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Domain.UpdatedAt(childComplexity), true
 
+	case "DomainAggregate.groups":
+		if e.ComplexityRoot.DomainAggregate.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregate.Groups(childComplexity), true
+	case "DomainAggregate.total":
+		if e.ComplexityRoot.DomainAggregate.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregate.Total(childComplexity), true
+
+	case "DomainAggregateGroup.count":
+		if e.ComplexityRoot.DomainAggregateGroup.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateGroup.Count(childComplexity), true
+	case "DomainAggregateGroup.createdAt":
+		if e.ComplexityRoot.DomainAggregateGroup.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateGroup.CreatedAt(childComplexity), true
+	case "DomainAggregateGroup.isDefault":
+		if e.ComplexityRoot.DomainAggregateGroup.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateGroup.IsDefault(childComplexity), true
+	case "DomainAggregateGroup.key":
+		if e.ComplexityRoot.DomainAggregateGroup.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateGroup.Key(childComplexity), true
+	case "DomainAggregateGroup.updatedAt":
+		if e.ComplexityRoot.DomainAggregateGroup.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateGroup.UpdatedAt(childComplexity), true
+
+	case "DomainAggregateValues.count":
+		if e.ComplexityRoot.DomainAggregateValues.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateValues.Count(childComplexity), true
+	case "DomainAggregateValues.createdAt":
+		if e.ComplexityRoot.DomainAggregateValues.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateValues.CreatedAt(childComplexity), true
+	case "DomainAggregateValues.isDefault":
+		if e.ComplexityRoot.DomainAggregateValues.IsDefault == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateValues.IsDefault(childComplexity), true
+	case "DomainAggregateValues.updatedAt":
+		if e.ComplexityRoot.DomainAggregateValues.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainAggregateValues.UpdatedAt(childComplexity), true
+
 	case "DomainContainerRegistry.containerRegistryId":
 		if e.ComplexityRoot.DomainContainerRegistry.ContainerRegistryID == nil {
 			break
@@ -299,6 +446,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DomainContainerRegistryPage.TotalCount(childComplexity), true
+
+	case "DomainGroupKey.createdAt":
+		if e.ComplexityRoot.DomainGroupKey.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainGroupKey.CreatedAt(childComplexity), true
+	case "DomainGroupKey.desiredState":
+		if e.ComplexityRoot.DomainGroupKey.DesiredState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainGroupKey.DesiredState(childComplexity), true
+	case "DomainGroupKey.state":
+		if e.ComplexityRoot.DomainGroupKey.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainGroupKey.State(childComplexity), true
+	case "DomainGroupKey.updatedAt":
+		if e.ComplexityRoot.DomainGroupKey.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainGroupKey.UpdatedAt(childComplexity), true
 
 	case "DomainPage.items":
 		if e.ComplexityRoot.DomainPage.Items == nil {
@@ -534,6 +706,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PartialBulkUnlinkDomainContainerRegistryPayload.Successes(childComplexity), true
 
+	case "Query.adminDomainAggregate":
+		if e.ComplexityRoot.Query.AdminDomainAggregate == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminDomainAggregate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminDomainAggregate(childComplexity, args["filter"].(*AdminDomainFilter), args["groupBy"].(*DomainGroupBy), args["orderBy"].([]*DomainAggregateOrderBy), args["limit"].(*int)), true
 	case "Query.adminDomainContainerRegistries":
 		if e.ComplexityRoot.Query.AdminDomainContainerRegistries == nil {
 			break
@@ -812,13 +995,17 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminTransitionHistoryFilter", ec.unmarshalInputAdminTransitionHistoryFilter),
 			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("DateTimeGroup", ec.unmarshalInputDateTimeGroup),
+			graphql.NewInputUnmarshaler("DomainAggregateOrderBy", ec.unmarshalInputDomainAggregateOrderBy),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryFilter", ec.unmarshalInputDomainContainerRegistryFilter),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryPairInput", ec.unmarshalInputDomainContainerRegistryPairInput),
 			graphql.NewInputUnmarshaler("DomainContainerRegistryRelationFilter", ec.unmarshalInputDomainContainerRegistryRelationFilter),
 			graphql.NewInputUnmarshaler("DomainDesiredStateEnumFilter", ec.unmarshalInputDomainDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
+			graphql.NewInputUnmarshaler("DomainGroupBy", ec.unmarshalInputDomainGroupBy),
 			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
 			graphql.NewInputUnmarshaler("DomainStateEnumFilter", ec.unmarshalInputDomainStateEnumFilter),
+			graphql.NewInputUnmarshaler("EnumGroup", ec.unmarshalInputEnumGroup),
 			graphql.NewInputUnmarshaler("PartialBulkDeleteDomainInput", ec.unmarshalInputPartialBulkDeleteDomainInput),
 			graphql.NewInputUnmarshaler("PartialBulkLinkDomainContainerRegistryInput", ec.unmarshalInputPartialBulkLinkDomainContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDomainInput", ec.unmarshalInputPartialBulkPurgeDomainInput),
@@ -1076,6 +1263,76 @@ type Query {
   Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, at most 100 IDs (more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
   """
   nodes(ids: [ID!]!): [Node]!
+}
+
+"""
+Added in 27.01.0. Bucket size of a ` + "`" + `DateTimeGroup` + "`" + `. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+"""
+enum AggregateInterval {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+}
+
+"""
+Added in 27.01.0. Group an aggregate by an enum field.
+"""
+input EnumGroup {
+  """
+  Reserved: also return the enum values with no rows. ` + "`" + `true` + "`" + ` is rejected until it is supported.
+  """
+  includeEmpty: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+"""
+input DateTimeGroup {
+  """
+  Bucket size.
+  """
+  interval: AggregateInterval!
+  """
+  IANA time zone name, such as ` + "`" + `UTC` + "`" + ` or ` + "`" + `Asia/Seoul` + "`" + `, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+  """
+  timezone: String! @goTag(key: "validate", value: "min=1,max=64")
+}
+
+"""
+Added in 27.01.0. The aggregate of a datetime field.
+"""
+type AggregateDateTime {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The earliest value, or null when no row has a value (absent in REST).
+  """
+  min: DateTime
+  """
+  The latest value, or null when no row has a value (absent in REST).
+  """
+  max: DateTime
+}
+
+"""
+Added in 27.01.0. The aggregate of a boolean field.
+"""
+type AggregateBoolean {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  Number of rows whose value is true.
+  """
+  trueCount: Int!
+  """
+  Number of rows whose value is false.
+  """
+  falseCount: Int!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/domain.graphqls", Input: `"""
@@ -1529,6 +1786,10 @@ extend type Query {
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
   """
+  Added in 27.01.0. Aggregate domains in total and by group (a superadmin or a monitor, as ` + "`" + `adminDomains` + "`" + `). The filter is that of ` + "`" + `adminDomains` + "`" + `, so with no state condition only the ready domains count. ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
+  """
+  adminDomainAggregate(filter: AdminDomainFilter = null, groupBy: DomainGroupBy = null, orderBy: [DomainAggregateOrderBy!] = null, limit: Int = null): DomainAggregate!
+  """
   Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as ` + "`" + `adminDomains` + "`" + `). With no ` + "`" + `limit` + "`" + ` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
   """
   adminDomainContainerRegistries(filter: AdminDomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
@@ -1587,6 +1848,85 @@ type Mutation {
   Added in 27.01.0. Unrelate several domains and container registries. Each pair is answered for separately, as for ` + "`" + `partialBulkLinkDomainContainerRegistry` + "`" + `, and a pair that is not related is in ` + "`" + `failed` + "`" + `.
   """
   partialBulkUnlinkDomainContainerRegistry(input: PartialBulkUnlinkDomainContainerRegistryInput!): PartialBulkUnlinkDomainContainerRegistryPayload!
+}
+
+"""
+Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order ` + "`" + `state` + "`" + `, ` + "`" + `desiredState` + "`" + `, ` + "`" + `createdAt` + "`" + `, ` + "`" + `updatedAt` + "`" + `.
+"""
+input DomainGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  createdAt: DateTimeGroup = null
+  updatedAt: DateTimeGroup = null
+}
+
+
+"""
+Added in 27.01.0. Order of the groups of the domain aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. ` + "`" + `state` + "`" + `, ` + "`" + `desiredState` + "`" + `, ` + "`" + `createdAt` + "`" + ` and ` + "`" + `updatedAt` + "`" + ` order by the group key (a field that is not in ` + "`" + `groupBy` + "`" + ` is rejected), ` + "`" + `count` + "`" + ` by the number of domains of a group, and the others by the value of the field.
+"""
+input DomainAggregateOrderBy @oneOf {
+  state: OrderDirection @goTag(key: "validate", value: "required_without_all=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  desiredState: OrderDirection @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  count: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAtMin: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  createdAtMax: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAtMin: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount")
+  updatedAtMax: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount")
+  isDefaultTrueCount: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount")
+  isDefaultFalseCount: OrderDirection @goTag(key: "validate", value: "required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount")
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in ` + "`" + `groupBy` + "`" + `. A field that is not in ` + "`" + `groupBy` + "`" + ` and a field whose value is none are both null. A ` + "`" + `createdAt` + "`" + ` or ` + "`" + `updatedAt` + "`" + ` key is the UTC instant at which the bucket starts in the requested time zone.
+"""
+type DomainGroupKey {
+  state: DomainState
+  desiredState: DomainDesiredState
+  createdAt: DateTime
+  updatedAt: DateTime
+}
+
+"""
+Added in 27.01.0. The values of the domains of the whole result.
+"""
+type DomainAggregateValues {
+  """
+  Number of domains. It equals the ` + "`" + `totalCount` + "`" + ` of ` + "`" + `adminDomains` + "`" + ` with the same filter.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
+}
+
+"""
+Added in 27.01.0. A group of the domain aggregate: its key and the values of its domains.
+"""
+type DomainAggregateGroup {
+  key: DomainGroupKey!
+  """
+  Number of domains of the group.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
+}
+
+"""
+Added in 27.01.0. The answer of the domain aggregate.
+"""
+type DomainAggregate {
+  """
+  The values of every domain that matches the filter. A ` + "`" + `limit` + "`" + ` cuts the groups and not the total.
+  """
+  total: DomainAggregateValues!
+  """
+  The groups, in the order requested. Empty with no ` + "`" + `groupBy` + "`" + `.
+  """
+  groups: [DomainAggregateGroup!]!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/history.graphqls", Input: `"""
@@ -1921,6 +2261,30 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_AggregateBoolean(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "count":
+		return ec.fieldContext_AggregateBoolean_count(ctx, field)
+	case "trueCount":
+		return ec.fieldContext_AggregateBoolean_trueCount(ctx, field)
+	case "falseCount":
+		return ec.fieldContext_AggregateBoolean_falseCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AggregateBoolean", field.Name)
+}
+
+func (ec *executionContext) childFields_AggregateDateTime(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "count":
+		return ec.fieldContext_AggregateDateTime_count(ctx, field)
+	case "min":
+		return ec.fieldContext_AggregateDateTime_min(ctx, field)
+	case "max":
+		return ec.fieldContext_AggregateDateTime_max(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AggregateDateTime", field.Name)
+}
+
 func (ec *executionContext) childFields_Domain(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -1945,6 +2309,46 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 		return ec.fieldContext_Domain_containerRegistries(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainAggregate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "total":
+		return ec.fieldContext_DomainAggregate_total(ctx, field)
+	case "groups":
+		return ec.fieldContext_DomainAggregate_groups(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainAggregate", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainAggregateGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_DomainAggregateGroup_key(ctx, field)
+	case "count":
+		return ec.fieldContext_DomainAggregateGroup_count(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DomainAggregateGroup_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DomainAggregateGroup_updatedAt(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_DomainAggregateGroup_isDefault(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainAggregateGroup", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainAggregateValues(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "count":
+		return ec.fieldContext_DomainAggregateValues_count(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DomainAggregateValues_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DomainAggregateValues_updatedAt(ctx, field)
+	case "isDefault":
+		return ec.fieldContext_DomainAggregateValues_isDefault(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainAggregateValues", field.Name)
 }
 
 func (ec *executionContext) childFields_DomainContainerRegistry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1979,6 +2383,20 @@ func (ec *executionContext) childFields_DomainContainerRegistryPage(ctx context.
 		return ec.fieldContext_DomainContainerRegistryPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DomainContainerRegistryPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DomainGroupKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_DomainGroupKey_state(ctx, field)
+	case "desiredState":
+		return ec.fieldContext_DomainGroupKey_desiredState(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_DomainGroupKey_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_DomainGroupKey_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainGroupKey", field.Name)
 }
 
 func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

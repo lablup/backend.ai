@@ -18,6 +18,8 @@ type Ops interface {
 	// BulkGet reads each domain of ids; a domain that is missing or unreadable is in Failed.
 	BulkGet(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error)
 	AdminSearch(ctx context.Context, in domain.SearchInput) (query.Result[domain.Domain], error)
+	// AdminAggregate computes the values of the domains in total and for each group (a superadmin or a monitor).
+	AdminAggregate(ctx context.Context, in domain.AggregateInput) (query.AggregateResult, error)
 	Update(ctx context.Context, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error)
 	SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error)
 	Restore(ctx context.Context, id entity.DomainID) (domain.Domain, error)
@@ -44,6 +46,10 @@ type Ops interface {
 // UnsupportedStringOperators is the message of a string filter that sets a list operator
 // (in, not_in and the case-insensitive ones): query.StringFilter has none.
 const UnsupportedStringOperators = "the list operators of a string filter (in, notIn, iIn, iNotIn) are not supported"
+
+// UnsupportedIncludeEmpty is the message of an enum group that sets includeEmpty: the aggregate
+// does not return the enum values with no rows yet.
+const UnsupportedIncludeEmpty = "includeEmpty of a group is not supported"
 
 // InvalidName is the error of a name that entity.ParseDomainName rejects.
 func InvalidName(op errcode.Operation, err error) error {

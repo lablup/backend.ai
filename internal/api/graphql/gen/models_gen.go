@@ -80,6 +80,26 @@ type AdminTransitionHistoryFilter struct {
 	Not []*AdminTransitionHistoryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. The aggregate of a boolean field.
+type AggregateBoolean struct {
+	// Number of rows whose value is not null.
+	Count int `json:"count"`
+	// Number of rows whose value is true.
+	TrueCount int `json:"trueCount"`
+	// Number of rows whose value is false.
+	FalseCount int `json:"falseCount"`
+}
+
+// Added in 27.01.0. The aggregate of a datetime field.
+type AggregateDateTime struct {
+	// Number of rows whose value is not null.
+	Count int `json:"count"`
+	// The earliest value, or null when no row has a value (absent in REST).
+	Min *time.Time `json:"min,omitempty"`
+	// The latest value, or null when no row has a value (absent in REST).
+	Max *time.Time `json:"max,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating a domain.
 type CreateDomainInput struct {
 	// Domain name. 1 to 64 characters, unique across the system.
@@ -94,6 +114,14 @@ type DateTimeFilter struct {
 	After     *time.Time `json:"after,omitempty"`
 	Equals    *time.Time `json:"equals,omitempty"`
 	NotEquals *time.Time `json:"notEquals,omitempty"`
+}
+
+// Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+type DateTimeGroup struct {
+	// Bucket size.
+	Interval AggregateInterval `json:"interval"`
+	// IANA time zone name, such as `UTC` or `Asia/Seoul`, 1 to 64 characters. The buckets start at the start of the interval in this zone, and the key of a bucket is the UTC instant of that start.
+	Timezone string `json:"timezone" validate:"min=1,max=64"`
 }
 
 // Added in 27.01.0. A domain, the top-level unit that groups projects and users.
@@ -124,6 +152,48 @@ func (Domain) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this Domain) GetID() string { return this.ID }
+
+// Added in 27.01.0. The answer of the domain aggregate.
+type DomainAggregate struct {
+	// The values of every domain that matches the filter. A `limit` cuts the groups and not the total.
+	Total *DomainAggregateValues `json:"total"`
+	// The groups, in the order requested. Empty with no `groupBy`.
+	Groups []*DomainAggregateGroup `json:"groups"`
+}
+
+// Added in 27.01.0. A group of the domain aggregate: its key and the values of its domains.
+type DomainAggregateGroup struct {
+	Key *DomainGroupKey `json:"key"`
+	// Number of domains of the group.
+	Count     int                `json:"count"`
+	CreatedAt *AggregateDateTime `json:"createdAt"`
+	UpdatedAt *AggregateDateTime `json:"updatedAt"`
+	IsDefault *AggregateBoolean  `json:"isDefault"`
+}
+
+// Added in 27.01.0. Order of the groups of the domain aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `createdAt` and `updatedAt` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of domains of a group, and the others by the value of the field.
+type DomainAggregateOrderBy struct {
+	State               *OrderDirection `json:"state,omitempty" validate:"required_without_all=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	DesiredState        *OrderDirection `json:"desiredState,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	CreatedAt           *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	UpdatedAt           *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	Count               *OrderDirection `json:"count,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	CreatedAtMin        *OrderDirection `json:"createdAtMin,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	CreatedAtMax        *OrderDirection `json:"createdAtMax,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	UpdatedAtMin        *OrderDirection `json:"updatedAtMin,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+	UpdatedAtMax        *OrderDirection `json:"updatedAtMax,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount"`
+	IsDefaultTrueCount  *OrderDirection `json:"isDefaultTrueCount,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount"`
+	IsDefaultFalseCount *OrderDirection `json:"isDefaultFalseCount,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount"`
+}
+
+// Added in 27.01.0. The values of the domains of the whole result.
+type DomainAggregateValues struct {
+	// Number of domains. It equals the `totalCount` of `adminDomains` with the same filter.
+	Count     int                `json:"count"`
+	CreatedAt *AggregateDateTime `json:"createdAt"`
+	UpdatedAt *AggregateDateTime `json:"updatedAt"`
+	IsDefault *AggregateBoolean  `json:"isDefault"`
+}
 
 // Added in 27.01.0. A relation between one domain and one container registry. The row has no id of its own: the pair of both ends identifies it, and `id` is made from the pair.
 type DomainContainerRegistry struct {
@@ -206,6 +276,22 @@ type DomainFilter struct {
 	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
 }
 
+// Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `createdAt`, `updatedAt`.
+type DomainGroupBy struct {
+	State        *EnumGroup     `json:"state,omitempty"`
+	DesiredState *EnumGroup     `json:"desiredState,omitempty"`
+	CreatedAt    *DateTimeGroup `json:"createdAt,omitempty"`
+	UpdatedAt    *DateTimeGroup `json:"updatedAt,omitempty"`
+}
+
+// Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A `createdAt` or `updatedAt` key is the UTC instant at which the bucket starts in the requested time zone.
+type DomainGroupKey struct {
+	State        *DomainState        `json:"state,omitempty"`
+	DesiredState *DomainDesiredState `json:"desiredState,omitempty"`
+	CreatedAt    *time.Time          `json:"createdAt,omitempty"`
+	UpdatedAt    *time.Time          `json:"updatedAt,omitempty"`
+}
+
 // Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name"`
@@ -229,6 +315,12 @@ type DomainStateEnumFilter struct {
 	NotEquals *DomainState  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []DomainState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Group an aggregate by an enum field.
+type EnumGroup struct {
+	// Reserved: also return the enum values with no rows. `true` is rejected until it is supported.
+	IncludeEmpty *bool `json:"includeEmpty,omitempty"`
 }
 
 type Mutation struct {
@@ -538,6 +630,66 @@ type UpdateDomainInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 	// Description, at most 512 characters.
 	Description graphql.Omittable[*string] `json:"description,omitempty" validate:"omitnil,max=512"`
+}
+
+// Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone; its key is the UTC instant of the start.
+type AggregateInterval string
+
+const (
+	AggregateIntervalHour  AggregateInterval = "HOUR"
+	AggregateIntervalDay   AggregateInterval = "DAY"
+	AggregateIntervalWeek  AggregateInterval = "WEEK"
+	AggregateIntervalMonth AggregateInterval = "MONTH"
+)
+
+var AllAggregateInterval = []AggregateInterval{
+	AggregateIntervalHour,
+	AggregateIntervalDay,
+	AggregateIntervalWeek,
+	AggregateIntervalMonth,
+}
+
+func (e AggregateInterval) IsValid() bool {
+	switch e {
+	case AggregateIntervalHour, AggregateIntervalDay, AggregateIntervalWeek, AggregateIntervalMonth:
+		return true
+	}
+	return false
+}
+
+func (e AggregateInterval) String() string {
+	return string(e)
+}
+
+func (e *AggregateInterval) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AggregateInterval(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AggregateInterval", str)
+	}
+	return nil
+}
+
+func (e AggregateInterval) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AggregateInterval) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AggregateInterval) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).

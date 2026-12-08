@@ -1,0 +1,17 @@
+AggregateBoolean:
+  description: The aggregate of a boolean field.
+  properties:
+    count:
+      description: Number of rows whose value is not null.
+      type: integer
+    false_count:
+      description: Number of rows whose value is false.
+      type: integer
+    true_count:
+      description: Number of rows whose value is true.
+      type: integer
+  required:
+  - count
+  - true_count
+  - false_count
+  type: object

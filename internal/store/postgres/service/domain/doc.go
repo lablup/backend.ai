@@ -11,6 +11,9 @@
 //     read the primary. AdminSearchRegistries and ListRegistries are ReadStandby, and
 //     BulkGetRegistries reads the primary.
 //     AdminSearch returns the ready domains when the filter, or a filter nested in it, names no `state`.
+//   - AdminAggregate computes the values of the domains in total and by group (ReadStandby, the
+//     gate and the filter of AdminSearch, so the count of the total is the total of a search
+//     with the same filter). The query is built by search.Spec.Aggregate.
 //   - Update is an ops.Update spec with a guard that names a domain whose purge is
 //     requested or under way a conflict.
 //   - SoftDelete and Restore are an ops.Update spec that changes state (and deleted_at), and

@@ -204,6 +204,28 @@ func (r *queryResolver) AdminDomains(ctx context.Context, filter *gen.AdminDomai
 	return out, nil
 }
 
+// AdminDomainAggregate is the resolver for the adminDomainAggregate field.
+func (r *queryResolver) AdminDomainAggregate(ctx context.Context, filter *gen.AdminDomainFilter, groupBy *gen.DomainGroupBy, orderBy []*gen.DomainAggregateOrderBy, limit *int) (*gen.DomainAggregate, error) {
+	in := domain.AggregateInput{Limit: limit}
+	var err error
+	if filter != nil {
+		if in.Filter, err = adminDomainFilter(*filter); err != nil {
+			return nil, err
+		}
+	}
+	if in.GroupBy, err = domainGroups(groupBy); err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		in.Order = domainAggregateOrders(orderBy)
+	}
+	res, err := r.Domains.AdminAggregate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return domainAggregate(in.GroupBy, res), nil
+}
+
 // AdminDomainContainerRegistries is the resolver for the adminDomainContainerRegistries field.
 func (r *queryResolver) AdminDomainContainerRegistries(ctx context.Context, filter *gen.AdminDomainContainerRegistryFilter, limit *int, offset *int) (*gen.DomainContainerRegistryPage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
