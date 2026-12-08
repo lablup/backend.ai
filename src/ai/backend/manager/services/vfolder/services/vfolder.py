@@ -1698,7 +1698,6 @@ class VFolderService:
         self, action: CreateUploadSessionV2Action
     ) -> CreateUploadSessionV2ActionResult:
         """Create an upload session (v2). Resolves policy internally from user_id."""
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if user.domain_name is None:
             raise VFolderInvalidParameter("User has no domain assigned")
@@ -1713,10 +1712,7 @@ class VFolderService:
             [vfolder_data], action.user_id
         )
         self._vfolder_repository.ensure_writable(access_infos[0], user.role)
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
@@ -1919,7 +1915,6 @@ class VFolderService:
             raise VFolderInvalidParameter("No such user.")
         user_role, user_domain_name = user_info
 
-<<<<<<< HEAD
         # Get accessible vfolders to find the source folder
         vfolder_list_result = await self._vfolder_repository.list_accessible_vfolders(
             user_id=action.user_id,
@@ -1934,10 +1929,7 @@ class VFolderService:
 
         source_vfolder_access_info = vfolder_list_result.vfolders[0]
         source_vfolder_data = source_vfolder_access_info.vfolder_data
-=======
-        source_vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(source_vfolder_data.status, VFolderStatusSet.UPDATABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         # Check if the source vfolder is allowed to be cloned
         if not source_vfolder_data.cloneable:

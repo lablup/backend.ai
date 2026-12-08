@@ -8,15 +8,11 @@ from ai.backend.common.types import (
     VFolderID,
 )
 from ai.backend.manager.config.provider import ManagerConfigProvider
-<<<<<<< HEAD
 from ai.backend.manager.data.vfolder.types import VFolderData
-=======
-from ai.backend.manager.data.vfolder.types import VFolderData, VFolderStatusSet
-from ai.backend.manager.defs import is_unmanaged
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 from ai.backend.manager.errors.storage import VFolderInvalidParameter
 from ai.backend.manager.models.storage import StorageSessionManager
 from ai.backend.manager.models.vfolder import (
+    VFolderStatusSet,
     is_unmanaged,
 )
 from ai.backend.manager.repositories.user.repository import UserRepository
@@ -437,17 +433,13 @@ class VFolderFileService:
 
     async def list_files_v2(self, action: ListFilesV2Action) -> ListFilesV2ActionResult:
         """List files in a vfolder (v2). Resolves policy internally from user_id."""
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if not user.domain_name:
             raise VFolderInvalidParameter("User has no domain assigned")
         vfolder_data = await self._vfolder_repository.get_by_id_validated(
             action.vfolder_id, user.id, user.domain_name
         )
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -481,7 +473,6 @@ class VFolderFileService:
         if isinstance(action.path, list) and len(action.path) > 50:
             raise VFolderInvalidParameter("Too many directories specified.")
 
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if not user.domain_name:
             raise VFolderInvalidParameter("User has no domain assigned")
@@ -491,10 +482,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -515,7 +503,6 @@ class VFolderFileService:
 
     async def move_file_v2(self, action: MoveFileV2Action) -> MoveFileV2ActionResult:
         """Move a file within a vfolder (v2). Resolves policy internally from user_id."""
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if not user.domain_name:
             raise VFolderInvalidParameter("User has no domain assigned")
@@ -525,10 +512,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -548,7 +532,6 @@ class VFolderFileService:
 
     async def delete_files_v2(self, action: DeleteFilesV2Action) -> DeleteFilesV2ActionResult:
         """Delete files in a vfolder (v2). Resolves policy internally from user_id."""
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if not user.domain_name:
             raise VFolderInvalidParameter("User has no domain assigned")
@@ -558,10 +541,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("The specified vfolder is not accessible.")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -584,7 +564,6 @@ class VFolderFileService:
         self, action: CreateDownloadSessionV2Action
     ) -> CreateDownloadSessionV2ActionResult:
         """Create a download session (v2). Resolves policy internally from user_id."""
-<<<<<<< HEAD
         user = await self._user_repository.get_user_by_uuid(action.user_id)
         if not user.domain_name:
             raise VFolderInvalidParameter("User has no domain assigned")
@@ -593,10 +572,7 @@ class VFolderFileService:
         )
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
-=======
-        vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
         await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
->>>>>>> 226bbd98a (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
