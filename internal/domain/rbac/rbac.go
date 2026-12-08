@@ -85,6 +85,9 @@ type (
 	ScopeOp struct{ Operation }
 	// RelationOp is an operation that relates entities: every entity it touches needs the bit.
 	RelationOp struct{ Operation }
+	// MembershipOp is an operation that moves one entity into scopes or out of them: the
+	// entity and every scope need the bit.
+	MembershipOp struct{ Operation }
 	// PublicOp is an operation open to every authenticated user.
 	PublicOp struct{ Operation }
 )

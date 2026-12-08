@@ -30,6 +30,15 @@ type RelationCall[T any] struct {
 	Body Body[T]
 }
 
+// MembershipCall is an operation that moves Entity into Scopes or out of them. Both the
+// entity and every scope need the bit of the operation.
+type MembershipCall[T any] struct {
+	Op     rbac.MembershipOp
+	Entity entity.RuntimeID
+	Scopes []entity.RuntimeID
+	Body   Body[T]
+}
+
 // Scope runs the operation within scopes: the gate, the body and the audit entries, as
 // one transaction. One scope the principal does not govern refuses all. The entries name
 // each entity of TargetsOf, or one entry with no entity (the entity type of the operation)
@@ -70,6 +79,30 @@ func Relation[T any](ctx context.Context, env Env, c RelationCall[T]) (T, error)
 		scopes: ends,
 		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
 			return env.Gate.Relation(ctx, tx, c.Op, ends)
+		},
+		body: c.Body,
+	})
+}
+
+// Membership runs the operation that moves an entity into scopes or out of them: the gate
+// (the entity and every scope need the bit), the body and one audit entry that names the
+// entity as its target and every scope, as one transaction. No scope is an error.
+func Membership[T any](ctx context.Context, env Env, c MembershipCall[T]) (T, error) {
+	var zero T
+	r, err := begin(ctx, c.Op.Operation, audit.KindMembership)
+	if err != nil {
+		return zero, err
+	}
+	if len(c.Scopes) == 0 {
+		return zero, invalidInput(c.Op.Operation, "no scope is named")
+	}
+	scopes := slices.Compact(slices.SortedFunc(slices.Values(c.Scopes), compareRuntimeID))
+	ends := append([]entity.RuntimeID{c.Entity}, scopes...)
+	return write(ctx, env, r, step[T]{
+		targets: []entity.RuntimeID{c.Entity},
+		scopes:  scopes,
+		gate: func(ctx context.Context, tx pgx.Tx, _ []entity.RuntimeID) error {
+			return env.Gate.Relation(ctx, tx, rbac.RelationOp{Operation: c.Op.Operation}, ends)
 		},
 		body: c.Body,
 	})
