@@ -10,14 +10,10 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
-<<<<<<< HEAD
 from ai.backend.manager.data.vfolder.types import VFolderData
-=======
-from ai.backend.manager.data.vfolder.types import VFolderData, VFolderStatusSet
-from ai.backend.manager.defs import is_unmanaged
->>>>>>> 226bbd98 (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 from ai.backend.manager.errors.storage import VFolderInvalidParameter
 from ai.backend.manager.models.vfolder import (
+    VFolderStatusSet,
     is_unmanaged,
 )
 from ai.backend.manager.repositories.user.repository import UserRepository
