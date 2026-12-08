@@ -62,8 +62,8 @@ func domainPayload(res query.Partial[entity.DomainID, domain.Domain]) *gen.Parti
 	return out
 }
 
-// domainUpdateInput converts an update input. A field that is nil, left out or sent as
-// null, is omitted: the generated type does not tell them apart.
+// domainUpdateInput converts an update input. A name that is nil or left out is omitted;
+// a description left out is omitted and one sent as null is cleared.
 func domainUpdateInput(in gen.UpdateDomainInput) (domain.UpdateInput, error) {
 	var out domain.UpdateInput
 	if in.Name != nil {
@@ -73,8 +73,12 @@ func domainUpdateInput(in gen.UpdateDomainInput) (domain.UpdateInput, error) {
 		}
 		out.Name = patch.Set(name)
 	}
-	if in.Description != nil {
-		out.Description = patch.Set(*in.Description)
+	if v, ok := in.Description.ValueOK(); ok {
+		if v == nil {
+			out.Description = patch.Null[string]()
+		} else {
+			out.Description = patch.Set(*v)
+		}
 	}
 	return out, nil
 }

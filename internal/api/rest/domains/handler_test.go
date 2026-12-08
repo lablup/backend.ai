@@ -195,6 +195,42 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
+func TestUpdateNullClearsTheDescription(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	path := "/" + idOf(d)
+	wantStatus(t, a.admin(t, http.MethodPatch, path, `{"description":"text"}`), http.StatusOK, "")
+
+	r := a.admin(t, http.MethodPatch, path, `{"name":"renamed"}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if r.body["description"] != "text" {
+		t.Errorf("a description left out stays: %v", r.body)
+	}
+	r = a.admin(t, http.MethodPatch, path, `{"description":null}`)
+	wantStatus(t, r, http.StatusOK, "")
+	if r.body["description"] != nil || r.body["name"] != "renamed" {
+		t.Errorf("a description sent as null is cleared: %v", r.body)
+	}
+
+	wantStatus(t, a.admin(t, http.MethodPatch, path, `{"description":"again"}`), http.StatusOK, "")
+	r = a.admin(t, http.MethodPost, "/partial-bulk-update", `{"items":[{"id":"`+idOf(d)+`","input":{"description":null}}]}`)
+	wantStatus(t, r, http.StatusOK, "")
+	b := decodeBulk(t, r)
+	if len(b.Successes) != 1 || b.Successes[0]["description"] != nil {
+		t.Errorf("a bulk item with null = %+v", b)
+	}
+}
+
+func TestUpdateDescriptionOverTheLimit(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	long := strings.Repeat("a", domain.MaxDescriptionLength+1)
+	r := a.admin(t, http.MethodPatch, "/"+idOf(d), `{"description":"`+long+`"}`)
+	if r.status != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400, body %v", r.status, r.body)
+	}
+}
+
 func TestUpdateErrors(t *testing.T) {
 	a := newAPI(t)
 	d := a.env.Create(t, "alpha")

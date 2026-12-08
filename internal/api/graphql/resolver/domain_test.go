@@ -41,7 +41,11 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	env := domainstoretest.New(t, dbtest.New(t))
-	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{Domains: env.Store}}), validate.New())
+	res, err := resolver.New(env.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New())
 	return &api{env: env, h: h}
 }
 
@@ -236,6 +240,49 @@ func TestUpdate(t *testing.T) {
 	wantOK(t, r)
 	if n := node(t, r, "updateDomain"); n["name"] != "renamed" || n["description"] != "changed" {
 		t.Errorf("an empty input changes nothing: %v", n)
+	}
+}
+
+func TestUpdateNullClearsTheDescription(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	const q = `mutation($id: UUID!, $input: UpdateDomainInput!) { updateDomain(id: $id, input: $input) { name description } }`
+	update := func(input map[string]any) map[string]any {
+		r := a.admin(t, q, map[string]any{"id": idOf(d), "input": input})
+		wantOK(t, r)
+		return node(t, r, "updateDomain")
+	}
+	update(map[string]any{"description": "text"})
+	if n := update(map[string]any{"name": "renamed"}); n["description"] != "text" {
+		t.Errorf("a description left out stays: %v", n)
+	}
+	if n := update(map[string]any{"description": nil}); n["description"] != nil || n["name"] != "renamed" {
+		t.Errorf("a description sent as null is cleared: %v", n)
+	}
+
+	update(map[string]any{"description": "again"})
+	b, r := a.bulk(t, a.env.Admin, "partialBulkUpdateDomain", "PartialBulkUpdateDomainInput", map[string]any{"items": []any{
+		map[string]any{"id": idOf(d), "input": map[string]any{"description": nil}}}})
+	wantOK(t, r)
+	if len(b.Successes) != 1 || b.Successes[0]["description"] != nil {
+		t.Errorf("a bulk item with null = %+v", b)
+	}
+}
+
+func TestUpdateDescriptionOverTheLimit(t *testing.T) {
+	a := newAPI(t)
+	d := a.env.Create(t, "alpha")
+	const q = `mutation($id: UUID!, $input: UpdateDomainInput!) { updateDomain(id: $id, input: $input) { id } }`
+	long := strings.Repeat("a", domain.MaxDescriptionLength+1)
+	r := a.admin(t, q, map[string]any{"id": idOf(d), "input": map[string]any{"description": long}})
+	if len(r.Errors) != 1 {
+		t.Fatalf("errors = %+v, want one", r.Errors)
+	}
+}
+
+func TestResolverNeedsTheDomainOps(t *testing.T) {
+	if _, err := resolver.New(nil); err == nil {
+		t.Fatal("New(nil) returned no error")
 	}
 }
 

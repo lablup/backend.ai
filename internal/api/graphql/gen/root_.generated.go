@@ -444,6 +444,11 @@ Server only. Adds a struct tag to the Go field generated from the input field: `
 directive @goTag(key: String!, value: String) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 
 """
+Server only. Makes the Go field of the input field tell an omitted value from ` + "`" + `null` + "`" + `: ` + "`" + `@goField(omittable: true)` + "`" + `.
+"""
+directive @goField(omittable: Boolean) on INPUT_FIELD_DEFINITION
+
+"""
 An object with a Globally Unique ID
 """
 interface Node {
@@ -753,7 +758,7 @@ input UpdateDomainInput {
   """
   Description, at most 512 characters.
   """
-  description: String = null @goTag(key: "validate", value: "omitnil,max=512")
+  description: String = null @goTag(key: "validate", value: "omitnil,max=512") @goField(omittable: true)
 }
 
 """

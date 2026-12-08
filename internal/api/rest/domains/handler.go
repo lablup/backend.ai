@@ -187,8 +187,8 @@ func domainIDs(ids []openapi_types.UUID) []entity.DomainID {
 	return out
 }
 
-// updateInput converts an update body. A property that is nil, left out or sent as null,
-// is omitted: the generated type does not tell them apart.
+// updateInput converts an update body. A name that is nil or left out is omitted; a
+// description left out is omitted and one sent as null is cleared.
 func updateInput(b gen.UpdateDomainInput, op errcode.Operation) (domain.UpdateInput, error) {
 	var in domain.UpdateInput
 	if b.Name != nil {
@@ -198,9 +198,7 @@ func updateInput(b gen.UpdateDomainInput, op errcode.Operation) (domain.UpdateIn
 		}
 		in.Name = patch.Set(name)
 	}
-	if b.Description != nil {
-		in.Description = patch.Set(*b.Description)
-	}
+	in.Description = b.Description
 	return in, nil
 }
 
