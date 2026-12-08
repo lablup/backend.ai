@@ -37,6 +37,11 @@ func InvalidName(op errcode.Operation, err error) error {
 	return errcode.NewEntity(domain.Type(), op, errcode.InvalidInput).WithMsg(err.Error()).Wrap(err)
 }
 
+// InvalidInput is the error of a request whose input breaks a rule the schema cannot state.
+func InvalidInput(op errcode.Operation, msg string) error {
+	return errcode.NewEntity(domain.Type(), op, errcode.InvalidInput).WithMsg(msg)
+}
+
 // InvalidFilter is the error of a filter operator the search does not support.
 func InvalidFilter(msg string) error {
 	return errcode.NewEntity(domain.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)

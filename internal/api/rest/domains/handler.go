@@ -137,11 +137,14 @@ func (h *Handler) PurgeDomain(ctx context.Context, req gen.PurgeDomainRequestObj
 func (h *Handler) PartialBulkUpdateDomain(ctx context.Context, req gen.PartialBulkUpdateDomainRequestObject) (gen.PartialBulkUpdateDomainResponseObject, error) {
 	items := make([]domain.UpdateItem, len(req.Body.Items))
 	for i, it := range req.Body.Items {
-		in, err := updateInput(it.Input, errcode.Update)
+		if err := requiredItem(i, it); err != nil {
+			return nil, err
+		}
+		in, err := updateInput(*it.Input, errcode.Update)
 		if err != nil {
 			return nil, err
 		}
-		items[i] = domain.UpdateItem{ID: domainID(it.Id), Input: in}
+		items[i] = domain.UpdateItem{ID: domainID(*it.Id), Input: in}
 	}
 	res, err := h.ops.PartialBulkUpdate(ctx, items)
 	if err != nil {
@@ -175,6 +178,18 @@ func (h *Handler) PartialBulkPurgeDomain(ctx context.Context, req gen.PartialBul
 		return nil, err
 	}
 	return gen.PartialBulkPurgeDomain202JSONResponse(payload(res)), nil
+}
+
+// requiredItem rejects an item that lacks id or input: the generated type holds both as
+// pointers, so a missing property is nil.
+func requiredItem(i int, it gen.PartialBulkUpdateDomainItemInput) error {
+	switch {
+	case it.Id == nil:
+		return domainapi.InvalidInput(errcode.Update, fmt.Sprintf("items[%d].id is required", i))
+	case it.Input == nil:
+		return domainapi.InvalidInput(errcode.Update, fmt.Sprintf("items[%d].input is required", i))
+	}
+	return nil
 }
 
 func domainID(id openapi_types.UUID) entity.DomainID { return entity.NewID[entity.DomainKind](id) }
