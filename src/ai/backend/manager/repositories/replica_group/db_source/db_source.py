@@ -7,6 +7,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
+import sqlalchemy as sa
+
+from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
@@ -23,6 +26,8 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
 )
 from ai.backend.manager.data.model_serving.types import RoutingData
+from ai.backend.manager.errors.base.field import FieldNotFoundError
+from ai.backend.manager.errors.deployment import ReplicaGroupLifecycleChanged
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.endpoint import EndpointRow
 from ai.backend.manager.models.endpoint.updaters import EndpointReplicaGroupUpdater
@@ -201,7 +206,21 @@ class ReplicaGroupDBSource:
     ) -> AutoscaleReconcileFetch:
         async with self._ops.read_ops() as r:
             now = await r.current_time()
-            groups = await self._search_groups(r, conditions)
+            # Groups of a deployment being destroyed are the destroy's to write, not autoscale's.
+            groups = await self._search_groups(
+                r,
+                [
+                    *conditions,
+                    lambda: ReplicaGroupRow.deployment_id.not_in(
+                        sa.select(EndpointRow.id).where(
+                            EndpointRow.lifecycle_stage.in_([
+                                EndpointLifecycle.DESTROYING,
+                                EndpointLifecycle.DESTROYED,
+                            ])
+                        )
+                    ),
+                ],
+            )
             group_ids = [group.id for group in groups]
             deployment_ids = [group.deployment_id for group in groups]
             counts = await r.live_serving_counts_by_revision(group_ids)
@@ -361,9 +380,12 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
-            await w.apply_transitions([
+            result = await w.partial_apply_transitions([
                 self._to_ops_transition(transition) for transition in apply.transitions
             ])
+            for error in result.errors.values():
+                if not isinstance(error, ReplicaGroupLifecycleChanged | FieldNotFoundError):
+                    raise error
 
     def _to_ops_transition(
         self,
