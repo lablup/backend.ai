@@ -30,6 +30,7 @@ class EventProducerTask(PeriodicTask):
 
     _spec: Final[EventTaskSpec]
     _event_producer: Final[EventProducer]
+    _failure_count: int
 
     def __init__(
         self,
@@ -45,15 +46,34 @@ class EventProducerTask(PeriodicTask):
         """
         self._spec = spec
         self._event_producer = event_producer
+        self._failure_count = 0
 
     async def run(self) -> None:
         """Execute the task - produce an event."""
         try:
             event = self._spec.event_factory()
             await self._event_producer.anycast_event(event)
+<<<<<<< HEAD
             log.debug("Event task {} produced event", self._spec.name)
         except Exception:
             log.exception("Failed to produce event for task {}", self._spec.name)
+=======
+            log.debug("leader event produced")
+            if self._failure_count > 0:
+                log.info("leader event production recovered", failure_count=self._failure_count)
+                self._failure_count = 0
+        except Exception as e:
+            self._count_and_log_production_failure(e)
+
+    def _count_and_log_production_failure(self, e: Exception) -> None:
+        self._failure_count += 1
+        log.error(
+            "leader event production failed",
+            exc_info=e if self._failure_count == 1 else None,
+            error_repr=repr(e),
+            failure_count=self._failure_count,
+        )
+>>>>>>> 15a906a0f (fix(BAI-2140): stop repeating tracebacks while Valkey rejects writes (#17654))
 
     @property
     def name(self) -> str:
