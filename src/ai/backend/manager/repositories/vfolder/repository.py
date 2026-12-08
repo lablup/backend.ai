@@ -84,17 +84,8 @@ from ai.backend.manager.models.model_card.purgers import ModelCardPurger
 from ai.backend.manager.models.model_card.row import ModelCardRow
 from ai.backend.manager.models.project import ProjectRow, ProjectType
 from ai.backend.manager.models.project.lookups import PersonalProjectOfUserLookup
-<<<<<<< HEAD
-from ai.backend.manager.models.resource_policy import keypair_resource_policies
-=======
 from ai.backend.manager.models.project.queriers import ProjectQuerier
-from ai.backend.manager.models.project.row import ProjectRow, ProjectType
-from ai.backend.manager.models.resource_policy.row import (
-    ProjectResourcePolicyRow,
-    UserResourcePolicyRow,
-    keypair_resource_policies,
-)
->>>>>>> 9d04cbbc (fix(BAI-2010): use the project's domain for a project's vfolders and host listing (#17582))
+from ai.backend.manager.models.resource_policy import keypair_resource_policies
 from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.types import ConflictCheck, IntegrityErrorCheck
