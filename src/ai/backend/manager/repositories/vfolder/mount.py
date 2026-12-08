@@ -15,6 +15,7 @@ from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
+from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
     MountPermission,
     VFolderHostPermission,
@@ -95,7 +96,8 @@ async def query_reachable_vfolders(
     held_permissions: HeldPermissions,
 ) -> list[dict[str, Any]]:
     """The vfolders matching ``conditions`` that the user's personal project or a joined
-    project holds and the user may read, the session's project first.
+    project holds and the user may read, the session's project first. A superadmin's session
+    project is searched even when the superadmin has not joined it.
 
     Each row carries the mount level the user gets on it: the folder's default, the
     user's own policy row over it, and read-write for the owner. ``none`` is kept on
@@ -105,6 +107,8 @@ async def query_reachable_vfolders(
     project_ids = (await conn.scalars(joined_project_ids_query(user_id))).all()
     scopes: list[OperationScope] = [UserVFolderTarget(user_id=user_id)]
     scopes.extend(ProjectVFolderTarget(project_id=pid) for pid in project_ids)
+    if user_scope.user_role == UserRole.SUPERADMIN:
+        scopes.append(ProjectVFolderTarget(project_id=ProjectID(user_scope.group_id)))
     membership = VFolderSearchableFields.linked.membership
     project_id = ProjectID(user_scope.group_id)
     rows = (
