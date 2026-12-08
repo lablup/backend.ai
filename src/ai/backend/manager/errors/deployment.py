@@ -206,3 +206,14 @@ class DesignatedAgentOutsideResourceGroup(EntityError, web.HTTPBadRequest):
     @override
     def entity_error_code(self) -> EntityErrorCode:
         return EntityErrorCode(self._entity_type, self._operation, ErrorDetail.INVALID_PARAMETERS)
+
+
+class ReplicaGroupLifecycleChanged(EntityError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/replica-group-lifecycle-changed"
+    error_title = "Replica group lifecycle changed since it was read."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            DeploymentEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
+        )

@@ -18,14 +18,19 @@ from ai.backend.manager.data.deployment.types import (
     ReplicaGroupLifecycle,
     ReplicaGroupScalingStatus,
 )
+from ai.backend.manager.errors.deployment import ReplicaGroupLifecycleChanged
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group.searchable_fields import (
     ReplicaGroupSearchableFields,
 )
-from ai.backend.manager.models.specs.types import IntegrityErrorCheck
-from ai.backend.manager.models.specs.updater import DataBatchUpdater, DataUpdater
+from ai.backend.manager.models.specs.types import GuardCheck, IntegrityErrorCheck
+from ai.backend.manager.models.specs.updater import (
+    DataBatchUpdater,
+    DataUpdater,
+    GuardedDataUpdater,
+)
 from ai.backend.manager.types import OptionalState, TriState
 
 
@@ -117,9 +122,13 @@ class ReplicaGroupScalingUpdater(DataUpdater[ReplicaGroupRow, ReplicaGroupData])
 
 
 @dataclass
-class ReplicaGroupLifecycleUpdater(DataUpdater[ReplicaGroupRow, ReplicaGroupData]):
+class ReplicaGroupLifecycleUpdater(GuardedDataUpdater[ReplicaGroupRow, ReplicaGroupData]):
     """Lifecycle-reconcile update: the rolling/draining step writes both axes at once —
-    the next desired counts + scaling status (re-arm scaling) and the lifecycle transition."""
+    the next desired counts + scaling status (re-arm scaling) and the lifecycle transition.
+
+    ``expected_lifecycle`` is the lifecycle the decision was made from; when set, the write
+    is refused if the group has moved on (e.g. a destroy set it to DRAINING) since.
+    """
 
     replica_group_id: ReplicaGroupID
     lifecycle: OptionalState[ReplicaGroupLifecycle] = field(default_factory=OptionalState.nop)
@@ -131,6 +140,7 @@ class ReplicaGroupLifecycleUpdater(DataUpdater[ReplicaGroupRow, ReplicaGroupData
     # On rollout convergence the group promotes its target revision to current and clears target.
     current_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
     target_revision_id: TriState[DeploymentRevisionID] = field(default_factory=TriState.nop)
+    expected_lifecycle: ReplicaGroupLifecycle | None = None
 
     @property
     @override
@@ -144,6 +154,20 @@ class ReplicaGroupLifecycleUpdater(DataUpdater[ReplicaGroupRow, ReplicaGroupData
     @override
     def target_id_value(self) -> ReplicaGroupID:
         return self.replica_group_id
+
+    @override
+    def guard_checks(self) -> Sequence[GuardCheck]:
+        if self.expected_lifecycle is None:
+            return ()
+        expected = self.expected_lifecycle
+        return (
+            GuardCheck(
+                condition=lambda: ReplicaGroupRow.lifecycle == expected,
+                error=ReplicaGroupLifecycleChanged(
+                    f"Replica group {self.replica_group_id} is no longer {expected.value}"
+                ),
+            ),
+        )
 
     @property
     @override

@@ -101,6 +101,7 @@ class GroupLifecycleApplier(
             scaling_status=scaling_state,
             current_revision_id=decision.next_current_revision_id,
             target_revision_id=decision.next_target_revision_id,
+            expected_lifecycle=decision.from_lifecycle,
         )
         return ReplicaGroupReconcileTransition(
             deployment_id=decision.deployment_id,

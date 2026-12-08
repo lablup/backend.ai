@@ -7,6 +7,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
+import sqlalchemy as sa
+
+from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
@@ -23,6 +26,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
 )
 from ai.backend.manager.data.model_serving.types import RoutingData
+from ai.backend.manager.errors.deployment import ReplicaGroupLifecycleChanged
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.endpoint.updaters import EndpointReplicaGroupUpdater
@@ -73,6 +77,18 @@ from ai.backend.manager.views.replica_group import (
 )
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
+
+
+def _deployment_not_destroying() -> sa.sql.expression.ColumnElement[bool]:
+    """Groups of a deployment being destroyed are the destroy's to write, not autoscale's."""
+    return ReplicaGroupRow.deployment_id.not_in(
+        sa.select(EndpointRow.id).where(
+            EndpointRow.lifecycle_stage.in_([
+                EndpointLifecycle.DESTROYING,
+                EndpointLifecycle.DESTROYED,
+            ])
+        )
+    )
 
 
 class ReplicaGroupDBSource:
@@ -202,7 +218,7 @@ class ReplicaGroupDBSource:
     ) -> AutoscaleReconcileFetch:
         async with self._ops.read_ops() as r:
             now = await r.current_time()
-            groups = await self._search_groups(r, conditions)
+            groups = await self._search_groups(r, [*conditions, _deployment_not_destroying])
             group_ids = [group.id for group in groups]
             deployment_ids = [group.deployment_id for group in groups]
             counts = await r.live_serving_counts_by_revision(group_ids)
@@ -362,16 +378,23 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
-            await w.apply_transitions([
-                self._to_ops_transition(transition) for transition in apply.transitions
-            ])
-            if apply.terminal_group_ids:
+            skipped = await w.apply_transitions(
+                [self._to_ops_transition(transition) for transition in apply.transitions],
+                skip_on=ReplicaGroupLifecycleChanged,
+            )
+            skipped_group_ids = {t.history_creator.replica_group_id for t in skipped}
+            terminal_group_ids = [
+                group_id
+                for group_id in apply.terminal_group_ids
+                if group_id not in skipped_group_ids
+            ]
+            if terminal_group_ids:
                 # The group is no longer served, so its session group starts aging from
                 # this moment; the retention sweep collects it once it is old enough and
                 # the replica group row is gone.
                 await w.batch_update_in_global(
                     SessionGroupRetentionUpdater(
-                        replica_group_ids=apply.terminal_group_ids,
+                        replica_group_ids=terminal_group_ids,
                         deleted_at=await w.current_time(),
                     )
                 )

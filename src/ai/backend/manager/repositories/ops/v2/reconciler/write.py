@@ -109,20 +109,38 @@ class ReconcileWriteOps(V2WriteOps):
         ]
 
     async def apply_transitions(
-        self, transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]]
-    ) -> None:
-        """Write each transition's status and history in this transaction."""
+        self,
+        transitions: Sequence[ReconcileTransition[Any, Any, Any, Any, Any]],
+        *,
+        skip_on: type[Exception] | None = None,
+    ) -> list[ReconcileTransition[Any, Any, Any, Any, Any]]:
+        """Write each transition's status and history in this transaction.
+
+        By default a failing guard raises and the whole batch rolls back. With ``skip_on``
+        set to the guard's error type, a transition whose status write raises it is left
+        alone (no status, no history) and returned; the rest of the batch is applied.
+        """
+        skipped: list[ReconcileTransition[Any, Any, Any, Any, Any]] = []
         for transition in transitions:
             if transition.status_updater is not None:
-                await self._update_row_returning(
-                    transition.status_updater.row_class,
-                    transition.status_updater.target_id_column(),
-                    transition.status_updater.target_id_value(),
-                    transition.status_updater.guard_checks(),
-                    transition.status_updater.build_values(),
-                    transition.status_updater.integrity_error_checks,
-                )
+                updater = transition.status_updater
+                try:
+                    async with self._sess.begin_nested():
+                        await self._update_row_returning(
+                            updater.row_class,
+                            updater.target_id_column(),
+                            updater.target_id_value(),
+                            updater.guard_checks(),
+                            updater.build_values(),
+                            updater.integrity_error_checks,
+                        )
+                except Exception as e:
+                    if skip_on is None or not isinstance(e, skip_on):
+                        raise
+                    skipped.append(transition)
+                    continue
             await self._record_history(transition)
+        return skipped
 
     async def _record_history(
         self, transition: ReconcileTransition[Any, Any, Any, Any, Any]
