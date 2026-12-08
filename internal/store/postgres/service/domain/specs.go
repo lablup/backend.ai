@@ -18,11 +18,13 @@ import (
 )
 
 // createSpec is the ops.EntityWithRolesCreator of a domain: the row, the node, the preset
-// roles of the domain type, and the global scope that owns and governs it.
+// roles of the domain type, and the global scope that owns and governs it. Insert also
+// records the first state (BEP-1095), with the creator as the actor.
 type createSpec struct {
-	q      *sqlgen.Queries
-	in     domain.CreateInput
-	global entity.RuntimeID
+	q       *sqlgen.Queries
+	in      domain.CreateInput
+	global  entity.RuntimeID
+	history *history.Writer
 }
 
 func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
@@ -35,7 +37,11 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (domain.Domain, error
 	if err != nil {
 		return domain.Domain{}, postgres.TranslateError(err, domain.Type(), errcode.Create)
 	}
-	return toDomain(sqlgen.GetDomainRow(created)), nil
+	d := toDomain(sqlgen.GetDomainRow(created))
+	if err := c.history.RecordState(ctx, tx, history.StateChange{Target: d.ID.Runtime(), To: d.State}); err != nil {
+		return domain.Domain{}, err
+	}
+	return d, nil
 }
 
 func (createSpec) Target(d domain.Domain) entity.RuntimeID { return d.ID.Runtime() }
