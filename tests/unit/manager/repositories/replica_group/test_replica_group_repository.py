@@ -874,7 +874,6 @@ def _autoscale_apply(
             )
             for group_id in group_ids
         ],
-        terminal_group_ids=[],
     )
 
 
@@ -994,7 +993,6 @@ class TestAutoscaleRaceWithDestroy:
         await replica_group_repository.apply_lifecycle_reconcile(
             ReplicaGroupLifecycleReconcileApply(
                 transitions=[*raced.transitions, *unraced.transitions],
-                terminal_group_ids=[],
             )
         )
 
@@ -1026,7 +1024,6 @@ class TestAutoscaleRaceWithDestroy:
         await replica_group_repository.apply_lifecycle_reconcile(
             ReplicaGroupLifecycleReconcileApply(
                 transitions=[*gone.transitions, *alive.transitions],
-                terminal_group_ids=[],
             )
         )
 
@@ -1051,7 +1048,6 @@ class TestAutoscaleRaceWithDestroy:
             await replica_group_repository.apply_lifecycle_reconcile(
                 ReplicaGroupLifecycleReconcileApply(
                     transitions=[*good.transitions, *bad.transitions],
-                    terminal_group_ids=[],
                 )
             )
 
