@@ -8,7 +8,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
 | main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.ko.md` |
-| monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/postgres/rbac/gate.go`(`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
+| monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/postgres/rbac/gate.go`(`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
 | 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/postgres/ops/write.go`(`Recorder`), `internal/store/postgres/service/AGENTS.md` |
 
 ## relation 동작은 이름과 권한을 정해 두었다

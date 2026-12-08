@@ -31,7 +31,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 |---|---|
 | A polymorphic owner is the composite FK `(entity_type, entity_id)` to `virtual_entities` | `migrations/0001_initial_schema.sql` (`fk_*_entity_type_virtual_entities`) |
 | The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.md` |
-| monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted` and `Gate.Global` use the same decision | `internal/store/postgres/rbac/gate.go` (`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
+| monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/postgres/rbac/gate.go` (`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
 | A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/postgres/ops/write.go` (`Recorder`), `internal/store/postgres/service/AGENTS.md` |
 
 ## Relation operations have fixed names and permissions
