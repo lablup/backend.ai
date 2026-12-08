@@ -71,7 +71,29 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.
+// AdminDomainContainerRegistryFilter Filter for the top-level search of the relations: the properties of DomainContainerRegistryFilter, and AND, OR, NOT.
+type AdminDomainContainerRegistryFilter struct {
+	// AND All of these conditions apply. At least one condition.
+	AND *[]AdminDomainContainerRegistryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
+	NOT *[]AdminDomainContainerRegistryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]AdminDomainContainerRegistryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// ContainerRegistryId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ContainerRegistryId *UUIDFilter `json:"container_registry_id,omitempty"`
+
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+}
+
+// AdminDomainFilter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
 type AdminDomainFilter struct {
 	// AND All of these conditions apply. At least one condition.
 	AND *[]AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
@@ -81,6 +103,9 @@ type AdminDomainFilter struct {
 
 	// OR At least one of these conditions applies. At least one condition.
 	OR *[]AdminDomainFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// ContainerRegistries Condition of a domain search on the relations to container registries. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+	ContainerRegistries *DomainContainerRegistryRelationFilter `json:"container_registries,omitempty"`
 
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
@@ -114,9 +139,21 @@ type AdminDomainFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
+// AdminSearchDomainContainerRegistriesInput The filter and the page of the search of the relations. The page arguments are those of PageInput.
+type AdminSearchDomainContainerRegistriesInput struct {
+	// Filter Filter for the top-level search of the relations: the properties of DomainContainerRegistryFilter, and AND, OR, NOT.
+	Filter *AdminDomainContainerRegistryFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
+
 // AdminSearchDomainsInput The filter, the order and the page of the domain search. The page arguments are those of PageInput.
 type AdminSearchDomainsInput struct {
-	// Filter Filter for the top-level domain search: the properties of DomainFilter, and AND, OR, NOT.
+	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
 	Filter *AdminDomainFilter `json:"filter,omitempty"`
 
 	// Limit The number of rows of the page.
@@ -201,6 +238,27 @@ type DomainContainerRegistryFailure struct {
 	Message string `json:"message"`
 }
 
+// DomainContainerRegistryFilter Filter on the properties of a relation between a domain and a container registry. The conditions that are set apply together.
+type DomainContainerRegistryFilter struct {
+	// ContainerRegistryId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ContainerRegistryId *UUIDFilter `json:"container_registry_id,omitempty"`
+
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+}
+
+// DomainContainerRegistryPage One page of the relations between domains and container registries.
+type DomainContainerRegistryPage struct {
+	Items []DomainContainerRegistry `json:"items"`
+
+	// TotalCount Number of relations that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // DomainContainerRegistryPairInput One domain and one container registry, the two ends of a relation.
 type DomainContainerRegistryPairInput struct {
 	// ContainerRegistryId UUID of the container registry.
@@ -208,6 +266,21 @@ type DomainContainerRegistryPairInput struct {
 
 	// DomainId UUID of the domain.
 	DomainId openapi_types.UUID `json:"domain_id"`
+}
+
+// DomainContainerRegistryRelationFilter Condition of a domain search on the relations to container registries. The operators that are set apply together. some, every and none take a filter with at least one condition, and an empty one is rejected with 400.
+type DomainContainerRegistryRelationFilter struct {
+	// Every Filter on the properties of a relation between a domain and a container registry. The conditions that are set apply together.
+	Every *DomainContainerRegistryFilter `json:"every,omitempty"`
+
+	// Exists true for a domain with a relation, false for a domain with none.
+	Exists *bool `json:"exists,omitempty"`
+
+	// None Filter on the properties of a relation between a domain and a container registry. The conditions that are set apply together.
+	None *DomainContainerRegistryFilter `json:"none,omitempty"`
+
+	// Some Filter on the properties of a relation between a domain and a container registry. The conditions that are set apply together.
+	Some *DomainContainerRegistryFilter `json:"some,omitempty"`
 }
 
 // DomainDesiredState The request the worker handles: purged (permanent deletion requested, finished by the worker).
@@ -540,6 +613,9 @@ type PartialBulkLinkDomainContainerRegistryJSONRequestBody = PartialBulkLinkDoma
 // PartialBulkUnlinkDomainContainerRegistryJSONRequestBody defines body for PartialBulkUnlinkDomainContainerRegistry for application/json ContentType.
 type PartialBulkUnlinkDomainContainerRegistryJSONRequestBody = PartialBulkUnlinkDomainContainerRegistryInput
 
+// AdminSearchDomainContainerRegistriesJSONRequestBody defines body for AdminSearchDomainContainerRegistries for application/json ContentType.
+type AdminSearchDomainContainerRegistriesJSONRequestBody = AdminSearchDomainContainerRegistriesInput
+
 // UnlinkDomainContainerRegistryJSONRequestBody defines body for UnlinkDomainContainerRegistry for application/json ContentType.
 type UnlinkDomainContainerRegistryJSONRequestBody = DomainContainerRegistryPairInput
 
@@ -575,6 +651,9 @@ type ServerInterface interface {
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
+	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (superadmin only). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
+	// (POST /v2/domain-container-registries/search)
+	AdminSearchDomainContainerRegistries(w http.ResponseWriter, r *http.Request)
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
 	// (POST /v2/domain-container-registries/unlink)
 	UnlinkDomainContainerRegistry(w http.ResponseWriter, r *http.Request)
@@ -655,6 +734,20 @@ func (siw *ServerInterfaceWrapper) PartialBulkUnlinkDomainContainerRegistry(w ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PartialBulkUnlinkDomainContainerRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSearchDomainContainerRegistries operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchDomainContainerRegistries(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSearchDomainContainerRegistries(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1015,6 +1108,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/link", wrapper.LinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-link", wrapper.PartialBulkLinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/partial-bulk-unlink", wrapper.PartialBulkUnlinkDomainContainerRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/search", wrapper.AdminSearchDomainContainerRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-container-registries/unlink", wrapper.UnlinkDomainContainerRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains", wrapper.AdminCreateDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/domains/{domain_id}", wrapper.GetDomain)
@@ -1163,6 +1257,56 @@ func (response PartialBulkUnlinkDomainContainerRegistry400ApplicationProblemPlus
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchDomainContainerRegistriesRequestObject struct {
+	Body *AdminSearchDomainContainerRegistriesJSONRequestBody
+}
+
+type AdminSearchDomainContainerRegistriesResponseObject interface {
+	VisitAdminSearchDomainContainerRegistriesResponse(w http.ResponseWriter) error
+}
+
+type AdminSearchDomainContainerRegistries200JSONResponse DomainContainerRegistryPage
+
+func (response AdminSearchDomainContainerRegistries200JSONResponse) VisitAdminSearchDomainContainerRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchDomainContainerRegistries400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchDomainContainerRegistries400ApplicationProblemPlusJSONResponse) VisitAdminSearchDomainContainerRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchDomainContainerRegistries403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchDomainContainerRegistries403ApplicationProblemPlusJSONResponse) VisitAdminSearchDomainContainerRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1835,6 +1979,9 @@ type StrictServerInterface interface {
 	// PartialBulkUnlinkDomainContainerRegistry Unrelate several domains and container registries. Each pair is answered for separately.
 	// (POST /v2/domain-container-registries/partial-bulk-unlink)
 	PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, request PartialBulkUnlinkDomainContainerRegistryRequestObject) (PartialBulkUnlinkDomainContainerRegistryResponseObject, error)
+	// AdminSearchDomainContainerRegistries Search the relations between domains and container registries (superadmin only). With no limit the page has 10 relations. The order is the domain id, then the container registry id.
+	// (POST /v2/domain-container-registries/search)
+	AdminSearchDomainContainerRegistries(ctx context.Context, request AdminSearchDomainContainerRegistriesRequestObject) (AdminSearchDomainContainerRegistriesResponseObject, error)
 	// UnlinkDomainContainerRegistry Unrelate one domain and one container registry.
 	// (POST /v2/domain-container-registries/unlink)
 	UnlinkDomainContainerRegistry(ctx context.Context, request UnlinkDomainContainerRegistryRequestObject) (UnlinkDomainContainerRegistryResponseObject, error)
@@ -2001,6 +2148,37 @@ func (sh *strictHandler) PartialBulkUnlinkDomainContainerRegistry(w http.Respons
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PartialBulkUnlinkDomainContainerRegistryResponseObject); ok {
 		if err := validResponse.VisitPartialBulkUnlinkDomainContainerRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSearchDomainContainerRegistries operation middleware
+func (sh *strictHandler) AdminSearchDomainContainerRegistries(w http.ResponseWriter, r *http.Request) {
+	var request AdminSearchDomainContainerRegistriesRequestObject
+
+	var body AdminSearchDomainContainerRegistriesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSearchDomainContainerRegistries(ctx, request.(AdminSearchDomainContainerRegistriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSearchDomainContainerRegistries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSearchDomainContainerRegistriesResponseObject); ok {
+		if err := validResponse.VisitAdminSearchDomainContainerRegistriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

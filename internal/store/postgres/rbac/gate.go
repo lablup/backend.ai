@@ -93,6 +93,17 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 	return partition(ids, allowed), nil
 }
 
+// Unrestricted reports whether the principal passes every Bulk decision of op without a read
+// of the permission graph: a superadmin does. A read that filters rows by the permission of
+// their ends uses it to skip the filter.
+func (g *Gate) Unrestricted(ctx context.Context, op rbac.Operation) (bool, error) {
+	p, err := g.principal(ctx, op)
+	if err != nil {
+		return false, err
+	}
+	return p.Role == rbac.Superadmin, nil
+}
+
 // partition splits ids by the allowed set, keeping the input order.
 func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rbac.BulkDecision {
 	var d rbac.BulkDecision

@@ -145,6 +145,20 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 		sel = append(sel, "("+st.countSQL+")")
 	}
 
+	// Row limit + 1 tells whether another row follows.
+	limitArg := b.arg(st.limit + 1)
+	sqlText := "SELECT " + strings.Join(sel, ", ") + " FROM " + s.fromSQL(keys) + whereSQL +
+		" ORDER BY " + orderSQL(keys) + " LIMIT " + limitArg
+	if st.offset > 0 {
+		sqlText += " OFFSET " + b.arg(st.offset)
+	}
+	st.sql = sqlText
+	st.args = b.args
+	return st, nil
+}
+
+// fromSQL is the table of the Spec with a LEFT JOIN for each other table the order keys reach.
+func (s *Spec) fromSQL(keys []OrderBy) string {
 	from := tableIdent(s.table)
 	joined := map[schema.Table]bool{}
 	for _, k := range keys {
@@ -155,21 +169,16 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 		j, _ := s.join(k.Ref.Table)
 		from += " LEFT JOIN " + tableIdent(j.table()) + " ON " + ident(j.table(), j.Remote.Name()) + " = " + ident(s.table, j.Local.Name())
 	}
+	return from
+}
 
+// orderSQL is the list of the order keys.
+func orderSQL(keys []OrderBy) string {
 	orderBy := make([]string, 0, len(keys))
 	for _, k := range keys {
 		orderBy = append(orderBy, keyIdent(k.Ref)+" "+sqlDirection(k.Direction)+nullsLast(k.Ref))
 	}
-	// Row limit + 1 tells whether another row follows.
-	limitArg := b.arg(st.limit + 1)
-	sqlText := "SELECT " + strings.Join(sel, ", ") + " FROM " + from + whereSQL +
-		" ORDER BY " + strings.Join(orderBy, ", ") + " LIMIT " + limitArg
-	if st.offset > 0 {
-		sqlText += " OFFSET " + b.arg(st.offset)
-	}
-	st.sql = sqlText
-	st.args = b.args
-	return st, nil
+	return strings.Join(orderBy, ", ")
 }
 
 func (s *Spec) checkColumns(cols []schema.AnyCol) error {

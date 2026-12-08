@@ -357,6 +357,7 @@ func adminFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 	if err != nil {
 		return domain.Filter{}, err
 	}
+	out.ContainerRegistries = registryRelationFilter(f.ContainerRegistries)
 	if out.And, err = nested(f.AND); err != nil {
 		return domain.Filter{}, err
 	}

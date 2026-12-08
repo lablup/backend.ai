@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 )
@@ -22,6 +24,7 @@ const (
 	condExists
 	condIsNull
 	condTime
+	condIn
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -42,6 +45,10 @@ type Cond struct {
 
 func invalidCond(msg string) Cond { return Cond{msg: msg} }
 
+// Invalid is a condition the request built wrong: the search that holds it, directly or inside
+// And, Or, Not and Exists, answers errcode.InvalidInput with msg before it runs.
+func Invalid(msg string) Cond { return invalidCond(msg) }
+
 // Eq matches the rows whose column equals v. The type of v is the value type of the
 // column: a DomainID for a column of Col[entity.DomainID]. A nil v, a nil pointer
 // included, is an invalid condition: use IsNull. A column of a slice type (json, an array,
@@ -51,6 +58,21 @@ func Eq[T comparable](c schema.Col[T], v T) Cond {
 		return invalidCond("Eq of a nil value; use IsNull")
 	}
 	return Cond{kind: condEq, table: c.Table(), col: c.Name(), val: v}
+}
+
+// TypedID is the type of an id column: a comparable id that gives its uuid.
+type TypedID interface {
+	comparable
+	UUID() uuid.UUID
+}
+
+// In matches the rows whose id column equals one of vs. An empty list matches no row.
+func In[T TypedID](c schema.Col[T], vs []T) Cond {
+	ids := make([]uuid.UUID, len(vs))
+	for i, v := range vs {
+		ids[i] = v.UUID()
+	}
+	return Cond{kind: condIn, table: c.Table(), col: c.Name(), val: ids}
 }
 
 // IsNull matches the rows whose column is NULL.
@@ -148,7 +170,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
-	case condEq, condIsNull, condMatch, condTime:
+	case condEq, condIn, condIsNull, condMatch, condTime:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -159,6 +181,8 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", nil
 	case condEq:
 		return ident(sc.table, c.col) + " = " + b.arg(c.val), nil
+	case condIn:
+		return ident(sc.table, c.col) + " = ANY(" + b.arg(c.val) + ")", nil
 	case condIsNull:
 		return ident(sc.table, c.col) + " IS NULL", nil
 	case condMatch:

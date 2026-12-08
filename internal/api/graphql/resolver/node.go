@@ -48,18 +48,30 @@ type nodeLoader = dataloadgen.Loader[nodeKey, gen.Node]
 
 type loadersKey struct{}
 
-// nodeLoaders returns one loader per GraphQL type name that has a node. This is the one place
-// that maps a type to its loader: a new entity adds one entry. A type not listed resolves to
-// null. A loader caches what it read, so it lives as long as one request.
-func (r *Resolver) nodeLoaders() map[string]*nodeLoader {
+// requestLoaders are the loaders of one request: the loader of each type that has a node, by
+// GraphQL type name, and the loader of each to-many field under a parent.
+type requestLoaders struct {
+	nodes      map[string]*nodeLoader
+	registries *registryListLoader
+}
+
+// newLoaders returns the loaders of a request. A loader caches what it read, so it lives as
+// long as the request. This is the one place that maps a type to its loader: a type that
+// implements Node adds one entry to nodes, whether it is an entity, a relation or a field, and a
+// to-many field under a parent adds one loader keyed by the parent and the arguments of the
+// field. A type not listed resolves to null.
+func (r *Resolver) newLoaders() *requestLoaders {
 	wait := r.Options.NodeWait
 	if wait <= 0 {
 		wait = defaultNodeWait
 	}
 	opts := []dataloadgen.Option{dataloadgen.WithWait(wait), dataloadgen.WithBatchCapacity(domain.MaxBulkItems)}
-	return map[string]*nodeLoader{
-		domainTypeName:         dataloadgen.NewLoader(r.domainNodes, opts...),
-		domainRegistryTypeName: dataloadgen.NewLoader(r.domainRegistryNodes, opts...),
+	return &requestLoaders{
+		nodes: map[string]*nodeLoader{
+			domainTypeName:         dataloadgen.NewLoader(r.domainNodes, opts...),
+			domainRegistryTypeName: dataloadgen.NewLoader(r.domainRegistryNodes, opts...),
+		},
+		registries: newRegistryListLoader(r, opts...),
 	}
 }
 
@@ -71,16 +83,16 @@ func (operationLoaders) ExtensionName() string { return "NodeLoaders" }
 func (operationLoaders) Validate(graphql.ExecutableSchema) error { return nil }
 
 func (e operationLoaders) InterceptOperation(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
-	return next(context.WithValue(ctx, loadersKey{}, e.r.nodeLoaders()))
+	return next(context.WithValue(ctx, loadersKey{}, e.r.newLoaders()))
 }
 
 // loadersOf returns the loaders of the request. A context that has none (the resolver used
 // without NewHandler) gets loaders of its own, so only the batching across fields is lost.
-func (r *Resolver) loadersOf(ctx context.Context) map[string]*nodeLoader {
-	if l, ok := ctx.Value(loadersKey{}).(map[string]*nodeLoader); ok {
+func (r *Resolver) loadersOf(ctx context.Context) *requestLoaders {
+	if l, ok := ctx.Value(loadersKey{}).(*requestLoaders); ok {
 		return l
 	}
-	return r.nodeLoaders()
+	return r.newLoaders()
 }
 
 // resolveNodes returns one node per id in the order of ids, through the loaders of the
@@ -90,7 +102,7 @@ func (r *Resolver) resolveNodes(ctx context.Context, ids []string) ([]gen.Node, 
 	if len(ids) > MaxNodes {
 		return nil, errcode.NewSystem(relayDomain, errcode.Read, errcode.InvalidInput).WithMsg("nodes takes at most 100 ids")
 	}
-	loaders := r.loadersOf(ctx)
+	loaders := r.loadersOf(ctx).nodes
 	thunks := make([]func() (gen.Node, error), len(ids))
 	for i, id := range ids {
 		v, err := DecodeNodeID(id)

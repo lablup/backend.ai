@@ -17,6 +17,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
+// ContainerRegistries is the resolver for the containerRegistries field.
+func (r *domainResolver) ContainerRegistries(ctx context.Context, obj *gen.Domain, filter *gen.DomainContainerRegistryFilter, limit *int, offset *int) (*gen.DomainContainerRegistryPage, error) {
+	return r.loadersOf(ctx).registries.page(ctx, obj.EntityID, filter, limit, offset, pageSkip(ctx))
+}
+
 // AdminCreateDomain is the resolver for the adminCreateDomain field.
 func (r *mutationResolver) AdminCreateDomain(ctx context.Context, input gen.CreateDomainInput) (*gen.Domain, error) {
 	name, err := entity.ParseDomainName(input.Name)
@@ -199,7 +204,30 @@ func (r *queryResolver) AdminDomains(ctx context.Context, filter *gen.AdminDomai
 	return out, nil
 }
 
+// AdminDomainContainerRegistries is the resolver for the adminDomainContainerRegistries field.
+func (r *queryResolver) AdminDomainContainerRegistries(ctx context.Context, filter *gen.AdminDomainContainerRegistryFilter, limit *int, offset *int) (*gen.DomainContainerRegistryPage, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return nil, err
+	}
+	in := domain.RegistrySearchInput{Page: page, Skip: pageSkip(ctx)}
+	if filter != nil {
+		in.Filter = adminRegistryFilter(*filter)
+	}
+	res, err := r.Domains.AdminSearchRegistries(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return registryPage(res), nil
+}
+
+// Domain returns gen.DomainResolver implementation.
+func (r *Resolver) Domain() gen.DomainResolver { return &domainResolver{r} }
+
 // Mutation returns gen.MutationResolver implementation.
 func (r *Resolver) Mutation() gen.MutationResolver { return &mutationResolver{r} }
 
-type mutationResolver struct{ *Resolver }
+type (
+	domainResolver   struct{ *Resolver }
+	mutationResolver struct{ *Resolver }
+)

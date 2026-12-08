@@ -16,6 +16,9 @@ type Filter struct {
 	CreatedAt    *query.TimeFilter
 	UpdatedAt    *query.TimeFilter
 
+	// ContainerRegistries is the condition on the relations under the domain.
+	ContainerRegistries *RegistryRelationFilter
+
 	And []Filter
 	Or  []Filter
 	Not []Filter

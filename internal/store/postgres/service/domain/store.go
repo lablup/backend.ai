@@ -41,6 +41,8 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
 	orders   search.OrderMap[domain.OrderField]
+
+	registrySearcher *search.Searcher[domain.RegistryRelation]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -67,14 +69,22 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	registrySpec, err := search.NewSpec(schema.DomainContainerRegistryRelations,
+		search.WithEntity(domain.Type()),
+		search.WithKey(schema.DomainContainerRegistryRelationsDomainID, schema.DomainContainerRegistryRelationsContainerRegistryID),
+	)
+	if err != nil {
+		return nil, err
+	}
 	return &Store{
-		env:      operate.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
-		global:   d.Gate.GlobalID(),
-		graph:    d.Graph,
-		history:  d.History,
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, scanRow),
+		registrySearcher: search.New(registrySpec, scanRegistryRelation),
+		env:              operate.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		global:           d.Gate.GlobalID(),
+		graph:            d.Graph,
+		history:          d.History,
+		q:                sqlgen.New(),
+		spec:             spec,
+		searcher:         search.New(spec, scanRow),
 		orders: search.OrderMap[domain.OrderField]{
 			domain.OrderCreatedAt: search.Col(schema.DomainsCreatedAt),
 			domain.OrderUpdatedAt: search.Col(schema.DomainsUpdatedAt),

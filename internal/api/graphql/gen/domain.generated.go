@@ -16,6 +16,9 @@ import (
 
 // region    ************************** generated!.gotpl **************************
 
+type DomainResolver interface {
+	ContainerRegistries(ctx context.Context, obj *Domain, filter *DomainContainerRegistryFilter, limit *int, offset *int) (*DomainContainerRegistryPage, error)
+}
 type MutationResolver interface {
 	AdminCreateDomain(ctx context.Context, input CreateDomainInput) (*Domain, error)
 	UpdateDomain(ctx context.Context, id uuid.UUID, input UpdateDomainInput) (*Domain, error)
@@ -35,6 +38,36 @@ type MutationResolver interface {
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_Domain_containerRegistries_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*DomainContainerRegistryFilter, error) {
+			return ec.unmarshalODomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg2
+	return args, nil
+}
 
 func (ec *executionContext) field_Mutation_adminCreateDomain_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
@@ -437,6 +470,50 @@ func (ec *executionContext) fieldContext_Domain_updatedAt(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Domain", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _Domain_containerRegistries(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_containerRegistries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Domain().ContainerRegistries(ctx, obj, fc.Args["filter"].(*DomainContainerRegistryFilter), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DomainContainerRegistryPage) graphql.Marshaler {
+			return ec.marshalNDomainContainerRegistryPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_containerRegistries(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainContainerRegistryPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Domain_containerRegistries_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _DomainContainerRegistry_id(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -573,6 +650,61 @@ func (ec *executionContext) _DomainContainerRegistryFailure_message(ctx context.
 }
 func (ec *executionContext) fieldContext_DomainContainerRegistryFailure_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DomainContainerRegistryFailure", field, false, false, "String")
+}
+
+func (ec *executionContext) _DomainContainerRegistryPage_items(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistryPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DomainContainerRegistry) graphql.Marshaler {
+			return ec.marshalNDomainContainerRegistry2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistryPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DomainContainerRegistryPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DomainContainerRegistry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DomainContainerRegistryPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *DomainContainerRegistryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainContainerRegistryPage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainContainerRegistryPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainContainerRegistryPage", field, false, false, "Int")
 }
 
 func (ec *executionContext) _DomainPage_items(ctx context.Context, field graphql.CollectedField, obj *DomainPage) (ret graphql.Marshaler) {
@@ -1467,6 +1599,76 @@ func (ec *executionContext) fieldContext_UnlinkedDomainContainerRegistry_contain
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputAdminDomainContainerRegistryFilter(ctx context.Context, obj any) (AdminDomainContainerRegistryFilter, error) {
+	var it AdminDomainContainerRegistryFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"domainId", "containerRegistryId", "AND", "OR", "NOT"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "domainId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("domainId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DomainID = data
+		case "containerRegistryId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("containerRegistryId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContainerRegistryID = data
+		case "AND":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
+			data, err := ec.unmarshalOAdminDomainContainerRegistryFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.And = data
+		case "OR":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("OR"))
+			data, err := ec.unmarshalOAdminDomainContainerRegistryFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Or = data
+		case "NOT":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("NOT"))
+			data, err := ec.unmarshalOAdminDomainContainerRegistryFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Not = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAdminDomainContainerRegistryFilter unmarshals raw into the AdminDomainContainerRegistryFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAdminDomainContainerRegistryFilter(ctx context.Context, raw any) (AdminDomainContainerRegistryFilter, error) {
+	var out AdminDomainContainerRegistryFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AdminDomainContainerRegistryFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputAdminDomainFilter(ctx context.Context, obj any) (AdminDomainFilter, error) {
 	var it AdminDomainFilter
 	if obj == nil {
@@ -1478,7 +1680,7 @@ func (ec *executionContext) unmarshalInputAdminDomainFilter(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "description", "entityId", "desiredState", "state", "createdAt", "updatedAt", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"name", "description", "entityId", "desiredState", "state", "createdAt", "updatedAt", "containerRegistries", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1534,6 +1736,13 @@ func (ec *executionContext) unmarshalInputAdminDomainFilter(ctx context.Context,
 				return it, err
 			}
 			it.UpdatedAt = data
+		case "containerRegistries":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("containerRegistries"))
+			data, err := ec.unmarshalODomainContainerRegistryRelationFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryRelationFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContainerRegistries = data
 		case "AND":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
 			data, err := ec.unmarshalOAdminDomainFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainFilterᚄ(ctx, v)
@@ -1621,6 +1830,55 @@ func UnmarshalCreateDomainInput(ctx context.Context, raw any) (CreateDomainInput
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputDomainContainerRegistryFilter(ctx context.Context, obj any) (DomainContainerRegistryFilter, error) {
+	var it DomainContainerRegistryFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"domainId", "containerRegistryId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "domainId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("domainId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DomainID = data
+		case "containerRegistryId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("containerRegistryId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContainerRegistryID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDomainContainerRegistryFilter unmarshals raw into the DomainContainerRegistryFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDomainContainerRegistryFilter(ctx context.Context, raw any) (DomainContainerRegistryFilter, error) {
+	var out DomainContainerRegistryFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainContainerRegistryFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputDomainContainerRegistryPairInput(ctx context.Context, obj any) (DomainContainerRegistryPairInput, error) {
 	var it DomainContainerRegistryPairInput
 	if obj == nil {
@@ -1667,6 +1925,69 @@ func (ec *executionContext) unmarshalInputDomainContainerRegistryPairInput(ctx c
 func UnmarshalDomainContainerRegistryPairInput(ctx context.Context, raw any) (DomainContainerRegistryPairInput, error) {
 	var out DomainContainerRegistryPairInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainContainerRegistryPairInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputDomainContainerRegistryRelationFilter(ctx context.Context, obj any) (DomainContainerRegistryRelationFilter, error) {
+	var it DomainContainerRegistryRelationFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"some", "every", "none", "exists"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "some":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("some"))
+			data, err := ec.unmarshalODomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Some = data
+		case "every":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("every"))
+			data, err := ec.unmarshalODomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Every = data
+		case "none":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("none"))
+			data, err := ec.unmarshalODomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.None = data
+		case "exists":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("exists"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Exists = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDomainContainerRegistryRelationFilter unmarshals raw into the DomainContainerRegistryRelationFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDomainContainerRegistryRelationFilter(ctx context.Context, raw any) (DomainContainerRegistryRelationFilter, error) {
+	var out DomainContainerRegistryRelationFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainContainerRegistryRelationFilter", raw, &out)
 	return out, err
 }
 
@@ -2308,48 +2629,54 @@ func (ec *executionContext) _Domain(ctx context.Context, sel ast.SelectionSet, o
 		case "id":
 			out.Values[i] = ec._Domain_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "entityId":
 			out.Values[i] = ec._Domain_entityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Domain_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "description":
 			out.Values[i] = ec._Domain_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "isDefault":
 			out.Values[i] = ec._Domain_isDefault(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "desiredState":
 			out.Values[i] = ec._Domain_desiredState(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._Domain_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._Domain_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Domain_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "containerRegistries":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_containerRegistries(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2433,6 +2760,44 @@ func (ec *executionContext) _DomainContainerRegistryFailure(ctx context.Context,
 			}
 		case "message":
 			out.Values[i] = ec._DomainContainerRegistryFailure_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var domainContainerRegistryPageImplementors = []string{"DomainContainerRegistryPage"}
+
+func (ec *executionContext) _DomainContainerRegistryPage(ctx context.Context, sel ast.SelectionSet, obj *DomainContainerRegistryPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, domainContainerRegistryPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DomainContainerRegistryPage")
+		case "items":
+			out.Values[i] = ec._DomainContainerRegistryPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._DomainContainerRegistryPage_totalCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -2779,6 +3144,11 @@ func (ec *executionContext) _UnlinkedDomainContainerRegistry(ctx context.Context
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) unmarshalNAdminDomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilter(ctx context.Context, v any) (*AdminDomainContainerRegistryFilter, error) {
+	res, err := ec.unmarshalInputAdminDomainContainerRegistryFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNAdminDomainFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainFilter(ctx context.Context, v any) (*AdminDomainFilter, error) {
 	res, err := ec.unmarshalInputAdminDomainFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -2859,6 +3229,14 @@ func (ec *executionContext) marshalNDomainContainerRegistryFailure2ᚖgithubᚗc
 		return graphql.Null
 	}
 	return ec._DomainContainerRegistryFailure(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDomainContainerRegistryPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPage(ctx context.Context, sel ast.SelectionSet, v *DomainContainerRegistryPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DomainContainerRegistryPage!")
+		return graphql.Null
+	}
+	return ec._DomainContainerRegistryPage(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNDomainContainerRegistryPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryPairInput(ctx context.Context, v any) (DomainContainerRegistryPairInput, error) {
@@ -3025,6 +3403,31 @@ func (ec *executionContext) unmarshalNUpdateDomainInput2ᚖgithubᚗcomᚋlablup
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalOAdminDomainContainerRegistryFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilterᚄ(ctx context.Context, v any) ([]*AdminDomainContainerRegistryFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*AdminDomainContainerRegistryFilter, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAdminDomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilter(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOAdminDomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainContainerRegistryFilter(ctx context.Context, v any) (*AdminDomainContainerRegistryFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAdminDomainContainerRegistryFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOAdminDomainFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDomainFilterᚄ(ctx context.Context, v any) ([]*AdminDomainFilter, error) {
 	if v == nil {
 		return nil, nil
@@ -3055,6 +3458,22 @@ func (ec *executionContext) marshalODomain2ᚖgithubᚗcomᚋlablupᚋbackendᚗ
 		return graphql.Null
 	}
 	return ec._Domain(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalODomainContainerRegistryFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryFilter(ctx context.Context, v any) (*DomainContainerRegistryFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDomainContainerRegistryFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalODomainContainerRegistryRelationFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainContainerRegistryRelationFilter(ctx context.Context, v any) (*DomainContainerRegistryRelationFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputDomainContainerRegistryRelationFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalODomainDesiredState2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainDesiredStateᚄ(ctx context.Context, v any) ([]DomainDesiredState, error) {

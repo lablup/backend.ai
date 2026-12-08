@@ -27,7 +27,19 @@ type TransitionHistoryActor interface {
 	GetType() TransitionHistoryActorType
 }
 
-// Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, and `AND`, `OR`, `NOT`.
+// Added in 27.01.0. Filter for the top-level search of the relations: the fields of `DomainContainerRegistryFilter`, and `AND`, `OR`, `NOT`.
+type AdminDomainContainerRegistryFilter struct {
+	DomainID            *UUIDFilter `json:"domainId,omitempty"`
+	ContainerRegistryID *UUIDFilter `json:"containerRegistryId,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDomainContainerRegistryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDomainContainerRegistryFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDomainContainerRegistryFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// Added in 27.01.0. Filter for the top-level domain search: the fields of `DomainFilter`, `containerRegistries`, and `AND`, `OR`, `NOT`.
 type AdminDomainFilter struct {
 	Name         *StringFilter                 `json:"name,omitempty"`
 	Description  *StringFilter                 `json:"description,omitempty"`
@@ -37,6 +49,8 @@ type AdminDomainFilter struct {
 	State     *DomainStateEnumFilter `json:"state,omitempty"`
 	CreatedAt *DateTimeFilter        `json:"createdAt,omitempty"`
 	UpdatedAt *DateTimeFilter        `json:"updatedAt,omitempty"`
+	// The relations to container registries. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+	ContainerRegistries *DomainContainerRegistryRelationFilter `json:"containerRegistries,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminDomainFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -102,6 +116,8 @@ type Domain struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the domain was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
+	ContainerRegistries *DomainContainerRegistryPage `json:"containerRegistries"`
 }
 
 func (Domain) IsNode() {}
@@ -134,12 +150,38 @@ type DomainContainerRegistryFailure struct {
 	Message string `json:"message"`
 }
 
+// Added in 27.01.0. Filter on the fields of a relation between a domain and a container registry. The conditions that are set apply together.
+type DomainContainerRegistryFilter struct {
+	DomainID            *UUIDFilter `json:"domainId,omitempty"`
+	ContainerRegistryID *UUIDFilter `json:"containerRegistryId,omitempty"`
+}
+
+// Added in 27.01.0. One page of the relations between domains and container registries.
+type DomainContainerRegistryPage struct {
+	// The relations of the page.
+	Items []*DomainContainerRegistry `json:"items"`
+	// Number of relations that match the filter (under one domain for `Domain.containerRegistries`), not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. One domain and one container registry, the two ends of a relation.
 type DomainContainerRegistryPairInput struct {
 	// UUID of the domain.
 	DomainID uuid.UUID `json:"domainId"`
 	// UUID of the container registry.
 	ContainerRegistryID uuid.UUID `json:"containerRegistryId"`
+}
+
+// Added in 27.01.0. Condition of a domain search on the relations to container registries. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
+type DomainContainerRegistryRelationFilter struct {
+	// The domain has a relation that matches.
+	Some *DomainContainerRegistryFilter `json:"some,omitempty"`
+	// Every relation of the domain matches. A domain with no relation satisfies it; use `exists` to ask for a relation.
+	Every *DomainContainerRegistryFilter `json:"every,omitempty"`
+	// No relation of the domain matches.
+	None *DomainContainerRegistryFilter `json:"none,omitempty"`
+	// `true` for a domain with a relation, `false` for a domain with none.
+	Exists *bool `json:"exists,omitempty"`
 }
 
 // Added in 27.01.0. Filter for `DomainDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.

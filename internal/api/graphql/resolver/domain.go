@@ -114,6 +114,7 @@ func adminDomainFilter(f gen.AdminDomainFilter) (domain.Filter, error) {
 	if err != nil {
 		return domain.Filter{}, err
 	}
+	out.ContainerRegistries = registryRelationFilter(f.ContainerRegistries)
 	if out.And, err = nestedDomainFilters(f.And); err != nil {
 		return domain.Filter{}, err
 	}
@@ -151,9 +152,7 @@ func baseDomainFilter(f gen.DomainFilter) (domain.Filter, error) {
 	if out.Description, err = domainStringFilter(f.Description); err != nil {
 		return out, err
 	}
-	if u := f.EntityID; u != nil {
-		out.EntityID = &query.UUIDFilter{Equals: u.Equals, In: u.In, NotEquals: u.NotEquals, NotIn: u.NotIn}
-	}
+	out.EntityID = uuidFilter(f.EntityID)
 	if s := f.State; s != nil {
 		out.State = domainEnumFilter[gen.DomainState, lifecycle.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}

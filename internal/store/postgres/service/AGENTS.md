@@ -29,6 +29,7 @@
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
 | `ReadField` | `SingleOp` of the target and `GlobalOp` of the field rows | `Single` on the target, else `Global` of the field rows; a caller that passes neither gets the `InvalidInput` of a lookup | none |
 | `ReadBulk` | `BulkOp` | `Bulk`: a denied id is a failure and its read does not run | none |
+| `ReadNested` | `BulkOp` | `Bulk`: each parent, then each end of the rows under the parents (skipped for a superadmin); a parent with no permission is a failure. The body runs once with the readable ends | none |
 | `ReadRelationBulk` | `BulkOp` | `Bulk`: each end of each pair; a pair with a denied end is a failure and its read does not run | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 

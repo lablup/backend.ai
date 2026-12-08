@@ -63,3 +63,8 @@ SELECT EXISTS (
 SELECT id
 FROM container_registries
 WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListRelatedRegistries :many
+SELECT DISTINCT container_registry_id
+FROM domain_container_registry_relations
+WHERE domain_id = ANY(@domain_ids::uuid[]);
