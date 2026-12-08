@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
@@ -34,9 +34,7 @@ _IMAGE_ID = uuid.uuid4()
 @pytest.fixture
 def scheduler_repository() -> MagicMock:
     repository = MagicMock()
-    repository.get_project_domain = AsyncMock(
-        return_value=(DomainID(uuid.uuid4()), DomainName("project-domain"))
-    )
+    repository.get_domain_id_by_name = AsyncMock(return_value=DomainID(uuid.uuid4()))
     repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
     repository.check_available_image = AsyncMock()
     return repository
@@ -99,11 +97,12 @@ def action() -> EnqueueSessionAction:
         user_id=_USER_ID,
         access_key=AccessKey("AKTEST"),
         domain_name="default",
+        group_id=_PROJECT_ID,
     )
 
 
 class TestEnqueueSessionImage:
-    async def test_checks_the_image_against_the_projects_domain(
+    async def test_checks_the_image_against_the_delegated_owners_domain(
         self,
         session_service: SessionService,
         scheduler_repository: MagicMock,
@@ -114,7 +113,7 @@ class TestEnqueueSessionImage:
         )
 
         scheduler_repository.check_available_image.assert_awaited_once_with(
-            ImageID(_IMAGE_ID), DomainName("project-domain"), _OWNER_ID
+            ImageID(_IMAGE_ID), "owner-domain", _OWNER_ID
         )
 
     async def test_refuses_an_image_the_domain_may_not_use(

@@ -54,7 +54,6 @@ from bai_scenario.components.deployment_revision import WhatARevisionStandsOn, l
 from bai_scenario.components.domain import WAS_HERE, SomeoneOf
 from bai_scenario.components.resource_slot import ASlotTypeAndACaller
 from bai_scenario.components.system import role_named
-<<<<<<< HEAD
 from bai_scenario.seeds.domain.domain import SeedDomain
 from bai_scenario.seeds.image.image import SeedImage
 from bai_scenario.seeds.image.registry import SeedContainerRegistry
@@ -68,21 +67,6 @@ from bai_scenario.seeds.seeder import Laid, Seeder, SeedNest
 from bai_scenario.seeds.session.kernel import SeedKernelOf
 from bai_scenario.seeds.session.session import SeedSession
 from bai_scenario.seeds.user.fields import SeedKeypairOf
-=======
-from bai_scenario.seeds.domain.domain import TestSeedDomain
-from bai_scenario.seeds.image.image import TestSeedImage
-from bai_scenario.seeds.image.registry import AllowDomain, TestSeedContainerRegistry
-from bai_scenario.seeds.project.project import TestSeedProject
-from bai_scenario.seeds.rbac.role import TestSeedPermission, TestSeedRole
-from bai_scenario.seeds.resource_group.resource_group import TestSeedResourceGroup
-from bai_scenario.seeds.resource_policy.keypair import TestSeedKeypairPolicy
-from bai_scenario.seeds.resource_policy.project import TestSeedProjectPolicy
-from bai_scenario.seeds.resource_slot.slot_type import TestSeedResourceSlotType
-from bai_scenario.seeds.seeder import Laid, TestSeeder, TestSeedNest
-from bai_scenario.seeds.session.kernel import TestSeedKernelOf, TestSeedMainKernelGroupOf
-from bai_scenario.seeds.session.session import TestSeedSession
-from bai_scenario.seeds.user.fields import TestSeedKeypairOf
->>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
 
 type Slots = tuple[tuple[str, Decimal], ...]
 """커널이 슬롯마다 요구한 양. 슬롯 이름과 양의 짝이다."""
@@ -165,9 +149,8 @@ class LaidPlace:
     access_key: AccessKey
 
 
-async def lay_a_place(seeding: Any, *, slots: int, registry_allowed: bool = True) -> LaidPlace:
+async def lay_a_place(seeding: Any, *, slots: int) -> LaidPlace:
     """커널이 놓일 도메인·프로젝트·리소스 그룹과, 세션을 요청한 사용자와 그 키, 커널이 실행할
-<<<<<<< HEAD
     이미지, 커널이 요구할 슬롯 종류를 만든다."""
     domain = await seeding.creating(SeedDomain(name_hint="home", description=WAS_HERE))
     policy = await seeding.once(SeedProjectPolicy())
@@ -179,24 +162,6 @@ async def lay_a_place(seeding: Any, *, slots: int, registry_allowed: bool = True
     registry = await seeding.creating(SeedContainerRegistry())
     image = await seeding.creating_from(SeedImage(), registry)
     slot_types = [await seeding.creating(SeedResourceSlotType()) for _ in range(slots)]
-=======
-    이미지, 커널이 요구할 슬롯 종류를 만든다. ``registry_allowed`` 이면 도메인이 그 이미지의
-    레지스트리를 허용한다."""
-    domain = await seeding.creating(TestSeedDomain(name_hint="home", description=WAS_HERE))
-    policy = await seeding.once(TestSeedProjectPolicy())
-    project = await seeding.creating_from_two(TestSeedProject(name_hint="team"), domain, policy)
-    group = await seeding.creating(TestSeedResourceGroup())
-    owner = await seeding.within(SomeoneOf(domain))
-    key_policy = await seeding.creating(TestSeedKeypairPolicy())
-    key = await seeding.adding(
-        TestSeedKeypairOf(resource_policy=seeding.made(key_policy).name), owner
-    )
-    registry = await seeding.creating(TestSeedContainerRegistry())
-    if registry_allowed:
-        await seeding.linking(AllowDomain(), domain, registry)
-    image = await seeding.creating_from(TestSeedImage(), registry)
-    slot_types = [await seeding.creating(TestSeedResourceSlotType()) for _ in range(slots)]
->>>>>>> d3e60a48 (fix(BAI-2090): check the domain's registries on the v2 session enqueue (#17610))
     return LaidPlace(
         domain=domain,
         project=project,
