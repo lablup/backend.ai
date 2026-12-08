@@ -55,7 +55,7 @@ func (t Target) Validate() error {
 	return nil
 }
 
-// SearchInput is the input of the offset search of all records. The order is fixed to created_at
+// SearchInput is the input of the offset search of all records (AdminSearch). The order is fixed to created_at
 // descending, then id descending.
 type SearchInput struct {
 	Filter Filter
@@ -65,7 +65,8 @@ type SearchInput struct {
 	Skip query.Skip
 }
 
-// ScopedSearchInput is the input of the offset search of the records of one target.
+// ScopedSearchInput is the input of the offset search of the records of one target
+// (ScopedSearch).
 type ScopedSearchInput struct {
 	Target Target
 	SearchInput
