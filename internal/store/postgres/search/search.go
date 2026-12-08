@@ -28,6 +28,9 @@ type Query struct {
 	Order   []OrderBy // nil is the default order, created_at DESC
 	Page    query.Page
 	Columns []schema.AnyCol
+	// Skip leaves out the count (Total) or the rows (Items) of the answer. The zero value
+	// reads both. A search that skips both runs no statement.
+	Skip query.Skip
 }
 
 // Row is the current row of a search. The scan function calls Scan once.
@@ -99,6 +102,10 @@ type statement struct {
 	countArgs []any
 	limit     int
 	offset    int
+	skipTotal bool
+	skipItems bool
+	// skipCursors is the cursor search's.
+	skipCursors bool
 }
 
 func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement, error) {
@@ -106,6 +113,7 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	if len(q.Columns) == 0 {
 		return st, ErrColumnsMissing
 	}
+	st.skipTotal, st.skipItems = q.Skip.Total, q.Skip.Items
 	if err := s.checkPage(q.Page, &st); err != nil {
 		return st, err
 	}
@@ -133,7 +141,9 @@ func (s *Spec) build(q Query, scopes []entity.RuntimeID, scoped bool) (statement
 	for _, c := range q.Columns {
 		sel = append(sel, ident(s.table, c.Name()))
 	}
-	sel = append(sel, "("+st.countSQL+")")
+	if !st.skipTotal {
+		sel = append(sel, "("+st.countSQL+")")
+	}
 
 	from := tableIdent(s.table)
 	joined := map[schema.Table]bool{}
@@ -294,7 +304,19 @@ func nullsLast(r Ref) string {
 }
 
 func (r *Searcher[T]) run(ctx context.Context, db DB, st statement) (query.Result[T], error) {
-	var res query.Result[T]
+	res := query.Result[T]{Items: []T{}}
+	switch {
+	case st.skipItems && st.skipTotal:
+		return res, nil
+	case st.skipItems:
+		// The count alone: no row is read.
+		if err := db.QueryRow(ctx, st.countSQL, st.countArgs...).Scan(&res.Total); err != nil {
+			return res, r.spec.translate(err)
+		}
+		res.HasNext = res.Total > st.offset+st.limit
+		res.HasPrevious = st.offset > 0
+		return res, nil
+	}
 	rows, err := db.Query(ctx, st.sql, st.args...)
 	if err != nil {
 		return res, r.spec.translate(err)
@@ -303,7 +325,7 @@ func (r *Searcher[T]) run(ctx context.Context, db DB, st statement) (query.Resul
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
-	if !pg.counted && st.offset > 0 {
+	if !st.skipTotal && !pg.counted && st.offset > 0 {
 		if err := db.QueryRow(ctx, st.countSQL, st.countArgs...).Scan(&pg.total); err != nil {
 			return res, r.spec.translate(err)
 		}
@@ -331,14 +353,18 @@ func readRows[T any](rows pgx.Rows, st statement, scan func(Row) (T, error)) (ro
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
 		scanned := false
 		total := 0
-		item, err := scan(Row{rows: row, tail: []any{&total}, scanned: &scanned})
+		var tail []any
+		if !st.skipTotal {
+			tail = []any{&total}
+		}
+		item, err := scan(Row{rows: row, tail: tail, scanned: &scanned})
 		if err != nil {
 			return item, err
 		}
 		if !scanned {
 			return item, errors.New("search: the scan function did not call Row.Scan")
 		}
-		if !pg.counted {
+		if !st.skipTotal && !pg.counted {
 			pg.total, pg.counted = total, true
 		}
 		return item, nil

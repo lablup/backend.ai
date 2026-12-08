@@ -317,3 +317,38 @@ func TestReadsRecordNoAudit(t *testing.T) {
 		t.Errorf("audit rows = %d, want %d: a read records none", n, before)
 	}
 }
+
+func TestSkippedPartsAreNotRead(t *testing.T) {
+	e := newEnv(t)
+	seedSearch(t, e)
+	page := query.Page{Limit: new(2), Offset: new(1)}
+	full, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.Total != 3 || len(full.Items) != 2 {
+		t.Fatalf("full = %+v, want 3 ready domains and a page of 2", full)
+	}
+
+	total, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Items: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total.Total != 3 || len(total.Items) != 0 {
+		t.Errorf("total only = %+v, want the count and no item", total)
+	}
+	items, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(names(items.Items), names(full.Items)) || items.Total != 0 {
+		t.Errorf("items only = %+v, want the rows of %+v and no count", items, full)
+	}
+	none, err := e.store.AdminSearch(e.admin, domain.SearchInput{Page: page, Skip: query.Skip{Total: true, Items: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Items) != 0 || none.Total != 0 {
+		t.Errorf("neither = %+v, want empty", none)
+	}
+}

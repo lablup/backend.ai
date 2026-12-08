@@ -54,6 +54,7 @@ func (s *Store) page(ctx context.Context, db search.DB, in history.SearchInput, 
 		Where:   search.And(fixed, s.filterCond(in.Filter)),
 		Limit:   in.Limit,
 		Columns: searchColumns(),
+		Skip:    in.Skip,
 	}
 	if in.After != nil {
 		c, err := s.spec.ParseCursor(*in.After)
@@ -66,10 +67,12 @@ func (s *Store) page(ctx context.Context, db search.DB, in history.SearchInput, 
 	if err != nil {
 		return history.CursorPage{}, err
 	}
-	page := history.CursorPage{Items: make([]history.Item, len(res.Items)), HasNext: res.HasNext}
-	for i, r := range res.Items {
-		cursor := search.Cursor{CreatedAt: r.CreatedAt, ID: r.ID.UUID()}
-		page.Items[i] = history.Item{Record: r, Cursor: cursor.String()}
+	page := history.CursorPage{Items: make([]history.Item, len(res.Cursors)), HasNext: res.HasNext}
+	for i, c := range res.Cursors {
+		page.Items[i].Cursor = c.String()
+		if i < len(res.Items) {
+			page.Items[i].Record = res.Items[i]
+		}
 	}
 	return page, nil
 }

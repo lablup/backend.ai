@@ -65,12 +65,18 @@ type CursorQuery struct {
 	Limit   *int    // nil gives query.DefaultLimit
 	Now     time.Time
 	Columns []schema.AnyCol
+	// Skip leaves out the rows (Items) or the cursors and HasNext (Cursors) of the answer.
+	// With Items skipped the statement selects the cursor columns only and the scan function
+	// is not called. A search that skips both runs no statement. Total has no meaning here.
+	Skip query.Skip
 }
 
 // CursorResult is one page of a cursor search. Next is the cursor of the last item, nil for an
 // empty page: the caller keeps the cursor it sent. HasNext tells that a row follows the page.
 type CursorResult[T any] struct {
-	Items   []T
+	Items []T
+	// Cursors holds the cursor of each row of the page; it has no item when Items is skipped.
+	Cursors []Cursor
 	Next    *Cursor
 	HasNext bool
 }
@@ -97,33 +103,48 @@ func (r *Searcher[T]) ScopedCursor(ctx context.Context, db DB, scopes []entity.R
 
 func (r *Searcher[T]) fetchCursor(ctx context.Context, db DB, st statement) (CursorResult[T], error) {
 	var res CursorResult[T]
+	if st.skipItems && st.skipCursors {
+		return res, nil
+	}
 	rows, err := db.Query(ctx, st.sql, st.args...)
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
 	var cursors []Cursor
-	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
-		scanned := false
-		var cur Cursor
-		item, err := r.scan(Row{rows: row, tail: []any{&cur.CreatedAt, &cur.ID}, scanned: &scanned})
-		if err != nil {
-			return item, err
-		}
-		if !scanned {
-			return item, errors.New("search: the scan function did not call Row.Scan")
-		}
-		cursors = append(cursors, cur)
-		return item, nil
-	})
+	var items []T
+	if st.skipItems {
+		cursors, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Cursor, error) {
+			var cur Cursor
+			err := row.Scan(&cur.CreatedAt, &cur.ID)
+			return cur, err
+		})
+	} else {
+		items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
+			scanned := false
+			var cur Cursor
+			item, err := r.scan(Row{rows: row, tail: []any{&cur.CreatedAt, &cur.ID}, scanned: &scanned})
+			if err != nil {
+				return item, err
+			}
+			if !scanned {
+				return item, errors.New("search: the scan function did not call Row.Scan")
+			}
+			cursors = append(cursors, cur)
+			return item, nil
+		})
+	}
 	if err != nil {
 		return res, r.spec.translate(err)
 	}
-	if len(items) > st.limit {
+	if len(cursors) > st.limit {
 		res.HasNext = true
-		items = items[:st.limit]
 		cursors = cursors[:st.limit]
+		if items != nil {
+			items = items[:st.limit]
+		}
 	}
 	res.Items = items
+	res.Cursors = cursors
 	if len(cursors) > 0 {
 		res.Next = &cursors[len(cursors)-1]
 	}
@@ -138,6 +159,7 @@ func (s *Spec) buildCursor(q CursorQuery, scopes []entity.RuntimeID, scoped bool
 	if len(q.Columns) == 0 {
 		return st, ErrColumnsMissing
 	}
+	st.skipItems, st.skipCursors = q.Skip.Items, q.Skip.Cursors
 	if err := s.checkColumns(q.Columns); err != nil {
 		return st, err
 	}
@@ -164,8 +186,10 @@ func (s *Spec) buildCursor(q CursorQuery, scopes []entity.RuntimeID, scoped bool
 		where = append(where, "("+created+", "+id+") < ("+b.arg(q.After.CreatedAt)+", "+b.arg(q.After.ID)+")")
 	}
 	sel := make([]string, 0, len(q.Columns)+2)
-	for _, c := range q.Columns {
-		sel = append(sel, ident(s.table, c.Name()))
+	if !st.skipItems {
+		for _, c := range q.Columns {
+			sel = append(sel, ident(s.table, c.Name()))
+		}
 	}
 	sel = append(sel, created, id)
 	sqlText := "SELECT " + strings.Join(sel, ", ") + " FROM " + tableIdent(s.table)

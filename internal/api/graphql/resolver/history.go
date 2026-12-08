@@ -9,13 +9,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-func historyConnection(p history.CursorPage) *gen.TransitionHistoryConnection {
+// historyConnection turns a page into the connection. An edge has no node when the search
+// skipped the rows.
+func historyConnection(p history.CursorPage, skip query.Skip) *gen.TransitionHistoryConnection {
 	out := &gen.TransitionHistoryConnection{
 		Edges:    make([]*gen.TransitionHistoryEdge, 0, len(p.Items)),
 		PageInfo: &gen.PageInfo{HasNextPage: p.HasNext},
 	}
 	for _, it := range p.Items {
-		out.Edges = append(out.Edges, &gen.TransitionHistoryEdge{Node: historyRecord(it.Record), Cursor: it.Cursor})
+		edge := &gen.TransitionHistoryEdge{Cursor: it.Cursor}
+		if !skip.Items {
+			edge.Node = historyRecord(it.Record)
+		}
+		out.Edges = append(out.Edges, edge)
 	}
 	if n := len(p.Items); n > 0 {
 		out.PageInfo.StartCursor = &p.Items[0].Cursor
