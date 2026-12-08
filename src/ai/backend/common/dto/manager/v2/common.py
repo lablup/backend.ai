@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import Field, StringConstraints, field_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel, BaseResponseModel
+from ai.backend.common.types import MountPermission
 
 __all__ = (
     "SEM_VERSION_PATTERN",
@@ -180,6 +181,14 @@ class MountItemInput(BaseRequestModel):
     def mount_path_must_not_contain_parent_segment(cls, v: str | None) -> str | None:
         if v is not None and ".." in PurePosixPath(v).parts:
             raise ValueError("mount_path must not contain a '..' segment")
+        return v
+
+    @field_validator("permission")
+    @classmethod
+    def permission_must_be_a_mount_permission(cls, v: str | None) -> str | None:
+        allowed = [p.value for p in MountPermission]
+        if v is not None and v not in allowed:
+            raise ValueError(f"permission must be one of {allowed}")
         return v
 
     @field_validator("subpath")
