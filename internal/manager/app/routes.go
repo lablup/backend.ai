@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -37,16 +38,24 @@ func restMounts(st stores) []restMount {
 
 // executableSchema returns the GraphQL schema with its root resolver. An entity that
 // moved adds its store to the Resolver here.
-func executableSchema(st stores) graphql.ExecutableSchema {
-	return gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{Domains: st.domain}})
+func executableSchema(st stores) (graphql.ExecutableSchema, error) {
+	root, err := resolver.New(st.domain)
+	if err != nil {
+		return nil, err
+	}
+	return gen.NewExecutableSchema(gen.Config{Resolvers: root}), nil
 }
 
 // newHandler builds the handler of the server from the stores that are ready: the /api
 // routes behind the middleware, mounted on the root mux.
-func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader) http.Handler {
+func newHandler(st stores, auth middleware.Authenticator, positions middleware.PositionReader) (http.Handler, error) {
+	schema, err := executableSchema(st)
+	if err != nil {
+		return nil, fmt.Errorf("build the GraphQL schema: %w", err)
+	}
 	api := apiHandler(apiParts{
 		mounts:    restMounts(st),
-		schema:    executableSchema(st),
+		schema:    schema,
 		auth:      auth,
 		validator: validate.New(),
 		positions: positions,
@@ -54,7 +63,7 @@ func newHandler(st stores, auth middleware.Authenticator, positions middleware.P
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
-	return mux
+	return mux, nil
 }
 
 // noAuthenticator rejects every request: the manager has no Authenticator configured.

@@ -154,7 +154,10 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
 	}
-	s.handler = newHandler(s.stores, s.auth, s.reader)
+	s.handler, err = newHandler(s.stores, s.auth, s.reader)
+	if err != nil {
+		return fmt.Errorf("build the handler: %w", err)
+	}
 	s.http.Handler = s.handler
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", s.addr)
