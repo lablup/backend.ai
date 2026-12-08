@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/postgres/history"
 	"github.com/lablup/backend.ai/internal/store/postgres/ops"
 	"github.com/lablup/backend.ai/internal/store/postgres/service/operate"
 )
@@ -32,7 +33,15 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 	if err := in.Validate(); err != nil {
 		return domain.Domain{}, err
 	}
-	return ops.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global})
+	d, err := ops.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global})
+	if err != nil {
+		return domain.Domain{}, err
+	}
+	// A creation records the first state (BEP-1095), with the creator as the actor.
+	if err := s.history.RecordState(ctx, tx, history.StateChange{Target: d.ID.Runtime(), To: d.State}); err != nil {
+		return domain.Domain{}, err
+	}
+	return d, nil
 }
 
 // Get returns a domain whatever its desired state is, read from the primary (BEP-1094: a

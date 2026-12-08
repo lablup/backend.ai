@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/postgres/audit"
 )
 
@@ -42,8 +43,18 @@ func TestCreateWritesTheDomainTheNodeAndThePresetRoles(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM permissions p JOIN roles r ON r.id = p.role_id WHERE r.scope_id = $1`, d.ID.UUID()); n != 3 {
 		t.Errorf("role permissions = %d, want 3", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1`, d.ID.UUID()); n != 0 {
-		t.Errorf("a create writes no request history, got %d rows", n)
+	adminUser, _ := rbac.PrincipalFrom(e.admin)
+	var from *string
+	var to, actorType string
+	var actorID uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT from_state, to_state, actor_type, actor_id FROM transition_history WHERE target_id = $1 AND category = 'state'`, d.ID.UUID()).Scan(&from, &to, &actorType, &actorID); err != nil {
+		t.Fatalf("a create records the first state: %v", err)
+	}
+	if from != nil || to != "ready" || actorType != "user" || actorID != adminUser.UserID.UUID() {
+		t.Errorf("first state = %v -> %s by %s %s, want NULL -> ready by the creator", from, to, actorType, actorID)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1`, d.ID.UUID()); n != 1 {
+		t.Errorf("a create writes the first state only, got %d rows", n)
 	}
 
 	got := e.audits(t)
@@ -181,7 +192,7 @@ func TestUpdate(t *testing.T) {
 			prev = now
 		})
 	}
-	if n := e.count(t, `SELECT count(*) FROM transition_history`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM transition_history WHERE `+notCreation); n != 0 {
 		t.Errorf("an update writes no request history, got %d rows", n)
 	}
 }
