@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.session import SessionID
@@ -75,18 +75,24 @@ def scheduling_controller() -> MagicMock:
 
 
 @pytest.fixture
+def scheduler_repository() -> MagicMock:
+    repository = MagicMock()
+    repository.get_project_domain = AsyncMock(
+        return_value=(DomainID(uuid.uuid4()), DomainName("default"))
+    )
+    repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
+    return repository
+
+
+@pytest.fixture
 async def session_service(
     user_repository: MagicMock,
+    scheduler_repository: MagicMock,
     scheduling_controller: MagicMock,
 ) -> SessionService:
     session_repository = MagicMock()
     session_repository.resolve_image_by_id = AsyncMock()
     session_repository.get_session_data_by_id = AsyncMock(return_value=MagicMock())
-    scheduler_repository = MagicMock()
-    scheduler_repository.get_domain_id_by_name = AsyncMock(return_value=DomainID(uuid.uuid4()))
-    scheduler_repository.get_resource_group_name_by_id = AsyncMock(
-        return_value=ResourceGroupName("default")
-    )
     return SessionService(
         SessionServiceArgs(
             agent_registry=MagicMock(),
@@ -120,7 +126,6 @@ def action() -> EnqueueSessionAction:
         user_role=UserRole.USER,
         access_key=AccessKey("AKREQUESTER"),
         domain_name="default",
-        group_id=_PROJECT_ID,
         owner_id=_OWNER_ID,
     )
 
@@ -139,6 +144,25 @@ class TestEnqueueSessionDelegation:
         draft = scheduling_controller.enqueue_session_from_draft.call_args.args[0]
         assert draft.resource_spec.identity.user_uuid == _OWNER_ID
         assert draft.resource_spec.identity.access_key == _OWNER_ACCESS_KEY
+
+    async def test_a_delegated_session_takes_the_domain_of_the_project_not_the_owner(
+        self,
+        session_service: SessionService,
+        scheduler_repository: MagicMock,
+        scheduling_controller: MagicMock,
+        action: EnqueueSessionAction,
+    ) -> None:
+        project_domain_id = DomainID(uuid.uuid4())
+        scheduler_repository.get_project_domain.return_value = (
+            project_domain_id,
+            DomainName("frontend"),
+        )
+
+        await session_service.enqueue_session(replace(action, user_role=UserRole.SUPERADMIN))
+
+        scope = scheduling_controller.enqueue_session_from_draft.call_args.args[0].scope
+        assert scope.domain_name == "frontend"
+        assert scope.domain_id == project_domain_id
 
     async def test_a_domain_admin_enqueues_for_a_user_of_the_same_domain(
         self,

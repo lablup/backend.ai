@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.session import SessionID
@@ -54,7 +54,9 @@ def _session_group() -> SessionGroupData:
 @pytest.fixture
 def scheduler_repository() -> MagicMock:
     repository = MagicMock()
-    repository.get_domain_id_by_name = AsyncMock(return_value=DomainID(uuid.uuid4()))
+    repository.get_project_domain = AsyncMock(
+        return_value=(DomainID(uuid.uuid4()), DomainName("default"))
+    )
     repository.get_resource_group_name_by_id = AsyncMock(return_value=ResourceGroupName("default"))
     return repository
 
@@ -107,7 +109,6 @@ def action() -> EnqueueSessionAction:
         user_id=_USER_ID,
         access_key=AccessKey("AKTEST"),
         domain_name="default",
-        group_id=_PROJECT_ID,
     )
 
 

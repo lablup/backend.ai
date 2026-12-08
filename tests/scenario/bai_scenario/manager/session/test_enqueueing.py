@@ -207,7 +207,6 @@ class CreatingTheSession(When[LaidPlaceAndCaller, SessionAdapter, Enqueued]):
                 user_role=laid.caller.role.value,
                 access_key=laid.access_key,
                 domain_name=laid.caller.domain_name,
-                group_id=laid.project.id,
             )
 
 
