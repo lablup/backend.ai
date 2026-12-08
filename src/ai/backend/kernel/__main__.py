@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import lang_map
 from .compat import asyncio_run_forever
-from .utils import ignore_tty_stop_signals
+from .utils import ignore_job_control_stop_signals
 
 
 def setproctitle(title: str) -> None:
@@ -47,7 +47,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main(args: argparse.Namespace) -> None:
-    ignore_tty_stop_signals()
+    ignore_job_control_stop_signals()
     cls_name = lang_map[args.lang]
     imp_path, cls_name = cls_name.rsplit(".", 1)
     mod = importlib.import_module(imp_path)

@@ -128,11 +128,10 @@ def parse_proc_stat(pid: int) -> dict[str, Any]:
     }
 
 
-def ignore_tty_stop_signals() -> None:
+def ignore_job_control_stop_signals() -> None:
     """
-    Keep the runner running when a job-control shell takes the container terminal.
-    A no-op handler is used instead of SIG_IGN because it resets to the default on
-    exec, so services, batch commands and pty shells keep the default action.
+    Any process can send these with kill() (a job-control shell does, to its group), so the runner
+    must survive them. A no-op handler, unlike SIG_IGN, resets to the default on exec.
     """
     for sig in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP):
         signal.signal(sig, lambda *_: None)
