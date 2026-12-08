@@ -30,7 +30,7 @@ class DuplicateEntityShareError(EntityError, web.HTTPConflict):
         )
 
 
-class ScopeAlreadyOfferedTheEntity(EntityError, web.HTTPConflict):
+class ScopeAlreadyHoldsAShareOfTheEntity(EntityError, web.HTTPConflict):
     """An offer to an address names no scope until it is accepted, so a second offer to
     the same person, made by their user id, is found only when the first is accepted."""
 
