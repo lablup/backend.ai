@@ -50,7 +50,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 		"result":{"equals":"failure"},
 		"target_type":{"equals":"domain"},
 		"target_id":{"in":["0192f4a0-0000-7000-8000-00000000aaaa"]},
-		"actor_type":{"not_equals":"user"},
+		"actor_type":{"equals":"worker"},
 		"actor_id":{"not_equals":"0192f4a0-0000-7000-8000-00000000bbbb"},
 		"to_state":{"starts_with":"del"},
 		"created_at":{"after":"2026-12-01T00:00:00Z"},
@@ -79,7 +79,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	if f.TargetType == nil || *f.TargetType.Equals != "domain" || f.ToState == nil || *f.ToState.StartsWith != "del" {
 		t.Errorf("string filters = %+v %+v", f.TargetType, f.ToState)
 	}
-	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.ActorID == nil || f.ActorID.NotEquals == nil || f.ActorType == nil || *f.ActorType.NotEquals != history.ActorUser {
+	if f.TargetID == nil || len(f.TargetID.In) != 1 || f.ActorID == nil || f.ActorID.NotEquals == nil || f.ActorType == nil || *f.ActorType.Equals != history.ActorWorker {
 		t.Errorf("uuid filters = %+v %+v", f.TargetID, f.ActorID)
 	}
 	if f.CreatedAt == nil || f.CreatedAt.After == nil || f.CreatedAt.After.Year() != 2026 {
@@ -98,7 +98,7 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	node := first["node"].(map[string]any)
 	if first["cursor"] != "c1" || node["id"] != "0192f4a0-0000-7000-8000-000000000001" || node["target_type"] != "domain" ||
 		node["category"] != "lifecycle" || node["from_state"] != "ready" || node["to_state"] != "deleted" ||
-		fmt.Sprint(node["actor"]) != "map[id:0192f4a0-0000-7000-8000-00000000bbbb type:user]" || node["result"] != "success" || node["attempts"] != float64(1) {
+		fmt.Sprint(node["actor"]) != "map[type:user user_id:0192f4a0-0000-7000-8000-00000000bbbb]" || node["result"] != "success" || node["attempts"] != float64(1) {
 		t.Errorf("first edge = %v", first)
 	}
 	if node["error_code"] != nil || node["message"] != nil {
@@ -110,16 +110,22 @@ func TestAdminSearchConvertsTheRequestAndTheConnection(t *testing.T) {
 	}
 }
 
-func TestARecordWithNoActorHasNullActor(t *testing.T) {
-	items := historyapitest.Items(1)
-	items[0].Record.Actor = nil
+func TestEachKindOfActorIsItsVariant(t *testing.T) {
+	items := historyapitest.Items(2)
+	items[1].Record.ActorType, items[1].Record.ActorID = history.ActorWorker, nil
 	rec := serve(&historyapitest.Fake{Page: history.CursorPage{Items: items}}, adminPath, `{}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	node := decode(t, rec)["edges"].([]any)[0].(map[string]any)["node"].(map[string]any)
-	if v, ok := node["actor"]; !ok || v != nil {
-		t.Errorf("actor = %v (present %v), want null", v, ok)
+	edges := decode(t, rec)["edges"].([]any)
+	actor := func(i int) map[string]any {
+		return edges[i].(map[string]any)["node"].(map[string]any)["actor"].(map[string]any)
+	}
+	if got := fmt.Sprint(actor(0)); got != "map[type:user user_id:0192f4a0-0000-7000-8000-00000000bbbb]" {
+		t.Errorf("user actor = %s", got)
+	}
+	if got := fmt.Sprint(actor(1)); got != "map[type:worker]" {
+		t.Errorf("worker actor = %s, want only the type", got)
 	}
 }
 

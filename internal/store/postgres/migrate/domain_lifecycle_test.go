@@ -221,8 +221,8 @@ func TestDomainDropsTheLegacyColumns(t *testing.T) {
 	}
 }
 
-const insertHistory = `INSERT INTO public.transition_history (created_at, target_type, target_id, category, to_state, result)
-	VALUES ($1, 'domain', public.uuid_generate_v7(), $2, 'deleted', 'success')`
+const insertHistory = `INSERT INTO public.transition_history (created_at, target_type, target_id, category, to_state, result, actor_type)
+	VALUES ($1, 'domain', public.uuid_generate_v7(), $2, 'deleted', 'success', 'worker')`
 
 func TestTransitionHistoryIsPartitionedByMonth(t *testing.T) {
 	db := openEmpty(t)
@@ -278,8 +278,8 @@ func TestTransitionHistoryColumns(t *testing.T) {
 	var version int
 	var attempts int
 	var createdEqualsUpdated bool
-	err := db.QueryRowContext(ctx, `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result)
-		VALUES ('domain', public.uuid_generate_v7(), 'lifecycle', 'ready', 'success')
+	err := db.QueryRowContext(ctx, `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, actor_type)
+		VALUES ('domain', public.uuid_generate_v7(), 'lifecycle', 'ready', 'success', 'worker')
 		RETURNING (get_byte(uuid_send(id), 6) >> 4), attempts, created_at = updated_at`).Scan(&version, &attempts, &createdEqualsUpdated)
 	if err != nil {
 		t.Fatal(err)
@@ -289,11 +289,11 @@ func TestTransitionHistoryColumns(t *testing.T) {
 	}
 
 	bad := map[string]string{
-		"unknown category":   `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result) VALUES ('d', public.uuid_generate_v7(), 'other', 'x', 'success')`,
+		"unknown category":   `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, actor_type) VALUES ('d', public.uuid_generate_v7(), 'other', 'x', 'success', 'worker')`,
 		"unknown actor type": `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, actor_type) VALUES ('d', public.uuid_generate_v7(), 'request', 'x', 'success', 'robot')`,
-		"unknown result":     `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result) VALUES ('d', public.uuid_generate_v7(), 'request', 'x', 'maybe')`,
-		"zero attempts":      `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, attempts) VALUES ('d', public.uuid_generate_v7(), 'request', 'x', 'success', 0)`,
-		"no target":          `INSERT INTO public.transition_history (target_type, category, to_state, result) VALUES ('d', 'request', 'x', 'success')`,
+		"unknown result":     `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, actor_type) VALUES ('d', public.uuid_generate_v7(), 'request', 'x', 'maybe', 'worker')`,
+		"zero attempts":      `INSERT INTO public.transition_history (target_type, target_id, category, to_state, result, attempts, actor_type) VALUES ('d', public.uuid_generate_v7(), 'request', 'x', 'success', 0, 'worker')`,
+		"no target":          `INSERT INTO public.transition_history (target_type, category, to_state, result, actor_type) VALUES ('d', 'request', 'x', 'success', 'worker')`,
 	}
 	for name, q := range bad {
 		if _, err := db.ExecContext(ctx, q); err == nil {

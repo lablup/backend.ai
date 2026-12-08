@@ -271,7 +271,7 @@ func TestFilters(t *testing.T) {
 		{"to state prefix", history.Filter{ToState: &query.StringFilter{StartsWith: new("pur")}}, []uuid.UUID{failed, request}},
 		{"from state equals", history.Filter{FromState: &query.StringFilter{Equals: new("ready")}}, []uuid.UUID{deleted}},
 		{"actor id equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &actor}}, []uuid.UUID{deleted, request}},
-		{"actor id not equals includes a record with no actor", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{health, failed}},
+		{"actor id not equals leaves out a worker record", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &actor}}, []uuid.UUID{health}},
 		{"created after", history.Filter{CreatedAt: &query.TimeFilter{After: new(ago(4*time.Hour + time.Minute))}}, []uuid.UUID{health, failed}},
 		{"conditions apply together", history.Filter{TargetID: &query.UUIDFilter{Equals: &b.ID}, Category: catEq(history.CategoryHealth)}, []uuid.UUID{health}},
 		{"and", history.Filter{And: []history.Filter{{TargetID: &query.UUIDFilter{Equals: &a.ID}}, {Category: catEq(history.CategoryLifecycle)}}}, []uuid.UUID{deleted}},
@@ -308,48 +308,45 @@ func TestTheActorOfARecord(t *testing.T) {
 	target := domainTarget()
 	user := uuid.Must(uuid.NewV7())
 	byUser := e.insert(t, row{target: target, to: "deleted", at: ago(3 * time.Hour), actor: &user})
-	byWorker := e.insert(t, row{target: target, to: "purging", at: ago(2 * time.Hour), worker: true})
-	unknown := e.insert(t, row{target: target, to: "purged", at: ago(time.Hour)})
+	byWorker := e.insert(t, row{target: target, to: "purging", at: ago(2 * time.Hour)})
 
 	page, err := e.store.AdminSearch(e.admin, history.SearchInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(page), []uuid.UUID{unknown, byWorker, byUser}; !slices.Equal(got, want) {
+	if got, want := ids(page), []uuid.UUID{byWorker, byUser}; !slices.Equal(got, want) {
 		t.Fatalf("ids = %v, want %v", got, want)
 	}
-	if a := page.Items[2].Record.Actor; a == nil || a.Type != history.ActorUser || a.ID != user {
-		t.Errorf("actor of the user record = %+v, want the user %s", a, user)
+	if r := page.Items[1].Record; r.ActorType != history.ActorUser || r.ActorID == nil || *r.ActorID != user {
+		t.Errorf("actor of the user record = %s %v, want user %s", r.ActorType, r.ActorID, user)
 	}
-	if a := page.Items[1].Record.Actor; a != nil {
-		t.Errorf("actor of the worker record = %+v, want nil", a)
-	}
-	if a := page.Items[0].Record.Actor; a != nil {
-		t.Errorf("actor of the record with no actor type = %+v, want nil", a)
+	if r := page.Items[0].Record; r.ActorType != history.ActorWorker || r.ActorID != nil {
+		t.Errorf("actor of the worker record = %s %v, want worker and no id", r.ActorType, r.ActorID)
 	}
 
-	typeUser := func(f query.EnumFilter[history.ActorType]) history.Filter {
+	typeFilter := func(f query.EnumFilter[history.ActorType]) history.Filter {
 		return history.Filter{ActorType: &f}
 	}
-	user1 := history.ActorUser
+	userType, workerType := history.ActorUser, history.ActorWorker
 	cases := []struct {
 		name   string
 		filter history.Filter
 		want   []uuid.UUID
 	}{
-		{"type equals user", typeUser(query.EnumFilter[history.ActorType]{Equals: &user1}), []uuid.UUID{byUser}},
-		{"type in user", typeUser(query.EnumFilter[history.ActorType]{In: []history.ActorType{user1}}), []uuid.UUID{byUser}},
-		{"type not equals user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotEquals: &user1}), []uuid.UUID{unknown, byWorker}},
-		{"type not in user matches the records with no actor", typeUser(query.EnumFilter[history.ActorType]{NotIn: []history.ActorType{user1}}), []uuid.UUID{unknown, byWorker}},
+		{"type equals worker returns only the worker rows", typeFilter(query.EnumFilter[history.ActorType]{Equals: &workerType}), []uuid.UUID{byWorker}},
+		{"type equals user", typeFilter(query.EnumFilter[history.ActorType]{Equals: &userType}), []uuid.UUID{byUser}},
+		{"type in both", typeFilter(query.EnumFilter[history.ActorType]{In: []history.ActorType{userType, workerType}}), []uuid.UUID{byWorker, byUser}},
+		{"type not equals user", typeFilter(query.EnumFilter[history.ActorType]{NotEquals: &userType}), []uuid.UUID{byWorker}},
 		{"actor id equals", history.Filter{ActorID: &query.UUIDFilter{Equals: &user}}, []uuid.UUID{byUser}},
-		{"actor id not equals matches the records with no actor", history.Filter{ActorID: &query.UUIDFilter{NotEquals: &user}}, []uuid.UUID{unknown, byWorker}},
+		{"actor id not equals matches no worker row", history.Filter{ActorID: &query.UUIDFilter{NotEquals: new(uuid.Must(uuid.NewV7()))}}, []uuid.UUID{byUser}},
+		{"actor id not in matches no worker row", history.Filter{ActorID: &query.UUIDFilter{NotIn: []uuid.UUID{uuid.Must(uuid.NewV7())}}}, []uuid.UUID{byUser}},
 		{"type and id together", history.Filter{
-			ActorType: &query.EnumFilter[history.ActorType]{Equals: &user1},
+			ActorType: &query.EnumFilter[history.ActorType]{Equals: &userType},
 			ActorID:   &query.UUIDFilter{Equals: &user},
 		}, []uuid.UUID{byUser}},
-		{"user type with another actor id", history.Filter{
-			ActorType: &query.EnumFilter[history.ActorType]{Equals: &user1},
-			ActorID:   &query.UUIDFilter{NotEquals: &user},
+		{"worker type with an actor id", history.Filter{
+			ActorType: &query.EnumFilter[history.ActorType]{Equals: &workerType},
+			ActorID:   &query.UUIDFilter{Equals: &user},
 		}, nil},
 	}
 	for _, c := range cases {
@@ -360,6 +357,41 @@ func TestTheActorOfARecord(t *testing.T) {
 			}
 			if got := ids(page); !slices.Equal(got, c.want) && (len(got) != 0 || len(c.want) != 0) {
 				t.Errorf("ids = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The table rejects a worker row with an actor id and a user row with none, and a row with
+// no actor type.
+func TestTheActorColumnsOfARowAgree(t *testing.T) {
+	e := newEnv(t)
+	target := domainTarget()
+	user := uuid.Must(uuid.NewV7())
+	insert := func(actorType any, actorID any) error {
+		_, err := e.pool.Exec(t.Context(), `INSERT INTO transition_history (target_type, target_id, category, to_state, actor_type, actor_id, result)
+			VALUES ($1, $2, 'lifecycle', 'deleted', $3, $4, 'success')`, string(target.Type), target.ID, actorType, actorID)
+		return err
+	}
+	for _, c := range []struct {
+		name      string
+		actorType any
+		actorID   any
+		wantErr   string
+	}{
+		{"a worker row has no id", "worker", nil, ""},
+		{"a user row has an id", "user", user, ""},
+		{"a worker row with an id", "worker", user, "ck_transition_history_actor_id"},
+		{"a user row with no id", "user", nil, "ck_transition_history_actor_id"},
+		{"a row with no actor type", nil, nil, "actor_type"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := insert(c.actorType, c.actorID)
+			switch {
+			case c.wantErr == "" && err != nil:
+				t.Fatalf("insert: %v", err)
+			case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
+				t.Fatalf("insert error = %v, want it to name %s", err, c.wantErr)
 			}
 		})
 	}

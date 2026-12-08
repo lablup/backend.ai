@@ -40,10 +40,17 @@ func historyRecord(r history.Record) *gen.TransitionHistory {
 		CreatedAt:  r.CreatedAt,
 		UpdatedAt:  r.UpdatedAt,
 	}
-	if a := r.Actor; a != nil {
-		out.Actor = &gen.TransitionHistoryActor{Type: gen.TransitionHistoryActorType(strings.ToUpper(string(a.Type))), ID: a.ID}
-	}
+	out.Actor = historyActor(r)
 	return out
+}
+
+// historyActor returns the user actor of a record made by a user and the worker actor
+// of any other record.
+func historyActor(r history.Record) gen.TransitionHistoryActor {
+	if r.ActorType == history.ActorUser && r.ActorID != nil {
+		return gen.TransitionHistoryUserActor{Type: gen.TransitionHistoryActorTypeUser, UserID: *r.ActorID}
+	}
+	return gen.TransitionHistoryWorkerActor{Type: gen.TransitionHistoryActorTypeWorker}
 }
 
 func adminHistoryFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {

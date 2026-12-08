@@ -27,9 +27,9 @@ type TransitionHistory {
   """
   toState: String!
   """
-  Who made the change. `null`: a record changed by a worker.
+  Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
   """
-  actor: TransitionHistoryActor
+  actor: TransitionHistoryActor!
   """
   Processing stage of the change.
   """
@@ -70,24 +70,39 @@ enum TransitionHistoryCategory {
 }
 
 """
-Added in 27.01.0. Who made a change: `USER`. A change by a worker has no actor (`TransitionHistory.actor` is `null`): select it with `actorType` `notEquals: USER`.
+Added in 27.01.0. Who made a change: `USER` or `WORKER`.
 """
 enum TransitionHistoryActorType {
   USER
+  WORKER
 }
 
 """
-Added in 27.01.0. The actor of a change.
+Added in 27.01.0. Who made a change. Select the concrete type with a fragment: `TransitionHistoryUserActor` or `TransitionHistoryWorkerActor`.
 """
-type TransitionHistoryActor {
+interface TransitionHistoryActor {
   """
   Kind of the actor.
   """
   type: TransitionHistoryActorType!
+}
+
+"""
+Added in 27.01.0. A change made by a user.
+"""
+type TransitionHistoryUserActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
   """
-  UUID of the actor.
+  UUID of the user.
   """
-  id: UUID!
+  userId: UUID!
+}
+
+"""
+Added in 27.01.0. A change made by a worker.
+"""
+type TransitionHistoryWorkerActor implements TransitionHistoryActor {
+  type: TransitionHistoryActorType!
 }
 
 """
@@ -115,7 +130,7 @@ input TransitionHistoryCategoryEnumFilter {
 }
 
 """
-Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. `notEquals` and `notIn` also match a record changed by a worker (no actor): `{ notEquals: USER }` selects the worker's records.
+Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. Select the changes of a worker with `{ equals: WORKER }`.
 """
 input TransitionHistoryActorTypeEnumFilter {
   equals: TransitionHistoryActorType = null
@@ -155,7 +170,13 @@ input TransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
   actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
   actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
@@ -170,7 +191,13 @@ input AdminTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
   actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
   actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null
@@ -197,7 +224,13 @@ input ScopedTransitionHistoryFilter {
   category: TransitionHistoryCategoryEnumFilter = null
   fromState: StringFilter = null
   toState: StringFilter = null
+  """
+  Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+  """
   actorType: TransitionHistoryActorTypeEnumFilter = null
+  """
+  UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+  """
   actorId: UUIDFilter = null
   result: TransitionHistoryResultEnumFilter = null
   createdAt: DateTimeFilter = null

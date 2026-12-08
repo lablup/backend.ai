@@ -8,6 +8,8 @@ package gen
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -18,13 +20,16 @@ import (
 
 // Defines values for TransitionHistoryActorType.
 const (
-	User TransitionHistoryActorType = "user"
+	User   TransitionHistoryActorType = "user"
+	Worker TransitionHistoryActorType = "worker"
 )
 
 // Valid indicates whether the value is a known member of the TransitionHistoryActorType enum.
 func (e TransitionHistoryActorType) Valid() bool {
 	switch e {
 	case User:
+		return true
+	case Worker:
 		return true
 	default:
 		return false
@@ -98,7 +103,7 @@ type AdminTransitionHistoryFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ActorId *UUIDFilter `json:"actor_id,omitempty"`
 
-	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. Select the changes of a worker with equals worker.
 	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
@@ -234,7 +239,7 @@ type ScopedTransitionHistoryFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ActorId *UUIDFilter `json:"actor_id,omitempty"`
 
-	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. Select the changes of a worker with equals worker.
 	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
@@ -342,8 +347,8 @@ type StringFilter struct {
 
 // TransitionHistory A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
 type TransitionHistory struct {
-	// Actor Who made the change. null: a record changed by a worker.
-	Actor *TransitionHistoryActor `json:"actor"`
+	// Actor Who made the change, told by type. A user actor has a user_id, a worker actor has none.
+	Actor TransitionHistoryActor `json:"actor"`
 
 	// Attempts Number of repeated failures merged into this record. At least 1.
 	Attempts int `json:"attempts"`
@@ -385,27 +390,23 @@ type TransitionHistory struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// TransitionHistoryActor The actor of a change.
+// TransitionHistoryActor Who made the change, told by type. A user actor has a user_id, a worker actor has none.
 type TransitionHistoryActor struct {
-	// Id UUID of the actor.
-	Id openapi_types.UUID `json:"id"`
-
-	// Type Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
-	Type TransitionHistoryActorType `json:"type"`
+	union json.RawMessage
 }
 
-// TransitionHistoryActorType Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
+// TransitionHistoryActorType Who made a change: user or worker.
 type TransitionHistoryActorType string
 
-// TransitionHistoryActorTypeEnumFilter Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+// TransitionHistoryActorTypeEnumFilter Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. Select the changes of a worker with equals worker.
 type TransitionHistoryActorTypeEnumFilter struct {
-	// Equals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
+	// Equals Who made a change: user or worker.
 	Equals *TransitionHistoryActorType `json:"equals,omitempty"`
 
 	// In At least one value.
 	In *[]TransitionHistoryActorType `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.
+	// NotEquals Who made a change: user or worker.
 	NotEquals *TransitionHistoryActorType `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.
@@ -455,7 +456,7 @@ type TransitionHistoryFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ActorId *UUIDFilter `json:"actor_id,omitempty"`
 
-	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.
+	// ActorType Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. Select the changes of a worker with equals worker.
 	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actor_type,omitempty"`
 
 	// Category Filter for TransitionHistoryCategory: equals, in, not_equals and not_in. The operators that are set apply together.
@@ -521,6 +522,21 @@ type TransitionHistoryTargetInput struct {
 	Type string `json:"type" validate:"min=1,max=64"`
 }
 
+// TransitionHistoryUserActor A change made by a user.
+type TransitionHistoryUserActor struct {
+	// Type Who made a change: user or worker.
+	Type TransitionHistoryActorType `json:"type"`
+
+	// UserId UUID of the user.
+	UserId openapi_types.UUID `json:"user_id"`
+}
+
+// TransitionHistoryWorkerActor A change made by a worker.
+type TransitionHistoryWorkerActor struct {
+	// Type Who made a change: user or worker.
+	Type TransitionHistoryActorType `json:"type"`
+}
+
 // UUIDFilter Filter for UUID fields supporting equality and set operations.
 //
 // Provides UUID matching with equals/not_equals and in/not_in operations.
@@ -543,6 +559,107 @@ type ScopedSearchTransitionHistoryCursorJSONRequestBody = ScopedSearchTransition
 
 // AdminSearchTransitionHistoryCursorJSONRequestBody defines body for AdminSearchTransitionHistoryCursor for application/json ContentType.
 type AdminSearchTransitionHistoryCursorJSONRequestBody = AdminSearchTransitionHistoryInput
+
+// AsTransitionHistoryUserActor returns the union data inside the TransitionHistoryActor as a TransitionHistoryUserActor
+func (t TransitionHistoryActor) AsTransitionHistoryUserActor() (TransitionHistoryUserActor, error) {
+	var body TransitionHistoryUserActor
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTransitionHistoryUserActor overwrites any union data inside the TransitionHistoryActor as the provided TransitionHistoryUserActor
+func (t *TransitionHistoryActor) FromTransitionHistoryUserActor(v TransitionHistoryUserActor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"user"}`))
+	t.union = b
+	return err
+}
+
+// MergeTransitionHistoryUserActor performs a merge with any union data inside the TransitionHistoryActor, using the provided TransitionHistoryUserActor
+func (t *TransitionHistoryActor) MergeTransitionHistoryUserActor(v TransitionHistoryUserActor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"user"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTransitionHistoryWorkerActor returns the union data inside the TransitionHistoryActor as a TransitionHistoryWorkerActor
+func (t TransitionHistoryActor) AsTransitionHistoryWorkerActor() (TransitionHistoryWorkerActor, error) {
+	var body TransitionHistoryWorkerActor
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTransitionHistoryWorkerActor overwrites any union data inside the TransitionHistoryActor as the provided TransitionHistoryWorkerActor
+func (t *TransitionHistoryActor) FromTransitionHistoryWorkerActor(v TransitionHistoryWorkerActor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"worker"}`))
+	t.union = b
+	return err
+}
+
+// MergeTransitionHistoryWorkerActor performs a merge with any union data inside the TransitionHistoryActor, using the provided TransitionHistoryWorkerActor
+func (t *TransitionHistoryActor) MergeTransitionHistoryWorkerActor(v TransitionHistoryWorkerActor) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"worker"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TransitionHistoryActor) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"type"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t TransitionHistoryActor) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "user":
+		return t.AsTransitionHistoryUserActor()
+	case "worker":
+		return t.AsTransitionHistoryWorkerActor()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t TransitionHistoryActor) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TransitionHistoryActor) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {

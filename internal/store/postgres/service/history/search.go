@@ -100,19 +100,16 @@ func scanRecord(r search.Row) (history.Record, error) {
 		targetType         string
 		category, result   string
 		attempts           int32
-		actorType          *string
-		actorID            *uuid.UUID
+		actorType          string
 		createdAt, updated time.Time
 	)
 	err := r.Scan(&id, &targetType, &rec.TargetID, &category, &rec.FromState, &rec.ToState,
-		&actorType, &actorID, &rec.Phase, &result, &rec.ErrorCode, &rec.Message,
+		&actorType, &rec.ActorID, &rec.Phase, &result, &rec.ErrorCode, &rec.Message,
 		&attempts, &createdAt, &updated)
 	if err != nil {
 		return history.Record{}, err
 	}
-	if actorType != nil && history.ActorType(*actorType) == history.ActorUser && actorID != nil {
-		rec.Actor = &history.Actor{Type: history.ActorUser, ID: *actorID}
-	}
+	rec.ActorType = history.ActorType(actorType)
 	rec.ID = entity.NewFieldID[entity.TransitionHistoryKind](id)
 	rec.TargetType = entity.Type(targetType)
 	rec.Category = history.Category(category)
@@ -129,10 +126,10 @@ func (s *Store) filterCond(f history.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.TransitionHistoryTargetType, *f.TargetType))
 	}
 	if f.TargetID != nil {
-		cs = append(cs, uuidCond(schema.TransitionHistoryTargetID, *f.TargetID, false))
+		cs = append(cs, uuidCond(schema.TransitionHistoryTargetID, *f.TargetID))
 	}
 	if f.Category != nil {
-		cs = append(cs, enumCond(schema.TransitionHistoryCategory, f.Category, false))
+		cs = append(cs, enumCond(schema.TransitionHistoryCategory, f.Category))
 	}
 	if f.FromState != nil {
 		cs = append(cs, search.Match(schema.TransitionHistoryFromState, *f.FromState))
@@ -141,13 +138,13 @@ func (s *Store) filterCond(f history.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.TransitionHistoryToState, *f.ToState))
 	}
 	if f.ActorType != nil {
-		cs = append(cs, enumCond(schema.TransitionHistoryActorType, f.ActorType, true))
+		cs = append(cs, enumCond(schema.TransitionHistoryActorType, f.ActorType))
 	}
 	if f.ActorID != nil {
-		cs = append(cs, uuidCond(schema.TransitionHistoryActorID, *f.ActorID, true))
+		cs = append(cs, uuidCond(schema.TransitionHistoryActorID, *f.ActorID))
 	}
 	if f.Result != nil {
-		cs = append(cs, enumCond(schema.TransitionHistoryResult, f.Result, false))
+		cs = append(cs, enumCond(schema.TransitionHistoryResult, f.Result))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.TransitionHistoryCreatedAt, *f.CreatedAt))
@@ -172,9 +169,8 @@ func (s *Store) filterConds(fs []history.Filter) []search.Cond {
 	return out
 }
 
-// enumCond turns an enum filter on a string column into a condition. A column that may be
-// NULL (nullable) matches a not condition on its NULL rows too, as NULL is not any value.
-func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullable bool) search.Cond {
+// enumCond turns an enum filter on a string column that is never NULL into a condition.
+func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T]) search.Cond {
 	eq := func(v T) search.Cond { return search.Eq(col, string(v)) }
 	anyOf := func(vs []T) search.Cond {
 		cs := make([]search.Cond, len(vs))
@@ -183,24 +179,18 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 		}
 		return search.Or(cs...)
 	}
-	not := func(c search.Cond) search.Cond {
-		if nullable {
-			return search.Or(search.IsNull(col), search.Not(c))
-		}
-		return search.Not(c)
-	}
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, eq(*f.Equals))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, not(eq(*f.NotEquals)))
+		cs = append(cs, search.Not(eq(*f.NotEquals)))
 	}
 	if f.In != nil {
 		cs = append(cs, anyOf(f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, not(anyOf(f.NotIn)))
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
 	if len(cs) == 0 {
 		// A filter with no operator is rejected, as an empty string filter is.
@@ -209,9 +199,9 @@ func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T], nullabl
 	return search.And(cs...)
 }
 
-// uuidCond turns a UUID filter on a uuid column into a condition. A column that may be NULL
-// (nullable) matches a not condition on its NULL rows too, as NULL is not any value.
-func uuidCond(col schema.Col[uuid.UUID], f query.UUIDFilter, nullable bool) search.Cond {
+// uuidCond turns a UUID filter on a uuid column into a condition. A row whose column is
+// NULL (the actor id of a worker) matches no condition, a not condition included.
+func uuidCond(col schema.Col[uuid.UUID], f query.UUIDFilter) search.Cond {
 	eq := func(v uuid.UUID) search.Cond { return search.Eq(col, v) }
 	anyOf := func(vs []uuid.UUID) search.Cond {
 		cs := make([]search.Cond, len(vs))
@@ -220,24 +210,18 @@ func uuidCond(col schema.Col[uuid.UUID], f query.UUIDFilter, nullable bool) sear
 		}
 		return search.Or(cs...)
 	}
-	not := func(c search.Cond) search.Cond {
-		if nullable {
-			return search.Or(search.IsNull(col), search.Not(c))
-		}
-		return search.Not(c)
-	}
 	var cs []search.Cond
 	if f.Equals != nil {
 		cs = append(cs, eq(*f.Equals))
 	}
 	if f.NotEquals != nil {
-		cs = append(cs, not(eq(*f.NotEquals)))
+		cs = append(cs, search.Not(eq(*f.NotEquals)))
 	}
 	if f.In != nil {
 		cs = append(cs, anyOf(f.In))
 	}
 	if f.NotIn != nil {
-		cs = append(cs, not(anyOf(f.NotIn)))
+		cs = append(cs, search.Not(anyOf(f.NotIn)))
 	}
 	if len(cs) == 0 {
 		return search.Or()

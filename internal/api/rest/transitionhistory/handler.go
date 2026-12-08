@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/transitionhistory/gen"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -50,7 +51,11 @@ func (h *Handler) AdminSearchTransitionHistoryCursor(ctx context.Context, req ge
 	if err != nil {
 		return nil, err
 	}
-	return gen.AdminSearchTransitionHistoryCursor200JSONResponse(connection(page)), nil
+	out, err := connection(page)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminSearchTransitionHistoryCursor200JSONResponse(out), nil
 }
 
 // ScopedSearchTransitionHistoryCursor reads one page of the records of one target.
@@ -69,25 +74,33 @@ func (h *Handler) ScopedSearchTransitionHistoryCursor(ctx context.Context, req g
 	if err != nil {
 		return nil, err
 	}
-	return gen.ScopedSearchTransitionHistoryCursor200JSONResponse(connection(page)), nil
+	out, err := connection(page)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedSearchTransitionHistoryCursor200JSONResponse(out), nil
 }
 
-func connection(p history.CursorPage) gen.TransitionHistoryConnection {
+func connection(p history.CursorPage) (gen.TransitionHistoryConnection, error) {
 	out := gen.TransitionHistoryConnection{
 		Edges:    make([]gen.TransitionHistoryEdge, 0, len(p.Items)),
 		PageInfo: gen.PageInfo{HasNextPage: p.HasNext},
 	}
 	for _, it := range p.Items {
-		out.Edges = append(out.Edges, gen.TransitionHistoryEdge{Node: record(it.Record), Cursor: it.Cursor})
+		node, err := record(it.Record)
+		if err != nil {
+			return gen.TransitionHistoryConnection{}, err
+		}
+		out.Edges = append(out.Edges, gen.TransitionHistoryEdge{Node: node, Cursor: it.Cursor})
 	}
 	if n := len(p.Items); n > 0 {
 		out.PageInfo.StartCursor = &p.Items[0].Cursor
 		out.PageInfo.EndCursor = &p.Items[n-1].Cursor
 	}
-	return out
+	return out, nil
 }
 
-func record(r history.Record) gen.TransitionHistory {
+func record(r history.Record) (gen.TransitionHistory, error) {
 	out := gen.TransitionHistory{
 		Id:         r.ID.UUID(),
 		TargetType: string(r.TargetType),
@@ -103,10 +116,19 @@ func record(r history.Record) gen.TransitionHistory {
 		CreatedAt:  r.CreatedAt,
 		UpdatedAt:  r.UpdatedAt,
 	}
-	if a := r.Actor; a != nil {
-		out.Actor = &gen.TransitionHistoryActor{Type: gen.TransitionHistoryActorType(a.Type), Id: a.ID}
+	if err := setActor(&out.Actor, r); err != nil {
+		return gen.TransitionHistory{}, errcode.NewEntity(history.TypeOfRecord(), errcode.Search, errcode.Internal).WithMsg("the actor of a record is not encoded")
 	}
-	return out
+	return out, nil
+}
+
+// setActor sets the user actor of a record made by a user and the worker actor of any
+// other record.
+func setActor(dst *gen.TransitionHistoryActor, r history.Record) error {
+	if r.ActorType == history.ActorUser && r.ActorID != nil {
+		return dst.FromTransitionHistoryUserActor(gen.TransitionHistoryUserActor{Type: gen.User, UserId: *r.ActorID})
+	}
+	return dst.FromTransitionHistoryWorkerActor(gen.TransitionHistoryWorkerActor{Type: gen.Worker})
 }
 
 func adminFilter(f gen.AdminTransitionHistoryFilter) (history.Filter, error) {

@@ -19,17 +19,26 @@ type Node interface {
 	GetID() string
 }
 
+// Added in 27.01.0. Who made a change. Select the concrete type with a fragment: `TransitionHistoryUserActor` or `TransitionHistoryWorkerActor`.
+type TransitionHistoryActor interface {
+	IsTransitionHistoryActor()
+	// Kind of the actor.
+	GetType() TransitionHistoryActorType
+}
+
 // Added in 27.01.0. Filter for the search of all records: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
 type AdminTransitionHistoryFilter struct {
-	TargetType *StringFilter                         `json:"targetType,omitempty"`
-	TargetID   *UUIDFilter                           `json:"targetId,omitempty"`
-	Category   *TransitionHistoryCategoryEnumFilter  `json:"category,omitempty"`
-	FromState  *StringFilter                         `json:"fromState,omitempty"`
-	ToState    *StringFilter                         `json:"toState,omitempty"`
-	ActorType  *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
-	ActorID    *UUIDFilter                           `json:"actorId,omitempty"`
-	Result     *TransitionHistoryResultEnumFilter    `json:"result,omitempty"`
-	CreatedAt  *DateTimeFilter                       `json:"createdAt,omitempty"`
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*AdminTransitionHistoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -71,15 +80,17 @@ type Query struct {
 
 // Added in 27.01.0. Filter for the search of the records of one target: the fields of `TransitionHistoryFilter`, and `AND`, `OR`, `NOT`.
 type ScopedTransitionHistoryFilter struct {
-	TargetType *StringFilter                         `json:"targetType,omitempty"`
-	TargetID   *UUIDFilter                           `json:"targetId,omitempty"`
-	Category   *TransitionHistoryCategoryEnumFilter  `json:"category,omitempty"`
-	FromState  *StringFilter                         `json:"fromState,omitempty"`
-	ToState    *StringFilter                         `json:"toState,omitempty"`
-	ActorType  *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
-	ActorID    *UUIDFilter                           `json:"actorId,omitempty"`
-	Result     *TransitionHistoryResultEnumFilter    `json:"result,omitempty"`
-	CreatedAt  *DateTimeFilter                       `json:"createdAt,omitempty"`
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
 	And []*ScopedTransitionHistoryFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
@@ -138,8 +149,8 @@ type TransitionHistory struct {
 	FromState *string `json:"fromState,omitempty"`
 	// State after the change.
 	ToState string `json:"toState"`
-	// Who made the change. `null`: a record changed by a worker.
-	Actor *TransitionHistoryActor `json:"actor,omitempty"`
+	// Who made the change: a `TransitionHistoryUserActor`, or a `TransitionHistoryWorkerActor` for a change of a worker.
+	Actor TransitionHistoryActor `json:"actor"`
 	// Processing stage of the change.
 	Phase *string `json:"phase,omitempty"`
 	// Whether the change succeeded or failed.
@@ -156,15 +167,7 @@ type TransitionHistory struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// Added in 27.01.0. The actor of a change.
-type TransitionHistoryActor struct {
-	// Kind of the actor.
-	Type TransitionHistoryActorType `json:"type"`
-	// UUID of the actor.
-	ID uuid.UUID `json:"id"`
-}
-
-// Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. `notEquals` and `notIn` also match a record changed by a worker (no actor): `{ notEquals: USER }` selects the worker's records.
+// Added in 27.01.0. Filter for `TransitionHistoryActorType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together. Select the changes of a worker with `{ equals: WORKER }`.
 type TransitionHistoryActorTypeEnumFilter struct {
 	Equals *TransitionHistoryActorType `json:"equals,omitempty"`
 	// At least one value.
@@ -202,15 +205,17 @@ type TransitionHistoryEdge struct {
 
 // Added in 27.01.0. Filter on the fields of a transition history record. The conditions that are set apply together.
 type TransitionHistoryFilter struct {
-	TargetType *StringFilter                         `json:"targetType,omitempty"`
-	TargetID   *UUIDFilter                           `json:"targetId,omitempty"`
-	Category   *TransitionHistoryCategoryEnumFilter  `json:"category,omitempty"`
-	FromState  *StringFilter                         `json:"fromState,omitempty"`
-	ToState    *StringFilter                         `json:"toState,omitempty"`
-	ActorType  *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
-	ActorID    *UUIDFilter                           `json:"actorId,omitempty"`
-	Result     *TransitionHistoryResultEnumFilter    `json:"result,omitempty"`
-	CreatedAt  *DateTimeFilter                       `json:"createdAt,omitempty"`
+	TargetType *StringFilter                        `json:"targetType,omitempty"`
+	TargetID   *UUIDFilter                          `json:"targetId,omitempty"`
+	Category   *TransitionHistoryCategoryEnumFilter `json:"category,omitempty"`
+	FromState  *StringFilter                        `json:"fromState,omitempty"`
+	ToState    *StringFilter                        `json:"toState,omitempty"`
+	// Kind of the actor. Select the changes of a worker with `{ equals: WORKER }`.
+	ActorType *TransitionHistoryActorTypeEnumFilter `json:"actorType,omitempty"`
+	// UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
+	ActorID   *UUIDFilter                        `json:"actorId,omitempty"`
+	Result    *TransitionHistoryResultEnumFilter `json:"result,omitempty"`
+	CreatedAt *DateTimeFilter                    `json:"createdAt,omitempty"`
 }
 
 // Added in 27.01.0. Filter for `TransitionHistoryResult`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -230,6 +235,28 @@ type TransitionHistoryTargetInput struct {
 	// UUID of the target.
 	ID uuid.UUID `json:"id"`
 }
+
+// Added in 27.01.0. A change made by a user.
+type TransitionHistoryUserActor struct {
+	Type TransitionHistoryActorType `json:"type"`
+	// UUID of the user.
+	UserID uuid.UUID `json:"userId"`
+}
+
+func (TransitionHistoryUserActor) IsTransitionHistoryActor() {}
+
+// Kind of the actor.
+func (this TransitionHistoryUserActor) GetType() TransitionHistoryActorType { return this.Type }
+
+// Added in 27.01.0. A change made by a worker.
+type TransitionHistoryWorkerActor struct {
+	Type TransitionHistoryActorType `json:"type"`
+}
+
+func (TransitionHistoryWorkerActor) IsTransitionHistoryActor() {}
+
+// Kind of the actor.
+func (this TransitionHistoryWorkerActor) GetType() TransitionHistoryActorType { return this.Type }
 
 // Added in 27.01.0. Filter for UUID fields.
 type UUIDFilter struct {
@@ -296,20 +323,22 @@ func (e OrderDirection) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Who made a change: `USER`. A change by a worker has no actor (`TransitionHistory.actor` is `null`): select it with `actorType` `notEquals: USER`.
+// Added in 27.01.0. Who made a change: `USER` or `WORKER`.
 type TransitionHistoryActorType string
 
 const (
-	TransitionHistoryActorTypeUser TransitionHistoryActorType = "USER"
+	TransitionHistoryActorTypeUser   TransitionHistoryActorType = "USER"
+	TransitionHistoryActorTypeWorker TransitionHistoryActorType = "WORKER"
 )
 
 var AllTransitionHistoryActorType = []TransitionHistoryActorType{
 	TransitionHistoryActorTypeUser,
+	TransitionHistoryActorTypeWorker,
 }
 
 func (e TransitionHistoryActorType) IsValid() bool {
 	switch e {
-	case TransitionHistoryActorTypeUser:
+	case TransitionHistoryActorTypeUser, TransitionHistoryActorTypeWorker:
 		return true
 	}
 	return false

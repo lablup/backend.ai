@@ -92,10 +92,7 @@ components:
       description: A record of a change of the request or the state of an entity or a field. A record stays after its target is purged.
       properties:
         actor:
-          allOf:
-          - $ref: '#/components/schemas/TransitionHistoryActor'
-          description: 'Who made the change. null: a record changed by a worker.'
-          nullable: true
+          $ref: '#/components/schemas/TransitionHistoryActor'
         attempts:
           description: Number of repeated failures merged into this record. At least 1.
           type: integer
@@ -146,6 +143,7 @@ components:
       - target_type
       - target_id
       - category
+      - actor
       - to_state
       - result
       - attempts
@@ -153,25 +151,23 @@ components:
       - updated_at
       type: object
     TransitionHistoryActor:
-      description: The actor of a change.
-      properties:
-        id:
-          description: UUID of the actor.
-          format: uuid
-          type: string
-        type:
-          $ref: '#/components/schemas/TransitionHistoryActorType'
-      required:
-      - type
-      - id
-      type: object
+      description: Who made the change, told by type. A user actor has a user_id, a worker actor has none.
+      discriminator:
+        mapping:
+          user: '#/components/schemas/TransitionHistoryUserActor'
+          worker: '#/components/schemas/TransitionHistoryWorkerActor'
+        propertyName: type
+      oneOf:
+      - $ref: '#/components/schemas/TransitionHistoryUserActor'
+      - $ref: '#/components/schemas/TransitionHistoryWorkerActor'
     TransitionHistoryActorType:
-      description: 'Who made a change: user. A change by a worker has no actor (TransitionHistory actor is null): select it with actor_type not_equals user.'
+      description: 'Who made a change: user or worker.'
       enum:
       - user
+      - worker
       type: string
     TransitionHistoryActorTypeEnumFilter:
-      description: 'Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. not_equals and not_in also match a record changed by a worker (no actor): not_equals user selects the records of a worker.'
+      description: 'Filter for TransitionHistoryActorType: equals, in, not_equals and not_in. The operators that are set apply together. Select the changes of a worker with equals worker.'
       properties:
         equals:
           $ref: '#/components/schemas/TransitionHistoryActorType'
@@ -256,8 +252,10 @@ components:
       properties:
         actor_id:
           $ref: '#/components/schemas/UUIDFilter'
+          description: UUID of the user. A change of a worker has no user id, so no condition on it matches a worker change.
         actor_type:
           $ref: '#/components/schemas/TransitionHistoryActorTypeEnumFilter'
+          description: Kind of the actor. Select the changes of a worker with equals worker.
         category:
           $ref: '#/components/schemas/TransitionHistoryCategoryEnumFilter'
         created_at:
@@ -320,6 +318,27 @@ components:
       required:
       - type
       - id
+      type: object
+    TransitionHistoryUserActor:
+      description: A change made by a user.
+      properties:
+        type:
+          $ref: '#/components/schemas/TransitionHistoryActorType'
+        user_id:
+          description: UUID of the user.
+          format: uuid
+          type: string
+      required:
+      - type
+      - user_id
+      type: object
+    TransitionHistoryWorkerActor:
+      description: A change made by a worker.
+      properties:
+        type:
+          $ref: '#/components/schemas/TransitionHistoryActorType'
+      required:
+      - type
       type: object
 paths:
   /v2/transition-history/scoped/search/cursor:

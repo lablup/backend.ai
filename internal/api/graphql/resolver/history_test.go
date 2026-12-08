@@ -21,7 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/history"
 )
 
-const nodeFields = `node { id targetType targetId category fromState toState actor { type id } phase result errorCode message attempts createdAt updatedAt } cursor`
+const nodeFields = `node { id targetType targetId category fromState toState actor { __typename type ... on TransitionHistoryUserActor { userId } } phase result errorCode message attempts createdAt updatedAt } cursor`
 
 type response struct {
 	Data   map[string]json.RawMessage `json:"data"`
@@ -64,7 +64,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 				"createdAt":  map[string]any{"after": "2026-12-01T00:00:00Z"},
 				"OR":         []any{map[string]any{"fromState": map[string]any{"equals": "ready"}}},
 				"NOT":        []any{map[string]any{"AND": []any{map[string]any{"result": map[string]any{"equals": "SUCCESS"}}}}},
-				"actorType":  map[string]any{"notEquals": "USER"},
+				"actorType":  map[string]any{"equals": "WORKER"},
 				"actorId":    map[string]any{"notIn": []string{"0192f4a0-0000-7000-8000-00000000bbbb"}},
 				"targetType": map[string]any{"equals": "domain"},
 			},
@@ -84,7 +84,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	if f.Result == nil || *f.Result.Equals != history.ResultFailure || f.TargetType == nil || *f.TargetType.Equals != "domain" {
 		t.Errorf("result, target type = %+v %+v", f.Result, f.TargetType)
 	}
-	if f.TargetID == nil || f.TargetID.Equals == nil || f.ActorID == nil || len(f.ActorID.NotIn) != 1 || f.ActorType == nil || *f.ActorType.NotEquals != history.ActorUser || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
+	if f.TargetID == nil || f.TargetID.Equals == nil || f.ActorID == nil || len(f.ActorID.NotIn) != 1 || f.ActorType == nil || *f.ActorType.Equals != history.ActorWorker || *f.ToState.StartsWith != "del" || f.CreatedAt.After == nil {
 		t.Errorf("filters = %+v", f)
 	}
 	if len(f.Or) != 1 || len(f.Not) != 1 || *f.Not[0].And[0].Result.Equals != history.ResultSuccess {
@@ -106,7 +106,7 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	}
 	n := conn.Edges[0].Node
 	if n["id"] != "0192f4a0-0000-7000-8000-000000000001" || n["category"] != "LIFECYCLE" || n["result"] != "SUCCESS" ||
-		!reflect.DeepEqual(n["actor"], map[string]any{"type": "USER", "id": "0192f4a0-0000-7000-8000-00000000bbbb"}) || n["fromState"] != "ready" || n["toState"] != "deleted" || n["errorCode"] != nil || n["attempts"] != float64(1) {
+		!reflect.DeepEqual(n["actor"], map[string]any{"__typename": "TransitionHistoryUserActor", "type": "USER", "userId": "0192f4a0-0000-7000-8000-00000000bbbb"}) || n["fromState"] != "ready" || n["toState"] != "deleted" || n["errorCode"] != nil || n["attempts"] != float64(1) {
 		t.Errorf("node = %v", n)
 	}
 	p := conn.PageInfo
@@ -115,15 +115,20 @@ func TestAdminConnectionConvertsTheArgumentsAndThePage(t *testing.T) {
 	}
 }
 
-func TestARecordWithNoActorHasNullActor(t *testing.T) {
-	items := historyapitest.Items(1)
-	items[0].Record.Actor = nil
+func TestEachKindOfActorIsItsConcreteType(t *testing.T) {
+	items := historyapitest.Items(2)
+	items[1].Record.ActorType, items[1].Record.ActorID = history.ActorWorker, nil
 	ops := &historyapitest.Fake{Page: history.CursorPage{Items: items}}
-	res := post(t, ops, `{ adminTransitionHistoryConnection { edges { node { actor { id } } } } }`, nil)
+	res := post(t, ops, `{ adminTransitionHistoryConnection { edges { node { actor {
+		type
+		... on TransitionHistoryUserActor { userId }
+		... on TransitionHistoryWorkerActor { __typename }
+	} } } } }`, nil)
 	if len(res.Errors) > 0 {
 		t.Fatalf("errors = %+v", res.Errors)
 	}
-	if got, want := string(res.Data["adminTransitionHistoryConnection"]), `{"edges":[{"node":{"actor":null}}]}`; got != want {
+	want := `{"edges":[{"node":{"actor":{"type":"USER","userId":"0192f4a0-0000-7000-8000-00000000bbbb"}}},{"node":{"actor":{"type":"WORKER","__typename":"TransitionHistoryWorkerActor"}}}]}`
+	if got := string(res.Data["adminTransitionHistoryConnection"]); got != want {
 		t.Errorf("data = %s, want %s", got, want)
 	}
 }

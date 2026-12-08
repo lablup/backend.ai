@@ -88,7 +88,7 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 	}
 }
 
-func TestRecordDesiredStateWithoutAPrincipalHasNoActor(t *testing.T) {
+func TestRecordDesiredStateWithoutAPrincipalIsAWorker(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	err := postgres.InTx(t.Context(), pool, func(tx pgx.Tx) error {
@@ -98,8 +98,8 @@ func TestRecordDesiredStateWithoutAPrincipalHasNoActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := rowsOf(t, pool, target.UUID)
-	if len(got) != 1 || got[0].actorType != nil || got[0].actorID != nil {
-		t.Errorf("rows = %+v, want one row without an actor", got)
+	if len(got) != 1 || got[0].actorType == nil || *got[0].actorType != "worker" || got[0].actorID != nil {
+		t.Errorf("rows = %+v, want one row of a worker with no actor id", got)
 	}
 }
 
