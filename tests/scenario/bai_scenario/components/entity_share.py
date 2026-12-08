@@ -46,6 +46,7 @@ from bai_scenario.seeds.domain.domain import TestSeedDomain
 from bai_scenario.seeds.entity_share.share import (
     TestSeedShareTaken,
     TestSeedVFolderShare,
+    TestSeedVFolderShareToAddress,
     TestSeedVFolderShareToProject,
 )
 from bai_scenario.seeds.project.project import TestSeedProject
@@ -172,7 +173,9 @@ class ASharedFolderAndSomeone(Given[Any, ASharedFolderAndACaller]):
     빌려주는 제안, 그리고 같은 폴더를 세 번째 사람에게 빌려주는 제안이 함께 서 있다.
     ``to_a_project`` 면 두 번째 사람 대신 다른 프로젝트에 빌려주고, 그 프로젝트에서
     ``recipient_granted`` 를 받은 사람이 빌린 쪽으로 부른다. 그 사람은 모든 사용자처럼 자기
-    스코프에서도 공유에 답할 수 있다. ``who`` 가 부르는 사람이다.
+    스코프에서도 공유에 답할 수 있다. ``also_offered_to_their_address`` 면 같은 폴더를 빌린
+    사람의 이메일 주소로 보낸 제안이 하나 더 서 있고, 답하는 제안은 그것이다. ``who`` 가
+    부르는 사람이다.
     """
 
     who: Side = Side.SHARER
@@ -180,6 +183,7 @@ class ASharedFolderAndSomeone(Given[Any, ASharedFolderAndACaller]):
     taken: bool = False
     elsewhere: bool = False
     to_a_project: bool = False
+    also_offered_to_their_address: bool = False
     cap: Permission | None = None
     sharer_granted: tuple[Permission, ...] = SHARER_ON_PROJECT
     recipient_granted: tuple[Permission, ...] = RECIPIENT_IN_OWN_SCOPE
@@ -213,19 +217,32 @@ class ASharedFolderAndSomeone(Given[Any, ASharedFolderAndACaller]):
             if self.elsewhere
             else ""
         )
+        address_ko = (
+            "그 사람의 이메일 주소로 보낸 같은 폴더의 제안, "
+            if self.also_offered_to_their_address
+            else ""
+        )
+        address_en = (
+            "an offer of the same folder to that person's address, "
+            if self.also_offered_to_their_address
+            else ""
+        )
         if self.taken:
             return Says(
-                f"{outside_ko}프로젝트 폴더 하나와, {lent_to_ko} 빌려준 공유, 그리고 {who_ko}",
+                f"{outside_ko}프로젝트 폴더 하나와, {lent_to_ko} 빌려준 공유, {address_ko}"
+                f"그리고 {who_ko}",
                 english=(
                     f"{outside_en}one project folder with a share lent to {lent_to_en}, "
-                    f"and {who_en}"
+                    f"{address_en}and {who_en}"
                 ),
             )
         if self.offered:
             return Says(
-                f"{outside_ko}프로젝트 폴더 하나와, {lent_to_ko} 보낸 제안, 그리고 {who_ko}",
+                f"{outside_ko}프로젝트 폴더 하나와, {lent_to_ko} 보낸 제안, {address_ko}"
+                f"그리고 {who_ko}",
                 english=(
-                    f"{outside_en}one project folder with an offer to {lent_to_en}, and {who_en}"
+                    f"{outside_en}one project folder with an offer to {lent_to_en}, "
+                    f"{address_en}and {who_en}"
                 ),
             )
         return Says(
@@ -282,6 +299,10 @@ class ASharedFolderAndSomeone(Given[Any, ASharedFolderAndACaller]):
             if share is None:
                 raise LookupError("a taken share needs the offer it settled")
             await seeding.accepting(TestSeedShareTaken(), share)
+        if self.also_offered_to_their_address:
+            share = await seeding.creating_from_three(
+                TestSeedVFolderShareToAddress(), sharer, folder, recipient
+            )
         if self.elsewhere:
             other_folder = await seeding.creating_from_two(
                 TestSeedProjectVFolder(host=HOST, name_hint="other-folder"), project, recipient

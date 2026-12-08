@@ -59,6 +59,42 @@ class TestSeedVFolderShare(TestSeedRowFromThree[UserData, VFolderData, UserData,
 
 
 @dataclass(frozen=True)
+class TestSeedVFolderShareToAddress(
+    TestSeedRowFromThree[UserData, VFolderData, UserData, EntityShareData]
+):
+    """The first person offers the folder to the address of the second."""
+
+    name_hint: str = "address-share"
+
+    @override
+    def kind(self) -> str:
+        return Says(
+            "이메일 주소로 보낸 vfolder 공유 제안", english="vfolder share offer to an address"
+        )
+
+    @override
+    def detail(self) -> str:
+        return Says(
+            "받는 사람의 이메일 주소로 제안되었고, 아직 응답하지 않았습니다",
+            english="offered to the address of the recipient, not answered yet",
+        )
+
+    @override
+    def name(self, naming: Naming) -> str:
+        return naming(self.name_hint)
+
+    @override
+    def seed(
+        self, name: str, first: UserData, second: VFolderData, third: UserData
+    ) -> EntityShareCreator:
+        return EntityShareCreator(
+            sharer_user_id=UserID(first.id),
+            target=VFolderUUID(second.id),
+            recipient_email=third.email,
+        )
+
+
+@dataclass(frozen=True)
 class TestSeedVFolderShareToProject(
     TestSeedRowFromThree[UserData, VFolderData, ProjectData, EntityShareData]
 ):
