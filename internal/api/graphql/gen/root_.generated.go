@@ -1483,7 +1483,7 @@ extend type Query {
   """
   domain(id: UUID!): Domain
   """
-  Added in 27.01.0. Search domains (superadmin only). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  Added in 27.01.0. Search domains (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 domains. ` + "`" + `orderBy` + "`" + ` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
   """

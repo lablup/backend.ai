@@ -857,8 +857,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller is not a superadmin.
-      summary: Search domains (superadmin only). With no limit the page has 10 domains.
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search domains (a superadmin or a monitor). With no limit the page has 10 domains.
       tags: *id001
   /v2/domains/{domain_id}:
     get:
