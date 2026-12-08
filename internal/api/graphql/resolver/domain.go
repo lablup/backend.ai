@@ -217,35 +217,74 @@ func domainStringFilter(f *gen.StringFilter) (*query.StringFilter, error) {
 	}, nil
 }
 
-// domainNodes fills out with the domains named by the ids of type Domain, in one read. A
-// domain that is missing or unreadable stays nil. out has the length of ids.
-func (r *Resolver) domainNodes(ctx context.Context, ids []compat.RelayID, out []gen.Node) error {
+// domainNodes is the batch function of the Domain loader: it reads the domains of keys in one
+// bulk get and answers one node per key, in the order of keys. A domain that is missing or
+// unreadable, and a key that is not of a row, is a nil node and no error.
+func (r *Resolver) domainNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
 	var want []entity.DomainID
-	seen := map[uuid.UUID]struct{}{}
-	for _, id := range ids {
-		if _, ok := seen[id.ID]; id.TypeName != domainTypeName || ok {
-			continue
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, domainID(k.First))
 		}
-		seen[id.ID] = struct{}{}
-		want = append(want, domainID(id.ID))
 	}
 	if len(want) == 0 {
-		return nil
+		return out, nil
 	}
 	res, err := r.Domains.BulkGet(ctx, want)
 	if err != nil {
-		return err
+		return nil, []error{err}
 	}
 	found := make(map[uuid.UUID]*gen.Domain, len(res.Successes))
 	for _, d := range res.Successes {
 		found[d.ID.UUID()] = domainNode(d)
 	}
-	for i, id := range ids {
-		if d, ok := found[id.ID]; ok && id.TypeName == domainTypeName {
+	for i, k := range keys {
+		if d, ok := found[k.First]; ok && k.isRow() {
 			out[i] = d
 		}
 	}
-	return nil
+	return out, nil
+}
+
+// domainRegistryNodes is the batch function of the DomainContainerRegistry loader: one bulk
+// read of the pairs of keys, one node per key. A pair that is not related, one with an end the
+// caller cannot read, and a key that is not of a pair, is a nil node and no error.
+func (r *Resolver) domainRegistryNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	pair := func(k nodeKey) domain.RegistryRelation {
+		return domain.RegistryRelation{DomainID: domainID(k.First), RegistryID: entity.NewID[entity.ContainerRegistryKind](k.Second)}
+	}
+	var want []domain.RegistryRelation
+	for _, k := range keys {
+		if !k.isRow() {
+			want = append(want, pair(k))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.Domains.BulkGetRegistries(ctx, want)
+	if err != nil {
+		return nil, []error{err}
+	}
+	found := make(map[domain.RegistryRelation]*gen.DomainContainerRegistry, len(res.Successes))
+	for _, rel := range res.Successes {
+		found[rel] = registryNode(rel)
+	}
+	for i, k := range keys {
+		if k.isRow() {
+			continue
+		}
+		if n, ok := found[pair(k)]; ok {
+			out[i] = n
+		}
+	}
+	return out, nil
+}
+
+func registryNode(rel domain.RegistryRelation) *gen.DomainContainerRegistry {
+	return &gen.DomainContainerRegistry{ID: relationPairID(rel), DomainID: rel.DomainID.UUID(), ContainerRegistryID: rel.RegistryID.UUID()}
 }
 
 // domainRegistryTypeName is the GraphQL type name of the relation of a domain and a container registry.

@@ -15,6 +15,8 @@ type Resolver struct {
 	Domains domainapi.Ops
 	// History runs the two searches of the transition history.
 	History historyapi.Ops
+	// Options are the settings of the resolver; the zero value is the default.
+	Options Options
 }
 
 // New returns the Resolver. Every Ops is required: a resolver and `node` call it.

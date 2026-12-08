@@ -29,6 +29,7 @@
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
 | `ReadField` | `SingleOp` of the target and `GlobalOp` of the field rows | `Single` on the target, else `Global` of the field rows; a caller that passes neither gets the `InvalidInput` of a lookup | none |
 | `ReadBulk` | `BulkOp` | `Bulk`: a denied id is a failure and its read does not run | none |
+| `ReadRelationBulk` | `BulkOp` | `Bulk`: each end of each pair; a pair with a denied end is a failure and its read does not run | none |
 | `Lookup`, `LookupBulk` | `SingleOp`, `BulkOp` | the principal, then `Find`, then the gate on the found ids | none |
 
 - A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.

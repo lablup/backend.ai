@@ -192,6 +192,24 @@ func requiredItem(i int, it gen.PartialBulkUpdateDomainItemInput) error {
 	return nil
 }
 
+// LinkDomainContainerRegistry relates one domain and one container registry.
+func (h *Handler) LinkDomainContainerRegistry(ctx context.Context, req gen.LinkDomainContainerRegistryRequestObject) (gen.LinkDomainContainerRegistryResponseObject, error) {
+	r, err := h.ops.LinkRegistry(ctx, relation(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.LinkDomainContainerRegistry200JSONResponse{DomainId: r.DomainID.UUID(), ContainerRegistryId: r.RegistryID.UUID()}, nil
+}
+
+// UnlinkDomainContainerRegistry unrelates one domain and one container registry.
+func (h *Handler) UnlinkDomainContainerRegistry(ctx context.Context, req gen.UnlinkDomainContainerRegistryRequestObject) (gen.UnlinkDomainContainerRegistryResponseObject, error) {
+	r, err := h.ops.UnlinkRegistry(ctx, relation(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.UnlinkDomainContainerRegistry200JSONResponse{DomainId: r.DomainID.UUID(), ContainerRegistryId: r.RegistryID.UUID()}, nil
+}
+
 // PartialBulkLinkDomainContainerRegistry relates each domain and container registry pair.
 func (h *Handler) PartialBulkLinkDomainContainerRegistry(ctx context.Context, req gen.PartialBulkLinkDomainContainerRegistryRequestObject) (gen.PartialBulkLinkDomainContainerRegistryResponseObject, error) {
 	res, err := h.ops.PartialBulkLinkRegistries(ctx, relations(req.Body.Items))
@@ -224,10 +242,14 @@ func (h *Handler) PartialBulkUnlinkDomainContainerRegistry(ctx context.Context, 
 	return gen.PartialBulkUnlinkDomainContainerRegistry200JSONResponse(out), nil
 }
 
+func relation(it gen.DomainContainerRegistryPairInput) domain.RegistryRelation {
+	return domain.RegistryRelation{DomainID: domainID(it.DomainId), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryId)}
+}
+
 func relations(items []gen.DomainContainerRegistryPairInput) []domain.RegistryRelation {
 	out := make([]domain.RegistryRelation, len(items))
 	for i, it := range items {
-		out[i] = domain.RegistryRelation{DomainID: domainID(it.DomainId), RegistryID: entity.NewID[entity.ContainerRegistryKind](it.ContainerRegistryId)}
+		out[i] = relation(it)
 	}
 	return out
 }

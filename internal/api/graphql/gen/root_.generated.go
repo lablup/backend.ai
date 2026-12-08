@@ -62,6 +62,7 @@ type ComplexityRoot struct {
 	Mutation struct {
 		AdminCreateDomain                        func(childComplexity int, input CreateDomainInput) int
 		DeleteDomain                             func(childComplexity int, id uuid.UUID) int
+		LinkDomainContainerRegistry              func(childComplexity int, input DomainContainerRegistryPairInput) int
 		PartialBulkDeleteDomain                  func(childComplexity int, input PartialBulkDeleteDomainInput) int
 		PartialBulkLinkDomainContainerRegistry   func(childComplexity int, input PartialBulkLinkDomainContainerRegistryInput) int
 		PartialBulkPurgeDomain                   func(childComplexity int, input PartialBulkPurgeDomainInput) int
@@ -70,6 +71,7 @@ type ComplexityRoot struct {
 		PartialBulkUpdateDomain                  func(childComplexity int, input PartialBulkUpdateDomainInput) int
 		PurgeDomain                              func(childComplexity int, id uuid.UUID) int
 		RestoreDomain                            func(childComplexity int, id uuid.UUID) int
+		UnlinkDomainContainerRegistry            func(childComplexity int, input DomainContainerRegistryPairInput) int
 		UpdateDomain                             func(childComplexity int, id uuid.UUID, input UpdateDomainInput) int
 	}
 
@@ -294,6 +296,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteDomain(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.linkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.LinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_linkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.LinkDomainContainerRegistry(childComplexity, args["input"].(DomainContainerRegistryPairInput)), true
 	case "Mutation.partialBulkDeleteDomain":
 		if e.ComplexityRoot.Mutation.PartialBulkDeleteDomain == nil {
 			break
@@ -382,6 +395,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RestoreDomain(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.unlinkDomainContainerRegistry":
+		if e.ComplexityRoot.Mutation.UnlinkDomainContainerRegistry == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unlinkDomainContainerRegistry_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnlinkDomainContainerRegistry(childComplexity, args["input"].(DomainContainerRegistryPairInput)), true
 	case "Mutation.updateDomain":
 		if e.ComplexityRoot.Mutation.UpdateDomain == nil {
 			break
@@ -957,11 +981,11 @@ type PageInfo {
 
 type Query {
   """
-  Relay Global Object Identification: resolve any Node by its global ID. An ID matching no node, or one the caller may not read, is null.
+  Relay Global Object Identification: resolve any Node by its global ID. An ID of a type the server does not serve, one matching no node and one the caller may not read are null; an ID that does not decode is a bad request.
   """
   node(id: ID!): Node
   """
-  Relay Global Object Identification: resolve Nodes by their global IDs, in the given order. An ID matching no node, or one the caller may not read, is null.
+  Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, at most 100 IDs (more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
   """
   nodes(ids: [ID!]!): [Node]!
 }
@@ -1383,6 +1407,14 @@ type Mutation {
   Added in 27.01.0. Request the permanent deletion of several domains (superadmin only). Like ` + "`" + `purgeDomain` + "`" + `, the request does not wait for the worker, and a domain whose ` + "`" + `state` + "`" + ` is ` + "`" + `READY` + "`" + ` is in ` + "`" + `failed` + "`" + ` with a conflict.
   """
   partialBulkPurgeDomain(input: PartialBulkPurgeDomainInput!): PartialBulkDomainPayload!
+  """
+  Added in 27.01.0. Relate one domain and one container registry. The permission is asked of the domain and of the registry. A pair that is related already answers the relation as it stands. A missing end answers not found, and a domain whose purge is requested or under way answers a conflict.
+  """
+  linkDomainContainerRegistry(input: DomainContainerRegistryPairInput!): DomainContainerRegistry!
+  """
+  Added in 27.01.0. Unrelate one domain and one container registry. The permission is asked of the domain and of the registry. A pair that is not related answers not found. The answer has the ` + "`" + `purgedId` + "`" + ` the relation had and both ends.
+  """
+  unlinkDomainContainerRegistry(input: DomainContainerRegistryPairInput!): UnlinkedDomainContainerRegistry!
   """
   Added in 27.01.0. Relate several domains and container registries. Each pair is answered for separately: the permission is asked of the domain and of the registry of each pair, a pair that is related already, a missing end and a domain whose purge is requested or under way are in ` + "`" + `failed` + "`" + `.
   """

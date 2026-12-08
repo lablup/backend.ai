@@ -33,7 +33,7 @@ type response struct {
 
 func post(t *testing.T, ops *historyapitest.Fake, query string, variables map[string]any) response {
 	t.Helper()
-	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{History: ops}}), validate.New())
+	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: &resolver.Resolver{History: ops}}), validate.New(), nil)
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		t.Fatal(err)

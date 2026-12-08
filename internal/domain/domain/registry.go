@@ -41,6 +41,25 @@ func (r RegistryRelation) Ends() [2]entity.RuntimeID {
 	return [2]entity.RuntimeID{r.DomainID.Runtime(), r.RegistryID.Runtime()}
 }
 
+// LinkRegistryOperation is the link of one domain and one container registry. The permission
+// is asked of both ends.
+func LinkRegistryOperation() rbac.RelationOp {
+	return rbac.RelationOp{Operation: operation(rbac.PermissionCreate, "link_domain_container_registry", errcode.Create)}
+}
+
+// UnlinkRegistryOperation is the unlink of one domain and one container registry, a purge of
+// the relation row. The permission is asked of both ends, and it is the permission of a soft
+// delete.
+func UnlinkRegistryOperation() rbac.RelationOp {
+	return rbac.RelationOp{Operation: operation(rbac.PermissionSoftDelete, "unlink_domain_container_registry", errcode.Purge)}
+}
+
+// BulkGetRegistriesOperation is the read of the relations of several pairs, which the
+// `node` of a relation asks. The permission is asked of both ends of each pair.
+func BulkGetRegistriesOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_domain_container_registries", errcode.Read)}
+}
+
 // PartialBulkLinkRegistriesOperation is the partial bulk link of domains and container
 // registries. The permission is asked of the domain and of the registry of each pair.
 func PartialBulkLinkRegistriesOperation() rbac.BulkOp {

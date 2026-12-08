@@ -17,9 +17,13 @@ import (
 
 // NewHandler returns the HTTP handler of an executable schema: POST of a GraphQL
 // request, introspection, the check of the input arguments by v before a resolver
-// runs, and the error presenter that sets `extensions.code`.
-func NewHandler(es graphql.ExecutableSchema, v *validate.Validator) http.Handler {
+// runs, the node loaders of res (when not nil) for each request, and the error presenter that sets
+// `extensions.code`.
+func NewHandler(es graphql.ExecutableSchema, v *validate.Validator, res *Resolver) http.Handler {
 	srv := handler.New(es)
+	if res != nil {
+		srv.Use(operationLoaders{r: res})
+	}
 	srv.AroundFields(v.FieldMiddleware())
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})

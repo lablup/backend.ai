@@ -616,7 +616,13 @@ func TestPartialBulkByAUser(t *testing.T) {
 // post sends a request to a path outside /v2/domains as the superadmin.
 func (a *api) post(t *testing.T, path, body string) result {
 	t.Helper()
-	req := httptest.NewRequestWithContext(a.env.Admin, http.MethodPost, "/api"+path, strings.NewReader(body))
+	return a.postAs(t, a.env.Admin, path, body)
+}
+
+// postAs is post as the caller of ctx.
+func (a *api) postAs(t *testing.T, ctx context.Context, path, body string) result {
+	t.Helper()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api"+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req)

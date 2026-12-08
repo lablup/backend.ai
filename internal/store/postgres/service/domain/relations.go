@@ -22,6 +22,75 @@ import (
 // the order named, and the pairs it did not, each with the reason.
 type RegistryRelations = query.Partial[domain.RegistryRelation, domain.RegistryRelation]
 
+// LinkRegistry relates one domain and one container registry. The permission is asked of
+// both ends. A pair that is related already is not an error: it answers the relation as it
+// stands. A domain or a registry that does not exist is not found, and a domain whose purge
+// is requested or under way is a conflict, as for an update.
+func (s *Store) LinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	op, ends := domain.LinkRegistryOperation(), item.Ends()
+	return operate.Relation(ctx, s.env, operate.RelationCall[domain.RegistryRelation]{
+		Op:   op,
+		Ends: ends[:],
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.RegistryRelation, error) {
+			if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
+				return item, err
+			}
+			if _, err := ops.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item}); err != nil {
+				return item, err
+			}
+			return item, nil
+		},
+	})
+}
+
+// UnlinkRegistry unrelates one domain and one container registry and answers the pair it
+// removed. The permission and the failures are those of LinkRegistry, and a pair that is not
+// related is not found.
+func (s *Store) UnlinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	op, ends := domain.UnlinkRegistryOperation(), item.Ends()
+	return operate.Relation(ctx, s.env, operate.RelationCall[domain.RegistryRelation]{
+		Op:   op,
+		Ends: ends[:],
+		Body: func(ctx context.Context, tx pgx.Tx) (domain.RegistryRelation, error) {
+			if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
+				return item, err
+			}
+			deleted, err := ops.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: op.CodeOperation, item: item})
+			if err != nil {
+				return item, err
+			}
+			if !deleted {
+				return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
+			}
+			return item, nil
+		},
+	})
+}
+
+// BulkGetRegistries reads the relation of each pair named. The permission is asked of both
+// ends of each pair, and a pair with a refused end, or that is not related, is in Failed with
+// Forbidden or NotFound; the other pairs are answered. It reads from the primary (`nodes`
+// reads the primary) and records no audit entry. At least one pair and each once.
+func (s *Store) BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
+	op := domain.BulkGetRegistriesOperation()
+	return operate.ReadRelationBulk(ctx, s.env, operate.RelationBulkReadCall[domain.RegistryRelation, domain.RegistryRelation]{
+		Op:    op,
+		Read:  postgres.ReadPrimary,
+		Items: items,
+		Ends:  domain.RegistryRelation.Ends,
+		Apply: func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+			related, err := s.q.DomainRegistryRelationExists(ctx, tx, sqlgen.DomainRegistryRelationExistsParams{DomainID: item.DomainID, ContainerRegistryID: item.RegistryID})
+			if err != nil {
+				return item, postgres.TranslateError(err, domain.Type(), op.CodeOperation)
+			}
+			if !related {
+				return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
+			}
+			return item, nil
+		},
+	})
+}
+
 // PartialBulkLinkRegistries relates each domain and container registry pair named and
 // answers for each pair. The permission is asked of the domain and of the registry of each
 // pair, and a pair with a refused end is in Failed with Forbidden. A pair that is related

@@ -70,6 +70,26 @@ func (q *Queries) DeleteDomainRegistryRelation(ctx context.Context, db DBTX, arg
 	return result.RowsAffected(), nil
 }
 
+const domainRegistryRelationExists = `-- name: DomainRegistryRelationExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM domain_container_registry_relations
+    WHERE domain_id = $1 AND container_registry_id = $2
+)
+`
+
+type DomainRegistryRelationExistsParams struct {
+	DomainID            entity.DomainID
+	ContainerRegistryID entity.ContainerRegistryID
+}
+
+func (q *Queries) DomainRegistryRelationExists(ctx context.Context, db DBTX, arg DomainRegistryRelationExistsParams) (bool, error) {
+	row := db.QueryRow(ctx, domainRegistryRelationExists, arg.DomainID, arg.ContainerRegistryID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getDomain = `-- name: GetDomain :one
 SELECT id, name, description, is_default, desired_state, state, created_at, updated_at
 FROM domains

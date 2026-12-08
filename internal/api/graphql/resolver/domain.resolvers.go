@@ -114,6 +114,24 @@ func (r *mutationResolver) PartialBulkPurgeDomain(ctx context.Context, input gen
 	return domainPayload(res), nil
 }
 
+// LinkDomainContainerRegistry is the resolver for the linkDomainContainerRegistry field.
+func (r *mutationResolver) LinkDomainContainerRegistry(ctx context.Context, input gen.DomainContainerRegistryPairInput) (*gen.DomainContainerRegistry, error) {
+	rel, err := r.Domains.LinkRegistry(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
+	if err != nil {
+		return nil, err
+	}
+	return registryNode(rel), nil
+}
+
+// UnlinkDomainContainerRegistry is the resolver for the unlinkDomainContainerRegistry field.
+func (r *mutationResolver) UnlinkDomainContainerRegistry(ctx context.Context, input gen.DomainContainerRegistryPairInput) (*gen.UnlinkedDomainContainerRegistry, error) {
+	rel, err := r.Domains.UnlinkRegistry(ctx, domainRelations([]*gen.DomainContainerRegistryPairInput{&input})[0])
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UnlinkedDomainContainerRegistry{PurgedID: relationPairID(rel), DomainID: rel.DomainID.UUID(), ContainerRegistryID: rel.RegistryID.UUID()}, nil
+}
+
 // PartialBulkLinkDomainContainerRegistry is the resolver for the partialBulkLinkDomainContainerRegistry field.
 func (r *mutationResolver) PartialBulkLinkDomainContainerRegistry(ctx context.Context, input gen.PartialBulkLinkDomainContainerRegistryInput) (*gen.PartialBulkLinkDomainContainerRegistryPayload, error) {
 	res, err := r.Domains.PartialBulkLinkRegistries(ctx, domainRelations(input.Items))

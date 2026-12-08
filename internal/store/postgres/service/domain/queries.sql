@@ -52,6 +52,13 @@ ON CONFLICT DO NOTHING;
 DELETE FROM domain_container_registry_relations
 WHERE domain_id = @domain_id AND container_registry_id = @container_registry_id;
 
+-- name: DomainRegistryRelationExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM domain_container_registry_relations
+    WHERE domain_id = @domain_id AND container_registry_id = @container_registry_id
+);
+
 -- name: ListExistingRegistries :many
 SELECT id
 FROM container_registries
