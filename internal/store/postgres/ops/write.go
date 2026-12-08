@@ -11,7 +11,7 @@ import (
 )
 
 // Create inserts an entity: preconditions, the insert, the node, the scopes that own and
-// govern it.
+// govern it, then the Record of the spec when it has one.
 func Create[T any](ctx context.Context, g *graph.Writer, tx pgx.Tx, spec EntityCreator[T]) (T, error) {
 	var zero T
 	if err := checkPreconditions(ctx, tx, spec.Preconditions()); err != nil {
@@ -24,11 +24,15 @@ func Create[T any](ctx context.Context, g *graph.Writer, tx pgx.Tx, spec EntityC
 	if err := g.ProvisionIn(ctx, tx, spec.Target(v), spec.CreatedIn(v)); err != nil {
 		return zero, err
 	}
+	if err := record(ctx, tx, spec, v); err != nil {
+		return zero, err
+	}
 	return v, nil
 }
 
 // CreateWithRoles inserts an entity and the roles its presets call for: the insert, the
-// node, the preset roles, the scopes that own and govern it.
+// node, the preset roles, the scopes that own and govern it, then the Record of the spec
+// when it has one.
 func CreateWithRoles[T any](ctx context.Context, g *graph.Writer, tx pgx.Tx, spec EntityWithRolesCreator[T]) (T, error) {
 	var zero T
 	v, err := spec.Insert(ctx, tx)
@@ -45,7 +49,17 @@ func CreateWithRoles[T any](ctx context.Context, g *graph.Writer, tx pgx.Tx, spe
 	if err := g.CreatedIn(ctx, tx, id, spec.CreatedIn(v)); err != nil {
 		return zero, err
 	}
+	if err := record(ctx, tx, spec, v); err != nil {
+		return zero, err
+	}
 	return v, nil
+}
+
+func record[T any](ctx context.Context, tx pgx.Tx, spec EntityCreator[T], v T) error {
+	if r, ok := spec.(Recorder[T]); ok {
+		return r.Record(ctx, tx, v)
+	}
+	return nil
 }
 
 // CreateField inserts a field row of the owner after its preconditions.

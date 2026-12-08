@@ -1,6 +1,6 @@
 # store/postgres/ops: Guardrails
 
-An entity declares a spec and a function of this package runs it in the transaction of the caller. The order and the graph rows are those of the Python write ops (`entity_write.py`, `relation/write.py`, `write_base.py` under `ai.backend.manager.repositories.ops.v2`). The package decides no permission and records no audit entry or history.
+An entity declares a spec and a function of this package runs it in the transaction of the caller. The order and the graph rows are those of the Python write ops (`entity_write.py`, `relation/write.py`, `write_base.py` under `ai.backend.manager.repositories.ops.v2`). The package decides no permission and records no audit entry or history. A creator may declare `Record` (`Recorder[T]`) to write its first-state history after the graph rows.
 
 ## Spec families
 
@@ -10,6 +10,7 @@ A family has no parent: the method sets differ, so a spec of one family does not
 |---|---|---|
 | `EntityCreator[T]` | `Insert`, `Target`, `CreatedIn`, `Preconditions` | `Create` |
 | `EntityWithRolesCreator[T]` | `EntityCreator[T]`, `Template` | `CreateWithRoles` |
+| `Recorder[T]` (optional on the two creators) | `Record(v)` | `Create`, `CreateWithRoles` |
 | `FieldCreator[T]` | `InsertField(owner)`, `Preconditions` | `CreateField` |
 | `DanglingFieldCreator[T]` | `InsertDangling`, `Preconditions` | `CreateDangling` |
 | `RelationCreator` | `InsertRelation` (ON CONFLICT DO NOTHING), `Pair`, `Preconditions` | `CreateRelation` |
@@ -22,8 +23,8 @@ A family has no parent: the method sets differ, so a spec of one family does not
 
 | Function | Order |
 |---|---|
-| `Create` | precondition, insert, node and `created_in` scopes |
-| `CreateWithRoles` | insert, node, preset roles, `created_in` scopes |
+| `Create` | precondition, insert, node and `created_in` scopes, `Record` when declared |
+| `CreateWithRoles` | insert, node, preset roles, `created_in` scopes, `Record` when declared |
 | `CreateField`, `CreateDangling` | precondition, insert. No graph row |
 | `Update`, `RequestPurge` | update. With no row changed, each guard is evaluated again: the error of the first that fails, else not found (`false`, no error) |
 | `Purge` | conflict, delete, teardown. With no row deleted, the guards as in `Update` |
