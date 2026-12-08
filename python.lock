@@ -567,7 +567,7 @@ wheels = [
 
 [[package]]
 name = "callosum"
-version = "1.0.3"
+version = "1.0.4"
 source = { registry = "https://pypi.org/simple/" }
 dependencies = [
     { name = "attrs" },
@@ -576,9 +576,9 @@ dependencies = [
     { name = "temporenc" },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c6/87/af504e56c3f43d73e22385fd9b05f3c63ac08885f3958ecd03443a17761f/callosum-1.0.3.tar.gz", hash = "sha256:381b62718accbc777c05eb8d6ae2fd98ab68fca2b5842de7ef94fdf7d8de5a38", size = 42176, upload-time = "2024-03-04T10:16:19.496Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/13/c0/4102426a645b6766af49d06f18dd4f06de4965719ffd9f5bba735eb943ed/callosum-1.0.4.tar.gz", hash = "sha256:9812c54d7fa43a169e092d790212d353ed5be28f655629ade651ecebe3f763d3", size = 184952, upload-time = "2026-12-08T10:18:25.639868Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/34/be5c545880a3fb21c74a828dde06c9c281a8769902a4f1bed373816f772d/callosum-1.0.3-py3-none-any.whl", hash = "sha256:2dd92ab8d86408df943510539f64d40844d755dc53799ed6a16b2312a77b9557", size = 33019, upload-time = "2024-03-04T10:16:18.107Z" },
+    { url = "https://files.pythonhosted.org/packages/36/91/68c1dbcd1d62424b8e3c0f562ac79ad9f556daf0952c7f08c287ede5c18f/callosum-1.0.4-py3-none-any.whl", hash = "sha256:aba62a8633d1b2f4a44784fffd69c1c7bfad7edf9c0e9f62f1348a36f7def6bb", size = 32469, upload-time = "2026-12-08T10:18:24.116562Z" },
 ]
 
 [[package]]
@@ -2049,7 +2049,7 @@ requires-dist = [
     { name = "bcrypt", specifier = "~=4.2.0" },
     { name = "boto3", specifier = "~=1.35" },
     { name = "cachetools", specifier = "~=5.5.0" },
-    { name = "callosum", specifier = "~=1.0.3" },
+    { name = "callosum", specifier = "~=1.0.4" },
     { name = "cattrs", specifier = "~=24.1.1" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "click", specifier = "~=8.3.3" },
