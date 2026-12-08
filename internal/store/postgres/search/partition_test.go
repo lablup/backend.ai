@@ -220,3 +220,28 @@ func TestPartitionedRejectsABadRequest(t *testing.T) {
 	})
 	wantKind(t, err, errcode.InvalidInput)
 }
+
+func TestPartitionedRejectsABadFilterWhateverIsSkipped(t *testing.T) {
+	pool := seed(t)
+	searcher := search.New(newSpec(t), scanOwnedItem)
+	cases := []struct {
+		name    string
+		parents []entity.UserID
+		skip    query.Skip
+	}{
+		{"no parents", nil, query.Skip{}},
+		{"both skipped", []entity.UserID{ownerOf(1)}, query.Skip{Total: true, Items: true}},
+		{"no parents and both skipped", nil, query.Skip{Total: true, Items: true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := search.Partitioned(t.Context(), searcher, pool, search.Partition[ownedItem, entity.UserID]{
+				Parents: c.parents,
+				Column:  colOwnerID,
+				Query:   search.Query{Columns: ownedColumns(), Where: search.Or(), Skip: c.skip},
+				Key:     func(it ownedItem) entity.UserID { return it.Owner },
+			})
+			wantKind(t, err, errcode.InvalidInput)
+		})
+	}
+}
