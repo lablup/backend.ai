@@ -301,6 +301,9 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 					out = append(out, fmt.Sprintf("graphql: %s.%s: the @goTag %s %q is not usable: %s", d.Name, f.Name, tagKey, tag, msg))
 				}
 			}
+			if msg := gqlRequiredTagProblem(d, f); msg != "" {
+				out = append(out, msg)
+			}
 			if f.Type.Elem == nil {
 				continue
 			}
@@ -314,6 +317,20 @@ func gqlInputTagProblems(doc *ast.SchemaDocument) []string {
 		}
 	}
 	return out
+}
+
+// gqlRequiredTagProblem reports an input field of type `UUID!` with no default whose
+// `@goTag(key: "validate")` has no `required`: the Go type holds the nil UUID for a value
+// that is left out or sent as the nil UUID, and only the tag answers 400, as the REST
+// request does. A missing non-null input object or scalar is rejected by the GraphQL layer.
+func gqlRequiredTagProblem(d *ast.Definition, f *ast.FieldDefinition) string {
+	if f.Type.Elem != nil || !f.Type.NonNull || f.Type.NamedType != "UUID" || f.DefaultValue != nil {
+		return ""
+	}
+	if tag, ok := gqlValidateTag(f); ok && slices.Contains(strings.Split(tag, ","), "required") {
+		return ""
+	}
+	return fmt.Sprintf("graphql: %s.%s: a UUID! input field needs `required` in @goTag(key: %q), or the nil UUID is accepted", d.Name, f.Name, tagKey)
 }
 
 // gqlValidateTag returns the value of the @goTag(key: "validate") of an input field.

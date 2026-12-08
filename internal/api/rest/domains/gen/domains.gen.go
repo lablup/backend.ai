@@ -860,7 +860,7 @@ type ServerInterface interface {
 	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-update)
 	PartialBulkUpdateDomain(w http.ResponseWriter, r *http.Request)
-	// AdminSearchDomains Search domains (superadmin only). With no limit the page has 10 domains.
+	// AdminSearchDomains Search domains (a superadmin or a monitor). With no limit the page has 10 domains.
 	// (POST /v2/domains/search)
 	AdminSearchDomains(w http.ResponseWriter, r *http.Request)
 	// GetDomain Get a domain. A soft deleted domain is returned too.
@@ -2256,7 +2256,7 @@ type StrictServerInterface interface {
 	// PartialBulkUpdateDomain Update several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-update)
 	PartialBulkUpdateDomain(ctx context.Context, request PartialBulkUpdateDomainRequestObject) (PartialBulkUpdateDomainResponseObject, error)
-	// AdminSearchDomains Search domains (superadmin only). With no limit the page has 10 domains.
+	// AdminSearchDomains Search domains (a superadmin or a monitor). With no limit the page has 10 domains.
 	// (POST /v2/domains/search)
 	AdminSearchDomains(ctx context.Context, request AdminSearchDomainsRequestObject) (AdminSearchDomainsResponseObject, error)
 	// GetDomain Get a domain. A soft deleted domain is returned too.
