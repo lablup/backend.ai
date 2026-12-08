@@ -378,11 +378,19 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
+            ops_transitions = [
+                self._to_ops_transition(transition) for transition in apply.transitions
+            ]
             skipped = await w.apply_transitions(
-                [self._to_ops_transition(transition) for transition in apply.transitions],
-                skip_on=ReplicaGroupLifecycleChanged,
+                ops_transitions, skip_on=ReplicaGroupLifecycleChanged
             )
-            skipped_group_ids = {t.history_creator.replica_group_id for t in skipped}
+            skipped_group_ids = {
+                transition.history_creator.replica_group_id
+                for transition, ops_transition in zip(
+                    apply.transitions, ops_transitions, strict=True
+                )
+                if ops_transition in skipped
+            }
             terminal_group_ids = [
                 group_id
                 for group_id in apply.terminal_group_ids
