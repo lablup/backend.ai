@@ -1,0 +1,18 @@
+AggregateDecimal:
+  description: The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+  properties:
+    count:
+      description: Number of rows whose value is not null.
+      type: integer
+    max:
+      description: The largest value. Absent when no row has a value.
+      type: string
+    min:
+      description: The smallest value. Absent when no row has a value.
+      type: string
+    sum:
+      description: The sum of the values. Absent when no row has a value.
+      type: string
+  required:
+  - count
+  type: object

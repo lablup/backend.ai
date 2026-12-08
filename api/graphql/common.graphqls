@@ -234,3 +234,55 @@ type AggregateBoolean {
   """
   falseCount: Int!
 }
+
+"""
+Added in 27.01.0. Group an aggregate by a UUID field.
+"""
+input UUIDGroup {
+  """
+  Return the rows with no value as one group with a null key. `false` leaves that group out of the groups; the total still counts those rows. Default `true`.
+  """
+  includeNull: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by a string field.
+"""
+input StringGroup {
+  """
+  Return the rows with no value as one group with a null key. `false` leaves that group out of the groups; the total still counts those rows. Default `true`.
+  """
+  includeNull: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by a field of the child rows of a row. Set exactly one field: the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+"""
+input ToManyGroup @oneOf {
+  uuid: UUIDGroup @goTag(key: "validate", value: "required_without_all=DateTime Enum String,excluded_with=DateTime Enum String")
+  string: StringGroup @goTag(key: "validate", value: "required_without_all=DateTime Enum UUID,excluded_with=DateTime Enum UUID")
+  enum: EnumGroup @goTag(key: "validate", value: "required_without_all=DateTime String UUID,excluded_with=DateTime String UUID")
+  dateTime: DateTimeGroup @goTag(key: "validate", value: "required_without_all=Enum String UUID,excluded_with=Enum String UUID")
+}
+
+"""
+Added in 27.01.0. The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+"""
+type AggregateDecimal {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The sum of the values, or null when no row has a value (absent in REST).
+  """
+  sum: String
+  """
+  The smallest value, or null when no row has a value (absent in REST).
+  """
+  min: String
+  """
+  The largest value, or null when no row has a value (absent in REST).
+  """
+  max: String
+}

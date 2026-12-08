@@ -41,6 +41,13 @@ type ComplexityRoot struct {
 		Min   func(childComplexity int) int
 	}
 
+	AggregateDecimal struct {
+		Count func(childComplexity int) int
+		Max   func(childComplexity int) int
+		Min   func(childComplexity int) int
+		Sum   func(childComplexity int) int
+	}
+
 	Frame struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
@@ -126,6 +133,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AggregateDateTime.Min(childComplexity), true
+
+	case "AggregateDecimal.count":
+		if e.ComplexityRoot.AggregateDecimal.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDecimal.Count(childComplexity), true
+	case "AggregateDecimal.max":
+		if e.ComplexityRoot.AggregateDecimal.Max == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDecimal.Max(childComplexity), true
+	case "AggregateDecimal.min":
+		if e.ComplexityRoot.AggregateDecimal.Min == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDecimal.Min(childComplexity), true
+	case "AggregateDecimal.sum":
+		if e.ComplexityRoot.AggregateDecimal.Sum == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDecimal.Sum(childComplexity), true
 
 	case "Frame.id":
 		if e.ComplexityRoot.Frame.ID == nil {
@@ -266,7 +298,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("FramePartInput", ec.unmarshalInputFramePartInput),
 			graphql.NewInputUnmarshaler("FrameTargetInput", ec.unmarshalInputFrameTargetInput),
 			graphql.NewInputUnmarshaler("StringFilter", ec.unmarshalInputStringFilter),
+			graphql.NewInputUnmarshaler("StringGroup", ec.unmarshalInputStringGroup),
+			graphql.NewInputUnmarshaler("ToManyGroup", ec.unmarshalInputToManyGroup),
 			graphql.NewInputUnmarshaler("UUIDFilter", ec.unmarshalInputUUIDFilter),
+			graphql.NewInputUnmarshaler("UUIDGroup", ec.unmarshalInputUUIDGroup),
 		)
 	}
 	first := true
@@ -578,6 +613,58 @@ type AggregateBoolean {
   Number of rows whose value is false.
   """
   falseCount: Int!
+}
+
+"""
+Added in 27.01.0. Group an aggregate by a UUID field.
+"""
+input UUIDGroup {
+  """
+  Return the rows with no value as one group with a null key. ` + "`" + `false` + "`" + ` leaves that group out of the groups; the total still counts those rows. Default ` + "`" + `true` + "`" + `.
+  """
+  includeNull: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by a string field.
+"""
+input StringGroup {
+  """
+  Return the rows with no value as one group with a null key. ` + "`" + `false` + "`" + ` leaves that group out of the groups; the total still counts those rows. Default ` + "`" + `true` + "`" + `.
+  """
+  includeNull: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by a field of the child rows of a row. Set exactly one field: the group type of the target field. A row is in the group of each distinct value of its children and counts once in each group and once in the total. A row with no child is in the group with a null key.
+"""
+input ToManyGroup @oneOf {
+  uuid: UUIDGroup @goTag(key: "validate", value: "required_without_all=DateTime Enum String,excluded_with=DateTime Enum String")
+  string: StringGroup @goTag(key: "validate", value: "required_without_all=DateTime Enum UUID,excluded_with=DateTime Enum UUID")
+  enum: EnumGroup @goTag(key: "validate", value: "required_without_all=DateTime String UUID,excluded_with=DateTime String UUID")
+  dateTime: DateTimeGroup @goTag(key: "validate", value: "required_without_all=Enum String UUID,excluded_with=Enum String UUID")
+}
+
+"""
+Added in 27.01.0. The aggregate of an integer or decimal field. The numbers are decimal strings, so a sum is exact beyond the range of an integer.
+"""
+type AggregateDecimal {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The sum of the values, or null when no row has a value (absent in REST).
+  """
+  sum: String
+  """
+  The smallest value, or null when no row has a value (absent in REST).
+  """
+  min: String
+  """
+  The largest value, or null when no row has a value (absent in REST).
+  """
+  max: String
 }
 `, BuiltIn: false},
 	{Name: "../schema/frame.graphqls", Input: `"""
