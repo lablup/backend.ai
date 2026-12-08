@@ -1757,15 +1757,23 @@ class ScheduleDBSource:
 
         # Mark kernels as TERMINATED directly
         if force_terminated_sessions:
-            # Capture kernel ids before updating status so their allocations can
-            # be freed afterwards.
-            kernel_id_query = sa.select(KernelRow.id).where(
-                sa.and_(
-                    KernelRow.session_id.in_(force_terminated_sessions),
-                    KernelRow.status.in_(KernelStatus.force_terminatable_statuses()),
+            # A kernel on an ALIVE agent keeps its hold until the agent reports the
+            # container cleaned up (update_kernel_status_terminated releases it); the
+            # agent still holds those resources while the container is being stopped.
+            kernel_ids_off_alive_agents_query = (
+                sa.select(KernelRow.id)
+                .select_from(sa.outerjoin(KernelRow, AgentRow, KernelRow.agent == AgentRow.id))
+                .where(
+                    sa.and_(
+                        KernelRow.session_id.in_(force_terminated_sessions),
+                        KernelRow.status.in_(KernelStatus.force_terminatable_statuses()),
+                        sa.or_(AgentRow.id.is_(None), AgentRow.status != AgentStatus.ALIVE),
+                    )
                 )
             )
-            force_terminated_kernel_ids = (await db_sess.execute(kernel_id_query)).scalars().all()
+            kernel_ids_off_alive_agents = (
+                (await db_sess.execute(kernel_ids_off_alive_agents_query)).scalars().all()
+            )
 
             await db_sess.execute(
                 sa.update(KernelRow)
@@ -1792,7 +1800,7 @@ class ScheduleDBSource:
             )
 
             # Free allocations and release each kernel's reserved/used hold.
-            await self._free_allocations_and_release(db_sess, force_terminated_kernel_ids, now)
+            await self._free_allocations_and_release(db_sess, kernel_ids_off_alive_agents, now)
 
             # Record scheduling history for force-terminate transition
             histories = [

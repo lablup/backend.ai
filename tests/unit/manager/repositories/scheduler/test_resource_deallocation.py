@@ -3,13 +3,16 @@ Tests for resource deallocation during force-terminate and bulk-terminate.
 
 Regression tests for BA-5026: Ensure resource_allocations.free_at is set and
 agent_resources.used is decremented when sessions/kernels are terminated via:
-- _mark_sessions_as_force_terminated() (via mark_sessions_terminating(forced=True))
+- _mark_sessions_as_force_terminated() (via mark_sessions_terminating(forced=True)) for
+  kernels not on an ALIVE agent; a kernel on an ALIVE agent keeps its hold until
+  update_kernel_status_terminated()
 - update_kernels_to_terminated()
 - update_kernel_status_terminated() (greatest() guard for negative values)
 """
 
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -77,8 +80,28 @@ async def _agent_uuid(db_sess: SASession, agent_id: str) -> AgentUUID:
     return (await db_sess.scalars(sa.select(AgentRow.uuid).where(AgentRow.id == agent_id))).one()
 
 
+@dataclass(frozen=True)
+class _KernelHoldOnAgent:
+    allocations_freed: bool
+    agent_used_by_slot: dict[str, Decimal]
+
+
+@dataclass(frozen=True)
+class _ForceTerminateOnAgentStatusCase:
+    agent_status: AgentStatus
+    expected_hold: _KernelHoldOnAgent
+
+
+@dataclass(frozen=True)
+class _KernelOnAgentSituation:
+    db_source: ScheduleDBSource
+    session_id: SessionId
+    kernel_id: KernelId
+    agent_id: str
+
+
 class TestForceTerminateResourceDeallocation:
-    """Test that force-terminate frees resource_allocations and decrements agent_resources."""
+    """Test which kernels force-terminate frees resource_allocations and agent_resources for."""
 
     @pytest.fixture
     async def db_with_cleanup(
@@ -339,6 +362,128 @@ class TestForceTerminateResourceDeallocation:
             await db_sess.flush()
         yield
 
+    @pytest.fixture
+    async def running_kernel_on_agent_in_case_status(
+        self,
+        case: _ForceTerminateOnAgentStatusCase,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_id: DomainID,
+        test_domain: DomainFixtureData,
+        test_scaling_group_id: ResourceGroupID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+        test_access_key: AccessKey,
+        resource_slot_types: None,
+    ) -> _KernelOnAgentSituation:
+        agent_id = f"test-agent-{uuid.uuid4().hex[:8]}"
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                AgentRow(
+                    id=agent_id,
+                    status=case.agent_status,
+                    region="local",
+                    scaling_group=test_scaling_group_name,
+                    resource_group_id=test_scaling_group_id,
+                    addr="127.0.0.1:6001",
+                    version="1.0.0",
+                    architecture="x86_64",
+                )
+            )
+            await db_sess.flush()
+        session_id, kernel_id = await self._create_session_with_kernel_and_resources(
+            db_with_cleanup,
+            session_status=SessionStatus.RUNNING,
+            kernel_status=KernelStatus.RUNNING,
+            domain_id=test_domain_id,
+            domain_name=test_domain.domain_name,
+            resource_group_id=test_scaling_group_id,
+            resource_group_name=test_scaling_group_name,
+            group_id=test_group_id,
+            user_uuid=test_user_uuid,
+            access_key=test_access_key,
+            agent_id=agent_id,
+            cpu_used=Decimal("2"),
+            mem_used=Decimal("4096"),
+        )
+        return _KernelOnAgentSituation(
+            db_source=ScheduleDBSource(
+                db_with_cleanup,
+                ReconcileOpsProvider(db_with_cleanup),
+                KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+            ),
+            session_id=session_id,
+            kernel_id=kernel_id,
+            agent_id=agent_id,
+        )
+
+    @pytest.fixture
+    async def force_terminated_kernel_holding_alive_agent(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_id: DomainID,
+        test_domain: DomainFixtureData,
+        test_scaling_group_id: ResourceGroupID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+        test_access_key: AccessKey,
+        test_agent_id: str,
+        resource_slot_types: None,
+    ) -> _KernelOnAgentSituation:
+        session_id, kernel_id = await self._create_session_with_kernel_and_resources(
+            db_with_cleanup,
+            session_status=SessionStatus.TERMINATED,
+            kernel_status=KernelStatus.TERMINATED,
+            domain_id=test_domain_id,
+            domain_name=test_domain.domain_name,
+            resource_group_id=test_scaling_group_id,
+            resource_group_name=test_scaling_group_name,
+            group_id=test_group_id,
+            user_uuid=test_user_uuid,
+            access_key=test_access_key,
+            agent_id=test_agent_id,
+            cpu_used=Decimal("2"),
+            mem_used=Decimal("4096"),
+        )
+        return _KernelOnAgentSituation(
+            db_source=ScheduleDBSource(
+                db_with_cleanup,
+                ReconcileOpsProvider(db_with_cleanup),
+                KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+            ),
+            session_id=session_id,
+            kernel_id=kernel_id,
+            agent_id=test_agent_id,
+        )
+
+    async def _read_kernel_hold_on_agent(
+        self, db: ExtendedAsyncSAEngine, kernel_id: KernelId, agent_id: str
+    ) -> _KernelHoldOnAgent:
+        async with db.begin_readonly_session() as db_sess:
+            free_ats = (
+                (
+                    await db_sess.execute(
+                        sa.select(ResourceAllocationRow.free_at).where(
+                            ResourceAllocationRow.kernel_id == kernel_id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            agent_used_rows = (
+                await db_sess.execute(
+                    sa.select(AgentResourceRow.slot_name, AgentResourceRow.used).where(
+                        AgentResourceRow.agent_id == agent_id
+                    )
+                )
+            ).all()
+        return _KernelHoldOnAgent(
+            allocations_freed=all(free_at is not None for free_at in free_ats),
+            agent_used_by_slot={row.slot_name: row.used for row in agent_used_rows},
+        )
+
     async def _create_session_with_kernel_and_resources(
         self,
         db: ExtendedAsyncSAEngine,
@@ -474,81 +619,75 @@ class TestForceTerminateResourceDeallocation:
 
         return session_id, kernel_id
 
-    async def test_force_terminate_frees_resources(
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _ForceTerminateOnAgentStatusCase(
+                agent_status=AgentStatus.ALIVE,
+                expected_hold=_KernelHoldOnAgent(
+                    allocations_freed=False,
+                    agent_used_by_slot={"cpu": Decimal("2"), "mem": Decimal("4096")},
+                ),
+            ),
+            _ForceTerminateOnAgentStatusCase(
+                agent_status=AgentStatus.LOST,
+                expected_hold=_KernelHoldOnAgent(
+                    allocations_freed=True,
+                    agent_used_by_slot={"cpu": Decimal("0"), "mem": Decimal("0")},
+                ),
+            ),
+            _ForceTerminateOnAgentStatusCase(
+                agent_status=AgentStatus.RESTARTING,
+                expected_hold=_KernelHoldOnAgent(
+                    allocations_freed=True,
+                    agent_used_by_slot={"cpu": Decimal("0"), "mem": Decimal("0")},
+                ),
+            ),
+            _ForceTerminateOnAgentStatusCase(
+                agent_status=AgentStatus.TERMINATED,
+                expected_hold=_KernelHoldOnAgent(
+                    allocations_freed=True,
+                    agent_used_by_slot={"cpu": Decimal("0"), "mem": Decimal("0")},
+                ),
+            ),
+        ],
+        ids=lambda case: case.agent_status.name,
+    )
+    async def test_force_terminate_keeps_hold_only_on_alive_agent(
+        self,
+        case: _ForceTerminateOnAgentStatusCase,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        running_kernel_on_agent_in_case_status: _KernelOnAgentSituation,
+    ) -> None:
+        """An ALIVE agent still holds the container's resources while it stops it."""
+        situation = running_kernel_on_agent_in_case_status
+
+        await situation.db_source.mark_sessions_terminating([situation.session_id], forced=True)
+
+        hold = await self._read_kernel_hold_on_agent(
+            db_with_cleanup, situation.kernel_id, situation.agent_id
+        )
+        assert hold == case.expected_hold
+
+    async def test_agent_report_releases_hold_of_force_terminated_kernel(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        test_domain_id: DomainID,
-        test_domain: DomainFixtureData,
-        test_scaling_group_id: ResourceGroupID,
-        test_scaling_group_name: str,
-        test_group_id: uuid.UUID,
-        test_user_uuid: uuid.UUID,
-        test_access_key: AccessKey,
-        test_agent_id: str,
-        resource_slot_types: None,
+        force_terminated_kernel_holding_alive_agent: _KernelOnAgentSituation,
     ) -> None:
-        """Force-terminate sets free_at on allocations and decrements agent_resources.used."""
-        db_source = ScheduleDBSource(
-            db_with_cleanup,
-            ReconcileOpsProvider(db_with_cleanup),
-            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        """The agent's termination report releases the hold force-terminate kept."""
+        situation = force_terminated_kernel_holding_alive_agent
+
+        await situation.db_source.update_kernel_status_terminated(
+            situation.kernel_id, "agent-reported"
         )
 
-        session_id, kernel_id = await self._create_session_with_kernel_and_resources(
-            db_with_cleanup,
-            session_status=SessionStatus.RUNNING,
-            kernel_status=KernelStatus.RUNNING,
-            domain_id=test_domain_id,
-            domain_name=test_domain.domain_name,
-            resource_group_id=test_scaling_group_id,
-            resource_group_name=test_scaling_group_name,
-            group_id=test_group_id,
-            user_uuid=test_user_uuid,
-            access_key=test_access_key,
-            agent_id=test_agent_id,
-            cpu_used=Decimal("2"),
-            mem_used=Decimal("4096"),
+        hold = await self._read_kernel_hold_on_agent(
+            db_with_cleanup, situation.kernel_id, situation.agent_id
         )
-
-        result = await db_source.mark_sessions_terminating([session_id], forced=True)
-        assert session_id in result.force_terminated_sessions
-
-        # Verify resource_allocations.free_at is set
-        async with db_with_cleanup.begin_readonly_session() as db_sess:
-            allocs = (
-                (
-                    await db_sess.execute(
-                        sa.select(ResourceAllocationRow).where(
-                            ResourceAllocationRow.kernel_id == kernel_id,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            assert len(allocs) == 2
-            for alloc in allocs:
-                assert alloc.free_at is not None, (
-                    f"free_at should be set for slot {alloc.slot_name}"
-                )
-
-            # Verify agent_resources.used is decremented to 0
-            agent_resources = (
-                (
-                    await db_sess.execute(
-                        sa.select(AgentResourceRow).where(
-                            AgentResourceRow.agent_id == test_agent_id,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for ar in agent_resources:
-                assert ar.used == Decimal("0"), (
-                    f"agent_resources.used for {ar.slot_name} should be 0 after deallocation, "
-                    f"got {ar.used}"
-                )
+        assert hold == _KernelHoldOnAgent(
+            allocations_freed=True,
+            agent_used_by_slot={"cpu": Decimal("0"), "mem": Decimal("0")},
+        )
 
     async def test_force_terminate_with_null_agent_still_sets_free_at(
         self,
@@ -604,7 +743,7 @@ class TestForceTerminateResourceDeallocation:
                     f"free_at should be set even with NULL agent for slot {alloc.slot_name}"
                 )
 
-    async def test_force_terminate_from_terminating_session_frees_resources(
+    async def test_force_terminate_from_terminating_session_marks_terminated(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain_id: DomainID,
@@ -650,20 +789,6 @@ class TestForceTerminateResourceDeallocation:
             assert kernel_row is not None
             assert session_row.status == SessionStatus.TERMINATED
             assert kernel_row.status == KernelStatus.TERMINATED
-
-            allocs = (
-                (
-                    await db_sess.execute(
-                        sa.select(ResourceAllocationRow).where(
-                            ResourceAllocationRow.kernel_id == kernel_id,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for alloc in allocs:
-                assert alloc.free_at is not None
 
 
 class TestBulkTerminateResourceDeallocation:
