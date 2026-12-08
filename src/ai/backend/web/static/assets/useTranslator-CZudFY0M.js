@@ -1,1 +1,0 @@
-import{a as e}from"./rolldown-runtime-BWaJ3C7D.js";import{pr as t}from"./icons-Cm6SihIr.js";import{O as n}from"./usePressFeedback-2iW1mmwP.js";import{t as r}from"./fullEnglishFallback-loX3qTes.js";var i=e(t(),1);r();function a(){return(0,i.use)(n).translate}export{a as t};

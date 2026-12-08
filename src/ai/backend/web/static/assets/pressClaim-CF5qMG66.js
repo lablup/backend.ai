@@ -1,1 +1,0 @@
-import{Mt as e}from"./themeProps-DPSryFHY.js";var t=e(`utils/press-claim/state`,1,()=>({watchers:new Set}));function n(){for(let e of[...t.watchers])e()}function r(e){return t.watchers.add(e),()=>{t.watchers.delete(e)}}export{r as n,n as t};

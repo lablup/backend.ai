@@ -1,1 +1,0 @@
-import{t as e}from"./compiler-runtime-B6mv2hSz.js";import{t}from"./locale-Dx-Yckbl.js";import{t as n}from"./useTranslation-CYXq39wS.js";var r=e(),i=()=>{"use memo";let e=(0,r.c)(1),i;return e[0]===Symbol.for(`react.memo_cache_sentinel`)?(i={i18n:t},e[0]=i):i=e[0],n(void 0,i)};export{i as t};
