@@ -310,3 +310,117 @@ func domainRelationFailures(failed []query.Failure[domain.RegistryRelation]) []*
 func relationPairID(r domain.RegistryRelation) string {
 	return compat.EncodePairID(domainRegistryTypeName, r.DomainID.UUID(), r.RegistryID.UUID())
 }
+
+// domainGroups returns the group fields a request sets, in the fixed order of the fields.
+func domainGroups(g *gen.DomainGroupBy) ([]query.Group[domain.GroupField], error) {
+	if g == nil {
+		return nil, nil
+	}
+	var out []query.Group[domain.GroupField]
+	for _, e := range []struct {
+		field domain.GroupField
+		group *gen.EnumGroup
+	}{{domain.GroupState, g.State}, {domain.GroupDesiredState, g.DesiredState}} {
+		if e.group == nil {
+			continue
+		}
+		if e.group.IncludeEmpty != nil && *e.group.IncludeEmpty {
+			return nil, domainapi.InvalidFilter(domainapi.UnsupportedIncludeEmpty)
+		}
+		out = append(out, query.Group[domain.GroupField]{Field: e.field})
+	}
+	for _, e := range []struct {
+		field domain.GroupField
+		group *gen.DateTimeGroup
+	}{{domain.GroupCreatedAt, g.CreatedAt}, {domain.GroupUpdatedAt, g.UpdatedAt}} {
+		if e.group == nil {
+			continue
+		}
+		interval, tz := aggregateInterval(e.group.Interval), e.group.Timezone
+		out = append(out, query.Group[domain.GroupField]{Field: e.field, Interval: &interval, Timezone: &tz})
+	}
+	return out, nil
+}
+
+func aggregateInterval(i gen.AggregateInterval) query.Interval {
+	switch i {
+	case gen.AggregateIntervalHour:
+		return query.Hour
+	case gen.AggregateIntervalWeek:
+		return query.Week
+	case gen.AggregateIntervalMonth:
+		return query.Month
+	case gen.AggregateIntervalDay:
+		return query.Day
+	}
+	return query.Day
+}
+
+func domainAggregateOrders(keys []*gen.DomainAggregateOrderBy) []query.Order[domain.AggregatePart] {
+	out := make([]query.Order[domain.AggregatePart], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			part domain.AggregatePart
+			dir  *gen.OrderDirection
+		}{
+			{domain.PartState, k.State}, {domain.PartDesiredState, k.DesiredState},
+			{domain.PartCreatedAt, k.CreatedAt}, {domain.PartUpdatedAt, k.UpdatedAt}, {domain.PartCount, k.Count},
+			{domain.PartCreatedAtMin, k.CreatedAtMin}, {domain.PartCreatedAtMax, k.CreatedAtMax},
+			{domain.PartUpdatedAtMin, k.UpdatedAtMin}, {domain.PartUpdatedAtMax, k.UpdatedAtMax},
+			{domain.PartIsDefaultTrueCount, k.IsDefaultTrueCount}, {domain.PartIsDefaultFalseCount, k.IsDefaultFalseCount},
+		} {
+			if e.dir != nil {
+				out = append(out, query.Order[domain.AggregatePart]{Field: e.part, Direction: domainDirection(*e.dir)})
+			}
+		}
+	}
+	return out
+}
+
+func domainAggregate(groups []query.Group[domain.GroupField], res query.AggregateResult) *gen.DomainAggregate {
+	out := &gen.DomainAggregate{Total: aggregateValues(res.Total), Groups: make([]*gen.DomainAggregateGroup, 0, len(res.Groups))}
+	for _, g := range res.Groups {
+		v := aggregateValues(g.Values)
+		out.Groups = append(out.Groups, &gen.DomainAggregateGroup{
+			Key: domainGroupKey(groups, g.Keys), Count: v.Count, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, IsDefault: v.IsDefault,
+		})
+	}
+	return out
+}
+
+func aggregateValues(v query.AggregateValues) *gen.DomainAggregateValues {
+	created, updated := v.Times[domain.MeasureCreatedAt], v.Times[domain.MeasureUpdatedAt]
+	isDefault := v.Bools[0]
+	return &gen.DomainAggregateValues{
+		Count:     v.Count,
+		CreatedAt: &gen.AggregateDateTime{Count: created.Count, Min: created.Min, Max: created.Max},
+		UpdatedAt: &gen.AggregateDateTime{Count: updated.Count, Min: updated.Min, Max: updated.Max},
+		IsDefault: &gen.AggregateBoolean{Count: isDefault.Count, TrueCount: isDefault.TrueCount, FalseCount: isDefault.FalseCount},
+	}
+}
+
+// domainGroupKey puts the keys of a group on the fields of the request; a field not in the
+// request is null.
+func domainGroupKey(groups []query.Group[domain.GroupField], keys []query.GroupKey) *gen.DomainGroupKey {
+	out := &gen.DomainGroupKey{}
+	for i, g := range groups {
+		k := keys[i]
+		switch g.Field {
+		case domain.GroupState:
+			if k.Text != nil {
+				s := gen.DomainState(strings.ToUpper(*k.Text))
+				out.State = &s
+			}
+		case domain.GroupDesiredState:
+			if k.Text != nil {
+				s := gen.DomainDesiredState(strings.ToUpper(*k.Text))
+				out.DesiredState = &s
+			}
+		case domain.GroupCreatedAt:
+			out.CreatedAt = k.Time
+		case domain.GroupUpdatedAt:
+			out.UpdatedAt = k.Time
+		}
+	}
+	return out
+}

@@ -29,6 +29,12 @@ func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_domains", errcode.Search)}
 }
 
+// AggregateOperation is the admin aggregate. Its gate is that of the search: the total of an
+// aggregate is the total of the search with the same filter.
+func AggregateOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "aggregate_domains", errcode.Search)}
+}
+
 // UpdateOperation is the update of one domain.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_domain", errcode.Update)}

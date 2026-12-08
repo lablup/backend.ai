@@ -1,0 +1,14 @@
+DateTimeGroup:
+  description: Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+  properties:
+    interval:
+      $ref: '#/components/schemas/AggregateInterval'
+      x-oapi-codegen-extra-tags:
+        validate: oneof=hour day week month
+    timezone:
+      description: IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone.
+      type: string
+  required:
+  - interval
+  - timezone
+  type: object

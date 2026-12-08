@@ -29,6 +29,18 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AggregateBoolean struct {
+		Count      func(childComplexity int) int
+		FalseCount func(childComplexity int) int
+		TrueCount  func(childComplexity int) int
+	}
+
+	AggregateDateTime struct {
+		Count func(childComplexity int) int
+		Max   func(childComplexity int) int
+		Min   func(childComplexity int) int
+	}
+
 	Frame struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
@@ -76,6 +88,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AggregateBoolean.count":
+		if e.ComplexityRoot.AggregateBoolean.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.Count(childComplexity), true
+	case "AggregateBoolean.falseCount":
+		if e.ComplexityRoot.AggregateBoolean.FalseCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.FalseCount(childComplexity), true
+	case "AggregateBoolean.trueCount":
+		if e.ComplexityRoot.AggregateBoolean.TrueCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateBoolean.TrueCount(childComplexity), true
+
+	case "AggregateDateTime.count":
+		if e.ComplexityRoot.AggregateDateTime.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Count(childComplexity), true
+	case "AggregateDateTime.max":
+		if e.ComplexityRoot.AggregateDateTime.Max == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Max(childComplexity), true
+	case "AggregateDateTime.min":
+		if e.ComplexityRoot.AggregateDateTime.Min == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AggregateDateTime.Min(childComplexity), true
 
 	case "Frame.id":
 		if e.ComplexityRoot.Frame.ID == nil {
@@ -210,6 +260,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("CreateFrameInput", ec.unmarshalInputCreateFrameInput),
 			graphql.NewInputUnmarshaler("DateTimeFilter", ec.unmarshalInputDateTimeFilter),
+			graphql.NewInputUnmarshaler("DateTimeGroup", ec.unmarshalInputDateTimeGroup),
+			graphql.NewInputUnmarshaler("EnumGroup", ec.unmarshalInputEnumGroup),
 			graphql.NewInputUnmarshaler("FrameOwnerInput", ec.unmarshalInputFrameOwnerInput),
 			graphql.NewInputUnmarshaler("FramePartInput", ec.unmarshalInputFramePartInput),
 			graphql.NewInputUnmarshaler("FrameTargetInput", ec.unmarshalInputFrameTargetInput),
@@ -456,6 +508,76 @@ type Query {
   Relay Global Object Identification: resolve Nodes by their global IDs, in the given order, at most 100 IDs (more is a bad request). Each ID is answered as for ` + "`" + `node` + "`" + `.
   """
   nodes(ids: [ID!]!): [Node]!
+}
+
+"""
+Added in 27.01.0. Bucket size of a ` + "`" + `DateTimeGroup` + "`" + `. A bucket is half-open and starts at the start of the interval in the time zone.
+"""
+enum AggregateInterval {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+}
+
+"""
+Added in 27.01.0. Group an aggregate by an enum field.
+"""
+input EnumGroup {
+  """
+  Reserved: also return the enum values with no rows. ` + "`" + `true` + "`" + ` is rejected until it is supported.
+  """
+  includeEmpty: Boolean = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+"""
+input DateTimeGroup {
+  """
+  Bucket size.
+  """
+  interval: AggregateInterval!
+  """
+  IANA time zone name, such as ` + "`" + `UTC` + "`" + ` or ` + "`" + `Asia/Seoul` + "`" + `. The buckets start at the start of the interval in this zone.
+  """
+  timezone: String!
+}
+
+"""
+Added in 27.01.0. The aggregate of a datetime field.
+"""
+type AggregateDateTime {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The earliest value, or null when no row has a value (absent in REST).
+  """
+  min: DateTime
+  """
+  The latest value, or null when no row has a value (absent in REST).
+  """
+  max: DateTime
+}
+
+"""
+Added in 27.01.0. The aggregate of a boolean field.
+"""
+type AggregateBoolean {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  Number of rows whose value is true.
+  """
+  trueCount: Int!
+  """
+  Number of rows whose value is false.
+  """
+  falseCount: Int!
 }
 `, BuiltIn: false},
 	{Name: "../schema/frame.graphqls", Input: `"""

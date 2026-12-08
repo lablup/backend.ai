@@ -1,0 +1,7 @@
+EnumGroup:
+  description: Group an aggregate by an enum field.
+  properties:
+    include_empty:
+      description: 'Reserved: also return the enum values with no rows. true is rejected until it is supported.'
+      type: boolean
+  type: object

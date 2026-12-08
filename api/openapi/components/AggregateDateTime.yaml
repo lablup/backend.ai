@@ -1,0 +1,19 @@
+AggregateDateTime:
+  description: The aggregate of a datetime field.
+  properties:
+    count:
+      description: Number of rows whose value is not null.
+      type: integer
+    max:
+      description: The latest value. Absent when no row has a value.
+      format: date-time
+      nullable: true
+      type: string
+    min:
+      description: The earliest value. Absent when no row has a value.
+      format: date-time
+      nullable: true
+      type: string
+  required:
+  - count
+  type: object

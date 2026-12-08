@@ -57,17 +57,18 @@ func (j Join) table() schema.Table { return j.Remote.Table() }
 
 // Spec describes the table of one entity for the search frame. Build it with NewSpec.
 type Spec struct {
-	table     schema.Table
-	entity    entity.Type
-	id        schema.AnyCol
-	createdAt schema.AnyCol
-	key       []schema.AnyCol
-	keyed     bool // WithKey was given, with or without columns
-	maxLimit  int
-	settle    time.Duration
-	scopes    map[entity.Type]schema.AnyCol
-	joins     []Join
-	exclude   Cond
+	table      schema.Table
+	entity     entity.Type
+	id         schema.AnyCol
+	createdAt  schema.AnyCol
+	key        []schema.AnyCol
+	keyed      bool // WithKey was given, with or without columns
+	maxLimit   int
+	maxGroupBy int
+	settle     time.Duration
+	scopes     map[entity.Type]schema.AnyCol
+	joins      []Join
+	exclude    Cond
 }
 
 // SpecOption sets a part of a Spec.
@@ -134,6 +135,8 @@ func NewSpec(table schema.Table, opts ...SpecOption) (*Spec, error) {
 		return nil, errors.New("search spec: WithID is required")
 	case !s.keyed && s.createdAt == nil:
 		return nil, errors.New("search spec: WithCreatedAt is required")
+	case s.maxGroupBy < 0:
+		return nil, fmt.Errorf("search spec: max group by must not be negative: %d", s.maxGroupBy)
 	case s.maxLimit < 1:
 		return nil, fmt.Errorf("search spec: max limit must be positive: %d", s.maxLimit)
 	case s.settle < 0:

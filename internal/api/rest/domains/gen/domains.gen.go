@@ -17,6 +17,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AggregateInterval.
+const (
+	Day   AggregateInterval = "day"
+	Hour  AggregateInterval = "hour"
+	Month AggregateInterval = "month"
+	Week  AggregateInterval = "week"
+)
+
+// Valid indicates whether the value is a known member of the AggregateInterval enum.
+func (e AggregateInterval) Valid() bool {
+	switch e {
+	case Day:
+		return true
+	case Hour:
+		return true
+	case Month:
+		return true
+	case Week:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DomainDesiredState.
 const (
 	Purged DomainDesiredState = "purged"
@@ -69,6 +93,21 @@ func (e OrderDirection) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AdminAggregateDomainsInput The filter, the group fields, the order and the group limit of the domain aggregate.
+type AdminAggregateDomainsInput struct {
+	// Filter Filter for the top-level domain search: the properties of DomainFilter, container_registries, and AND, OR, NOT.
+	Filter *AdminDomainFilter `json:"filter,omitempty"`
+
+	// GroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+	GroupBy *DomainGroupBy `json:"group_by,omitempty"`
+
+	// Limit The number of groups. With no limit there are 10 groups, and the limit is at most 100.
+	Limit *int `json:"limit,omitempty" validate:"omitnil,min=0"`
+
+	// OrderBy Order of the groups, the first key first. An empty list is rejected with 400; leave the property out for the group keys ascending.
+	OrderBy *[]DomainAggregateOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // AdminDomainContainerRegistryFilter Filter for the top-level search of the relations: the properties of DomainContainerRegistryFilter, and AND, OR, NOT.
@@ -166,6 +205,33 @@ type AdminSearchDomainsInput struct {
 	OrderBy *[]DomainOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// AggregateBoolean The aggregate of a boolean field.
+type AggregateBoolean struct {
+	// Count Number of rows whose value is not null.
+	Count int `json:"count"`
+
+	// FalseCount Number of rows whose value is false.
+	FalseCount int `json:"false_count"`
+
+	// TrueCount Number of rows whose value is true.
+	TrueCount int `json:"true_count"`
+}
+
+// AggregateDateTime The aggregate of a datetime field.
+type AggregateDateTime struct {
+	// Count Number of rows whose value is not null.
+	Count int `json:"count"`
+
+	// Max The latest value. Absent when no row has a value.
+	Max *time.Time `json:"max"`
+
+	// Min The earliest value. Absent when no row has a value.
+	Min *time.Time `json:"min"`
+}
+
+// AggregateInterval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone.
+type AggregateInterval string
+
 // CreateDomainInput defines model for CreateDomainInput.
 type CreateDomainInput struct {
 	// Description Description, at most 512 characters.
@@ -188,6 +254,15 @@ type DateTimeFilter struct {
 
 	// NotEquals Not equal to this datetime
 	NotEquals *time.Time `json:"not_equals,omitempty"`
+}
+
+// DateTimeGroup Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+type DateTimeGroup struct {
+	// Interval Bucket size of a DateTimeGroup. A bucket is half-open and starts at the start of the interval in the time zone.
+	Interval AggregateInterval `json:"interval" validate:"oneof=hour day week month"`
+
+	// Timezone IANA time zone name, such as UTC or Asia/Seoul. The buckets start at the start of the interval in this zone.
+	Timezone string `json:"timezone"`
 }
 
 // Domain A domain, the top-level unit that groups projects and users.
@@ -215,6 +290,84 @@ type Domain struct {
 
 	// UpdatedAt Time the domain was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// DomainAggregate The answer of the domain aggregate.
+type DomainAggregate struct {
+	// Groups The groups, in the order requested. Empty with no group_by.
+	Groups []DomainAggregateGroup `json:"groups"`
+
+	// Total The values of the domains of the whole result.
+	Total DomainAggregateValues `json:"total"`
+}
+
+// DomainAggregateGroup A group of the domain aggregate, its key and the values of its domains.
+type DomainAggregateGroup struct {
+	// Count Number of domains of the group.
+	Count int `json:"count"`
+
+	// CreatedAt The aggregate of a datetime field.
+	CreatedAt AggregateDateTime `json:"created_at"`
+
+	// IsDefault The aggregate of a boolean field.
+	IsDefault AggregateBoolean `json:"is_default"`
+
+	// Key The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+	Key DomainGroupKey `json:"key"`
+
+	// UpdatedAt The aggregate of a datetime field.
+	UpdatedAt AggregateDateTime `json:"updated_at"`
+}
+
+// DomainAggregateOrderBy Order of the groups of the domain aggregate. Set exactly one property. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. state, desired_state, created_at and updated_at order by the group key (a field that is not in group_by is rejected), count by the number of domains of a group, and the others by the value of the field.
+type DomainAggregateOrderBy struct {
+	// Count Order direction for sorting.
+	Count *OrderDirection `json:"count,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// CreatedAtMax Order direction for sorting.
+	CreatedAtMax *OrderDirection `json:"created_at_max,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// CreatedAtMin Order direction for sorting.
+	CreatedAtMin *OrderDirection `json:"created_at_min,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// DesiredState Order direction for sorting.
+	DesiredState *OrderDirection `json:"desired_state,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// IsDefaultFalseCount Order direction for sorting.
+	IsDefaultFalseCount *OrderDirection `json:"is_default_false_count,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount"`
+
+	// IsDefaultTrueCount Order direction for sorting.
+	IsDefaultTrueCount *OrderDirection `json:"is_default_true_count,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultFalseCount"`
+
+	// State Order direction for sorting.
+	State *OrderDirection `json:"state,omitempty" validate:"required_without_all=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// UpdatedAt Order direction for sorting.
+	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// UpdatedAtMax Order direction for sorting.
+	UpdatedAtMax *OrderDirection `json:"updated_at_max,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMin IsDefaultTrueCount IsDefaultFalseCount"`
+
+	// UpdatedAtMin Order direction for sorting.
+	UpdatedAtMin *OrderDirection `json:"updated_at_min,omitempty" validate:"required_without_all=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount,excluded_with=State DesiredState CreatedAt UpdatedAt Count CreatedAtMin CreatedAtMax UpdatedAtMax IsDefaultTrueCount IsDefaultFalseCount"`
+}
+
+// DomainAggregateValues The values of the domains of the whole result.
+type DomainAggregateValues struct {
+	// Count Number of domains. It equals the total_count of the domain search with the same filter.
+	Count int `json:"count"`
+
+	// CreatedAt The aggregate of a datetime field.
+	CreatedAt AggregateDateTime `json:"created_at"`
+
+	// IsDefault The aggregate of a boolean field.
+	IsDefault AggregateBoolean `json:"is_default"`
+
+	// UpdatedAt The aggregate of a datetime field.
+	UpdatedAt AggregateDateTime `json:"updated_at"`
 }
 
 // DomainContainerRegistry A relation between one domain and one container registry. The pair of both ends identifies it.
@@ -335,6 +488,29 @@ type DomainFilter struct {
 	UpdatedAt *DateTimeFilter `json:"updated_at,omitempty"`
 }
 
+// DomainGroupBy The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+type DomainGroupBy struct {
+	// CreatedAt Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+	CreatedAt *DateTimeGroup `json:"created_at,omitempty"`
+
+	// DesiredState Group an aggregate by an enum field.
+	DesiredState *EnumGroup `json:"desired_state,omitempty"`
+
+	// State Group an aggregate by an enum field.
+	State *EnumGroup `json:"state,omitempty"`
+
+	// UpdatedAt Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+	UpdatedAt *DateTimeGroup `json:"updated_at,omitempty"`
+}
+
+// DomainGroupKey The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null.
+type DomainGroupKey struct {
+	CreatedAt    patch.Value[string] `json:"created_at,omitzero"`
+	DesiredState patch.Value[string] `json:"desired_state,omitzero"`
+	State        patch.Value[string] `json:"state,omitzero"`
+	UpdatedAt    patch.Value[string] `json:"updated_at,omitzero"`
+}
+
 // DomainOrderBy Order of the domain search. Set exactly one property. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -371,6 +547,12 @@ type DomainStateEnumFilter struct {
 
 	// NotIn At least one value.
 	NotIn *[]DomainState `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// EnumGroup Group an aggregate by an enum field.
+type EnumGroup struct {
+	// IncludeEmpty Reserved: also return the enum values with no rows. true is rejected until it is supported.
+	IncludeEmpty *bool `json:"include_empty,omitempty"`
 }
 
 // FieldError An input field that broke a rule.
@@ -622,6 +804,9 @@ type UnlinkDomainContainerRegistryJSONRequestBody = DomainContainerRegistryPairI
 // AdminCreateDomainJSONRequestBody defines body for AdminCreateDomain for application/json ContentType.
 type AdminCreateDomainJSONRequestBody = CreateDomainInput
 
+// AdminAggregateDomainsJSONRequestBody defines body for AdminAggregateDomains for application/json ContentType.
+type AdminAggregateDomainsJSONRequestBody = AdminAggregateDomainsInput
+
 // PartialBulkDeleteDomainJSONRequestBody defines body for PartialBulkDeleteDomain for application/json ContentType.
 type PartialBulkDeleteDomainJSONRequestBody = PartialBulkDeleteDomainInput
 
@@ -660,6 +845,9 @@ type ServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(w http.ResponseWriter, r *http.Request)
+	// AdminAggregateDomains Aggregate domains in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready domains count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+	// (POST /v2/domains/aggregate)
+	AdminAggregateDomains(w http.ResponseWriter, r *http.Request)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(w http.ResponseWriter, r *http.Request)
@@ -776,6 +964,20 @@ func (siw *ServerInterfaceWrapper) AdminCreateDomain(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminCreateDomain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminAggregateDomains operation middleware
+func (siw *ServerInterfaceWrapper) AdminAggregateDomains(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminAggregateDomains(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1116,6 +1318,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/delete", wrapper.DeleteDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/purge", wrapper.PurgeDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/restore", wrapper.RestoreDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/aggregate", wrapper.AdminAggregateDomains)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-delete", wrapper.PartialBulkDeleteDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-purge", wrapper.PartialBulkPurgeDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/partial-bulk-restore", wrapper.PartialBulkRestoreDomain)
@@ -1435,6 +1638,56 @@ func (response AdminCreateDomain409ApplicationProblemPlusJSONResponse) VisitAdmi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAggregateDomainsRequestObject struct {
+	Body *AdminAggregateDomainsJSONRequestBody
+}
+
+type AdminAggregateDomainsResponseObject interface {
+	VisitAdminAggregateDomainsResponse(w http.ResponseWriter) error
+}
+
+type AdminAggregateDomains200JSONResponse DomainAggregate
+
+func (response AdminAggregateDomains200JSONResponse) VisitAdminAggregateDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAggregateDomains400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminAggregateDomains400ApplicationProblemPlusJSONResponse) VisitAdminAggregateDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAggregateDomains403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminAggregateDomains403ApplicationProblemPlusJSONResponse) VisitAdminAggregateDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1988,6 +2241,9 @@ type StrictServerInterface interface {
 	// AdminCreateDomain Create a domain (superadmin only).
 	// (POST /v2/domains)
 	AdminCreateDomain(ctx context.Context, request AdminCreateDomainRequestObject) (AdminCreateDomainResponseObject, error)
+	// AdminAggregateDomains Aggregate domains in total and by group (a superadmin or a monitor, as the search). The filter is that of the search, so with no state condition only the ready domains count. At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
+	// (POST /v2/domains/aggregate)
+	AdminAggregateDomains(ctx context.Context, request AdminAggregateDomainsRequestObject) (AdminAggregateDomainsResponseObject, error)
 	// PartialBulkDeleteDomain Soft delete several domains. Each item is answered for separately.
 	// (POST /v2/domains/partial-bulk-delete)
 	PartialBulkDeleteDomain(ctx context.Context, request PartialBulkDeleteDomainRequestObject) (PartialBulkDeleteDomainResponseObject, error)
@@ -2241,6 +2497,37 @@ func (sh *strictHandler) AdminCreateDomain(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminCreateDomainResponseObject); ok {
 		if err := validResponse.VisitAdminCreateDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminAggregateDomains operation middleware
+func (sh *strictHandler) AdminAggregateDomains(w http.ResponseWriter, r *http.Request) {
+	var request AdminAggregateDomainsRequestObject
+
+	var body AdminAggregateDomainsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminAggregateDomains(ctx, request.(AdminAggregateDomainsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminAggregateDomains")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminAggregateDomainsResponseObject); ok {
+		if err := validResponse.VisitAdminAggregateDomainsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

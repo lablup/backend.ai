@@ -13,6 +13,7 @@ func TestAdminGQLNames(t *testing.T) {
 	}{
 		{"a search", "extend type Query { adminDomains(limit: Int): DomainPage! }", ""},
 		{"a connection search", "extend type Query { adminDomains: DomainConnection! }", ""},
+		{"an aggregate", "extend type Query { adminDomainAggregate: DomainAggregate! }", ""},
 		{"a scoped name", "type Mutation { purgeDomain(id: String!): Domain! }", ""},
 		{"a name that only starts with admin", "type Query { administrators: Domain }", ""},
 		{"a create", "type Mutation { adminCreateDomain(input: String!): Domain! }", ""},
@@ -37,6 +38,7 @@ func TestAdminRESTNames(t *testing.T) {
 		name, id, want string
 	}{
 		{"a search", "adminSearchDomains", ""},
+		{"an aggregate", "adminAggregateDomains", ""},
 		{"a create", "adminCreateDomain", ""},
 		{"a scoped name", "purgeDomain", ""},
 		{"a name that only starts with admin", "administrators", ""},

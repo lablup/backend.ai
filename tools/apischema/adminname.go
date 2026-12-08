@@ -9,20 +9,22 @@ import (
 
 // The `admin` prefix marks the form without a scope of an operation that takes a scope
 // (BEP-1086 operations): a search over every row, and the create of an entity no scope
-// owns. An operation that names its target by `id`, `ids` or `items` (get, update, delete,
+// owns, and an aggregate. An operation that names its target by `id`, `ids` or `items` (get, update, delete,
 // restore, purge and their bulk forms) differs from the scoped one only by who may call it,
 // so it is one operation and the gate checks the permission. The check rejects an `admin`
 // operation that is neither a search nor a create: a GraphQL query that is not a
-// `<X>Page` or `<X>Connection`, a GraphQL mutation whose name does not start with
-// `adminCreate`, and a REST operationId that starts with neither `adminSearch` nor
-// `adminCreate`.
+// `<X>Page` or `<X>Connection` (a search) or a `<X>Aggregate` (an aggregate), a GraphQL
+// mutation whose name does not start with `adminCreate`, and a REST operationId that starts
+// with none of `adminSearch`, `adminAggregate` and `adminCreate`.
 
 const (
 	adminPrefix      = "admin"
 	adminSearchPfx   = "adminSearch"
 	adminCreatePfx   = "adminCreate"
+	adminAggregatePf = "adminAggregate"
 	suffixPage       = "Page"
 	suffixConnection = "Connection"
+	suffixAggregate  = "Aggregate"
 )
 
 // hasAdminPrefix reports whether a name is `admin` followed by an upper case letter, so
@@ -50,10 +52,10 @@ func adminGQLProblems(doc *ast.SchemaDocument) []string {
 				}
 				res := f.Type.NamedType
 				search := d.Name == query &&
-					(strings.HasSuffix(res, suffixPage) || strings.HasSuffix(res, suffixConnection))
+					(strings.HasSuffix(res, suffixPage) || strings.HasSuffix(res, suffixConnection) || strings.HasSuffix(res, suffixAggregate))
 				create := d.Name == mutation && strings.HasPrefix(f.Name, adminCreatePfx)
 				if !search && !create {
-					out = append(out, fmt.Sprintf("graphql: %s.%s: the `admin` prefix is only for a search and a create; an operation that names its target by id differs from the scoped one only by who may call it, so it takes no prefix", d.Name, f.Name))
+					out = append(out, fmt.Sprintf("graphql: %s.%s: the `admin` prefix is only for a search, an aggregate and a create; an operation that names its target by id differs from the scoped one only by who may call it, so it takes no prefix", d.Name, f.Name))
 				}
 			}
 		}
@@ -73,8 +75,8 @@ func adminRESTProblems(paths object) []string {
 			}
 			operation, _ := item[m].(object)
 			id, _ := operation["operationId"].(string)
-			if hasAdminPrefix(id) && !strings.HasPrefix(id, adminSearchPfx) && !strings.HasPrefix(id, adminCreatePfx) {
-				out = append(out, fmt.Sprintf("openapi: %s %s: operationId %s has the `admin` prefix, which is only for a search (adminSearch<X>) and a create (adminCreate<X>); an operation that names its target by id takes no prefix", strings.ToUpper(m), path, id))
+			if hasAdminPrefix(id) && !strings.HasPrefix(id, adminSearchPfx) && !strings.HasPrefix(id, adminAggregatePf) && !strings.HasPrefix(id, adminCreatePfx) {
+				out = append(out, fmt.Sprintf("openapi: %s %s: operationId %s has the `admin` prefix, which is only for a search (adminSearch<X>), an aggregate (adminAggregate<X>) and a create (adminCreate<X>); an operation that names its target by id takes no prefix", strings.ToUpper(m), path, id))
 			}
 		}
 	}

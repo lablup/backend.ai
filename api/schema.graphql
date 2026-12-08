@@ -90,6 +90,52 @@ input AdminTransitionHistoryFilter {
 }
 
 """
+Added in 27.01.0. The aggregate of a boolean field.
+"""
+type AggregateBoolean {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  Number of rows whose value is true.
+  """
+  trueCount: Int!
+  """
+  Number of rows whose value is false.
+  """
+  falseCount: Int!
+}
+
+"""
+Added in 27.01.0. The aggregate of a datetime field.
+"""
+type AggregateDateTime {
+  """
+  Number of rows whose value is not null.
+  """
+  count: Int!
+  """
+  The earliest value, or null when no row has a value (absent in REST).
+  """
+  min: DateTime
+  """
+  The latest value, or null when no row has a value (absent in REST).
+  """
+  max: DateTime
+}
+
+"""
+Added in 27.01.0. Bucket size of a `DateTimeGroup`. A bucket is half-open and starts at the start of the interval in the time zone.
+"""
+enum AggregateInterval {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+}
+
+"""
 Added in 27.01.0. Input for creating a domain.
 """
 input CreateDomainInput {
@@ -116,6 +162,20 @@ input DateTimeFilter {
   after: DateTime = null
   equals: DateTime = null
   notEquals: DateTime = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by the buckets of a datetime field. A row with no value is the group with a null key.
+"""
+input DateTimeGroup {
+  """
+  Bucket size.
+  """
+  interval: AggregateInterval!
+  """
+  IANA time zone name, such as `UTC` or `Asia/Seoul`. The buckets start at the start of the interval in this zone.
+  """
+  timezone: String!
 }
 
 """
@@ -162,6 +222,64 @@ type Domain implements Node {
   Added in 27.01.0. The container registries related to the domain, as the relations. A relation whose container registry the caller may not read is left out. `filter` selects relations; with no `limit` the page has 10 relations. The order is the container registry id; the relation has no field to order by.
   """
   containerRegistries(filter: DomainContainerRegistryFilter = null, limit: Int = null, offset: Int = null): DomainContainerRegistryPage!
+}
+
+"""
+Added in 27.01.0. The answer of the domain aggregate.
+"""
+type DomainAggregate {
+  """
+  The values of every domain that matches the filter. A `limit` cuts the groups and not the total.
+  """
+  total: DomainAggregateValues!
+  """
+  The groups, in the order requested. Empty with no `groupBy`.
+  """
+  groups: [DomainAggregateGroup!]!
+}
+
+"""
+Added in 27.01.0. A group of the domain aggregate: its key and the values of its domains.
+"""
+type DomainAggregateGroup {
+  key: DomainGroupKey!
+  """
+  Number of domains of the group.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
+}
+
+"""
+Added in 27.01.0. Order of the groups of the domain aggregate. Set exactly one field. In a list of these, the list order is the priority, and the group keys in ascending order break a tie. `state`, `desiredState`, `createdAt` and `updatedAt` order by the group key (a field that is not in `groupBy` is rejected), `count` by the number of domains of a group, and the others by the value of the field.
+"""
+input DomainAggregateOrderBy @oneOf {
+  state: OrderDirection
+  desiredState: OrderDirection
+  createdAt: OrderDirection
+  updatedAt: OrderDirection
+  count: OrderDirection
+  createdAtMin: OrderDirection
+  createdAtMax: OrderDirection
+  updatedAtMin: OrderDirection
+  updatedAtMax: OrderDirection
+  isDefaultTrueCount: OrderDirection
+  isDefaultFalseCount: OrderDirection
+}
+
+"""
+Added in 27.01.0. The values of the domains of the whole result.
+"""
+type DomainAggregateValues {
+  """
+  Number of domains. It equals the `totalCount` of `adminDomains` with the same filter.
+  """
+  count: Int!
+  createdAt: AggregateDateTime!
+  updatedAt: AggregateDateTime!
+  isDefault: AggregateBoolean!
 }
 
 """
@@ -298,6 +416,26 @@ input DomainFilter {
 }
 
 """
+Added in 27.01.0. The fields the domain aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields.
+"""
+input DomainGroupBy {
+  state: EnumGroup = null
+  desiredState: EnumGroup = null
+  createdAt: DateTimeGroup = null
+  updatedAt: DateTimeGroup = null
+}
+
+"""
+Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null.
+"""
+type DomainGroupKey {
+  state: DomainState
+  desiredState: DomainDesiredState
+  createdAt: DateTime
+  updatedAt: DateTime
+}
+
+"""
 Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DomainOrderBy @oneOf {
@@ -343,6 +481,16 @@ input DomainStateEnumFilter {
   At least one value.
   """
   notIn: [DomainState!] = null
+}
+
+"""
+Added in 27.01.0. Group an aggregate by an enum field.
+"""
+input EnumGroup {
+  """
+  Reserved: also return the enum values with no rows. `true` is rejected until it is supported.
+  """
+  includeEmpty: Boolean = null
 }
 
 type Mutation {
@@ -971,6 +1119,10 @@ extend type Query {
   Added in 27.01.0. Search domains (superadmin only). With no `limit` the page has 10 domains. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
   """
   adminDomains(filter: AdminDomainFilter = null, orderBy: [DomainOrderBy!] = null, limit: Int = null, offset: Int = null): DomainPage!
+  """
+  Added in 27.01.0. Aggregate domains in total and by group (a superadmin or a monitor, as `adminDomains`). The filter is that of `adminDomains`, so with no state condition only the ready domains count. `groupBy` sets the group fields (at most two); with none the answer has the total only. `orderBy` lists the order keys of the groups, the group keys ascending is the default. With no `limit` there are 10 groups, and `limit` is at most 100.
+  """
+  adminDomainAggregate(filter: AdminDomainFilter = null, groupBy: DomainGroupBy = null, orderBy: [DomainAggregateOrderBy!] = null, limit: Int = null): DomainAggregate!
   """
   Added in 27.01.0. Search the relations between domains and container registries (a superadmin or a monitor, as `adminDomains`). With no `limit` the page has 10 relations. The order is the domain id, then the container registry id; the relation has no field to order by.
   """
