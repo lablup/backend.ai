@@ -34,7 +34,7 @@
 //     link, and the unlink of a pair that is not related is not found.
 //   - BulkGetRegistries is an operate.ReadRelationBulk of the pairs a `node` asks: READ on both
 //     ends, a pair with a refused end or that is not related is in Failed, and no audit entry.
-//   - AdminSearchRegistries is an operate.ReadGlobal search of the relation rows (superadmin).
+//   - AdminSearchRegistries is an operate.ReadGlobal search of the relation rows (a superadmin or a monitor).
 //   - ListRegistries is an operate.ReadNested: one page of the relations under each domain in one
 //     statement. READ on the domain, and a relation whose registry the principal cannot read is
 //     left out before the page is cut. The relation filter of the domain search (some, every,
