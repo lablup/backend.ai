@@ -324,13 +324,16 @@ func TestLifetimeHistory(t *testing.T) {
 	}
 }
 
-// A principal that is not a user of the system role still gets the same refusal for the
-// monitor role: only a superadmin passes the gate for now.
-func TestMonitorIsRefused(t *testing.T) {
+// A monitor passes the gate for a read, as a superadmin does, and is refused a write: it
+// holds no bit without a role.
+func TestMonitorReadsAndIsRefusedAWrite(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "target")
-	_, err := e.store.Get(principalCtx(rbac.Monitor), d.ID)
-	wantCode(t, err, "domain_read_forbidden")
+	if _, err := e.store.Get(principalCtx(rbac.Monitor), d.ID); err != nil {
+		t.Fatalf("monitor read refused: %v", err)
+	}
+	_, err := e.store.SoftDelete(principalCtx(rbac.Monitor), d.ID)
+	wantCode(t, err, "domain_soft-delete_forbidden")
 }
 
 // Requests that race for the same domain are serialized by the row lock: the first one

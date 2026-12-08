@@ -241,3 +241,19 @@ func TestRefusalCodeFollowsOperation(t *testing.T) {
 		}
 	}
 }
+
+func TestMonitorPassesUnrestrictedOnlyForARead(t *testing.T) {
+	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
+	for perm, want := range map[rbac.Permission]bool{
+		rbac.PermissionRead:       true,
+		rbac.PermissionUpdate:     false,
+		rbac.PermissionCreate:     false,
+		rbac.PermissionSoftDelete: false,
+	} {
+		op := rbac.Operation{EntityType: "domain", Permission: perm, CodeOperation: errcode.Read}
+		got, err := g.Unrestricted(ctxOf(rbac.Monitor), op)
+		if err != nil || got != want {
+			t.Errorf("permission %v: got %v, %v, want %v", perm, got, err, want)
+		}
+	}
+}
