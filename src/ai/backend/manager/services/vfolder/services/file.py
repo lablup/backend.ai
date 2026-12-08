@@ -10,7 +10,12 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
+<<<<<<< HEAD
 from ai.backend.manager.data.vfolder.types import VFolderData
+=======
+from ai.backend.manager.data.vfolder.types import VFolderData, VFolderStatusSet
+from ai.backend.manager.defs import is_unmanaged
+>>>>>>> 226bbd98 (fix(BAI-2157): check the vfolder status in the v2 file operations (#17667))
 from ai.backend.manager.errors.storage import VFolderInvalidParameter
 from ai.backend.manager.models.vfolder import (
     is_unmanaged,
@@ -49,6 +54,7 @@ from ai.backend.manager.services.vfolder.actions.file_v2 import (
     MoveFileV2Action,
     MoveFileV2ActionResult,
 )
+from ai.backend.manager.services.vfolder.services.vfolder import _check_vfolder_status
 from ai.backend.manager.services.vfolder.types import FileInfo
 
 
@@ -397,6 +403,7 @@ class VFolderFileService:
     async def list_files_v2(self, action: ListFilesV2Action) -> ListFilesV2ActionResult:
         """List files in a vfolder (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -431,6 +438,7 @@ class VFolderFileService:
             raise VFolderInvalidParameter("Too many directories specified.")
 
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -452,6 +460,7 @@ class VFolderFileService:
     async def move_file_v2(self, action: MoveFileV2Action) -> MoveFileV2ActionResult:
         """Move a file within a vfolder (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -472,6 +481,7 @@ class VFolderFileService:
     async def delete_files_v2(self, action: DeleteFilesV2Action) -> DeleteFilesV2ActionResult:
         """Delete files in a vfolder (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -495,6 +505,7 @@ class VFolderFileService:
     ) -> CreateDownloadSessionV2ActionResult:
         """Create a download session (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
