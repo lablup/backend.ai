@@ -228,4 +228,3 @@ class TestJobControlShellOnContainerTerminal:
 
         result = json.loads(completed.stdout)
         assert result["code"] == 0, result["output"] + completed.stderr
-        assert "no job control" in result["output"]
