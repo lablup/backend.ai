@@ -52,6 +52,7 @@ The worker repeats three steps: transition, trigger and observation. A transitio
 | Transition | A batch update with `WHERE state = from` and the history of the changed rows in one transaction. Only declared transitions are allowed. A row that did not change is stale and is read again |
 | Trigger | Requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
+| Retry record | The common internal table `reconcile_retries`, one row per target. The purge transaction deletes it too |
 | Observation | The api records the gateway reports in the observation table (runtime, BEP-1089) |
 | Continuation | The worker that committed a transition handles the next step at once without waiting for the periodic check |
 

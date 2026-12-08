@@ -8,9 +8,9 @@ import (
 )
 
 // SiblingImport rejects an import of the package of another entity. The packages under
-// `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/` and under
-// `internal/domain/` (the shared `entity`, `query`, `patch`, `errcode` and `rbac` excepted)
-// are siblings. `internal/store/postgres/service/operate` is shared too.
+// `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/`, under
+// `internal/reconcile/` (`purge` and the entities) and under `internal/domain/` (the shared
+// `entity`, `query`, `patch`, `errcode`, `rbac` and `lifecycle` excepted) are siblings. `internal/store/postgres/service/operate` is shared too.
 func SiblingImport() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "siblingimport",
@@ -39,7 +39,7 @@ func SiblingImport() *analysis.Analyzer {
 
 // siblingGroups lists the directories whose subdirectories are the packages of one entity each.
 func siblingGroups() []string {
-	return []string{"internal/store/postgres/service", "internal/store/postgres/reconcile", "internal/domain"}
+	return []string{"internal/store/postgres/service", "internal/store/postgres/reconcile", "internal/reconcile", "internal/domain"}
 }
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.

@@ -1,0 +1,34 @@
+// Package reconcile holds the contract of the worker's reconcile layer: the interfaces
+// the loop calls and the types they exchange. It defines no loop, no store and no
+// reconciler; the implementations live in the packages below it and in `store/postgres`.
+//
+// Import rules: reconcile imports `domain` and the standard library. It does not import
+// a store, a runtime implementation, the DB driver or `database/sql` (`depguard`). Its
+// subpackages (`reconcile/purge`, `reconcile/<entity>`) do not import each other
+// (`siblingimport`).
+//
+// Contract:
+//
+//   - A Reconciler handles one entity type. Candidates returns at most limit targets that
+//     need work and leaves out a row whose next attempt time has not come. Reconcile
+//     handles one target under the lease and returns a Result.
+//   - Done: the work is finished. Stale: the conditional update changed no row; the loop
+//     treats it as a success and reads the row again. Retry: the loop records the Failure
+//     through RetryStore, lengthens the interval and tries again; there is no give-up.
+//   - An error from Reconcile is an unexpected failure. The loop records it as a failure
+//     with no code and retries it.
+//   - A write that records state carries the lease term as a condition; a lost lease
+//     writes nothing. Renew returns false when the term changed, and the loop stops the
+//     reconcilers of that lease.
+//   - There is one lease, named `global`. A lease per execution environment is not part of
+//     this contract.
+//   - RetryStore.RecordFailure increases the attempt count, sets the next attempt time and
+//     writes the failure history row in one transaction, on the condition of the lease
+//     term. Clear removes the record of a target that succeeded.
+//   - Listener.Listen returns a channel of Notification on a direct connection apart from
+//     the pool. After it connects again it sends a Notification with Reconnected set.
+//
+// The constructor is added with the loop:
+//
+//	NewWorker(cfg Config, deps Deps, reconcilers ...Registered)
+package reconcile
