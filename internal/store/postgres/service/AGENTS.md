@@ -24,6 +24,7 @@
 | `Scope` | `ScopeOp` | `Scope`: one denied scope rejects all; no scope is `InvalidInput` | one row per entity of `TargetsOf`, or one row with no entity and the entity type of the operation; every row names every scope (`scope`) |
 | `Relation` | `RelationOp` | `Relation`: every end of `Ends` (at least one; a repeated end counts once) | one row with no entity and no type, naming each end once as a scope (`relation`) |
 | `RelationBulk` | `BulkOp` | `Bulk`: each end of each pair; a pair with a denied end is a failure and its body does not run | one row per pair with no entity and no type, naming the two ends as scopes, one action id, each pair in its own savepoint (`relation`) |
+| `Membership` | `MembershipOp` | `Relation`: the entity and every scope need the bit (UPDATE for a membership); one denied end rejects all; no scope is `InvalidInput` | one row of the entity (its own type), every scope in the scopes (`membership`) |
 | `Field` | `SingleOp` | `Owner` reads the owner first, outside the savepoint, and the read of the owner is decided as a lookup; then `Single` on the owner | one row of the owner, the field row in the description (`single_entity`) |
 | `FieldBulk` | `BulkOp` | owners first, and the read of each owner is decided as a lookup; then `Bulk` on the distinct owners | one row per row whose owner the principal may read, the field row in the description (`bulk`) |
 | `ReadSingle`, `ReadGlobal`, `ReadPublic` | the type of the gate | `Single`, `Global`, `Public` | none |
@@ -42,4 +43,5 @@
 - `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read*`, `Lookup*`) declares its `postgres.ReadTarget` in its call (`Read`; `ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/postgres/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `ops` spec (`ops/AGENTS.md`) run inside the body of `operate.Global` or `operate.Single`; the body does not write graph rows or history itself. `service/domain` is the first store built this way.
 - `ReadField` reads the field rows of a target named by the request. The rows outlive the target (`transition_history`), so the target needs no node: the global read of the rows passes when the target was purged. `service/history` is the first store that uses it.
-- Not here yet: the membership shape, the used_by check of a scope read, and an operation with no gate.
+- The body of `Membership` calls `graph.Writer.AddMembership` or `RemoveMembership`. No entity store uses the shape yet; `service/operate` tests it.
+- Not here yet: the used_by check of a scope read, and an operation with no gate.
