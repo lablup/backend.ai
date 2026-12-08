@@ -7,14 +7,7 @@ import pytest
 
 from ai.backend.common.msgpack import DEFAULT_PACK_OPTS, DEFAULT_UNPACK_OPTS
 from ai.backend.logging.config import ConsoleConfig, LogDriver, LoggingConfig
-from ai.backend.logging.structured import StructuredLogger, with_log_context
 from ai.backend.logging.types import LogFormat, LogLevel, MsgpackOptions
-
-pytest_plugins = [
-    "ai.backend.testutils.otel",
-]
-
-_RECORD_LOGGER_NAME = "tests.logging.records"
 
 
 class _HangingFlushHandler(logging.Handler):
@@ -22,18 +15,6 @@ class _HangingFlushHandler(logging.Handler):
     @override
     def flush(self) -> None:
         threading.Event().wait()
-
-
-@pytest.fixture
-def structured_record(caplog: pytest.LogCaptureFixture) -> logging.LogRecord:
-    logger = StructuredLogger(logging.getLogger(_RECORD_LOGGER_NAME))
-    with (
-        caplog.at_level(logging.INFO, logger=_RECORD_LOGGER_NAME),
-        with_log_context(context_field="context-value"),
-    ):
-        logger.warning("mock error message", call_field=1)
-    [record] = caplog.records
-    return record
 
 
 @pytest.fixture

@@ -25,7 +25,7 @@ from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from pprint import pprint
-from typing import Any, cast
+from typing import Any, Final, cast
 
 import aiohttp
 import aiohttp_cors
@@ -124,18 +124,12 @@ from .proxy import (
 )
 from .template import build_template_environment
 
-<<<<<<< HEAD
 log = BraceStyleAdapter(logging.getLogger(__spec__.name))
-=======
-log = StructuredLogger(logging.getLogger(__spec__.name))
 
 # The aiohttp graceful drain a worker may spend in `runner.cleanup()`.
 RUNNER_SHUTDOWN_TIMEOUT: Final = 60.0
 # Time the supervisor waits beyond the drain before killing a worker.
 SHUTDOWN_CLEANUP_MARGIN: Final = 5.0
-
-PROXIED_HTTP_METHODS: Final = ("HEAD", "GET", "PUT", "POST", "PATCH", "DELETE")
->>>>>>> 4bf1f30c8 (fix(BAI-2147): fix forked webserver workers hanging on inherited log handlers (#17658))
 
 
 cache_patterns = {
