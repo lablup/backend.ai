@@ -1564,7 +1564,7 @@ func (ec *executionContext) unmarshalInputUpdateDomainInput(ctx context.Context,
 			if err != nil {
 				return it, err
 			}
-			it.Description = data
+			it.Description = graphql.OmittableOf(data)
 		}
 	}
 	return it, nil

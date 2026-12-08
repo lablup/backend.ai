@@ -1,6 +1,3 @@
-// Package domainapi is what the REST tag domains and the GraphQL resolver of the domain
-// share: the interface of the operations they call, which the domain store implements,
-// and the errors and the failure message of the conversion of a request.
 package domainapi
 
 import (

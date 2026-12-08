@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 )
 
@@ -231,7 +232,7 @@ type UpdateDomainInput struct {
 	// New domain name. 1 to 64 characters, unique across the system.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 	// Description, at most 512 characters.
-	Description *string `json:"description,omitempty" validate:"omitnil,max=512"`
+	Description graphql.Omittable[*string] `json:"description,omitempty" validate:"omitnil,max=512"`
 }
 
 // Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).

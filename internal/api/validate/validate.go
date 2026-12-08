@@ -5,9 +5,11 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/go-playground/validator/v10"
 
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
 // Domain and Operation make the error_code of an input validation failure.
@@ -51,6 +53,20 @@ func New() *Validator {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		return name
 	})
+	// An update field that tells an omitted value from null is a struct; the rules check the
+	// value it holds, and the empty string while it is omitted or null.
+	v.RegisterCustomTypeFunc(func(f reflect.Value) any {
+		if s, ok := f.Interface().(patch.Value[string]).Get(); ok {
+			return s
+		}
+		return ""
+	}, patch.Value[string]{})
+	v.RegisterCustomTypeFunc(func(f reflect.Value) any {
+		if s, ok := f.Interface().(graphql.Omittable[*string]).ValueOK(); ok && s != nil {
+			return *s
+		}
+		return ""
+	}, graphql.Omittable[*string]{})
 	return &Validator{v: v}
 }
 

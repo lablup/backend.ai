@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -455,7 +456,7 @@ type UUIDFilter struct {
 // UpdateDomainInput A field left out stays as it is and a field sent as null is cleared where the field allows it.
 type UpdateDomainInput struct {
 	// Description Description, at most 512 characters.
-	Description *string `json:"description" validate:"omitnil,max=512"`
+	Description patch.Value[string] `json:"description,omitzero" validate:"omitnil,max=512"`
 
 	// Name New domain name. 1 to 64 characters, unique across the system.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`

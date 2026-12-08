@@ -312,6 +312,11 @@ components:
           maxLength: 512
           nullable: true
           type: string
+          x-go-type: patch.Value[string]
+          x-go-type-import:
+            path: github.com/lablup/backend.ai/internal/domain/patch
+          x-go-type-skip-optional-pointer: true
+          x-omitzero: true
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=512
         name:
