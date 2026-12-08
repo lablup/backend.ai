@@ -147,15 +147,14 @@ class SearchHostsAction(VFolderScopeAction):
     """List allowed storage hosts with permission filtering and volume info."""
 
     user_uuid: uuid.UUID
-    domain_name: str
-    group_id: uuid.UUID | None
+    project_id: ProjectID | None
     resource_policy: Mapping[str, Any]
 
     @override
     def scope_targets(self) -> Sequence[EntityIdentifier]:
         """A project folder is bounded by the project, a user folder by its owner."""
-        if self.group_id is not None:
-            return (ProjectID(self.group_id),)
+        if self.project_id is not None:
+            return (self.project_id,)
         return (UserID(self.user_uuid),)
 
     @override

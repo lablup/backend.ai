@@ -51,7 +51,6 @@ class SeedPersonalVFolder(SeedRowFrom[UserData, VFolderData]):
     def seed(self, name: str, source: UserData) -> PersonalVFolderCreator:
         return PersonalVFolderCreator(
             name=name,
-            domain_name=source.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, source.id)),
             host=self.host,
             creator_id=source.id,
@@ -62,8 +61,51 @@ class SeedPersonalVFolder(SeedRowFrom[UserData, VFolderData]):
 
 
 @dataclass(frozen=True)
+<<<<<<< HEAD
 class SeedProjectVFolder(SeedRowFromTwo[ProjectData, UserData, VFolderData]):
     """A ready folder of the given project, made by the given person, on the given host."""
+=======
+class TestSeedUnmanagedPersonalVFolder(TestSeedRowFrom[UserData, VFolderData]):
+    """A folder of the given person's own that names a path the manager does not own."""
+
+    host: str
+    name_hint: str = "unmanaged"
+    unmanaged_path: str = "/mnt/unmanaged"
+    status: VFolderOperationStatus = VFolderOperationStatus.READY
+
+    @override
+    def kind(self) -> str:
+        return Says("개인 vfolder", english="Personal vfolder")
+
+    @override
+    def detail(self) -> str:
+        return Says(
+            "그 사람의 개인 프로젝트에 놓이고, 관리하지 않는 경로를 가리킵니다",
+            english="is placed in that person's personal project and points at a path"
+            " the manager does not own",
+        )
+
+    @override
+    def name(self, naming: Naming) -> str:
+        return naming(self.name_hint)
+
+    @override
+    def seed(self, name: str, source: UserData) -> UnmanagedPersonalVFolderCreator:
+        return UnmanagedPersonalVFolderCreator(
+            name=name,
+            quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, source.id)),
+            host=self.host,
+            creator_id=source.id,
+            status=self.status,
+            user=UserID(source.id),
+            unmanaged_path=self.unmanaged_path,
+        )
+
+
+@dataclass(frozen=True)
+class TestSeedProjectVFolder(TestSeedRowFromTwo[ProjectData, UserData, VFolderData]):
+    """A folder of the given project, made by the given person, on the given host."""
+>>>>>>> 9d04cbbc (fix(BAI-2010): use the project's domain for a project's vfolders and host listing (#17582))
 
     host: str
     name_hint: str = "folder"
@@ -84,7 +126,6 @@ class SeedProjectVFolder(SeedRowFromTwo[ProjectData, UserData, VFolderData]):
     def seed(self, name: str, first: ProjectData, second: UserData) -> ProjectVFolderCreator:
         return ProjectVFolderCreator(
             name=name,
-            domain_name=first.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, first.id)),
             host=self.host,
             creator_id=second.id,
