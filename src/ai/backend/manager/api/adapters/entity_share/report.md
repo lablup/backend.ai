@@ -870,7 +870,7 @@ When
 Then
 
 - the call is rejected
-  - rejected: ScopeAlreadyHoldsAShareOfTheEntity
+  - rejected: EntityShareUpdateConflict
 
 <a id="answering-a-user-granted-nothing-may-not-accept-the-offer"></a>
 

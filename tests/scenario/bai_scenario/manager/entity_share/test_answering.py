@@ -14,7 +14,7 @@ from ai.backend.common.dto.manager.v2.entity_share.types import EntityShareStatu
 from ai.backend.manager.api.adapters.entity_share.adapter import EntityShareAdapter
 from ai.backend.manager.data.permission.types import Permission
 from ai.backend.manager.errors.common import GenericBadRequest
-from ai.backend.manager.errors.entity_share import ScopeAlreadyHoldsAShareOfTheEntity
+from ai.backend.manager.errors.entity_share import EntityShareUpdateConflict
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import Given, Says, Scenario, Then, When
@@ -220,7 +220,7 @@ SCENARIOS: list[AnswerStep] = [
             who=Side.RECIPIENT, taken=True, also_offered_to_their_address=True
         ),
         accepting=True,
-        refused_with=ScopeAlreadyHoldsAShareOfTheEntity,
+        refused_with=EntityShareUpdateConflict,
     ),
 ]
 

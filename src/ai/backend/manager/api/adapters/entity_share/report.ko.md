@@ -870,7 +870,7 @@ When
 Then
 
 - 거부됩니다
-  - 거부: ScopeAlreadyHoldsAShareOfTheEntity
+  - 거부: EntityShareUpdateConflict
 
 <a id="answering-a-user-granted-nothing-may-not-accept-the-offer"></a>
 
