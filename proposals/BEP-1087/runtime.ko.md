@@ -24,20 +24,20 @@ depends-on: [execution.ko.md]
 
 ### 관측 table
 
-외부 객체(Pod, Service, PVC, Job, Deployment, 컨테이너, storage 작업) 하나에 `runtime_objects` row 하나를 두어 우리 대상(엔티티나 field)과 잇고 최신 관측 값을 담습니다. 관측 상태가 바뀌면 `runtime_observations` 에 row 를 쌓습니다.
+외부 객체(Pod, Service, PVC, Job, Deployment, 컨테이너, storage 작업, health check) 하나에 `runtime_objects` row 하나를 두어 우리 대상(엔티티나 field)과 잇고 최신 관측 값을 담습니다. 관측 상태가 바뀌면 `runtime_observations` 에 row 를 쌓습니다.
 
 | `runtime_objects` column | 내용 |
 |---|---|
 | `id` | primary key |
-| `external_kind`, `external_id` | 외부 객체의 종류와 실행 환경 안의 이름. 우리가 만드는 객체는 대상 id 로 이름을 정해 생성 요청에 담음. 실행 환경이 붙인 id(Kubernetes UID, 컨테이너 id)는 jsonb |
+| `external_kind`, `external_id` | 외부 객체의 종류와 실행 환경 안의 이름. health check 는 `health_check` 와 replica id 이고 대상은 replica. 우리가 만드는 객체는 대상 id 로 이름을 정해 생성 요청에 담음. 실행 환경이 붙인 id(Kubernetes UID, 컨테이너 id)는 jsonb |
 | `target_type`, `target_id` | 우리 대상 |
-| `observed_state`, `observed_at` | 공통 값으로 변환한 관측 상태와 관측 시각. 보고 전에는 NULL |
+| `observed_state`, `observed_at` | 공통 값으로 변환한 관측 상태와 관측 시각. health check 는 확인 결과(healthy, unhealthy 등). 보고 전에는 NULL |
 | `observed` | jsonb. 받은 값 전체. Go 에서는 실행 환경별 구조체로만 읽고 씀 |
 
 | 항목 | 규칙 |
 |---|---|
 | 제약 | unique `(external_kind, external_id)`. FK 용 unique `(id, target_type, target_id)`. index `(target_type, target_id)` |
-| 등록 | worker 가 외부 객체를 요청하기로 한 전이 트랜잭션에서 row 를 넣고, 커밋한 후 같은 이름으로 요청. 이름이 같으면 실행 환경이 거부하므로 요청이 멱등 |
+| 등록 | worker 가 외부 객체를 요청하기로 한 전이 트랜잭션에서 row 를 넣고, 커밋한 후 같은 이름으로 요청. 이름이 같으면 실행 환경이 거부하므로 요청이 멱등. health check 는 replica 가 `running` 이 되어 확인을 시작하는 전이 트랜잭션에서 넣고, replica 가 `terminating` 이 되면 worker 가 확인 중지를 요청하며 이후 도착한 health 관측은 전이를 일으키지 않음 |
 | 우리가 만들지 않은 객체 | Deployment 와 Job 이 만든 Pod 는 첫 보고 때 api 가 관리 label 로 소속을 확인해 등록하고 대상은 그 replica group 이나 session. replica 는 worker 가 정함 |
 | 보고 기록 | api 가 `(external_kind, external_id)` 로 row 를 찾아 `observed_at` 이 더 새로운 경우만 최신 값을 덮어쓰고, `observed_state` 가 바뀐 경우 `runtime_observations` 에 row 를 추가. 한 트랜잭션 |
 | 관측 history | `runtime_observations`: `id`, `created_at`, `runtime_object_id`, `target_type`, `target_id`, `observed_state`, `observed_at`, `observed`. 복합 FK `(runtime_object_id, target_type, target_id)` → `runtime_objects(id, target_type, target_id)`, `ON UPDATE CASCADE`, `ON DELETE CASCADE`. index `(target_id, created_at DESC, id DESC)` |
@@ -56,9 +56,9 @@ depends-on: [execution.ko.md]
 
 | 항목 | 규칙 |
 |---|---|
-| 보고 경로 | BEP-1089 의 보고 수신(bare-metal 과 Kubernetes 가 같음) |
+| 보고 경로 | BEP-1089 의 보고 수신(bare-metal 과 Kubernetes 가 같음). health check 는 bare-metal 은 agent, Kubernetes 는 cluster gateway 가 같은 kind 와 같은 기록으로 보고 |
 | 깨우기 | 관측 table 의 변화를 NOTIFY 로 받고 주기적 확인이 안전망 |
-| 비교 대상 | runtime 목록의 외부 객체 상태와 `runtime_objects` 의 최신 관측 값 |
+| 비교 대상 | runtime 목록의 외부 객체 상태(health check 는 replica id 와 마지막 결과)와 `runtime_objects` 의 최신 관측 값 |
 | 기록 | 외부 객체마다 `observed_at` 이 더 새로운 경우만 반영 |
 | 보고가 없음 | 사라진 것으로 보지 않음. 종료 보고나 성공한 목록 조회로 확인한 경우만 기록 |
 
@@ -68,7 +68,7 @@ depends-on: [execution.ko.md]
 
 | 항목 | 규칙 |
 |---|---|
-| 대상 | 관리 label 이 있고, 자기 `runtime_objects` row 가 없거나 대상이 끝난 객체. Deployment 와 Job 이 만든 Pod 는 소속(replica group, session) label 의 row 도 없거나 끝난 경우만 |
+| 대상 | `health_check` 는 관리 label 이 없어 제외. 관리 label 이 있고, 자기 `runtime_objects` row 가 없거나 대상이 끝난 객체. Deployment 와 Job 이 만든 Pod 는 소속(replica group, session) label 의 row 도 없거나 끝난 경우만 |
 | 오삭제 방지 | worker 는 row 를 넣고 커밋한 후 생성을 요청하므로 새로 만든 객체에는 늘 row 가 있음 |
 | 주기 | 주기적으로, 그리고 gateway 나 노드를 다시 연결한 때 |
 | 확대 | Kubernetes 는 삭제를 요청한 객체가 `deletionTimestamp` 에서 설정 시간이 지나도 남아 있으면 `gracePeriodSeconds=0` 으로 다시 삭제. 일반 종료의 삭제에도 적용. bare-metal 은 node agent 가 stop timeout 후 kill |
