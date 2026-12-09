@@ -9,7 +9,6 @@ from ai.backend.common.dto.manager.v2.vfolder.types import (
     VFolderUsage,
     VFolderUsedBy,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import UUIDScopeGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -63,7 +62,7 @@ class VFolderUsedByGQL(PydanticInputMixin[VFolderUsedBy]):
     )
     session: list[UUID] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Sessions whose kernel groups mount the vfolder.",
         ),
         default=None,

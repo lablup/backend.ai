@@ -9,7 +9,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.data.entity.role_preset import RolePresetID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "BulkDeleteRolePresetsPayload",
@@ -48,7 +47,7 @@ class RolePresetNode(BaseResponseModel):
         default=None,
         description=(
             "Jinja template rendering the name of each role instantiated from this preset. "
-            f"Added in {NEXT_RELEASE_VERSION}."
+            "Added in 26.10.0."
         ),
     )
     auto_assign: bool = Field(
@@ -59,18 +58,18 @@ class RolePresetNode(BaseResponseModel):
     )
     auto_assign_to_owner: bool = Field(
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Whether a personal project's owner is mapped to "
+            "Added in 26.10.0. Whether a personal project's owner is mapped to "
             "the role made from this preset. Allowed only on a project preset."
         ),
     )
     deleted: bool = Field(
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleted_at`.",
+        description="Deprecated since 26.10.0. Use `deleted_at`.",
         deprecated=True,
     )
     deleted_at: datetime | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Soft-delete time. Set by the Delete mutation and "
+            "Added in 26.10.0. Soft-delete time. Set by the Delete mutation and "
             "cleared by the Restore mutation; null while the preset is in use."
         ),
     )

@@ -57,7 +57,6 @@ from ai.backend.common.dto.manager.v2.session_group.types import (
 from ai.backend.common.dto.manager.v2.session_group.types import (
     SessionGroupScope as SessionGroupScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     NullableDateTimeFilter,
@@ -99,7 +98,7 @@ __all__ = (
 
 SessionGroupPlacementDirectionGQL: type[SessionGroupPlacementDirectionDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="How the member sessions of a group sit relative to each other, per agent.",
     ),
     SessionGroupPlacementDirectionDTO,
@@ -108,7 +107,7 @@ SessionGroupPlacementDirectionGQL: type[SessionGroupPlacementDirectionDTO] = gql
 
 SessionGroupPlacementEnforcementGQL: type[SessionGroupPlacementEnforcementDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="How hard the placement direction is enforced when it cannot be satisfied.",
     ),
     SessionGroupPlacementEnforcementDTO,
@@ -117,7 +116,7 @@ SessionGroupPlacementEnforcementGQL: type[SessionGroupPlacementEnforcementDTO] =
 
 SessionGroupOrderFieldGQL: type[SessionGroupOrderFieldDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering session groups.",
     ),
     SessionGroupOrderFieldDTO,
@@ -127,7 +126,7 @@ SessionGroupOrderFieldGQL: type[SessionGroupOrderFieldDTO] = gql_enum(
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "A set of sessions sharing a placement policy. The group belongs to a project "
             "and is owned by one user."
@@ -174,7 +173,7 @@ SessionGroupEdgeGQL = Edge[SessionGroupGQL]
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for session groups.",
     ),
     name="SessionGroupConnection",
@@ -189,7 +188,7 @@ class SessionGroupConnectionGQL(Connection[SessionGroupGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the placement direction with equality and membership operators.",
     ),
     name="SessionGroupPlacementDirectionFilter",
@@ -213,7 +212,7 @@ class SessionGroupPlacementDirectionFilterGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the placement enforcement with equality and membership operators.",
     ),
     name="SessionGroupPlacementEnforcementFilter",
@@ -237,7 +236,7 @@ class SessionGroupPlacementEnforcementFilterGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Filter for session groups. Groups marked deleted are left out unless the "
             "top-level filter gives `deletedAt`; one inside AND, OR or NOT does not lift that."
@@ -277,7 +276,7 @@ class SessionGroupFilterGQL(PydanticInputMixin[SessionGroupFilterDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a session group search.",
     ),
     name="SessionGroupOrderBy",
@@ -291,7 +290,7 @@ class SessionGroupOrderByGQL(PydanticInputMixin[SessionGroupOrderDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Scope for the scoped session group query. Each list is OR'd internally and "
             "across lists, and every scope named is authorized before the read runs."
@@ -313,7 +312,7 @@ class SessionGroupScopeGQL(PydanticInputMixin[SessionGroupScopeDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for changing a session group's placement policy. At least one of the two "
             "fields must be given; members placed afterwards follow the new policy."
@@ -333,7 +332,7 @@ class UpdateSessionGroupInputGQL(PydanticInputMixin[UpdateSessionGroupInputDTO])
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for creating a session group in a project. The caller becomes its owner.",
     ),
     name="CreateSessionGroupInput",
@@ -350,7 +349,7 @@ class CreateSessionGroupInputGQL(PydanticInputMixin[CreateSessionGroupInputDTO])
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a session group creation.",
     ),
     model=CreateSessionGroupPayloadDTO,
@@ -362,7 +361,7 @@ class CreateSessionGroupPayloadGQL(PydanticOutputMixin[CreateSessionGroupPayload
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Identifies the session group to purge.",
     ),
     name="PurgeSessionGroupInput",
@@ -373,7 +372,7 @@ class PurgeSessionGroupInputGQL(PydanticInputMixin[PurgeSessionGroupInputDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a session group update.",
     ),
     model=UpdateSessionGroupPayloadDTO,
@@ -385,7 +384,7 @@ class UpdateSessionGroupPayloadGQL(PydanticOutputMixin[UpdateSessionGroupPayload
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Names the session group removed. Its member sessions remain.",
     ),
     model=PurgeSessionGroupPayloadDTO,

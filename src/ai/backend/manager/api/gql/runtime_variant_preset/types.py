@@ -64,7 +64,6 @@ from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
 from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     UIOption as UIOptionDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import StringFilter as StringFilterGQL
 from ai.backend.manager.api.gql.base import UUIDFilter as UUIDFilterGQL
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
@@ -424,7 +423,7 @@ class RuntimeVariantPresetFilterGQL(PydanticInputMixin[FilterDTO]):
         default=None,
     )
     entity_id: UUIDFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by preset ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by preset ID."),
         default=None,
     )
     AND: list[Self] | None = gql_added_field(
@@ -596,7 +595,7 @@ class DeleteRuntimeVariantPresetPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for runtime variant preset purge.",
     ),
     model=DeletePayloadDTO,
@@ -611,7 +610,7 @@ class PurgeRuntimeVariantPresetPayloadGQL(PydanticOutputMixin[DeletePayloadDTO])
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several runtime variant presets, each answered for separately."
         ),
@@ -626,7 +625,7 @@ class PartialBulkUpdateRuntimeVariantPresetsInputGQL(PydanticInputMixin[PartialB
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several runtime variant presets, each answered for separately."
         ),
@@ -639,7 +638,7 @@ class PartialBulkPurgeRuntimeVariantPresetsInputGQL(PydanticInputMixin[PartialBu
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk runtime variant preset operation: the presets processed "
             "and the ones that failed."

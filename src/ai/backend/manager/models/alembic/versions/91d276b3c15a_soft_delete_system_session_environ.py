@@ -14,7 +14,7 @@ from __future__ import annotations
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "91d276b3c15a"  # Part of: NEXT_RELEASE_VERSION
+revision = "91d276b3c15a"  # Part of: 26.10.0
 down_revision = "a7c3e9d1b5f2"
 branch_labels = None
 depends_on = None

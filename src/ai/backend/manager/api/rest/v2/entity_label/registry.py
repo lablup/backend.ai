@@ -39,7 +39,7 @@ def register_v2_entity_label_routes(
         middlewares=[auth_required],
     )
     registry.add("POST", "/search", handler.search_labels, middlewares=[auth_required])
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/bulk-upsert", handler.bulk_upsert_labels, middlewares=[auth_required])
     registry.add("POST", "/bulk-purge", handler.bulk_purge_labels, middlewares=[auth_required])
 

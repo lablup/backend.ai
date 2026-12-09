@@ -36,7 +36,7 @@ def register_v2_prometheus_query_preset_routes(
         "POST", "/partial-bulk-update", handler.partial_bulk_update, middlewares=[auth_required]
     )
     reg.add("POST", "/partial-bulk-purge", handler.partial_bulk_purge, middlewares=[auth_required])
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add("POST", "/delete", handler.delete, middlewares=[superadmin_required])
 
     return reg

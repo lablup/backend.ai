@@ -10,7 +10,6 @@ from ai.backend.common.dto.manager.v2.fair_share.request import (
     GetDomainFairShareInput,
     SearchDomainFairSharesInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -272,7 +271,7 @@ async def upsert_domain_fair_share_weight(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Upsert several domain fair share weights in one transaction. Creates new records if they don't exist, or updates weights if they do",
     )
 )
@@ -293,7 +292,7 @@ async def atomic_bulk_upsert_domain_fair_share_weights(
         added_version="26.2.0",
         description="Upsert domain fair share weight (admin only). Creates a new record if it doesn't exist, or updates the weight if it does",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `upsertDomainFairShareWeight`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `upsertDomainFairShareWeight`.",
 )
 async def admin_upsert_domain_fair_share_weight(
     info: Info[StrawberryGQLContext],
@@ -313,7 +312,7 @@ async def admin_upsert_domain_fair_share_weight(
         added_version="26.2.0",
         description="Bulk upsert domain fair share weights (admin only). Creates new records if they don't exist, or updates weights if they do",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `atomicBulkUpsertDomainFairShareWeights`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `atomicBulkUpsertDomainFairShareWeights`.",
 )
 async def admin_bulk_upsert_domain_fair_share_weight(
     info: Info[StrawberryGQLContext],
@@ -334,7 +333,7 @@ async def admin_bulk_upsert_domain_fair_share_weight(
         added_version="26.1.0",
         description="Bulk upsert domain fair share weights (superadmin only). Creates new records if they don't exist, or updates weights if they do",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `atomicBulkUpsertDomainFairShareWeights`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `atomicBulkUpsertDomainFairShareWeights`.",
 )
 async def bulk_upsert_domain_fair_share_weight(
     info: Info[StrawberryGQLContext],

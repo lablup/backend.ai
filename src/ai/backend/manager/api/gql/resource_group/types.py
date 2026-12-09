@@ -111,7 +111,6 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
 from ai.backend.common.dto.manager.v2.resource_group.response import (
     ReplaceResourceGroupDefaultSessionOptionsPayload as ReplaceResourceGroupDefaultSessionOptionsPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import (
     AgentSelectionStrategy,
     PreemptionOrder,
@@ -247,7 +246,7 @@ PreemptionVictimScopeGQL: type[PreemptionVictimScope] = gql_enum(
 
 AgentSelectionStrategyGQL: type[AgentSelectionStrategy] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="How agents are chosen for a session's kernels.",
     ),
     AgentSelectionStrategy,
@@ -349,7 +348,7 @@ class ResourceGroupNetworkConfigGQL(PydanticOutputMixin[ResourceGroupNetworkConf
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="The config section of a resource group's scheduler options.",
     ),
     model=ResourceGroupSchedulerOptionsConfigInfo,
@@ -365,7 +364,7 @@ class ResourceGroupSchedulerOptionsConfigGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Scheduler options of a resource group, other than the preemption configuration."
         ),
@@ -416,7 +415,7 @@ class ResourceGroupSchedulerConfigGQL(PydanticOutputMixin[ResourceGroupScheduler
     )
     options: ResourceGroupSchedulerOptionsGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Scheduler options other than the preemption configuration.",
         )
     )
@@ -824,9 +823,7 @@ class ResourceGroupFilterGQL(PydanticInputMixin[ResourceGroupFilterDTO]):
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by resource group ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by resource group ID."),
         default=None,
     )
 
@@ -895,7 +892,7 @@ class PreemptionConfigInput(PydanticInputMixin[PreemptionConfigInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating the config section of a resource group's scheduler options.",
     ),
     name="UpdateResourceGroupSchedulerOptionsConfigInput",
@@ -914,7 +911,7 @@ class UpdateResourceGroupSchedulerOptionsConfigInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating a resource group's scheduler options. Omitted keys are kept."
         ),
@@ -1081,7 +1078,7 @@ class UpdateResourceGroupInput(PydanticInputMixin[UpdateResourceGroupConfigInput
     )
     scheduler_options: UpdateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Scheduler options. Omit to leave unchanged; omitted keys are kept.",
         ),
         default=UNSET,
@@ -1105,7 +1102,7 @@ class UpdateResourceGroupPayload(PydanticOutputMixin[UpdateResourceGroupConfigPa
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields to update on a resource group. Only provided fields are updated.",
     ),
     name="UpdateResourceGroupV2Input",
@@ -1154,7 +1151,7 @@ class UpdateResourceGroupV2InputGQL(PydanticInputMixin[UpdateResourceGroupInputD
     )
     scheduler_options: UpdateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Scheduler options. Omit to leave unchanged; omitted keys are kept.",
         ),
         default=UNSET,
@@ -1163,7 +1160,7 @@ class UpdateResourceGroupV2InputGQL(PydanticInputMixin[UpdateResourceGroupInputD
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One resource group of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateResourceGroupItemInput",
@@ -1179,7 +1176,7 @@ class PartialBulkUpdateResourceGroupItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several resource groups, each answered for separately.",
     ),
     name="PartialBulkUpdateResourceGroupsInput",
@@ -1194,7 +1191,7 @@ class PartialBulkUpdateResourceGroupsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several resource groups, each answered for separately.",
     ),
     name="PartialBulkPurgeResourceGroupsInput",
@@ -1207,7 +1204,7 @@ class PartialBulkPurgeResourceGroupsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk resource group operation: the resource groups processed"
             " and the ones that failed."
@@ -1234,7 +1231,7 @@ class PartialBulkResourceGroupsPayloadGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for the config section of a new resource group's scheduler options.",
     ),
     name="CreateResourceGroupSchedulerOptionsConfigInput",
@@ -1250,7 +1247,7 @@ class CreateResourceGroupSchedulerOptionsConfigInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for a new resource group's scheduler options.",
     ),
     name="CreateResourceGroupSchedulerOptionsInput",
@@ -1260,7 +1257,7 @@ class CreateResourceGroupSchedulerOptionsInputGQL(
 ):
     allowed_session_types: list[SessionTypes] = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Session types that may be created in the resource group.",
         ),
         default_factory=lambda: [
@@ -1289,7 +1286,7 @@ class CreateResourceGroupSchedulerOptionsInputGQL(
     )
     route_cleanup_target_statuses: list[ReplicaHealthStatusGQL] = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Route health statuses whose routes are cleaned up automatically.",
         ),
         default_factory=lambda: [RouteHealthStatus.UNHEALTHY],
@@ -1319,28 +1316,28 @@ class CreateResourceGroupInputGQL(PydanticInputMixin[CreateResourceGroupInputDTO
     )
     is_active: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Whether the resource group is active.",
         ),
         default=True,
     )
     is_public: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Whether the resource group is public.",
         ),
         default=True,
     )
     scheduler_type: SchedulerTypeGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE).",
         ),
         default=SchedulerTypeGQL.FIFO,
     )
     scheduler_options: CreateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Scheduler options. Omit to use the defaults.",
         ),
         default=None,
@@ -1378,7 +1375,7 @@ class DeleteResourceGroupPayloadGQL(PydanticOutputMixin[DeleteResourceGroupPaylo
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for resource group purge.",
     ),
     model=DeleteResourceGroupPayloadDTO,

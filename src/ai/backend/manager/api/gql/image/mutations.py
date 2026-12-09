@@ -19,7 +19,6 @@ from ai.backend.common.dto.manager.v2.image.response import (
     ScanImagePayload,
     UpdateImagePayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -33,7 +32,7 @@ from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin, Pydan
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for scanning one image tag and selecting its architecture.",
     ),
     name="ScanImageInput",
@@ -47,7 +46,7 @@ class ScanImageInputGQL(PydanticInputMixin[ScanImageInput]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields to update on an image. All fields optional.",
     ),
     name="UpdateImageInput",
@@ -77,7 +76,7 @@ class UpdateImageInputGQL(PydanticInputMixin[UpdateImageBody]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One image of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateImageItemInput",
@@ -89,7 +88,7 @@ class PartialBulkUpdateImageItemInputGQL(PydanticInputMixin[PartialBulkUpdateIma
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several images, each answered for separately.",
     ),
     name="PartialBulkUpdateImagesInput",
@@ -102,7 +101,7 @@ class PartialBulkUpdateImagesInputGQL(PydanticInputMixin[PartialBulkUpdateImages
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for forgetting several images, each answered for separately.",
     ),
     name="PartialBulkDeleteImagesInput",
@@ -113,7 +112,7 @@ class PartialBulkDeleteImagesInputGQL(PydanticInputMixin[PartialBulkDeleteImages
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for restoring several forgotten images, each answered for separately.",
     ),
     name="PartialBulkRestoreImagesInput",
@@ -124,7 +123,7 @@ class PartialBulkRestoreImagesInputGQL(PydanticInputMixin[PartialBulkRestoreImag
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Scanned image matching the requested architecture.",
     ),
     model=ScanImagePayload,
@@ -135,7 +134,7 @@ class ScanImagePayloadGQL(PydanticOutputMixin[ScanImagePayload]):
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Updated image."),
+    BackendAIGQLMeta(added_version="26.10.0", description="Updated image."),
     model=UpdateImagePayload,
     name="UpdateImagePayload",
 )
@@ -144,7 +143,7 @@ class UpdateImagePayloadGQL(PydanticOutputMixin[UpdateImagePayload]):
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Forgotten image."),
+    BackendAIGQLMeta(added_version="26.10.0", description="Forgotten image."),
     model=DeleteImagePayload,
     name="DeleteImagePayload",
 )
@@ -153,7 +152,7 @@ class DeleteImagePayloadGQL(PydanticOutputMixin[DeleteImagePayload]):
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Restored image."),
+    BackendAIGQLMeta(added_version="26.10.0", description="Restored image."),
     model=RestoreImagePayload,
     name="RestoreImagePayload",
 )
@@ -163,7 +162,7 @@ class RestoreImagePayloadGQL(PydanticOutputMixin[RestoreImagePayload]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk image operation: the images processed and the ones "
             "that failed."

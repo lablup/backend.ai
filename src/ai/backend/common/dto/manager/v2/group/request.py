@@ -22,7 +22,6 @@ from ai.backend.common.dto.manager.v2.group.types import (
     ProjectTypeFilter,
     ProjectUserFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
@@ -91,7 +90,7 @@ class UpdateProjectInput(BaseRequestModel):
     is_active: bool | None | Unset = Field(
         default=UNSET,
         description=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use the project delete and restore "
+            "Deprecated since 26.10.0. Use the project delete and restore "
             "operations. false soft-deletes the project and true restores it, as those "
             "operations do; nothing happens when it is already in that state. Omit to "
             "leave unchanged."
@@ -158,12 +157,12 @@ class ProjectFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by project ID.",
+        description="Added in 26.10.0. Filter by project ID.",
     )
     name: StringFilter | None = Field(default=None, description="Filter by group name.")
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name.")

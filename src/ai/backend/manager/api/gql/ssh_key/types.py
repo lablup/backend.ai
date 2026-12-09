@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.ssh_key.request import (
     SSHKeyOrderField,
 )
 from ai.backend.common.dto.manager.v2.ssh_key.response import SSHKeyNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -34,7 +33,7 @@ from ai.backend.manager.api.gql.types import StrawberryGQLContext
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="An SSH public key of a user. Sessions use the user's default key.",
     ),
     name="SSHKey",
@@ -63,7 +62,7 @@ class SSHKeyGQL(PydanticNodeMixin[SSHKeyNode]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A public key the caller uploads to their own SSH keys.",
     ),
     name="MyUploadSSHKeyInput",
@@ -82,7 +81,7 @@ SSHKeyEdgeGQL = Edge[SSHKeyGQL]
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for SSH keys.",
     ),
     name="SSHKeyConnection",
@@ -96,7 +95,7 @@ class SSHKeyConnectionGQL(Connection[SSHKeyGQL]):
 
 
 @gql_pydantic_input(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter for SSH keys."),
+    BackendAIGQLMeta(added_version="26.10.0", description="Filter for SSH keys."),
     name="SSHKeyFilter",
 )
 class SSHKeyFilterGQL(PydanticInputMixin[SSHKeyFilter]):
@@ -108,7 +107,7 @@ class SSHKeyFilterGQL(PydanticInputMixin[SSHKeyFilter]):
 # gql_enum marks SSHKeyOrderField itself as the GQL enum, so fields annotate the DTO enum.
 gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering SSH keys.",
     ),
     SSHKeyOrderField,
@@ -117,9 +116,7 @@ gql_enum(
 
 
 @gql_pydantic_input(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Order specification for SSH keys."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Order specification for SSH keys."),
     name="SSHKeyOrderBy",
 )
 class SSHKeyOrderByGQL(PydanticInputMixin[SSHKeyOrder]):

@@ -12,7 +12,7 @@ Create Date: 2026-10-20
 from __future__ import annotations
 
 # revision identifiers, used by Alembic.
-revision = "e234d84a162f"  # Part of: NEXT_RELEASE_VERSION
+revision = "e234d84a162f"  # Part of: 26.10.0
 down_revision = ("e0f2e337ef00", "f8d19a2c760e")
 branch_labels = None
 depends_on = None

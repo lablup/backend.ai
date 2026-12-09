@@ -23,7 +23,6 @@ from ai.backend.common.dto.manager.v2.service_catalog.response import ServiceCat
 from ai.backend.common.dto.manager.v2.service_catalog.types import (
     ServiceCatalogStatusFilter as ServiceCatalogStatusFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -98,7 +97,7 @@ class ServiceCatalogGQL(PydanticNodeMixin[ServiceCatalogNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The storage volumes attached to this service, one attachment per volume.",
         )
     )
@@ -192,7 +191,7 @@ class ServiceCatalogFilterGQL(PydanticInputMixin[ServiceCatalogFilterDTO]):
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by service ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by service ID."),
         default=None,
     )
     AND: list[Self] | None = None

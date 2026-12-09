@@ -16,7 +16,7 @@ from ai.backend.manager.models.base import GUID
 # revision identifiers, used by Alembic.
 revision = "46d84960bae3"
 down_revision = "c7d14e2a9f60"
-# Part of: NEXT_RELEASE_VERSION
+# Part of: 26.10.0
 branch_labels = None
 depends_on = None
 

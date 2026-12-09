@@ -51,7 +51,6 @@ from ai.backend.common.dto.manager.v2.app_config_allow_list.types import (
     AppConfigScopeTypeFilter as AppConfigScopeTypeFilterDTO,
 )
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -202,9 +201,7 @@ class AppConfigAllowListFilterGQL(PydanticInputMixin[AppConfigAllowListFilterDTO
         description="Filter by last update datetime.", default=None
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by allow-list entry ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by allow-list entry ID."),
         default=None,
     )
     AND: list[Self] | None = gql_added_field(
@@ -345,17 +342,17 @@ class PurgeAppConfigAllowListInputGQL(PydanticInputMixin[PurgeAppConfigAllowList
 class PurgeAppConfigAllowListPayloadGQL(PydanticOutputMixin[PurgeAppConfigAllowListPayloadDTO]):
     id: UUID = gql_field(
         description="UUID of the purged app config allow-list entry.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged app config allow-list entry.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="UUID of the purged app config allow-list entry.",
         ),
     )
@@ -363,7 +360,7 @@ class PurgeAppConfigAllowListPayloadGQL(PydanticOutputMixin[PurgeAppConfigAllowL
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several allow-list entries, each answered for separately.",
     ),
     name="PartialBulkUpdateAppConfigAllowListsInput",
@@ -378,7 +375,7 @@ class PartialBulkUpdateAppConfigAllowListsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several allow-list entries, each answered for separately.",
     ),
     name="PartialBulkPurgeAppConfigAllowListsInput",
@@ -391,7 +388,7 @@ class PartialBulkPurgeAppConfigAllowListsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk allow-list operation: the entries processed and the ones "
             "that failed."

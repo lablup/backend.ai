@@ -67,7 +67,6 @@ from ai.backend.common.dto.manager.v2.app_config_fragment.types import (
     AppConfigScopeTypeFilter as AppConfigScopeTypeFilterDTO,
 )
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -169,7 +168,7 @@ class MyUpsertAppConfigFragmentsInputGQL(PydanticInputMixin[MyUpsertAppConfigFra
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One top-level key of a fragment document and the value it is set to.",
     ),
     name="AppConfigFragmentEntry",
@@ -181,7 +180,7 @@ class AppConfigFragmentEntryGQL(PydanticInputMixin[AppConfigFragmentEntryDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Set and unset top-level keys of one fragment, leaving its other keys as they are. "
             "A patch names at least one key; a key appears once across `set` and `unset`."
@@ -199,7 +198,7 @@ class AppConfigFragmentPatchGQL(PydanticInputMixin[AppConfigFragmentPatchDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Patch many fragments at one scope; the scope is named once for all items.",
     ),
     name="ScopedPatchAppConfigFragmentsInput",
@@ -215,7 +214,7 @@ class ScopedPatchAppConfigFragmentsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Patch many fragments at the current user's own user scope.",
     ),
     name="MyPatchAppConfigFragmentsInput",
@@ -334,7 +333,7 @@ class UpsertAppConfigFragmentsPayloadGQL(PydanticOutputMixin[UpsertAppConfigFrag
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for an all-or-nothing upsert of many fragments at one scope.",
     ),
     model=AtomicBulkUpsertAppConfigFragmentsPayloadDTO,
@@ -348,7 +347,7 @@ class AtomicBulkUpsertAppConfigFragmentsPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for app config fragment purge.",
     ),
     model=PurgeAppConfigFragmentPayloadDTO,
@@ -357,17 +356,17 @@ class AtomicBulkUpsertAppConfigFragmentsPayloadGQL(
 class PurgeAppConfigFragmentPayloadGQL(PydanticOutputMixin[PurgeAppConfigFragmentPayloadDTO]):
     id: UUID = gql_field(
         description="Id of the purged app config fragment.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged app config fragment.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="UUID of the purged app config fragment.",
         ),
     )
@@ -375,7 +374,7 @@ class PurgeAppConfigFragmentPayloadGQL(PydanticOutputMixin[PurgeAppConfigFragmen
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several fragments, each answered for separately.",
     ),
     name="PartialBulkPurgeAppConfigFragmentsInput",
@@ -388,7 +387,7 @@ class PartialBulkPurgeAppConfigFragmentsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk fragment operation: the fragments processed and the ones "
             "that failed."
@@ -456,7 +455,7 @@ class AppConfigFragmentFilterGQL(PydanticInputMixin[AppConfigFragmentFilterDTO])
         description="Filter by last update datetime.", default=None
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by fragment ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by fragment ID."),
         default=None,
     )
     AND: list[Self] | None = gql_field(

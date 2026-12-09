@@ -7,7 +7,6 @@ from uuid import UUID
 from strawberry import Info
 
 from ai.backend.common.data.entity.role_preset import RolePresetID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -67,7 +66,7 @@ async def admin_create_role_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a role preset's metadata. Only provided fields will be updated.",
     )
 )
@@ -80,9 +79,7 @@ async def update_role_preset(
     return UpdateRolePresetPayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Soft-delete a role preset.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete a role preset."))
 async def delete_role_preset(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -92,9 +89,7 @@ async def delete_role_preset(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Restore a soft-deleted role preset."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted role preset.")
 )
 async def restore_role_preset(
     info: Info[StrawberryGQLContext],
@@ -106,7 +101,7 @@ async def restore_role_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge a role preset together with its permission entries.",
     )
 )
@@ -122,7 +117,7 @@ async def purge_role_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several role presets, answering for each one.",
     )
 )
@@ -136,7 +131,7 @@ async def partial_bulk_update_role_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Soft-delete several role presets, answering for each one.",
     )
 )
@@ -150,7 +145,7 @@ async def partial_bulk_delete_role_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several soft-deleted role presets, answering for each one.",
     )
 )
@@ -164,7 +159,7 @@ async def partial_bulk_restore_role_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several role presets, answering for each one.",
     )
 )
@@ -178,7 +173,7 @@ async def partial_bulk_purge_role_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Add permission entries to an existing role preset, all or none.",
     )
 )
@@ -194,7 +189,7 @@ async def atomic_bulk_add_role_preset_permissions(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Remove several role preset permission entries, answering for each one.",
     )
 )
@@ -213,7 +208,7 @@ async def partial_bulk_remove_role_preset_permissions(
         added_version="26.4.4",
         description="Update an existing role preset's metadata (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateRolePreset`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRolePreset`.",
 )
 async def admin_update_role_preset(
     info: Info[StrawberryGQLContext],
@@ -230,9 +225,7 @@ async def admin_update_role_preset(
         added_version="26.4.4",
         description="Bulk-soft-delete role presets (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkDeleteRolePresets`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkDeleteRolePresets`."),
 )
 async def admin_delete_role_presets(
     info: Info[StrawberryGQLContext],
@@ -248,9 +241,7 @@ async def admin_delete_role_presets(
         added_version="26.4.4",
         description="Bulk-restore soft-deleted role presets (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkRestoreRolePresets`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkRestoreRolePresets`."),
 )
 async def admin_restore_role_presets(
     info: Info[StrawberryGQLContext],
@@ -266,9 +257,7 @@ async def admin_restore_role_presets(
         added_version="26.4.4",
         description="Bulk-hard-delete role presets (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkPurgeRolePresets`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkPurgeRolePresets`."),
 )
 async def admin_purge_role_presets(
     info: Info[StrawberryGQLContext],
@@ -284,9 +273,7 @@ async def admin_purge_role_presets(
         added_version="26.4.4",
         description="Bulk-add permission entries to an existing role preset (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `atomicBulkAddRolePresetPermissions`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `atomicBulkAddRolePresetPermissions`."),
 )
 async def admin_bulk_add_role_preset_permissions(
     info: Info[StrawberryGQLContext],
@@ -305,9 +292,7 @@ async def admin_bulk_add_role_preset_permissions(
         added_version="26.4.4",
         description="Bulk-remove permission entries from a role preset (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkRemoveRolePresetPermissions`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkRemoveRolePresetPermissions`."),
 )
 async def admin_bulk_remove_role_preset_permissions(
     info: Info[StrawberryGQLContext],

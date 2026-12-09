@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import AliasChoices, Field
 
 from ai.backend.common.config import BaseConfigSchema
-from ai.backend.common.meta import NEXT_RELEASE_VERSION, BackendAIConfigMeta, ConfigExample
+from ai.backend.common.meta import BackendAIConfigMeta, ConfigExample
 
 
 class StorageStatusReportConfig(BaseConfigSchema):
@@ -14,7 +14,7 @@ class StorageStatusReportConfig(BaseConfigSchema):
         Field(default=30.0, gt=0),
         BackendAIConfigMeta(
             description="Seconds between two storage status reports to the manager.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30", prod="30"),
         ),
     ]
@@ -28,7 +28,7 @@ class StorageStatusReportConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds to wait before the first storage status report.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="10", prod="10"),
         ),
     ]

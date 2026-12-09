@@ -8,7 +8,6 @@ import strawberry
 from strawberry import Info
 
 from ai.backend.common.dto.manager.v2.rbac.request import AdminSearchPermissionsGQLInput
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -152,7 +151,7 @@ async def admin_create_permission(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Update a scoped permission (admin only)."
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updatePermission`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updatePermission`.",
 )
 async def admin_update_permission(
     info: Info[StrawberryGQLContext],
@@ -167,7 +166,7 @@ async def admin_update_permission(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Delete a scoped permission (admin only)."
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgePermission`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgePermission`.",
 )
 async def admin_delete_permission(
     info: Info[StrawberryGQLContext],
@@ -183,9 +182,7 @@ async def admin_delete_permission(
         added_version="26.4.4",
         description="Bulk-insert scoped permission rows across one or more roles (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkAddRolePermissions`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkAddRolePermissions`."),
 )
 async def admin_bulk_add_role_permissions(
     info: Info[StrawberryGQLContext],
@@ -201,9 +198,7 @@ async def admin_bulk_add_role_permissions(
         added_version="26.4.4",
         description="Bulk-delete permission rows by primary key (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkRemoveRolePermissions`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkRemoveRolePermissions`."),
 )
 async def admin_bulk_remove_role_permissions(
     info: Info[StrawberryGQLContext],
@@ -229,9 +224,7 @@ async def admin_replace_role_permissions(
     return ReplaceRolePermissionsPayloadGQL.from_pydantic(result)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Update a scoped permission.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Update a scoped permission."))
 async def update_permission(
     info: Info[StrawberryGQLContext],
     input: UpdatePermissionInput,
@@ -241,9 +234,7 @@ async def update_permission(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a scoped permission."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a scoped permission.")
 )
 async def purge_permission(
     info: Info[StrawberryGQLContext],
@@ -257,7 +248,7 @@ async def purge_permission(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Insert scoped permission rows across one or more roles, answering for each one."
         ),
@@ -273,7 +264,7 @@ async def partial_bulk_add_role_permissions(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Remove permission rows by primary key, answering for each one.",
     )
 )

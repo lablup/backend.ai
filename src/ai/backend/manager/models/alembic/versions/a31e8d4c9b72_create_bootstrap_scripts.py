@@ -6,7 +6,7 @@ from sqlalchemy.dialects import postgresql
 
 revision = "a31e8d4c9b72"
 down_revision = "ede445fb9d0d"
-# Part of: NEXT_RELEASE_VERSION
+# Part of: 26.10.0
 branch_labels = None
 depends_on = None
 

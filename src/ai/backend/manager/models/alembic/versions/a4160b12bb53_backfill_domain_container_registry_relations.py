@@ -12,7 +12,7 @@ from typing import Final
 import sqlalchemy as sa
 from alembic import op
 
-revision = "a4160b12bb53"  # Part of: NEXT_RELEASE_VERSION
+revision = "a4160b12bb53"  # Part of: 26.10.0
 down_revision = "75cc7e8fc4d2"
 branch_labels = None
 depends_on = None

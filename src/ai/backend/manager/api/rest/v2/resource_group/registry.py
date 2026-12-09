@@ -72,14 +72,14 @@ def register_v2_resource_group_routes(
         handler.get,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "PATCH",
         "/{name}",
         handler.admin_update,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "DELETE",
         "/{name}",

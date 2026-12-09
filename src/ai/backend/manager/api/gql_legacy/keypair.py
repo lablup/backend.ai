@@ -13,7 +13,6 @@ from sqlalchemy.engine.row import Row
 
 from ai.backend.common.clients.valkey_client.valkey_rate_limit.client import ValkeyRateLimitClient
 from ai.backend.common.defs import REDIS_RATE_LIMIT_DB, RedisRole
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import AccessKey
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.keypair.types import KeyPairCreator, KeyPairData
@@ -131,8 +130,7 @@ class KeyPair(graphene.ObjectType):  # type: ignore[misc]
     ssh_public_key = graphene.String(
         description="The public key of the owner's default SSH keypair.",
         deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. An SSH keypair belongs to the user, "
-            "not to a keypair."
+            "Deprecated since 26.10.0. An SSH keypair belongs to the user, not to a keypair."
         ),
     )
 

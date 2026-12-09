@@ -6,7 +6,6 @@ from uuid import UUID
 
 from strawberry import Info
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_root_field,
@@ -33,11 +32,11 @@ from .types import (
     BackendAIGQLMeta(
         added_version="26.4.2",
         description="Get my keypair resource allocation (current user).",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.10.0",
         deprecation_hint="`myUserResourceAllocationV2`",
     ),
     deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `myUserResourceAllocationV2`, "
+        "Deprecated since 26.10.0. Use `myUserResourceAllocationV2`, "
         "which counts sessions from all of the user's keypairs."
     ),
 )
@@ -50,7 +49,7 @@ async def my_keypair_resource_allocation_v2(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Get my resource allocation summed across all of my keypairs.",
     )
 )
@@ -163,7 +162,7 @@ async def check_preset_availability_v2(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Get the number of sessions the current user is running.",
     )
 )

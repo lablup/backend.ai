@@ -3,7 +3,6 @@ from typing import Any, Self
 
 from pydantic import Field, model_validator
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.typed_validators import CommaSeparatedStrList
 from ai.backend.common.types import BackendAISchema
 
@@ -21,7 +20,7 @@ class OpenIDProviderConfig(BackendAISchema):
         default=None,
         description=(
             "The issuer identifier that ID tokens must carry in their iss claim. "
-            f"Required if well_known is not set. Added in {NEXT_RELEASE_VERSION}."
+            "Required if well_known is not set. Added in 26.10.0."
         ),
     )
     authorization_endpoint: str | None = Field(

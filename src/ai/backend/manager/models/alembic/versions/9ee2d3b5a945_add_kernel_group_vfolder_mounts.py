@@ -16,7 +16,7 @@ from alembic import op
 # revision identifiers, used by Alembic.
 revision = "9ee2d3b5a945"
 down_revision = "133c191ae872"
-# Part of: NEXT_RELEASE_VERSION
+# Part of: 26.10.0
 branch_labels = None
 depends_on = None
 

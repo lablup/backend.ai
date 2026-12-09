@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.role_permission_preset.request import (
     SearchRolePermissionPresetsInput,
 )
 from ai.backend.common.dto.manager.v2.role_preset.response import RolePresetNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -65,7 +64,7 @@ class RolePresetGQL(PydanticNodeMixin[RolePresetNode]):
     )
     role_name_template: str | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Jinja template rendering the name of each role instantiated from this preset."
             ),
@@ -80,7 +79,7 @@ class RolePresetGQL(PydanticNodeMixin[RolePresetNode]):
     )
     auto_assign_to_owner: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Whether a personal project's owner is mapped to the role made from this preset. "
                 "Allowed only on a project preset."
@@ -92,11 +91,11 @@ class RolePresetGQL(PydanticNodeMixin[RolePresetNode]):
             "Soft-delete flag. Set by the delete mutation and cleared by the restore "
             "mutation; archived rows are excluded from default searches."
         ),
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deletedAt`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `deletedAt`.",
     )
     deleted_at: datetime | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Soft-delete time. Set by the delete mutation and cleared by the restore "
                 "mutation; null while the preset is in use."

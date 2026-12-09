@@ -109,7 +109,6 @@ from ai.backend.common.dto.manager.v2.scheduling_history.request import (
 from ai.backend.common.dto.manager.v2.scheduling_history.types import (
     ReplicaGroupHistoryScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     IntFilter,
@@ -253,7 +252,7 @@ class ReplicaState:
     desired_replica_count: int
     replica_count: int = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The replica count the user set. Autoscaling changes only desiredReplicaCount,"
                 " so the two differ when an autoscaling rule set the count."
@@ -963,11 +962,11 @@ class UpdateDeploymentPayload:
 class DeleteDeploymentPayload:
     id: ID = gql_field(
         description="ID of the deleted deployment.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deployment`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `deployment`.",
     )
     deployment: ModelDeployment = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The soft-deleted deployment.",
         ),
     )
@@ -995,7 +994,7 @@ class ModelDeploymentMetadataInput(PydanticInputMixin[ModelDeploymentMetadataInp
     tags: list[str] | None = None
     designated_agent_ids: list[UUID] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "UUIDs of the agents the route sessions are placed on. Each must belong to"
                 " the resource group."
@@ -1057,7 +1056,7 @@ class UpdateDeploymentInput(PydanticInputMixin[UpdateDeploymentInputDTO]):
     preferred_domain_name: str | None = UNSET
     designated_agent_ids: list[UUID] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Replaces the designated agent UUIDs; an empty list clears them. Each must"
                 " belong to the deployment's resource group. Omit to leave unchanged."
@@ -1141,7 +1140,7 @@ class AdminRefreshDeploymentRevisionsPayload:
 # Replace deployment options types
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for the replaceDeploymentOptions mutation. Full-replace"
             " semantics — the supplied payload is the complete new value,"
@@ -1157,7 +1156,7 @@ class ReplaceDeploymentOptionsInputGQL(PydanticInputMixin[ReplaceDeploymentOptio
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Payload returned after replacing a deployment's options. Only"
             " the refreshed options surface is returned."

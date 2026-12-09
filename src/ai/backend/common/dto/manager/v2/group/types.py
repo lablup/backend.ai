@@ -12,7 +12,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import OrderDirection
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "DomainProjectScopeDTO",
@@ -100,7 +99,7 @@ class ProjectScope(BaseRequestModel):
     container_registry: list[UUIDScope] | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Container registries whose related projects are being read"
+            "Added in 26.10.0. Container registries whose related projects are being read"
         ),
     )
 

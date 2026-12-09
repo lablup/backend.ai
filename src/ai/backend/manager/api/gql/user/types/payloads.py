@@ -50,7 +50,6 @@ from ai.backend.common.dto.manager.v2.user.response import (
 from ai.backend.common.dto.manager.v2.user.response import (
     UpdateUserPayload as UpdateUserPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -209,10 +208,10 @@ class DeleteUserPayloadGQL(PydanticOutputMixin[DeleteUserPayloadDTO]):
 
     success: bool = gql_field(
         description="Whether the deletion was successful.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `user`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `user`.",
     )
     user: UserV2GQL = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="The soft-deleted user."),
+        BackendAIGQLMeta(added_version="26.10.0", description="The soft-deleted user."),
     )
 
 

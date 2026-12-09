@@ -45,7 +45,7 @@ def register_v2_fair_share_routes(
         handler.atomic_bulk_upsert_domain,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/domains/bulk-upsert",
@@ -78,7 +78,7 @@ def register_v2_fair_share_routes(
         handler.atomic_bulk_upsert_project,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/projects/bulk-upsert",
@@ -111,7 +111,7 @@ def register_v2_fair_share_routes(
         handler.atomic_bulk_upsert_user,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/users/bulk-upsert",

@@ -15,7 +15,6 @@ from ai.backend.common.dto.manager.v2.session_group.request import (
 from ai.backend.common.dto.manager.v2.session_group.response import (
     AdminSearchSessionGroupsPayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -42,7 +41,7 @@ from ai.backend.manager.api.gql.utils import check_admin_only
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Get a single session group by ID. A group a deployment's replica group holds "
             "is not found."
@@ -59,7 +58,7 @@ async def session_group(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Search every session group, deployment groups included (superadmin only). "
             "Groups marked deleted are left out unless the filter names `deletedAt`."
@@ -95,7 +94,7 @@ async def admin_session_groups(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Page through the session groups the named scopes reach, combined with OR. "
             "Every scope is authorized before the read runs, and groups a deployment's "
@@ -133,7 +132,7 @@ async def scoped_session_groups(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Change a session group's placement direction and enforcement. Members placed "
             "afterwards follow the new policy; a group a deployment's replica group holds "
@@ -151,7 +150,7 @@ async def update_session_group(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Create a session group in a project. The caller becomes its owner; the caller "
             "needs the session group create permission on the project."
@@ -168,7 +167,7 @@ async def create_session_group(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Permanently remove a session group. Its member sessions remain with their group "
             "cleared. A group a deployment's replica group references is refused as in use."

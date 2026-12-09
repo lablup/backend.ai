@@ -7,7 +7,6 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.data.entity.ssh_keypair import SSHKeypairID
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "SSHKeyNode",
@@ -20,7 +19,7 @@ class SSHKeyNode(BaseResponseModel):
 
     id: SSHKeypairID = Field(description="The id of the SSH key.")
     field_id: SSHKeypairID = Field(
-        description=f"UUID of the SSH key. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the SSH key. Added in 26.10.0.",
     )
     user_id: UserID = Field(description="The id of the user the SSH key belongs to.")
     public_key: str = Field(description="The SSH public key.")

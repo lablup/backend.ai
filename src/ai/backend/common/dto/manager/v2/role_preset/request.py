@@ -26,7 +26,6 @@ from ai.backend.common.dto.manager.v2.role_permission_preset.types import (
     RolePermissionPresetEntry,
 )
 from ai.backend.common.dto.manager.v2.role_preset.types import RolePresetOrderField, RolePresetUsage
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "BulkDeleteRolePresetsInput",
@@ -65,7 +64,7 @@ class CreateRolePresetInput(BaseRequestModel):
     auto_assign_to_owner: bool = Field(
         default=False,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Whether a personal project's owner is mapped to "
+            "Added in 26.10.0. Whether a personal project's owner is mapped to "
             "the role made from this preset. Allowed only on a project preset."
         ),
     )
@@ -106,7 +105,7 @@ class UpdateRolePresetBody(BaseRequestModel):
     auto_assign_to_owner: bool | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Updated value for whether a personal project's "
+            "Added in 26.10.0. Updated value for whether a personal project's "
             "owner is mapped to the role made from this preset. Allowed only on a project preset."
         ),
     )
@@ -196,29 +195,29 @@ class RolePresetFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by role preset ID.",
+        description="Added in 26.10.0. Filter by role preset ID.",
     )
     name: StringFilter | None = Field(default=None, description="Filter by name.")
     scope_type: StringFilter | None = Field(default=None, description="Filter by scope type.")
     auto_assign: bool | None = Field(default=None, description="Filter by auto-assign flag.")
     auto_assign_to_owner: bool | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by the assign-to-owner flag.",
+        description="Added in 26.10.0. Filter by the assign-to-owner flag.",
     )
     deleted: bool | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleted_at`.",
+        description="Deprecated since 26.10.0. Use `deleted_at`.",
         deprecated=True,
     )
     deleted_at: NullableDateTimeFilter | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Filter by soft-delete time. Setting it on the "
+            "Added in 26.10.0. Filter by soft-delete time. Setting it on the "
             "top-level filter includes soft-deleted presets; inside AND, OR or NOT it does not."
         ),
     )
@@ -228,7 +227,7 @@ class RolePresetFilter(BaseRequestModel):
     )
     labels: EntityLabelNestedFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by the labels on the entity.",
+        description="Added in 26.10.0. Filter by the labels on the entity.",
     )
     AND: list[RolePresetFilter] | None = Field(default=None, description="AND conjunction.")
     OR: list[RolePresetFilter] | None = Field(default=None, description="OR conjunction.")

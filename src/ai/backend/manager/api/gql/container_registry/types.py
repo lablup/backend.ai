@@ -14,7 +14,6 @@ from strawberry.scalars import JSON
 
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.dto.manager.v2.container_registry.response import ContainerRegistryNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -97,7 +96,7 @@ class ContainerRegistryGQL(PydanticNodeMixin[ContainerRegistryNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Domains this container registry is related to.",
         )
     )
@@ -166,7 +165,7 @@ class ContainerRegistryGQL(PydanticNodeMixin[ContainerRegistryNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Projects this container registry is related to.",
         )
     )

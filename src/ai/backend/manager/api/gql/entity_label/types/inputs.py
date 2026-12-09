@@ -13,7 +13,6 @@ from ai.backend.common.dto.manager.v2.entity_label.request import (
 from ai.backend.common.dto.manager.v2.entity_label.request import (
     UpsertEntityLabelInput as UpsertEntityLabelInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_field,
@@ -51,7 +50,7 @@ class UpsertEntityLabelInputGQL(PydanticInputMixin[UpsertEntityLabelInputDTO]):
             "Input for putting several keys on several entities in one call. Answered per "
             "entity: an entity's keys are written together or refused together."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="PartialBulkUpsertEntityLabelInput",
 )
@@ -66,7 +65,7 @@ class PartialBulkUpsertEntityLabelInputGQL(
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Input for taking several labels off in one call, each named by its own id.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="PartialBulkPurgeEntityLabelInput",
 )

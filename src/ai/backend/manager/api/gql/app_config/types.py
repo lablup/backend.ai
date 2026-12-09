@@ -9,7 +9,6 @@ from strawberry.federation.schema_directives import Shareable
 from strawberry.scalars import JSON
 
 from ai.backend.common.dto.manager.v2.app_config.response import AppConfigNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_field,
@@ -54,7 +53,7 @@ class AppConfigGQL(PydanticOutputMixin[AppConfigNode]):
             list[str] | None,
             strawberry.argument(
                 description=(
-                    f"Added in {NEXT_RELEASE_VERSION}. Only these top-level keys of the merge "
+                    "Added in 26.10.0. Only these top-level keys of the merge "
                     "are returned; a key no visible fragment holds is left out. All keys when "
                     "null."
                 )

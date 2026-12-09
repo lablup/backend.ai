@@ -21,7 +21,6 @@ from ai.backend.common.dto.manager.v2.app_config_fragment.request import (
 from ai.backend.common.dto.manager.v2.app_config_fragment.response import (
     UpsertAppConfigFragmentsPayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -115,7 +114,7 @@ async def admin_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Upsert many app config fragments at one scope (insert, or replace config on "
             "conflict), all or none."
@@ -134,7 +133,7 @@ async def scoped_atomic_bulk_upsert_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Upsert many app config fragments at the current user's own user scope, all or none."
         ),
@@ -152,7 +151,7 @@ async def my_atomic_bulk_upsert_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Set and unset top-level keys of many app config fragments at one scope, leaving "
             "their other keys as they are, all or none. A fragment that does not exist yet is "
@@ -172,7 +171,7 @@ async def scoped_atomic_bulk_patch_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Set and unset top-level keys of many app config fragments at the current user's "
             "own user scope, leaving their other keys as they are, all or none."
@@ -191,7 +190,7 @@ async def my_atomic_bulk_patch_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge an app config fragment by id.",
     )
 )
@@ -207,7 +206,7 @@ async def purge_app_config_fragment(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several app config fragments, answering for each one.",
     )
 )
@@ -231,7 +230,7 @@ async def partial_bulk_purge_app_config_fragments(
         ),
     ),
     deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `scopedAtomicBulkUpsertAppConfigFragments`."
+        "Deprecated since 26.10.0. Use `scopedAtomicBulkUpsertAppConfigFragments`."
     ),
 )
 async def scoped_upsert_app_config_fragments(
@@ -254,9 +253,7 @@ async def scoped_upsert_app_config_fragments(
             "per-item partial success (not in effect yet: still all-or-nothing)."
         ),
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `myAtomicBulkUpsertAppConfigFragments`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `myAtomicBulkUpsertAppConfigFragments`."),
 )
 async def my_upsert_app_config_fragments(
     info: Info[StrawberryGQLContext],

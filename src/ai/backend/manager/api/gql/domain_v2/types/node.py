@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.domain.types import (
     DomainFairShareScopeDTO,
     DomainUsageScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -415,7 +414,7 @@ class DomainV2GQL(PydanticNodeMixin[DomainNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Container registries this domain is allowed to use.",
         )
     )
@@ -493,7 +492,7 @@ class DomainV2GQL(PydanticNodeMixin[DomainNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "System session environ rows bound to this domain itself, soft-deleted ones included."
             ),

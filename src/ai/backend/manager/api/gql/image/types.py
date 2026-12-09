@@ -49,7 +49,6 @@ from ai.backend.common.dto.manager.v2.image.types import (
     ImageUsage,
     ImageUsedBy,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
@@ -314,13 +313,13 @@ class ImageV2GQL(PydanticNodeMixin[ImageNode]):
     )
     customized: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Whether a session commit made this image.",
         ),
     )
     creator_id: uuid.UUID | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "UUID of the user a customized image was committed for. Null where the image "
                 "is not customized, or where that user is gone."
@@ -331,7 +330,7 @@ class ImageV2GQL(PydanticNodeMixin[ImageNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The user a customized image was committed for.",
         )
     )
@@ -656,10 +655,10 @@ class ImageV2FilterGQL(PydanticInputMixin[ImageFilterInputDTO], GQLFilter):
     id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(added_version="26.4.4", description="Filter by image UUID."),
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `entityId`.",
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by image ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by image ID."),
         default=None,
     )
     registry_id: UUIDFilter | None = gql_added_field(
@@ -709,14 +708,14 @@ class ImageV2FilterGQL(PydanticInputMixin[ImageFilterInputDTO], GQLFilter):
     )
     customized: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by whether a session commit made the image.",
         ),
         default=None,
     )
     creator_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the user a customized image was committed for.",
         ),
         default=None,

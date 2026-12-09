@@ -11,7 +11,6 @@ from ai.backend.common.data.entity.app_config_allow_list import AppConfigAllowLi
 from ai.backend.common.dto.manager.v2.app_config_allow_list.request import (
     SearchAppConfigAllowListInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -125,7 +124,7 @@ async def admin_create_app_config_allow_list(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update an app config allow-list entry's rank by id.",
     )
 )
@@ -139,7 +138,7 @@ async def update_app_config_allow_list(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge an app config allow-list entry by id, with the fragments it admits.",
     )
 )
@@ -155,7 +154,7 @@ async def purge_app_config_allow_list(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several app config allow-list entries, answering for each one.",
     )
 )
@@ -171,7 +170,7 @@ async def partial_bulk_update_app_config_allow_lists(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several app config allow-list entries, answering for each one.",
     )
 )
@@ -190,9 +189,7 @@ async def partial_bulk_purge_app_config_allow_lists(
         added_version="26.8.0",
         description="Update an app config allow-list entry's rank by id (super admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateAppConfigAllowList`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateAppConfigAllowList`."),
 )
 async def admin_update_app_config_allow_list(
     info: Info[StrawberryGQLContext],
@@ -208,7 +205,7 @@ async def admin_update_app_config_allow_list(
         added_version="26.7.0",
         description="Purge an app config allow-list entry by id (super admin only).",
     ),
-    deprecation_reason=(f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeAppConfigAllowList`."),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeAppConfigAllowList`."),
 )
 async def admin_purge_app_config_allow_list(
     info: Info[StrawberryGQLContext],

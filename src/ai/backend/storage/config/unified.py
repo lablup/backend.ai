@@ -28,12 +28,7 @@ from ai.backend.common.data.artifact.types import ArtifactRegistryType
 from ai.backend.common.data.entity.storage_volume import StorageVolumeName
 from ai.backend.common.data.storage.types import ArtifactStorageType, StorageBackendType
 from ai.backend.common.exception import GenericNotImplementedError, InvalidConfigError
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     GroupID,
@@ -122,7 +117,7 @@ class VolumeInfoConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Configuration for the periodic status checks of this volume.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -1663,7 +1658,7 @@ class StorageProxyUnifiedConfig(BaseConfigSchema):
                 "Plugin wheels loaded when the storage-proxy starts. Wheels run without "
                 "verification, so keep the path writable only by trusted operators."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -1745,7 +1740,7 @@ class StorageProxyUnifiedConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Configuration for the periodic storage status report to the manager.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -1780,7 +1775,7 @@ class StorageProxyUnifiedConfig(BaseConfigSchema):
         Field(default=None),
         BackendAIConfigMeta(
             description="Redis configuration. The storage proxy reads it only from this file.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

@@ -11,7 +11,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.dto.manager.v2.common import OrderDirection
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "ContainerRegistryOrderField",
@@ -60,7 +59,7 @@ class ContainerRegistryScope(BaseRequestModel):
     project: list[UUIDScope] | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Projects whose related container registries are being read"
+            "Added in 26.10.0. Projects whose related container registries are being read"
         ),
     )
 

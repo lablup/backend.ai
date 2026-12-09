@@ -9,7 +9,6 @@ from uuid import UUID
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "AdminSearchKernelsPayload",
@@ -60,7 +59,7 @@ class KernelUserInfo(BaseResponseModel):
     access_key: str | None = Field(
         default=None,
         deprecated=True,
-        description=f"The access key used to create this kernel. Deprecated since {NEXT_RELEASE_VERSION}. Use `user_uuid`.",
+        description="The access key used to create this kernel. Deprecated since 26.10.0. Use `user_uuid`.",
     )
     domain_name: str | None = Field(default=None, description="The domain this kernel belongs to.")
     group_id: UUID | None = Field(
@@ -175,7 +174,7 @@ class KernelNode(BaseResponseModel):
     )
     kernel_group_id: UUID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. ID of the kernel group this kernel belongs to.",
+        description="Added in 26.10.0. ID of the kernel group this kernel belongs to.",
     )
     startup_command: str | None = Field(
         default=None, description="Startup command executed when the kernel starts."
@@ -261,7 +260,7 @@ class KernelUserInfoGQLDTO(BaseResponseModel):
     access_key: str | None = Field(
         default=None,
         deprecated=True,
-        description=f"The access key used to create this kernel. Deprecated since {NEXT_RELEASE_VERSION}. Use `user_id`.",
+        description="The access key used to create this kernel. Deprecated since 26.10.0. Use `user_id`.",
     )
     domain_name: str | None = Field(default=None, description="The domain this kernel belongs to.")
     group_id: UUID | None = Field(

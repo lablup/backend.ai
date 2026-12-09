@@ -11,7 +11,6 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.defs import DEFAULT_PAGE_LIMIT
 from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import (
     DeploymentHistoryOrderField,
@@ -67,11 +66,11 @@ class SessionHistoryFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by history record ID."
+        default=None, description="Added in 26.10.0. Filter by history record ID."
     )
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
@@ -117,11 +116,11 @@ class KernelHistoryFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by history record ID."
+        default=None, description="Added in 26.10.0. Filter by history record ID."
     )
     kernel_id: UUIDFilter | None = Field(default=None, description="Filter by kernel ID")
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
@@ -155,11 +154,11 @@ class DeploymentHistoryFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by history record ID."
+        default=None, description="Added in 26.10.0. Filter by history record ID."
     )
     deployment_id: UUIDFilter | None = Field(default=None, description="Filter by deployment ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
@@ -205,11 +204,11 @@ class RouteHistoryFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by history record ID."
+        default=None, description="Added in 26.10.0. Filter by history record ID."
     )
     route_id: UUIDFilter | None = Field(default=None, description="Filter by route ID")
     deployment_id: UUIDFilter | None = Field(default=None, description="Filter by deployment ID")
@@ -254,11 +253,11 @@ class ReplicaGroupHistoryFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by history record ID."
+        default=None, description="Added in 26.10.0. Filter by history record ID."
     )
     deployment_id: UUIDFilter | None = Field(
         default=None, description="Filter by owning deployment ID"

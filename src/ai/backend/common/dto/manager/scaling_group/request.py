@@ -8,7 +8,6 @@ from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "ListScalingGroupsRequest",
@@ -23,12 +22,12 @@ class ListScalingGroupsRequest(BaseRequestModel):
     group: str | None = Field(
         default=None,
         deprecated=True,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id",
+        description="Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
         validation_alias=AliasChoices("group", "group_id", "group_name"),
     )
     project_id: ProjectID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
 
     @model_validator(mode="after")
@@ -50,12 +49,12 @@ class WsproxyVersionQueryParam(BaseRequestModel):
     group: str | None = Field(
         default=None,
         deprecated=True,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `project_id`. Project name in the caller's domain, or a project id",
+        description="Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
         validation_alias=AliasChoices("group", "group_id", "group_name"),
     )
     project_id: ProjectID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
 
     @model_validator(mode="after")

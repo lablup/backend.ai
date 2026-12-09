@@ -61,7 +61,7 @@ def register_v2_project_routes(
         handler.purge_container_registry_relations,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add("POST", "/delete", handler.admin_delete, middlewares=[superadmin_required])
     reg.add("POST", "/restore", handler.admin_restore, middlewares=[superadmin_required])
     return reg

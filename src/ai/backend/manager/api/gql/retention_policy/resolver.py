@@ -16,7 +16,6 @@ from ai.backend.common.dto.manager.v2.retention_policy.response import (
     DeleteRetentionPolicyPayload,
 )
 from ai.backend.common.dto.manager.v2.retention_policy.types import RetentionPolicyOrderField
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.retention_policy.types import (
@@ -132,7 +131,7 @@ async def admin_create_retention_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a retention policy. Only provided fields will be updated.",
     )
 )
@@ -146,7 +145,7 @@ async def update_retention_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge (permanently remove) a retention policy.",
     )
 )
@@ -162,7 +161,7 @@ async def purge_retention_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several retention policies, answering for each one.",
     )
 )
@@ -176,7 +175,7 @@ async def partial_bulk_update_retention_policies(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several retention policies, answering for each one.",
     )
 )
@@ -193,7 +192,7 @@ async def partial_bulk_purge_retention_policies(
         added_version="26.8.0",
         description="Update a retention policy (superadmin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateRetentionPolicy`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRetentionPolicy`.",
 )
 async def admin_update_retention_policy(
     info: Info[StrawberryGQLContext],
@@ -210,7 +209,7 @@ async def admin_update_retention_policy(
         added_version="26.8.0",
         description="Delete a retention policy (superadmin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeRetentionPolicy`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRetentionPolicy`.",
 )
 async def admin_delete_retention_policy(
     info: Info[StrawberryGQLContext],
@@ -228,7 +227,7 @@ async def admin_delete_retention_policy(
         added_version="26.8.0",
         description="Purge (permanently remove) a retention policy (superadmin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeRetentionPolicy`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRetentionPolicy`.",
 )
 async def admin_purge_retention_policy(
     info: Info[StrawberryGQLContext],

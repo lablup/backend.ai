@@ -23,7 +23,6 @@ from ai.backend.common.dto.manager.v2.common import (
     ResourceSlotEntryInput,
     VFolderHostPermissionEntryInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import (
@@ -414,7 +413,7 @@ class KeypairResourcePolicyFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by keypair resource policy ID.",
+        description="Added in 26.10.0. Filter by keypair resource policy ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")
@@ -443,7 +442,7 @@ class UserResourcePolicyFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by user resource policy ID.",
+        description="Added in 26.10.0. Filter by user resource policy ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")
@@ -466,7 +465,7 @@ class ProjectResourcePolicyFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by project resource policy ID.",
+        description="Added in 26.10.0. Filter by project resource policy ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

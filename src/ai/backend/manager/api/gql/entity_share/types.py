@@ -47,7 +47,6 @@ from ai.backend.common.dto.manager.v2.entity_share.types import (
     EntityShareSideDTO,
     EntityShareStatusDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import StringFilter, UUIDFilter, UUIDScopeGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -136,7 +135,7 @@ class EntityShareGQL(PydanticNodeMixin[NodeDTO]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Who sent the offer, when the caller may read that user.",
         )
     )
@@ -156,7 +155,7 @@ class EntityShareGQL(PydanticNodeMixin[NodeDTO]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The scope or person the offer goes to, when the caller may read it. "
                 "An address resolves to the user holding it."
@@ -187,7 +186,7 @@ class EntityShareGQL(PydanticNodeMixin[NodeDTO]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The entity being offered, when the caller may read it.",
         )
     )
@@ -244,7 +243,7 @@ class EntityShareConnection(Connection[EntityShareGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for entity share status with equality and membership operators.",
     ),
     name="EntityShareStatusFilter",
@@ -273,15 +272,11 @@ class EntityShareFilterGQL(PydanticInputMixin[FilterDTO]):
         default=None, description="Recipient address filter."
     )
     target_entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by the shared entity's ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by the shared entity's ID."),
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by entity share ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by entity share ID."),
         default=None,
     )
 

@@ -37,12 +37,7 @@ from ai.backend.common.configs import (
     PyroscopeConfig,
     ServiceDiscoveryConfig,
 )
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.types import ServiceDiscoveryType
 from ai.backend.logging import LogLevel
 from ai.backend.logging.config import LoggingConfig
@@ -423,7 +418,7 @@ class ProxyCoordinatorConfig(BaseSchema):
         Field(default=8190, gt=0),
         BackendAIConfigMeta(
             description="Maximum bytes of a single request header. Larger ones get 400.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="8190", prod="8190"),
         ),
     ]
@@ -544,7 +539,7 @@ class ProxyCoordinatorConfig(BaseSchema):
                 "session apps. Applies to both the built-in proxy workers and Traefik. Built-in "
                 "workers read it when they register, so restart them after changing it."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

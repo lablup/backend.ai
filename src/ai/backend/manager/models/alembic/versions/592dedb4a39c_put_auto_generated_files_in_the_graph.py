@@ -22,7 +22,7 @@ from ai.backend.common.data.permission.types import Permission
 from ai.backend.manager.cli.role_fixture import _identify
 
 # revision identifiers, used by Alembic.
-revision = "592dedb4a39c"  # Part of: NEXT_RELEASE_VERSION
+revision = "592dedb4a39c"  # Part of: 26.10.0
 down_revision = "ba3e3ab0d354"
 branch_labels = None
 depends_on = None

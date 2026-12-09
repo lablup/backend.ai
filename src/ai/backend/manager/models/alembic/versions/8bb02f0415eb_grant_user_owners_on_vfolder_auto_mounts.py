@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "8bb02f0415eb"  # Part of: NEXT_RELEASE_VERSION
+revision = "8bb02f0415eb"  # Part of: 26.10.0
 down_revision = "91d276b3c15a"
 branch_labels = None
 depends_on = None

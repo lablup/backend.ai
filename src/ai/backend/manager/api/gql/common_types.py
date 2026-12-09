@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.v2.common import (
     VFolderHostPermissionEntryInfo,
     VFolderHostPermissionEntryInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
@@ -188,7 +187,7 @@ class VFolderHostPermissionEntryGQL(PydanticOutputMixin[VFolderHostPermissionEnt
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One entity a partial bulk operation named and did not process.",
     ),
     model=PartialBulkFailure,

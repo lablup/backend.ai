@@ -18,7 +18,6 @@ from ai.backend.common.dto.manager.v2.audit_log.request import (
     AuditLogScopeOrder,
 )
 from ai.backend.common.dto.manager.v2.audit_log.response import AuditLogScopeEntryNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -48,7 +47,7 @@ __all__ = (
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A scope the operation an audit log entry records covered.",
     ),
     name="AuditLogScopeEntry",
@@ -108,7 +107,7 @@ AuditLogScopeEntryEdgeGQL = Edge[AuditLogScopeEntryGQL]
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Connection type for the scopes of an audit log.",
     ),
     name="AuditLogScopeEntryConnection",
@@ -123,7 +122,7 @@ class AuditLogScopeEntryConnectionGQL(Connection[AuditLogScopeEntryGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the scopes of an audit log.",
     ),
     name="AuditLogScopeEntryFilter",
@@ -138,7 +137,7 @@ class AuditLogScopeEntryFilterGQL(PydanticInputMixin[AuditLogScopeFilter]):
 
 @gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering the scopes of an audit log.",
     ),
     name="AuditLogScopeEntryOrderField",
@@ -150,7 +149,7 @@ class AuditLogScopeEntryOrderFieldGQL(StrEnum):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Ordering specification for the scopes of an audit log.",
     ),
     name="AuditLogScopeEntryOrderBy",

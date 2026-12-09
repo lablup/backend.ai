@@ -40,7 +40,6 @@ from ai.backend.common.dto.manager.v2.prometheus_query_preset.request import (
 from ai.backend.common.dto.manager.v2.prometheus_query_preset.request import (
     QueryTimeRangeInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_field,
@@ -117,7 +116,7 @@ class ModifyQueryDefinitionInput(PydanticInputMixin[ModifyQueryDefinitionInputDT
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One query definition of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateQueryDefinitionItemInput",
@@ -133,7 +132,7 @@ class PartialBulkUpdateQueryDefinitionItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several query definitions, each answered for separately.",
     ),
     name="PartialBulkUpdateQueryDefinitionsInput",
@@ -148,7 +147,7 @@ class PartialBulkUpdateQueryDefinitionsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several query definitions, each answered for separately.",
     ),
     name="PartialBulkPurgeQueryDefinitionsInput",

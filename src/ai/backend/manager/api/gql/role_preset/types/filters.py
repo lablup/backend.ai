@@ -14,7 +14,6 @@ from ai.backend.common.dto.manager.v2.role_preset.request import (
 from ai.backend.common.dto.manager.v2.role_preset.request import (
     RolePresetPermissionNestedFilter as RolePresetPermissionNestedFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     NullableDateTimeFilter,
     OrderDirection,
@@ -80,12 +79,10 @@ class RolePresetFilterGQL(PydanticInputMixin[RolePresetFilterDTO]):
             description="Filter by role preset ID.",
         ),
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `entityId`.",
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by role preset ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by role preset ID."),
         default=None,
     )
     name: StringFilter | None = gql_field(description="Filter by name.", default=None)
@@ -93,7 +90,7 @@ class RolePresetFilterGQL(PydanticInputMixin[RolePresetFilterDTO]):
     auto_assign: bool | None = gql_field(description="Filter by auto-assign flag.", default=None)
     auto_assign_to_owner: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the assign-to-owner flag.",
         ),
         default=None,
@@ -104,11 +101,11 @@ class RolePresetFilterGQL(PydanticInputMixin[RolePresetFilterDTO]):
             "set this explicitly to `true` to inspect archived presets."
         ),
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deletedAt`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `deletedAt`.",
     )
     deleted_at: NullableDateTimeFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Filter by soft-delete time. Setting it on the top-level filter includes "
                 "soft-deleted presets; inside AND, OR or NOT it does not."
@@ -125,7 +122,7 @@ class RolePresetFilterGQL(PydanticInputMixin[RolePresetFilterDTO]):
     )
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Select entities by the labels on them.",
         ),
         default=None,

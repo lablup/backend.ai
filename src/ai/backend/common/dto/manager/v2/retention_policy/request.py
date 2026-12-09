@@ -8,7 +8,6 @@ from ai.backend.common.data.retention.types import RetentionCategory
 from ai.backend.common.dto.manager.query import UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection
 from ai.backend.common.dto.manager.v2.retention_policy.types import RetentionPolicyOrderField
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
 class CreateRetentionPolicyInput(BaseRequestModel):
@@ -55,7 +54,7 @@ class RetentionPolicyFilter(BaseRequestModel):
     enabled: bool | None = Field(default=None, description="Filter by enabled flag.")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by retention policy ID.",
+        description="Added in 26.10.0. Filter by retention policy ID.",
     )
 
 

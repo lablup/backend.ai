@@ -54,7 +54,7 @@ def register_v2_model_card_routes(
         handler.partial_bulk_purge,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/bulk-delete",

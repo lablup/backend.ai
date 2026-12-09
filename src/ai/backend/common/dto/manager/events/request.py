@@ -7,7 +7,6 @@ from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
 class PushSessionEventsRequest(BaseRequestModel):
@@ -32,7 +31,7 @@ class PushSessionEventsRequest(BaseRequestModel):
     project_id: ProjectID | None = Field(
         default=None,
         validation_alias="projectId",
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
     scope: str = Field(default="*")
 

@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.v2.agent.types import (
     OrderDirection,
 )
 from ai.backend.common.dto.manager.v2.entity_label.request import EntityLabelNestedFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import AgentId
 
 __all__ = (
@@ -59,7 +58,7 @@ class AgentFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by agent entity ID.",
+        description="Added in 26.10.0. Filter by agent entity ID.",
     )
     status: AgentStatusFilter | None = Field(
         default=None,

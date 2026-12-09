@@ -9,7 +9,6 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, ToManyFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.entity.types import EntityTarget
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import EntityLabelOrderField, OrderDirection
 
@@ -38,7 +37,7 @@ class EntityLabelFilter(BaseRequestModel):
     entity_id: UUIDFilter | None = Field(default=None, description="ID of the labeled entity")
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by label ID",
+        description="Added in 26.10.0. Filter by label ID",
     )
     AND: list[EntityLabelFilter] | None = Field(
         default=None, description="All conditions must match"

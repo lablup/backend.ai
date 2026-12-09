@@ -10,7 +10,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import DecimalFilter, StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import SlotTypes
 
 from .types import (
@@ -55,7 +54,7 @@ class ResourceSlotTypeFilter(BaseRequestModel):
     display_name: StringFilter | None = Field(default=None, description="Filter by display name.")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by resource slot type ID.",
+        description="Added in 26.10.0. Filter by resource slot type ID.",
     )
     AND: list[ResourceSlotTypeFilter] | None = Field(
         default=None, description="Logical AND of multiple filter conditions."
@@ -190,7 +189,7 @@ class AgentResourceFilter(BaseRequestModel):
     )
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by agent resource slot ID.",
+        description="Added in 26.10.0. Filter by agent resource slot ID.",
     )
     AND: list[AgentResourceFilter] | None = Field(
         default=None, description="Logical AND of multiple filter conditions."
@@ -274,7 +273,7 @@ class ResourceAllocationFilter(BaseRequestModel):
     kernel_id: UUIDFilter | None = Field(default=None, description="Filter by kernel ID.")
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by resource allocation ID.",
+        description="Added in 26.10.0. Filter by resource allocation ID.",
     )
     AND: list[ResourceAllocationFilter] | None = Field(
         default=None, description="Logical AND of multiple filter conditions."

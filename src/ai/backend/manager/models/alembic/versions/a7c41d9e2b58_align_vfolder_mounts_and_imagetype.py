@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "a7c41d9e2b58"  # Part of: NEXT_RELEASE_VERSION
+revision = "a7c41d9e2b58"  # Part of: 26.10.0
 down_revision = "8e7b251252a3"
 branch_labels = None
 depends_on = None

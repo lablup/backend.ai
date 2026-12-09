@@ -122,7 +122,6 @@ from ai.backend.common.dto.manager.v2.deployment.types import (
     ResourceConfigInfoDTO,
     RuntimeVariantPresetValueInfoDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import MountPermission as CommonMountPermission
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
@@ -436,7 +435,7 @@ class ModelHealthCheckGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A pair of delimiters that marks a variable in the service arguments.",
     ),
     model=ServiceArgumentInterpolationDelimiterInfoDTO,
@@ -449,7 +448,7 @@ class ServiceArgumentInterpolationDelimiterGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Variable syntax of the service arguments, fixed per session.",
     ),
     model=ServiceArgumentInterpolationInfoDTO,
@@ -1080,7 +1079,7 @@ class ModelHealthCheckInputGQL(PydanticInputMixin[ModelHealthCheckInputDTO]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="A pair of delimiters that marks a variable in the service arguments.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="ServiceArgumentInterpolationDelimiterInput",
 )
@@ -1094,7 +1093,7 @@ class ServiceArgumentInterpolationDelimiterInputGQL(
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Variable syntax of the service arguments, fixed per session.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="ServiceArgumentInterpolationInput",
 )

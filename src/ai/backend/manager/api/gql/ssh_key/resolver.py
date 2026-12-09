@@ -12,7 +12,6 @@ from ai.backend.common.data.entity.ssh_keypair import SSHKeypairID
 from ai.backend.common.dto.manager.v2.ssh_key.request import (
     ScopedSearchSSHKeysInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.ssh_key.types import (
@@ -29,7 +28,7 @@ from ai.backend.manager.errors.auth import InsufficientPrivilege
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Read one SSH key. The caller needs read permission on its owner.",
     )
 )
@@ -40,7 +39,7 @@ async def ssh_key(info: Info[StrawberryGQLContext], id: UUID) -> SSHKeyGQL | Non
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Page through the current user's own SSH keys.",
     )
 )
@@ -89,7 +88,7 @@ async def my_ssh_keys(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Upload a public key to the current user's SSH keys. It becomes the default only "
             "when the user has no default yet."
@@ -106,7 +105,7 @@ async def my_upload_ssh_key(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Make an SSH key the default of its owner, unmarking the previous default. The "
             "caller needs read and update permission on the owner."

@@ -69,7 +69,6 @@ from ai.backend.common.dto.manager.v2.kernel_group.types import (
     KernelGroupResourceSlotOrderField as KernelGroupResourceSlotOrderFieldDTO,
 )
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     DecimalFilter,
@@ -118,7 +117,7 @@ __all__ = (
 
 KernelGroupOrderFieldGQL: type[KernelGroupOrderFieldDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering kernel groups.",
     ),
     KernelGroupOrderFieldDTO,
@@ -127,7 +126,7 @@ KernelGroupOrderFieldGQL: type[KernelGroupOrderFieldDTO] = gql_enum(
 
 KernelGroupEnvironOrderFieldGQL: type[KernelGroupEnvironOrderFieldDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering kernel group environ rows.",
     ),
     KernelGroupEnvironOrderFieldDTO,
@@ -137,7 +136,7 @@ KernelGroupEnvironOrderFieldGQL: type[KernelGroupEnvironOrderFieldDTO] = gql_enu
 
 KernelGroupResourceSlotOrderFieldGQL: type[KernelGroupResourceSlotOrderFieldDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering kernel group resource slot rows.",
     ),
     KernelGroupResourceSlotOrderFieldDTO,
@@ -147,7 +146,7 @@ KernelGroupResourceSlotOrderFieldGQL: type[KernelGroupResourceSlotOrderFieldDTO]
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One environment variable requested on a kernel group.",
     ),
     name="KernelGroupEnviron",
@@ -176,7 +175,7 @@ class KernelGroupEnvironGQL(PydanticNodeMixin[KernelGroupEnvironNodeDTO]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One kernel group environ row within a connection.",
     ),
     name="KernelGroupEnvironEdge",
@@ -187,7 +186,7 @@ class KernelGroupEnvironEdgeGQL(Edge[KernelGroupEnvironGQL]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for kernel group environ rows.",
     ),
     name="KernelGroupEnvironConnection",
@@ -207,7 +206,7 @@ class KernelGroupEnvironConnectionGQL(Connection[KernelGroupEnvironGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for kernel group environ rows.",
     ),
     name="KernelGroupEnvironFilter",
@@ -225,7 +224,7 @@ class KernelGroupEnvironFilterGQL(PydanticInputMixin[KernelGroupEnvironFilterDTO
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a kernel group environ search.",
     ),
     name="KernelGroupEnvironOrderBy",
@@ -239,7 +238,7 @@ class KernelGroupEnvironOrderByGQL(PydanticInputMixin[KernelGroupEnvironOrderDTO
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One slot's amount requested on each kernel of a kernel group.",
     ),
     name="KernelGroupResourceSlot",
@@ -268,7 +267,7 @@ class KernelGroupResourceSlotGQL(PydanticNodeMixin[KernelGroupResourceSlotNodeDT
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One kernel group resource slot row within a connection.",
     ),
     name="KernelGroupResourceSlotEdge",
@@ -279,7 +278,7 @@ class KernelGroupResourceSlotEdgeGQL(Edge[KernelGroupResourceSlotGQL]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for kernel group resource slot rows.",
     ),
     name="KernelGroupResourceSlotConnection",
@@ -299,7 +298,7 @@ class KernelGroupResourceSlotConnectionGQL(Connection[KernelGroupResourceSlotGQL
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for kernel group resource slot rows.",
     ),
     name="KernelGroupResourceSlotFilter",
@@ -322,7 +321,7 @@ class KernelGroupResourceSlotFilterGQL(PydanticInputMixin[KernelGroupResourceSlo
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a kernel group resource slot search.",
     ),
     name="KernelGroupResourceSlotOrderBy",
@@ -336,7 +335,7 @@ class KernelGroupResourceSlotOrderByGQL(PydanticInputMixin[KernelGroupResourceSl
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One role of a session and the execution spec its kernels share.",
     ),
     name="KernelGroup",
@@ -479,7 +478,7 @@ class KernelGroupGQL(PydanticNodeMixin[KernelGroupNodeDTO]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One kernel group within a connection.",
     ),
     name="KernelGroupEdge",
@@ -490,7 +489,7 @@ class KernelGroupEdgeGQL(Edge[KernelGroupGQL]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for kernel groups.",
     ),
     name="KernelGroupConnection",
@@ -510,7 +509,7 @@ class KernelGroupConnectionGQL(Connection[KernelGroupGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter sessions by conditions on the environ rows of their kernel groups.",
     ),
     name="KernelGroupEnvironNestedFilter",
@@ -542,7 +541,7 @@ class KernelGroupEnvironNestedFilterGQL(PydanticInputMixin[KernelGroupEnvironNes
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter sessions by conditions on the resource slot rows of their kernel groups.",
     ),
     name="KernelGroupResourceSlotNestedFilter",
@@ -578,7 +577,7 @@ class KernelGroupResourceSlotNestedFilterGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for kernel groups.",
     ),
     name="KernelGroupFilter",
@@ -597,7 +596,7 @@ class KernelGroupFilterGQL(PydanticInputMixin[KernelGroupFilterDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a kernel group search.",
     ),
     name="KernelGroupOrderBy",

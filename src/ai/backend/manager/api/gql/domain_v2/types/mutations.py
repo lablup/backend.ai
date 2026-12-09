@@ -58,7 +58,6 @@ from ai.backend.common.dto.manager.v2.domain.response import (
 from ai.backend.common.dto.manager.v2.domain.response import (
     RestoreDomainPayload as RestoreDomainPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -112,9 +111,7 @@ class UpdateDomainInputGQL(PydanticInputMixin[UpdateDomainInputDTO]):
             "`false` runs `deleteDomainV2` and `true` runs `restoreDomainV2`; nothing happens "
             "when the domain is already in that state."
         ),
-        deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleteDomainV2` or `restoreDomainV2`."
-        ),
+        deprecation_reason=("Deprecated since 26.10.0. Use `deleteDomainV2` or `restoreDomainV2`."),
     )
     allowed_docker_registries: list[str] | None = gql_field(
         default=UNSET, description="New allowed Docker registry URLs."
@@ -126,7 +123,7 @@ class UpdateDomainInputGQL(PydanticInputMixin[UpdateDomainInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One domain of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateDomainItemInput",
@@ -138,7 +135,7 @@ class PartialBulkUpdateDomainItemInputGQL(PydanticInputMixin[PartialBulkUpdateDo
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several domains, each answered for separately.",
     ),
     name="PartialBulkUpdateDomainsInput",
@@ -151,7 +148,7 @@ class PartialBulkUpdateDomainsInputGQL(PydanticInputMixin[PartialBulkUpdateDomai
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for soft-deleting several domains, each answered for separately.",
     ),
     name="PartialBulkDeleteDomainsInput",
@@ -162,7 +159,7 @@ class PartialBulkDeleteDomainsInputGQL(PydanticInputMixin[PartialBulkDeleteDomai
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for restoring several soft-deleted domains, each answered for separately."
         ),
@@ -175,7 +172,7 @@ class PartialBulkRestoreDomainsInputGQL(PydanticInputMixin[PartialBulkRestoreDom
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One domain and one container registry, the two ends of a relation.",
     ),
     name="DomainContainerRegistryRelationInput",
@@ -189,7 +186,7 @@ class DomainContainerRegistryRelationInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for creating relations between domains and container registries.",
     ),
     name="CreateDomainContainerRegistryRelationsInput",
@@ -204,7 +201,7 @@ class CreateDomainContainerRegistryRelationsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging relations between domains and container registries.",
     ),
     name="PurgeDomainContainerRegistryRelationsInput",
@@ -247,12 +244,10 @@ class DeleteDomainPayloadGQL(PydanticOutputMixin[DeleteDomainPayloadDTO]):
 
     deleted: bool = gql_field(
         description="Whether the deletion was successful.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `domain`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `domain`.",
     )
     domain: DomainV2GQL = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="The soft-deleted domain."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="The soft-deleted domain."),
     )
 
 
@@ -269,10 +264,10 @@ class RestoreDomainPayloadGQL(PydanticOutputMixin[RestoreDomainPayloadDTO]):
 
     restored: bool = gql_field(
         description="Whether the restore was successful.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `domain`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `domain`.",
     )
     domain: DomainV2GQL = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="The restored domain."),
+        BackendAIGQLMeta(added_version="26.10.0", description="The restored domain."),
     )
 
 
@@ -292,7 +287,7 @@ class PurgeDomainPayloadGQL(PydanticOutputMixin[PurgeDomainPayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk domain operation: the domains processed and the ones "
             "that failed."
@@ -314,7 +309,7 @@ class PartialBulkDomainsPayloadGQL(PydanticOutputMixin[PartialBulkPayload[Domain
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A relation between one domain and one container registry.",
     ),
     model=DomainContainerRegistryRelationDTO,
@@ -327,7 +322,7 @@ class DomainContainerRegistryRelationGQL(PydanticOutputMixin[DomainContainerRegi
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for creating relations between domains and container registries.",
     ),
     model=CreateDomainContainerRegistryRelationsPayloadDTO,
@@ -343,7 +338,7 @@ class CreateDomainContainerRegistryRelationsPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for purging relations between domains and container registries.",
     ),
     model=PurgeDomainContainerRegistryRelationsPayloadDTO,

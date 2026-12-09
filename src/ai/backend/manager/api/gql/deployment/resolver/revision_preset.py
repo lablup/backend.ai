@@ -18,7 +18,6 @@ from ai.backend.common.dto.manager.v2.deployment_revision_preset.request import 
 from ai.backend.common.dto.manager.v2.deployment_revision_preset.types import (
     DeploymentRevisionPresetOrderField,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.deployment.types.revision_preset import (
@@ -144,9 +143,7 @@ async def admin_create_deployment_revision_preset(
         added_version="26.4.2",
         description="Update a deployment revision preset (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateDeploymentRevisionPreset`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateDeploymentRevisionPreset`."),
 )
 async def admin_update_deployment_revision_preset(
     info: Info[StrawberryGQLContext],
@@ -163,9 +160,7 @@ async def admin_update_deployment_revision_preset(
         added_version="26.4.2",
         description="Delete a deployment revision preset (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeDeploymentRevisionPreset`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeDeploymentRevisionPreset`."),
 )
 async def admin_delete_deployment_revision_preset(
     info: Info[StrawberryGQLContext],
@@ -178,7 +173,7 @@ async def admin_delete_deployment_revision_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a deployment revision preset. Only provided fields will be updated.",
     )
 )
@@ -192,7 +187,7 @@ async def update_deployment_revision_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a deployment revision preset.",
     )
 )
@@ -208,7 +203,7 @@ async def purge_deployment_revision_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several deployment revision presets, answering for each one.",
     )
 )
@@ -224,7 +219,7 @@ async def partial_bulk_update_deployment_revision_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Permanently remove several deployment revision presets, answering for each one."
         ),

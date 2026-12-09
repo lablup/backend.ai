@@ -201,12 +201,7 @@ from ai.backend.common.configs.wheelhouse import WheelhouseConfig
 from ai.backend.common.data.storage.types import ArtifactStorageImportStep, NamedStorageTarget
 from ai.backend.common.defs import DEFAULT_FILE_IO_TIMEOUT
 from ai.backend.common.lock import EtcdLock, FileLock, RedisLock
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     CommaSeparatedStrList,
@@ -461,7 +456,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "Together with tcp-keepalive-interval and tcp-keepalive-count, "
                 "it detects a database member that stopped responding while a query is running."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="10", prod="10"),
         ),
     ]
@@ -475,7 +470,7 @@ class DatabaseConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description=("Seconds between TCP keepalive probes of a database connection."),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="5", prod="5"),
         ),
     ]
@@ -492,7 +487,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "Number of unanswered TCP keepalive probes after which "
                 "a database connection is closed."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="3", prod="3"),
         ),
     ]
@@ -512,7 +507,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "as the connection is closed by this value instead of the keepalive count. "
                 "0 uses the system default. Applied on Linux only."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="25", prod="25"),
         ),
     ]
@@ -530,7 +525,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "When it expires, the connection is terminated and the pool connects again. "
                 "Applies when pool-pre-ping is enabled."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="5", prod="5"),
         ),
     ]
@@ -683,7 +678,7 @@ class AuthConfig(BaseConfigSchema):
                 "The web server reads and writes the same keys, so this must equal its "
                 "`session.redis.db`."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="0", prod="0"),
         ),
     ]
@@ -818,7 +813,7 @@ class ManagerConfig(BaseConfigSchema):
                 "before closing the listeners. "
                 "Set it to about three times the health check interval of the clients' endpoint pool."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30.0", prod="30.0"),
         ),
     ]
@@ -3227,7 +3222,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "HTTP path probed on each manager-facing storage proxy endpoint. "
                 "Must return 2xx when ready and be accessible without token authentication."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="/readyz", prod="/readyz"),
         ),
     ]
@@ -3241,7 +3236,7 @@ class VolumeProxyConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds between readiness probe rounds for this storage proxy.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="10.0", prod="10.0"),
         ),
     ]
@@ -3261,7 +3256,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "A successful probe or request resets the count; a successful probe restores "
                 "an excluded endpoint."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="3", prod="3"),
         ),
     ]
@@ -3280,7 +3275,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "Recovery timeout in seconds, reserved for future endpoint eviction policies. "
                 "Currently unused by the pool; endpoints recover on the next successful probe."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="60.0", prod="60.0"),
         ),
     ]
@@ -3298,7 +3293,7 @@ class VolumeProxyConfig(BaseConfigSchema):
             description=(
                 "Timeout in seconds for each readiness probe, independent of operation timeouts."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="2.0", prod="2.0"),
         ),
     ]
@@ -3906,7 +3901,7 @@ class ManagerUnifiedConfig(BaseConfigSchema):
                 "config file: etcd values are ignored. Wheels provided here run without "
                 "verification, so keep the path writable only by trusted operators."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

@@ -10,7 +10,6 @@ from ai.backend.common.dto.manager.v2.entity_label.request import (
     EntityLabelNestedFilter,
     EntityLabelOrder,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -44,7 +43,7 @@ class EntityLabelFilterGQL(PydanticInputMixin[EntityLabelFilter]):
     entity_type: StringFilter | None = None
     entity_id: UUIDFilter | None = None
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by label ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by label ID."),
         default=None,
     )
 

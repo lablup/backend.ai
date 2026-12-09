@@ -10,7 +10,6 @@ from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.dto.manager.v2.container_registry.response import (
     DeleteContainerRegistryPayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import parse_uuid, to_global_id
 from ai.backend.manager.api.gql.container_registry.mutations import (
     CreateContainerRegistryInputGQL,
@@ -63,7 +62,7 @@ async def admin_update_container_registry_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge a container registry (admin only).",
     )
 )
@@ -80,7 +79,7 @@ async def admin_purge_container_registry_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several container registries (admin only), answering for each one.",
     )
 )
@@ -100,9 +99,7 @@ async def admin_partial_bulk_purge_container_registries_v2(
         added_version="26.4.2",
         description="Delete a container registry (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `adminPurgeContainerRegistryV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `adminPurgeContainerRegistryV2`."),
 )
 async def admin_delete_container_registry_v2(
     info: Info[StrawberryGQLContext],
