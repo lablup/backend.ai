@@ -54,9 +54,6 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 			StandbyApplicationName: "standby-1",
 			StandbyProbeInterval:   time.Second,
 		},
-		// A wider window than the default keeps two requests of a test in one window on a
-		// slow machine.
-		WakeupInterval: 250 * time.Millisecond,
 		Authenticator: bearerAuth{
 			admin: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 			user:  entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),

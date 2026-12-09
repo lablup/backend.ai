@@ -117,27 +117,6 @@ func TestPurgeRequestNotifiesTheDomainType(t *testing.T) {
 	}
 }
 
-// Purge requests made within the collecting interval send one notification.
-func TestPurgeRequestsWithinTheIntervalNotifyOnce(t *testing.T) {
-	e := newEnv(t)
-	a := e.create(t, "first")
-	b := e.create(t, "second")
-	e.setLife(t, a.ID, lifeDeleted)
-	e.setLife(t, b.ID, lifeDeleted)
-	conn := e.listen(t)
-
-	if _, err := e.store.Purge(e.admin, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.store.Purge(e.admin, b.ID); err != nil {
-		t.Fatal(err)
-	}
-	got := wait(conn, time.Second)
-	if len(got) != 1 || got[0] != string(domain.Type()) {
-		t.Errorf("notifications = %v, want one of %q", got, domain.Type())
-	}
-}
-
 // A repeated purge request, a refused one and a request of another kind send nothing.
 func TestNoNotificationWithoutAChange(t *testing.T) {
 	e := newEnv(t)

@@ -37,8 +37,8 @@ type Options struct {
 	// NodeWait is how long a GraphQL node loader waits for more ids before it reads. Zero
 	// means resolver.DefaultNodeWait; at most 100ms.
 	NodeWait time.Duration
-	// WakeupInterval is how long the wake-up notification collects the signals of one entity
-	// type into one NOTIFY. Zero means 50ms.
+	// WakeupInterval is the tick of the wake-up notification: each tick sends one NOTIFY for
+	// each entity type marked since the last tick. Zero means 50ms.
 	WakeupInterval time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.

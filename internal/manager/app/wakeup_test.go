@@ -107,13 +107,3 @@ func TestPurgeDomainNotifiesOnceAndNotAgain(t *testing.T) {
 	f.mutate("purgeDomain", `id: "`+id+`"`)
 	wantNotifications(t, f.received(500*time.Millisecond))
 }
-
-// Purge requests of two domains in a row arrive as one notification.
-func TestPurgeOfTwoDomainsNotifiesOnce(t *testing.T) {
-	f := newWakeupFixture(t)
-	a, b := f.softDeleted("alpha"), f.softDeleted("beta")
-
-	f.mutate("purgeDomain", `id: "`+a+`"`)
-	f.mutate("purgeDomain", `id: "`+b+`"`)
-	wantNotifications(t, f.received(time.Second), "domain")
-}
