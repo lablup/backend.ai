@@ -36,6 +36,8 @@ jobs:
         # macos-15: apple silicon
         os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
+    # actions/setup-python may lack a macOS build of the pinned CPython; a missing macOS scie does not block the release.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     env:
       SCIENCE_AUTH_API_GITHUB_COM_BEARER: ${{ secrets.GITHUB_TOKEN }}
     steps:
