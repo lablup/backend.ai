@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "f73d1b0ee986"  # Part of: NEXT_RELEASE_VERSION
+revision = "f73d1b0ee986"  # Part of: 26.10.0
 down_revision = "456a338e7c3a"
 branch_labels = None
 depends_on = None

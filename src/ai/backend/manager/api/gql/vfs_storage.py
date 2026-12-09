@@ -43,7 +43,6 @@ from ai.backend.common.dto.manager.v2.vfs_storage.response import (
 from ai.backend.common.dto.manager.v2.vfs_storage.response import (
     VFSStorageNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -188,7 +187,7 @@ class DeleteVFSStorageInput(PydanticInputMixin[DeleteVFSStorageInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several VFS storages, each answered for separately.",
     ),
     name="PartialBulkUpdateVFSStoragesInput",
@@ -203,7 +202,7 @@ class PartialBulkUpdateVFSStoragesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently purging several VFS storages, each answered for separately."
         ),
@@ -252,7 +251,7 @@ class DeleteVFSStoragePayload(PydanticOutputMixin[DeleteVFSStoragePayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for VFS storage permanent purge.",
     ),
     model=PurgeVFSStoragePayloadDTO,
@@ -261,24 +260,22 @@ class DeleteVFSStoragePayload(PydanticOutputMixin[DeleteVFSStoragePayloadDTO]):
 class PurgeVFSStoragePayloadGQL(PydanticOutputMixin[PurgeVFSStoragePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged VFS storage.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged VFS storage.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged VFS storage."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged VFS storage."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk VFS storage operation: the VFS storages processed and the "
             "ones that failed."
@@ -322,7 +319,7 @@ async def update_vfs_storage(
 @gql_mutation(
     BackendAIGQLMeta(added_version="25.16.0", description="Delete a VFS storage"),
     name="deleteVFSStorage",
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeVFSStorage`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeVFSStorage`.",
 )
 async def delete_vfs_storage(
     input: DeleteVFSStorageInput, info: Info[StrawberryGQLContext]
@@ -335,9 +332,7 @@ async def delete_vfs_storage(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a VFS storage."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a VFS storage."),
     name="purgeVFSStorage",
 )
 async def purge_vfs_storage(
@@ -351,7 +346,7 @@ async def purge_vfs_storage(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several VFS storages, answering for each one.",
     ),
     name="partialBulkUpdateVFSStorages",
@@ -365,7 +360,7 @@ async def partial_bulk_update_vfs_storages(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several VFS storages, answering for each one.",
     ),
     name="partialBulkPurgeVFSStorages",

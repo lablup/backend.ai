@@ -56,7 +56,7 @@ def register_v2_container_registry_routes(
         handler.admin_partial_bulk_purge,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/delete",

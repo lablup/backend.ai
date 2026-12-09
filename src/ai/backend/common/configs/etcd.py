@@ -8,7 +8,6 @@ from pydantic import Field, FilePath, model_validator
 from ai.backend.common.config import BaseConfigSchema
 from ai.backend.common.data.config.types import EtcdConfigData, EtcdTLSConfigData
 from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.typed_validators import HostPortPair
 
 __all__ = ("EtcdConfig", "EtcdTLSConfig")
@@ -22,7 +21,7 @@ class EtcdTLSConfig(BaseConfigSchema):
         Field(default=False),
         BackendAIConfigMeta(
             description="Connect to etcd over TLS.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="false", prod="false"),
         ),
     ]
@@ -34,7 +33,7 @@ class EtcdTLSConfig(BaseConfigSchema):
                 "PEM file of the CA certificate that signed the etcd server certificate. "
                 "Required if TLS is enabled."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod="/etc/backend.ai/etcd/ca.pem"),
         ),
     ]
@@ -46,7 +45,7 @@ class EtcdTLSConfig(BaseConfigSchema):
                 "PEM file of the client certificate, for an etcd started with --client-cert-auth. "
                 "Set together with client-key."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod="/etc/backend.ai/etcd/client.pem"),
         ),
     ]
@@ -55,7 +54,7 @@ class EtcdTLSConfig(BaseConfigSchema):
         Field(default=None),
         BackendAIConfigMeta(
             description="PEM file of the client private key. Set together with client-cert.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod="/etc/backend.ai/etcd/client-key.pem"),
         ),
     ]
@@ -67,7 +66,7 @@ class EtcdTLSConfig(BaseConfigSchema):
                 "Seconds to wait for the TLS handshake with an etcd member. "
                 "When not set, the handshake has no limit: request timeouts do not end it."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod="10.0"),
         ),
     ]
@@ -140,7 +139,7 @@ class EtcdConfig(BaseConfigSchema):
         BackendAIConfigMeta(
             description=(
                 "Username for authenticating with etcd. Set together with the password field. "
-                f"Required since {NEXT_RELEASE_VERSION}."
+                "Required since 26.10.0."
             ),
             added_version="22.03.0",
             example=ConfigExample(local="root", prod="backend"),
@@ -152,7 +151,7 @@ class EtcdConfig(BaseConfigSchema):
         BackendAIConfigMeta(
             description=(
                 "Password for authenticating with etcd. Set together with the user field. "
-                f"Required since {NEXT_RELEASE_VERSION}."
+                "Required since 26.10.0."
             ),
             added_version="22.03.0",
             secret=True,
@@ -189,7 +188,7 @@ class EtcdConfig(BaseConfigSchema):
         Field(default_factory=EtcdTLSConfig),
         BackendAIConfigMeta(
             description="TLS settings for the connection to etcd.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

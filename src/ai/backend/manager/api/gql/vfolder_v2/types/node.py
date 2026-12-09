@@ -19,7 +19,6 @@ from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
     ScopedSearchVFolderAutoMountsInput,
 )
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import VFolderAutoMountScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.common_types import BinarySizeInfoGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -252,7 +251,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The level the current user mounts this vfolder at: NONE without read access, "
                 "READ_WRITE on a personal folder they own, otherwise their own mount policy "
@@ -273,7 +272,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The auto-mounts set on this vfolder, in every project or user they are set on."
             ),

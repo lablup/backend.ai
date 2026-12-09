@@ -11,7 +11,6 @@ from ai.backend.common.dto.manager.v2.group.types import (
     ProjectTypeFilter,
     ProjectUserFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -89,10 +88,10 @@ class ProjectV2Filter(PydanticInputMixin[ProjectFilter]):
     id: UUIDFilter | None = gql_field(
         description="Filter by project ID (UUID).",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `entityId`.",
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by project ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by project ID."),
         default=None,
     )
     name: StringFilter | None = None

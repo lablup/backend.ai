@@ -16,7 +16,6 @@ from ai.backend.common.dto.manager.v2.fair_share.types import (
     ProjectUsageScopeDTO,
 )
 from ai.backend.common.dto.manager.v2.group.response import ProjectNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -462,7 +461,7 @@ class ProjectV2GQL(PydanticNodeMixin[ProjectNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="VFolders auto-mounted into every session created in this project.",
         )
     )
@@ -522,7 +521,7 @@ class ProjectV2GQL(PydanticNodeMixin[ProjectNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="System session environ rows registered in this project, soft-deleted ones included.",
         )
     )
@@ -604,7 +603,7 @@ class ProjectV2GQL(PydanticNodeMixin[ProjectNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Container registries this project is allowed to use.",
         )
     )

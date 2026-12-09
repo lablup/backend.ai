@@ -9,7 +9,6 @@ from ai.backend.common.dto.manager.v2.audit_log.request import (
     AuditLogFilter,
     AuditLogStatusFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -40,7 +39,7 @@ class AuditLogStatusFilterGQL(PydanticInputMixin[AuditLogStatusFilter]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Filter for audit log action kind field.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="AuditLogActionKindFilter",
 )
@@ -71,21 +70,20 @@ class AuditLogFilterGQL(PydanticInputMixin[AuditLogFilter]):
         description="Entity ID filter.",
         default=None,
         deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `targetEntityId`, which matches the id "
-            "as a UUID."
+            "Deprecated since 26.10.0. Use `targetEntityId`, which matches the id as a UUID."
         ),
     )
     target_entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Entity ID filter."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Entity ID filter."),
         default=None,
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by audit log ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by audit log ID."),
         default=None,
     )
     action_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the id of the action run that wrote the log.",
         ),
         default=None,
@@ -103,28 +101,28 @@ class AuditLogFilterGQL(PydanticInputMixin[AuditLogFilter]):
     )
     action_name: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the name of the action that wrote the log.",
         ),
         default=None,
     )
     action_kind: AuditLogActionKindFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the shape of the action that wrote the log.",
         ),
         default=None,
     )
     lookup_kind: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the kind of natural key a lookup action read.",
         ),
         default=None,
     )
     lookup_key: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the natural key a lookup action read.",
         ),
         default=None,

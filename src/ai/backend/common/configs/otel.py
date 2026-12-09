@@ -6,7 +6,6 @@ from pydantic import AliasChoices, Field
 
 from ai.backend.common.config import BaseConfigSchema
 from ai.backend.common.meta import BackendAIConfigMeta, ConfigExample
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = ("OTELConfig",)
 
@@ -106,7 +105,7 @@ class OTELConfig(BaseConfigSchema):
                 "Applies to the manager only, and only when `enabled` is true. "
                 "A statement run with no enclosing span records no span."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="true", prod="false"),
         ),
     ]

@@ -97,7 +97,6 @@ from ai.backend.common.dto.manager.v2.model_card.types import (
 from ai.backend.common.dto.manager.v2.model_card.types import (
     ProjectModelCardScope as ProjectModelCardScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter as DateTimeFilterGQL
 from ai.backend.manager.api.gql.base import DecimalFilter as DecimalFilterGQL
 from ai.backend.manager.api.gql.base import (
@@ -681,7 +680,7 @@ class DeleteModelCardPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for model card purge.",
     ),
     model=DeletePayloadDTO,
@@ -815,7 +814,7 @@ class BulkDeleteModelCardsV2PayloadGQL:
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several model cards, each answered for separately.",
     ),
     name="PartialBulkUpdateModelCardsInput",
@@ -828,7 +827,7 @@ class PartialBulkUpdateModelCardsInputGQL(PydanticInputMixin[PartialBulkUpdateIn
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several model cards, each answered for separately.",
     ),
     name="PartialBulkPurgeModelCardsInput",
@@ -843,7 +842,7 @@ class PartialBulkPurgeModelCardsInputGQL(PydanticInputMixin[PartialBulkPurgeInpu
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk model card operation: the model cards processed and "
             "the ones that failed."

@@ -28,7 +28,6 @@ from ai.backend.common.dto.manager.v2.kernel.response import (
 from ai.backend.common.dto.manager.v2.kernel.types import (
     KernelStatusFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import AgentId, KernelId, SessionTypes
 from ai.backend.manager.api.gql.base import OrderDirection, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
@@ -140,10 +139,10 @@ class KernelV2FilterGQL(PydanticInputMixin[KernelFilter]):
     id: UUIDFilter | None = gql_field(
         description="Filter by kernel ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by kernel ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by kernel ID."),
         default=None,
     )
     status: KernelV2StatusFilterGQL | None = None
@@ -222,7 +221,7 @@ class KernelV2UserInfoGQL:
     user_id: UUID | None = gql_field(description="The UUID of the user who owns this kernel.")
     access_key: str | None = gql_field(
         description="The access key used to create this kernel.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `userId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `userId`.",
     )
     domain_name: str | None = gql_field(description="The domain this kernel belongs to.")
     group_id: UUID | None = gql_field(description="The group (project) ID this kernel belongs to.")
@@ -327,7 +326,7 @@ class KernelV2LifecycleInfoGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="The latest value and the window statistics of one metric of a kernel.",
     ),
     model=KernelLiveStatMetricInfo,
@@ -347,7 +346,7 @@ class KernelV2LiveStatMetricGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="The live statistics of a kernel, one entry per metric.",
     ),
     model=KernelLiveStatInfo,
@@ -382,7 +381,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
     )
     kernel_group_id: UUID | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="ID of the kernel group this kernel belongs to.",
         )
     )
@@ -437,7 +436,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The kernel group this kernel belongs to.",
         )
     )
@@ -523,7 +522,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The latest values of the kernel's metrics, read from the metric store. "
                 "Null when the store has no sample of the kernel."

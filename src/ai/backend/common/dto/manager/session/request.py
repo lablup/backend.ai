@@ -22,7 +22,6 @@ from ai.backend.common.defs.session import (
     SESSION_PRIORITY_MIN,
 )
 from ai.backend.common.dto.manager.session.types import TimeoutSeconds
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ClusterMode, SessionTypes
 
 __all__ = (
@@ -98,7 +97,7 @@ class CreateFromTemplateRequest(BaseRequestModel):
     )
     project_id: ProjectID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
     domain: str | None = Field(
         default=None,
@@ -194,7 +193,7 @@ class CreateFromParamsRequest(BaseRequestModel):
     )
     project_id: ProjectID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
     domain: str | None = Field(
         default=None,
@@ -273,7 +272,7 @@ class CreateClusterRequest(BaseRequestModel):
     )
     project_id: ProjectID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Project ID, in any domain.",
+        description="Added in 26.10.0. Project ID, in any domain.",
     )
     domain: str | None = Field(
         default=None,

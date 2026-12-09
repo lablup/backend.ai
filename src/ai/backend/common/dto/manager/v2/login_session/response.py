@@ -8,7 +8,6 @@ from uuid import UUID
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import LoginSessionStatus
 
@@ -31,7 +30,7 @@ class LoginSessionNode(BaseResponseModel):
     user_id: UUID = Field(description="UUID of the user who owns the session")
     access_key: str = Field(
         deprecated=True,
-        description=f"Access key associated with the session. Deprecated since {NEXT_RELEASE_VERSION}. Use `user_id`",
+        description="Access key associated with the session. Deprecated since 26.10.0. Use `user_id`",
     )
     status: LoginSessionStatus = Field(description="Current status of the login session")
     created_at: datetime = Field(description="Timestamp when the session was created")

@@ -24,7 +24,6 @@ from ai.backend.common.dto.manager.v2.artifact.request import (
 )
 from ai.backend.common.dto.manager.v2.artifact.response import ArtifactNode
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET as DTO_UNSET
 from ai.backend.manager.api.gql.base import (
     encode_cursor,
@@ -513,9 +512,7 @@ async def _partial_bulk_payload(
     )
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Soft-delete an artifact.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete an artifact."))
 async def delete_artifact(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -525,9 +522,7 @@ async def delete_artifact(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Restore a soft-deleted artifact."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted artifact.")
 )
 async def restore_artifact(
     info: Info[StrawberryGQLContext],
@@ -539,7 +534,7 @@ async def restore_artifact(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several artifacts, answering for each one.",
     )
 )
@@ -566,7 +561,7 @@ async def partial_bulk_update_artifacts(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Soft-delete several artifacts, answering for each one.",
     )
 )
@@ -580,7 +575,7 @@ async def partial_bulk_delete_artifacts(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several soft-deleted artifacts, answering for each one.",
     )
 )
@@ -597,9 +592,7 @@ async def partial_bulk_restore_artifacts(
         added_version="25.15.0",
         description="Soft-delete artifacts from the system. Marks artifacts as deleted without permanently removing them. Deleted artifacts can be restored using the restore_artifacts mutation",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkDeleteArtifacts`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkDeleteArtifacts`."),
 )
 async def delete_artifacts(
     input: DeleteArtifactsInput, info: Info[StrawberryGQLContext]
@@ -627,9 +620,7 @@ async def delete_artifacts(
         added_version="25.15.0",
         description="Restore previously deleted artifacts. Reverses the soft-delete operation, making the artifacts available again for use in the system",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkRestoreArtifacts`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkRestoreArtifacts`."),
 )
 async def restore_artifacts(
     input: RestoreArtifactsInput, info: Info[StrawberryGQLContext]

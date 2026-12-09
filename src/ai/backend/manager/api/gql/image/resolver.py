@@ -23,7 +23,6 @@ from ai.backend.common.dto.manager.v2.image.request import (
 from ai.backend.common.dto.manager.v2.image.types import ImageScope
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 from ai.backend.common.exception import UnreachableError
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid
 from ai.backend.manager.api.gql.decorators import (
@@ -188,7 +187,7 @@ async def scoped_images_v2(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Page through the images the current user can reach.",
     ),
     name="myImagesV2",
@@ -419,7 +418,7 @@ async def image_scoped_aliases(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Scan one image tag and return the requested architecture, including images not yet registered (superadmin only).",
     )
 )
@@ -433,7 +432,7 @@ async def admin_scan_image(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update an image. Only provided fields will be updated.",
     )
 )
@@ -447,9 +446,7 @@ async def update_image(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Forget (soft-delete) an image."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Forget (soft-delete) an image.")
 )
 async def delete_image(
     info: Info[StrawberryGQLContext],
@@ -459,9 +456,7 @@ async def delete_image(
     return DeleteImagePayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Restore a forgotten image.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Restore a forgotten image."))
 async def restore_image(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -472,7 +467,7 @@ async def restore_image(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several images, answering for each one.",
     )
 )
@@ -486,7 +481,7 @@ async def partial_bulk_update_images(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Forget several images, answering for each one.",
     )
 )
@@ -500,7 +495,7 @@ async def partial_bulk_delete_images(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several forgotten images, answering for each one.",
     )
 )

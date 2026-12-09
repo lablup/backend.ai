@@ -56,7 +56,7 @@ def register_v2_resource_slot_routes(
         handler.partial_bulk_purge_slot_types,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "DELETE",
         "/slot-types/{slot_name}",

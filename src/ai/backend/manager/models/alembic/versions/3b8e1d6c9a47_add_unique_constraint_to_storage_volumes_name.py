@@ -8,7 +8,7 @@ Create Date: 2026-10-21
 
 from alembic import op
 
-revision = "3b8e1d6c9a47"  # Part of: NEXT_RELEASE_VERSION
+revision = "3b8e1d6c9a47"  # Part of: 26.10.0
 down_revision = "fa2dfd48c169"
 branch_labels = None
 depends_on = None

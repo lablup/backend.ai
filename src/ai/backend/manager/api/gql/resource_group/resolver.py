@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
     DeleteResourceGroupPayload,
     UpdateResourceGroupConfigPayloadNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -236,9 +235,7 @@ async def resource_groups(
         added_version="26.2.0",
         description="Update fair share configuration for a resource group (admin only). Only provided fields are updated; others retain their existing values. Resource weights are validated against capacity - only resource types available in the scaling group's capacity can be specified.",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateResourceGroupFairShareSpec`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateResourceGroupFairShareSpec`."),
 )
 async def admin_update_resource_group_fair_share_spec(
     info: Info[StrawberryGQLContext],
@@ -275,7 +272,7 @@ async def update_resource_group_fair_share_spec(
         added_version="26.2.0",
         description="Update resource group configuration (admin only). Only provided fields are updated; others retain their existing values. Supports all configuration fields except fair_share (use separate mutation).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateResourceGroup`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateResourceGroup`.",
 )
 async def admin_update_resource_group(
     info: Info[StrawberryGQLContext],
@@ -292,7 +289,7 @@ async def admin_update_resource_group(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a resource group. Only provided fields are updated.",
     )
 )
@@ -311,7 +308,7 @@ async def update_resource_group(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several resource groups, answering for each one.",
     )
 )
@@ -325,7 +322,7 @@ async def partial_bulk_update_resource_groups(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several resource groups, answering for each one.",
     )
 )
@@ -436,9 +433,7 @@ async def admin_create_resource_group_v2(
     return CreateResourceGroupPayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Purge a resource group.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Purge a resource group."))
 async def purge_resource_group_v2(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -455,7 +450,7 @@ async def purge_resource_group_v2(
         added_version="26.4.2",
         description="Delete a resource group (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeResourceGroupV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeResourceGroupV2`.",
 )
 async def admin_delete_resource_group_v2(
     info: Info[StrawberryGQLContext],

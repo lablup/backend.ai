@@ -89,14 +89,14 @@ def register_v2_rbac_routes(
         handler.partial_bulk_purge_roles,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/roles/delete",
         handler.admin_delete_role,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/roles/purge",

@@ -19,7 +19,7 @@ from alembic import op
 from sqlalchemy.engine import Connection
 
 # revision identifiers, used by Alembic.
-revision = "ede445fb9d0d"  # Part of: NEXT_RELEASE_VERSION
+revision = "ede445fb9d0d"  # Part of: 26.10.0
 down_revision = "d6e297fca9ae"
 branch_labels = None
 depends_on = None

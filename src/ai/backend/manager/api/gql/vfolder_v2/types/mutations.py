@@ -118,7 +118,6 @@ from ai.backend.common.dto.manager.v2.vfolder.response import (
 from ai.backend.common.dto.manager.v2.vfolder.response import (
     VFolderNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -196,7 +195,7 @@ class CreateVFolderInScopeInputGQL(PydanticInputMixin[CreateInScopeInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating a virtual folder. Only provided fields are updated.",
     ),
     name="UpdateVFolderV2Input",
@@ -342,7 +341,7 @@ class CreateVFolderPayloadGQL(PydanticOutputMixin[CreatePayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after updating a virtual folder.",
     ),
     model=UpdatePayloadDTO,
@@ -363,11 +362,11 @@ class UpdateVFolderPayloadGQL(PydanticOutputMixin[UpdatePayloadDTO]):
 class DeleteVFolderPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the deleted virtual folder.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `vfolder`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `vfolder`.",
     )
     vfolder: VFolderGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The soft-deleted virtual folder.",
         ),
     )
@@ -384,11 +383,11 @@ class DeleteVFolderPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
 class PurgeVFolderPayloadGQL(PydanticOutputMixin[PurgePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged virtual folder.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `vfolder`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `vfolder`.",
     )
     vfolder: VFolderGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The virtual folder being purged.",
         ),
     )
@@ -699,7 +698,7 @@ class DeployVFolderPayloadGQL(PydanticOutputMixin[DeployPayloadDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One vfolder of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateVFolderItemInput",
@@ -711,7 +710,7 @@ class PartialBulkUpdateVFolderItemInputGQL(PydanticInputMixin[PartialBulkUpdateI
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several vfolders, each answered for separately.",
     ),
     name="PartialBulkUpdateVFoldersInput",
@@ -724,7 +723,7 @@ class PartialBulkUpdateVFoldersInputGQL(PydanticInputMixin[PartialBulkUpdateInpu
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for soft-deleting several vfolders, each answered for separately.",
     ),
     name="PartialBulkDeleteVFoldersInput",
@@ -735,7 +734,7 @@ class PartialBulkDeleteVFoldersInputGQL(PydanticInputMixin[PartialBulkDeleteInpu
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for restoring several soft-deleted vfolders, each answered for separately."
         ),
@@ -748,7 +747,7 @@ class PartialBulkRestoreVFoldersInputGQL(PydanticInputMixin[PartialBulkRestoreIn
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk vfolder operation: the vfolders processed and the ones "
             "that failed."

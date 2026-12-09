@@ -9,7 +9,7 @@ The keypair columns are left in place.
 import sqlalchemy as sa
 from alembic import op
 
-revision = "ba3e3ab0d354"  # Part of: NEXT_RELEASE_VERSION
+revision = "ba3e3ab0d354"  # Part of: 26.10.0
 down_revision = "019493a701bd"
 branch_labels = None
 depends_on = None

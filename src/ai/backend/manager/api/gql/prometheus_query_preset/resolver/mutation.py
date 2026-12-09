@@ -13,7 +13,6 @@ from ai.backend.common.dto.manager.v2.prometheus_query_preset.response import (
 from ai.backend.common.dto.manager.v2.prometheus_query_preset.response import (
     ModifyQueryDefinitionGQLPayload as ModifyQueryDefinitionGQLPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import parse_uuid, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -57,7 +56,7 @@ async def admin_create_prometheus_query_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a query definition. Only provided fields will be updated.",
     )
 )
@@ -73,9 +72,7 @@ async def update_prometheus_query_preset(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a query definition."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a query definition.")
 )
 async def purge_prometheus_query_preset(
     info: Info[StrawberryGQLContext],
@@ -89,7 +86,7 @@ async def purge_prometheus_query_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several query definitions, answering for each one.",
     )
 )
@@ -105,7 +102,7 @@ async def partial_bulk_update_prometheus_query_presets(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several query definitions, answering for each one.",
     )
 )
@@ -123,9 +120,7 @@ async def partial_bulk_purge_prometheus_query_presets(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Modify an existing query definition (admin only)."
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updatePrometheusQueryPreset`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updatePrometheusQueryPreset`."),
 )
 async def admin_modify_prometheus_query_preset(
     info: Info[StrawberryGQLContext],
@@ -143,7 +138,7 @@ async def admin_modify_prometheus_query_preset(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Delete a query definition (admin only)"),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgePrometheusQueryPreset`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgePrometheusQueryPreset`.",
 )
 async def admin_delete_prometheus_query_preset(
     info: Info[StrawberryGQLContext],

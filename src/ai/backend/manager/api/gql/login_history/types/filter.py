@@ -8,7 +8,6 @@ from ai.backend.common.dto.manager.v2.login_history.request import (
     LoginHistoryFilter,
     LoginHistoryResultFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -51,9 +50,7 @@ class LoginHistoryFilterGQL(PydanticInputMixin[LoginHistoryFilter]):
     result: LoginHistoryResultFilterGQL | None = None
     created_at: DateTimeFilter | None = None
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by login history ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by login history ID."),
         default=None,
     )
 

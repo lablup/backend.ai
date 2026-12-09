@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.app_config_fragment.types import (
 )
 from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "AdminSearchAppConfigFragmentInput",
@@ -118,11 +117,11 @@ class AppConfigFragmentEntry(BaseRequestModel):
 
     key: str = Field(
         min_length=1,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Top-level key; never read as a path.",
+        description="Added in 26.10.0. Top-level key; never read as a path.",
     )
     value: Any = Field(
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. The value the key is set to, as a whole. "
+            "Added in 26.10.0. The value the key is set to, as a whole. "
             "Never null; remove a key with `unset`."
         ),
     )
@@ -141,15 +140,15 @@ class AppConfigFragmentPatch(BaseRequestModel):
     config_name: str = Field(
         min_length=1,
         max_length=128,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Registered config name.",
+        description="Added in 26.10.0. Registered config name.",
     )
     set: list[AppConfigFragmentEntry] | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Keys to set, each replacing its whole value.",
+        description="Added in 26.10.0. Keys to set, each replacing its whole value.",
     )
     unset: list[str] | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Keys to remove.",
+        description="Added in 26.10.0. Keys to remove.",
     )
 
     @model_validator(mode="after")
@@ -211,7 +210,7 @@ class AppConfigFragmentFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by fragment ID.",
+        description="Added in 26.10.0. Filter by fragment ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

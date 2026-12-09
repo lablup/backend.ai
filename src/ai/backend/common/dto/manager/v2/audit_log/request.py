@@ -9,7 +9,6 @@ from pydantic import Field, model_validator
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.rbac.types import EntityTypeScope, UUIDScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import (
     AuditLogActionKind,
@@ -68,25 +67,22 @@ class AuditLogFilter(BaseRequestModel):
     entity_id: StringFilter | None = Field(
         default=None,
         description=(
-            f"Entity ID filter. Deprecated since {NEXT_RELEASE_VERSION}; use "
+            "Entity ID filter. Deprecated since 26.10.0; use "
             "`target_entity_id`, which matches the id as a UUID."
         ),
         deprecated=True,
     )
     target_entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Entity ID filter.",
+        description="Added in 26.10.0. Entity ID filter.",
     )
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by audit log ID.",
+        description="Added in 26.10.0. Filter by audit log ID.",
     )
     action_id: UUIDFilter | None = Field(
         default=None,
-        description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Filter by the id of the action run that wrote "
-            "the log."
-        ),
+        description=("Added in 26.10.0. Filter by the id of the action run that wrote the log."),
     )
     operation: StringFilter | None = Field(default=None, description="Operation filter")
     status: AuditLogStatusFilter | None = Field(default=None, description="Status filter")

@@ -39,7 +39,6 @@ from ai.backend.common.dto.manager.v2.user.request import (
 from ai.backend.common.dto.manager.v2.user.request import (
     UpdateUserInput as UpdateUserInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -132,7 +131,7 @@ class UpdateUserV2InputGQL(PydanticInputMixin[UpdateUserInputDTO]):
     password: str | None = gql_field(description="New password.", default=UNSET)
     old_password: str | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Current password, required when changing your own password.",
         ),
         default=UNSET,
@@ -142,7 +141,7 @@ class UpdateUserV2InputGQL(PydanticInputMixin[UpdateUserInputDTO]):
     status: UserStatusEnumGQL | None = gql_field(
         description=(
             "New account status, ACTIVE or INACTIVE. "
-            f"DELETED is deprecated since {NEXT_RELEASE_VERSION}: it is handled as "
+            "DELETED is deprecated since 26.10.0: it is handled as "
             "`adminDeleteUserV2`, and ACTIVE on a deleted user as `adminRestoreUserV2`."
         ),
         default=UNSET,

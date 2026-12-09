@@ -59,7 +59,6 @@ from ai.backend.common.dto.manager.v2.idle_checker.response import (
 from ai.backend.common.dto.manager.v2.idle_checker.types import (
     CheckerTypeFilter as CheckerTypeFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import SessionTypes
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
@@ -419,9 +418,7 @@ class IdleCheckerFilterGQL(PydanticInputMixin[IdleCheckerFilterDTO]):
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by idle checker ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by idle checker ID."),
         default=None,
     )
     AND: list[Self] | None = gql_field(description="Match all nested filters.", default=None)
@@ -526,7 +523,7 @@ class PurgeIdleCheckerInputGQL(PydanticInputMixin[PurgeIdleCheckerInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several idle checkers, each answered for separately.",
     ),
     name="PartialBulkPurgeIdleCheckersInput",
@@ -581,24 +578,22 @@ class UpdateIdleCheckerPayloadGQL(PydanticOutputMixin[UpdateIdleCheckerPayloadDT
 class PurgeIdleCheckerPayloadGQL(PydanticOutputMixin[PurgeIdleCheckerPayloadDTO]):
     id: UUID = gql_field(
         description="Purged idle checker ID.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged idle checker.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged idle checker."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged idle checker."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk idle checker operation: the idle checkers processed and "
             "the ones that failed."

@@ -8,7 +8,6 @@ from strawberry import Info
 
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.v2.group.request import PurgeProjectInput
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -54,7 +53,7 @@ async def admin_create_project_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a project. Only provided fields will be updated.",
     )
 )
@@ -67,9 +66,7 @@ async def update_project_v2(
     return ProjectPayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Soft-delete a project.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete a project."))
 async def delete_project_v2(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -79,9 +76,7 @@ async def delete_project_v2(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Restore a soft-deleted project."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted project.")
 )
 async def restore_project_v2(
     info: Info[StrawberryGQLContext],
@@ -93,7 +88,7 @@ async def restore_project_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several projects, answering for each one.",
     )
 )
@@ -107,7 +102,7 @@ async def partial_bulk_update_projects_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Soft-delete several projects, answering for each one.",
     )
 )
@@ -121,7 +116,7 @@ async def partial_bulk_delete_projects_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several soft-deleted projects, answering for each one.",
     )
 )
@@ -138,7 +133,7 @@ async def partial_bulk_restore_projects_v2(
         added_version="26.4.2",
         description="Update a project (admin only). Requires superadmin privileges. Only provided fields will be updated.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateProjectV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateProjectV2`.",
 )
 async def admin_update_project_v2(
     info: Info[StrawberryGQLContext],
@@ -157,7 +152,7 @@ async def admin_update_project_v2(
         added_version="26.4.2",
         description="Soft-delete a project (admin only). Requires superadmin privileges.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleteProjectV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `deleteProjectV2`.",
 )
 async def admin_delete_project_v2(
     info: Info[StrawberryGQLContext],
@@ -175,7 +170,7 @@ async def admin_delete_project_v2(
         added_version="26.9.0",
         description="Restore a soft-deleted project (admin only). Requires superadmin privileges.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `restoreProjectV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `restoreProjectV2`.",
 )
 async def admin_restore_project_v2(
     info: Info[StrawberryGQLContext],
@@ -224,7 +219,7 @@ async def unassign_users_from_project_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Create relations between projects and container registries. A relation that "
             "already exists is left as it stands."
@@ -243,7 +238,7 @@ async def create_project_container_registry_relations(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Purge relations between projects and container registries. A relation that "
             "does not exist is skipped."

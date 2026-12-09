@@ -33,7 +33,6 @@ from ai.backend.common.dto.manager.v2.client_ip_masking.response import (
     PurgeClientIPMaskingPolicyPayload as PurgePayloadDTO,
 )
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -180,7 +179,7 @@ class ClientIPMaskingPolicyPayloadGQL(PydanticOutputMixin[PolicyPayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for client IP masking policy purge.",
     ),
     model=PurgePayloadDTO,
@@ -227,7 +226,7 @@ class ClientIPMaskingPolicyFilterGQL(PydanticInputMixin[FilterDTO]):
     )
     entity_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by client IP masking policy ID.",
         ),
         default=None,
@@ -262,7 +261,7 @@ __all__ = (
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for dropping several client IP masking policies, each answered for separately.",
     ),
     name="PartialBulkPurgeClientIPMaskingPoliciesInput",
@@ -273,7 +272,7 @@ class PartialBulkPurgeClientIPMaskingPoliciesInputGQL(PydanticInputMixin[Partial
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk client IP masking policy operation: the policies "
             "processed and the ones that failed."

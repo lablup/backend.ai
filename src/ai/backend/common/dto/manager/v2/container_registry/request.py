@@ -14,7 +14,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.errors.container_registry import InvalidContainerRegistryURL
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import (
     ContainerRegistryOrderField,
@@ -182,7 +181,7 @@ class ContainerRegistryFilter(BaseRequestModel):
     is_global: bool | None = Field(default=None, description="Filter by global accessibility.")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by container registry ID.",
+        description="Added in 26.10.0. Filter by container registry ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

@@ -12,7 +12,6 @@ from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.response import (
     SearchVFolderAutoMountsPayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -39,7 +38,7 @@ from ai.backend.manager.api.gql.vfolder_auto_mount.types import (
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Page through the vfolder auto-mounts of every project and user (superadmin only). "
             "Auto-mounts marked deleted are left out unless the filter names `deletedAt`."
@@ -75,7 +74,7 @@ async def admin_vfolder_auto_mounts(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Page through the vfolder auto-mounts of the named projects and users, combined "
             "with OR. "
@@ -114,7 +113,7 @@ async def scoped_vfolder_auto_mounts(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Auto-mount a vfolder into every session created in a project or by a user. The "
             "vfolder must belong to the project, or to the user's personal project, and the "
@@ -132,7 +131,7 @@ async def create_vfolder_auto_mount(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Change where and how an auto-mounted vfolder is mounted. Sessions created "
             "afterwards follow the change."
@@ -149,7 +148,7 @@ async def update_vfolder_auto_mount(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Mark a vfolder auto-mount deleted. Sessions created afterwards no longer mount it."
         ),

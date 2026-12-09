@@ -10,7 +10,6 @@ from __future__ import annotations
 from pydantic import ConfigDict, Field
 
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import BackendAISchema
 
 __all__ = (
@@ -37,11 +36,11 @@ class SessionEventPayload(BackendAISchema):
         default="",
         alias="ownerAccessKey",
         deprecated=True,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `owner_user_id`.",
+        description="Deprecated since 26.10.0. Use `owner_user_id`.",
     )
     owner_user_id: UserID | None = Field(
         alias="ownerUserId",
-        description=f"UUID of the session owner, null once the owner is purged. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the session owner, null once the owner is purged. Added in 26.10.0.",
     )
     session_id: str = Field(
         default="",

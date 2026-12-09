@@ -74,7 +74,7 @@ def register_v2_image_routes(
         handler.admin_dealias,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/forget", handler.admin_forget, middlewares=[superadmin_required])
     registry.add("POST", "/restore", handler.admin_restore, middlewares=[superadmin_required])
     registry.add("PATCH", "", handler.admin_update, middlewares=[superadmin_required])

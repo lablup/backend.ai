@@ -14,7 +14,6 @@ from ai.backend.common.dto.manager.v2.runtime_variant.request import (
     SearchRuntimeVariantsInput,
 )
 from ai.backend.common.dto.manager.v2.runtime_variant.types import RuntimeVariantOrderField
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.runtime_variant.types import (
@@ -141,7 +140,7 @@ async def admin_create_runtime_variant(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a runtime variant. Only provided fields will be updated.",
     )
 )
@@ -155,7 +154,7 @@ async def update_runtime_variant(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge a runtime variant with the presets in its catalog.",
     )
 )
@@ -171,7 +170,7 @@ async def purge_runtime_variant(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several runtime variants, answering for each one.",
     )
 )
@@ -185,7 +184,7 @@ async def partial_bulk_update_runtime_variants(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several runtime variants with their presets, answering for each one.",
     )
 )
@@ -202,7 +201,7 @@ async def partial_bulk_purge_runtime_variants(
         added_version="26.4.2",
         description="Update a runtime variant (superadmin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateRuntimeVariant`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRuntimeVariant`.",
 )
 async def admin_update_runtime_variant(
     info: Info[StrawberryGQLContext],
@@ -219,7 +218,7 @@ async def admin_update_runtime_variant(
         added_version="26.4.2",
         description="Delete a runtime variant (superadmin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeRuntimeVariant`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRuntimeVariant`.",
 )
 async def admin_delete_runtime_variant(
     info: Info[StrawberryGQLContext],
@@ -235,9 +234,7 @@ async def admin_delete_runtime_variant(
         added_version="26.4.2",
         description="Delete multiple runtime variants (superadmin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkPurgeRuntimeVariants`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkPurgeRuntimeVariants`."),
 )
 async def admin_delete_runtime_variants(
     info: Info[StrawberryGQLContext],

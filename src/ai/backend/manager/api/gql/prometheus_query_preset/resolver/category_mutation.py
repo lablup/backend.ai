@@ -12,7 +12,6 @@ from ai.backend.common.data.entity.prometheus_query_preset_category import (
 from ai.backend.common.dto.manager.v2.prometheus_query_preset_category.response import (
     CreateCategoryGQLPayload as CreateCategoryGQLPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import parse_uuid
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -48,7 +47,7 @@ async def admin_create_prometheus_query_preset_category(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a query preset category.",
     )
 )
@@ -64,7 +63,7 @@ async def purge_prometheus_query_preset_category(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several query preset categories, answering for each one.",
     )
 )
@@ -83,9 +82,7 @@ async def partial_bulk_purge_prometheus_query_preset_categories(
         added_version="26.3.0",
         description="Delete a query preset category (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgePrometheusQueryPresetCategory`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgePrometheusQueryPresetCategory`."),
 )
 async def admin_delete_prometheus_query_preset_category(
     info: Info[StrawberryGQLContext],

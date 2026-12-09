@@ -8,7 +8,6 @@ from strawberry import Info
 
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.dto.manager.v2.domain.request import PurgeDomainInput
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -52,7 +51,7 @@ async def admin_create_domain_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a domain. Only provided fields will be updated.",
     )
 )
@@ -65,9 +64,7 @@ async def update_domain_v2(
     return DomainPayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Soft-delete a domain.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete a domain."))
 async def delete_domain_v2(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -77,9 +74,7 @@ async def delete_domain_v2(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Restore a soft-deleted domain."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted domain.")
 )
 async def restore_domain_v2(
     info: Info[StrawberryGQLContext],
@@ -91,7 +86,7 @@ async def restore_domain_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several domains, answering for each one.",
     )
 )
@@ -105,7 +100,7 @@ async def partial_bulk_update_domains_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Soft-delete several domains, answering for each one.",
     )
 )
@@ -119,7 +114,7 @@ async def partial_bulk_delete_domains_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several soft-deleted domains, answering for each one.",
     )
 )
@@ -136,7 +131,7 @@ async def partial_bulk_restore_domains_v2(
         added_version="26.4.2",
         description="Update a domain (admin only). Requires superadmin privileges. Only provided fields will be updated.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateDomainV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateDomainV2`.",
 )
 async def admin_update_domain_v2(
     info: Info[StrawberryGQLContext],
@@ -155,7 +150,7 @@ async def admin_update_domain_v2(
         added_version="26.4.2",
         description="Soft-delete a domain (admin only). Requires superadmin privileges.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleteDomainV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `deleteDomainV2`.",
 )
 async def admin_delete_domain_v2(
     info: Info[StrawberryGQLContext],
@@ -173,7 +168,7 @@ async def admin_delete_domain_v2(
         added_version="26.9.0",
         description="Restore a soft-deleted domain (admin only). Requires superadmin privileges.",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `restoreDomainV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `restoreDomainV2`.",
 )
 async def admin_restore_domain_v2(
     info: Info[StrawberryGQLContext],
@@ -205,7 +200,7 @@ async def admin_purge_domain_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Create relations between domains and container registries. A relation that "
             "already exists is left as it stands."
@@ -224,7 +219,7 @@ async def create_domain_container_registry_relations(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Purge relations between domains and container registries. A relation that "
             "does not exist is skipped."

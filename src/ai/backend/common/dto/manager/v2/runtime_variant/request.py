@@ -11,7 +11,6 @@ from ai.backend.common.dto.manager.v2.runtime_variant.types import (
     RuntimeVariantOrderField,
     RuntimeVariantUsage,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 
@@ -56,7 +55,7 @@ class DeleteRuntimeVariantsInput(BaseRequestModel):
 class RuntimeVariantFilter(BaseRequestModel):
     name: StringFilter | None = Field(default=None)
     entity_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by runtime variant ID."
+        default=None, description="Added in 26.10.0. Filter by runtime variant ID."
     )
     AND: list[RuntimeVariantFilter] | None = Field(default=None)
     OR: list[RuntimeVariantFilter] | None = Field(default=None)

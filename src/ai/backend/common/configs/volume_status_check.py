@@ -5,12 +5,7 @@ from typing import Annotated
 from pydantic import AliasChoices, Field
 
 from ai.backend.common.config import BaseConfigSchema
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 
 
 class VolumeDeclarationConfig(BaseConfigSchema):
@@ -19,7 +14,7 @@ class VolumeDeclarationConfig(BaseConfigSchema):
         Field(default=30.0, gt=0),
         BackendAIConfigMeta(
             description="Seconds between two reads of the agent's volume declarations from Valkey.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30", prod="30"),
         ),
     ]
@@ -33,7 +28,7 @@ class VolumeDeclarationConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds to wait before the first read of the agent's volume declarations.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="0", prod="0"),
         ),
     ]
@@ -50,7 +45,7 @@ class VolumeStatusCheckConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds between two status checks of a volume.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="60", prod="60"),
         ),
     ]
@@ -64,7 +59,7 @@ class VolumeStatusCheckConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds to wait before the first status check of a volume.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="5", prod="5"),
         ),
     ]
@@ -80,7 +75,7 @@ class VolumeStatusCheckConfig(BaseConfigSchema):
                 "Configuration for the periodic read of the agent's volume declarations, "
                 "which decides the volumes the agent checks."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql as pgsql
 
 from ai.backend.manager.models.base import GUID
 
-# Part of: NEXT_RELEASE_VERSION
+# Part of: 26.10.0
 
 # revision identifiers, used by Alembic.
 revision = "c7d2fb1e5a90"

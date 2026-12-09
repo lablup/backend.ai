@@ -20,7 +20,7 @@ from alembic import op
 from ai.backend.manager.models.base import GUID
 
 # revision identifiers, used by Alembic.
-revision = "fa2dfd48c169"  # Part of: NEXT_RELEASE_VERSION
+revision = "fa2dfd48c169"  # Part of: 26.10.0
 down_revision = "e234d84a162f"
 branch_labels = None
 depends_on = None

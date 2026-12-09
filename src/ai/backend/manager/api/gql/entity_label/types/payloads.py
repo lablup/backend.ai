@@ -24,7 +24,6 @@ from ai.backend.common.dto.manager.v2.entity_label.response import (
 from ai.backend.common.dto.manager.v2.entity_label.response import (
     UpsertEntityLabelPayload as UpsertEntityLabelPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -62,7 +61,7 @@ class UpsertEntityLabelPayloadGQL(PydanticOutputMixin[UpsertEntityLabelPayloadDT
         description=(
             "One item of a bulk label upsert that was not written, named as the request named it."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     model=UpsertEntityLabelErrorDTO,
     name="UpsertEntityLabelError",
@@ -77,7 +76,7 @@ class UpsertEntityLabelErrorGQL(PydanticOutputMixin[UpsertEntityLabelErrorDTO]):
 @gql_pydantic_type(
     BackendAIGQLMeta(
         description="Partial-success payload for a bulk label upsert, answered per entity.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     model=PartialBulkUpsertEntityLabelPayloadDTO,
     name="PartialBulkUpsertEntityLabelPayload",
@@ -102,24 +101,22 @@ class PartialBulkUpsertEntityLabelPayloadGQL(
 class PurgeEntityLabelPayloadGQL(PydanticOutputMixin[PurgeEntityLabelPayloadDTO]):
     label: EntityLabelGQL = gql_field(
         description="The label taken off the entity.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `fieldId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Global ID of the purged entity label."
+            added_version="26.10.0", description="Global ID of the purged entity label."
         ),
     )
     field_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged entity label."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged entity label."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
         description="One label a bulk purge could not take off.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     model=PurgeEntityLabelErrorDTO,
     name="PurgeEntityLabelError",
@@ -132,7 +129,7 @@ class PurgeEntityLabelErrorGQL(PydanticOutputMixin[PurgeEntityLabelErrorDTO]):
 @gql_pydantic_type(
     BackendAIGQLMeta(
         description="Partial-success payload for a bulk label purge, answered per label.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     model=PartialBulkPurgeEntityLabelPayloadDTO,
     name="PartialBulkPurgeEntityLabelPayload",

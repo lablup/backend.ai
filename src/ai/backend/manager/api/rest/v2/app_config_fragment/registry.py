@@ -72,7 +72,7 @@ def register_v2_app_config_fragment_routes(
     )
     registry.add("GET", "/{fragment_id}", handler.get, middlewares=[auth_required])
     registry.add("DELETE", "/{fragment_id}", handler.purge, middlewares=[auth_required])
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/bulk-delete", handler.bulk_purge, middlewares=[auth_required])
     registry.add(
         "POST", "/scoped/bulk-upsert", handler.scoped_bulk_upsert, middlewares=[auth_required]

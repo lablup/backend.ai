@@ -42,7 +42,6 @@ from ai.backend.common.dto.manager.v2.storage_volume.types import (
 from ai.backend.common.dto.manager.v2.storage_volume.types import (
     StorageVolumeUsageExposureInput as StorageVolumeUsageExposureInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     NullableDateTimeFilter,
     OrderDirection,
@@ -91,7 +90,7 @@ __all__ = (
 
 @gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A usage figure a volume may show a user.",
     ),
     name="StorageVolumeUsageField",
@@ -104,7 +103,7 @@ class StorageVolumeUsageFieldGQL(StrEnum):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Which usage figures a volume shows a user.",
     ),
     model=StorageVolumeUsageExposureInfo,
@@ -118,7 +117,7 @@ class StorageVolumeUsageExposureGQL(PydanticOutputMixin[StorageVolumeUsageExposu
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for which usage figures a volume shows a user.",
     ),
     name="StorageVolumeUsageExposureInput",
@@ -131,7 +130,7 @@ class StorageVolumeUsageExposureInputGQL(PydanticInputMixin[StorageVolumeUsageEx
 
 @gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering storage volumes.",
     ),
     name="StorageVolumeOrderField",
@@ -145,7 +144,7 @@ class StorageVolumeOrderFieldGQL(StrEnum):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Specifies ordering for storage volume queries.",
     ),
     name="StorageVolumeOrderBy",
@@ -157,7 +156,7 @@ class StorageVolumeOrderByGQL(PydanticInputMixin[StorageVolumeOrderDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for storage volume queries.",
     ),
     name="StorageVolumeFilter",
@@ -186,7 +185,7 @@ class StorageVolumeFilterGQL(PydanticInputMixin[StorageVolumeFilterDTO]):
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "A volume on a storage backend, identified by the name every service declares it under."
         ),
@@ -259,7 +258,7 @@ class StorageVolumeGQL(PydanticNodeMixin[StorageVolumeNode]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One storage volume within a connection.",
     ),
     name="StorageVolumeV2Edge",
@@ -270,7 +269,7 @@ class StorageVolumeEdgeGQL(Edge[StorageVolumeGQL]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for storage volumes.",
     ),
     name="StorageVolumeV2Connection",
@@ -290,7 +289,7 @@ class StorageVolumeConnectionGQL(Connection[StorageVolumeGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating the metadata an administrator owns on a volume.",
     ),
     name="UpdateStorageVolumeInput",
@@ -307,7 +306,7 @@ class UpdateStorageVolumeInputGQL(PydanticInputMixin[UpdateStorageVolumeInputDTO
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after purging a storage volume.",
     ),
     model=PurgeStorageVolumePayloadDTO,
@@ -320,7 +319,7 @@ class PurgeStorageVolumePayloadGQL(PydanticOutputMixin[PurgeStorageVolumePayload
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after updating a storage volume.",
     ),
     model=UpdateStorageVolumePayloadDTO,
@@ -332,7 +331,7 @@ class UpdateStorageVolumePayloadGQL(PydanticOutputMixin[UpdateStorageVolumePaylo
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after soft-deleting a storage volume.",
     ),
     model=DeleteStorageVolumePayloadDTO,
@@ -344,7 +343,7 @@ class DeleteStorageVolumePayloadGQL(PydanticOutputMixin[DeleteStorageVolumePaylo
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after restoring a soft-deleted storage volume.",
     ),
     model=RestoreStorageVolumePayloadDTO,

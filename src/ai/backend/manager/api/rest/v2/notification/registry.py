@@ -41,7 +41,7 @@ def register_v2_notification_routes(
     reg.add(
         "POST", "/channels/validate", handler.validate_channel, middlewares=[superadmin_required]
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add("POST", "/channels/delete", handler.delete_channel, middlewares=[superadmin_required])
 
     # Rule endpoints
@@ -63,7 +63,7 @@ def register_v2_notification_routes(
     )
     reg.add("POST", "/rules/search", handler.search_rules, middlewares=[superadmin_required])
     reg.add("POST", "/rules/validate", handler.validate_rule, middlewares=[superadmin_required])
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add("POST", "/rules/delete", handler.delete_rule, middlewares=[superadmin_required])
 
     return reg

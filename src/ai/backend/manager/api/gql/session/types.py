@@ -98,7 +98,6 @@ from ai.backend.common.dto.manager.v2.session.types import (
     SessionUsedBy,
     SessionUses,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID, SessionId
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
@@ -203,7 +202,7 @@ _PRIORITY_RENAMED = (
     name="SessionV2OrderField",
     deprecated_values={
         "PRIORITY": _PRIORITY_RENAMED,
-        "ACCESS_KEY": f"Deprecated since {NEXT_RELEASE_VERSION}. Order by `USER_ID`.",
+        "ACCESS_KEY": "Deprecated since 26.10.0. Order by `USER_ID`.",
     },
 )
 class SessionV2OrderFieldGQL(StrEnum):
@@ -330,10 +329,10 @@ class SessionV2FilterGQL(PydanticInputMixin[SessionFilter]):
     id: UUIDFilter | None = gql_field(
         description="Filter by session ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `entityId`.",
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by session ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by session ID."),
         default=None,
     )
     status: SessionV2StatusFilterGQL | None = None
@@ -413,7 +412,7 @@ class SessionV2FilterGQL(PydanticInputMixin[SessionFilter]):
             description="Filter by the access key the session was created with.",
         ),
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `userUuid`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `userUuid`.",
     )
     tag: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
@@ -480,28 +479,28 @@ class SessionV2FilterGQL(PydanticInputMixin[SessionFilter]):
     )
     session_group_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the session group the session belongs to.",
         ),
         default=None,
     )
     requested_starts_at: DateTimeFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the reserved start time requested at creation.",
         ),
         default=None,
     )
     kernel_group_environ: KernelGroupEnvironNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the environ rows of the session's kernel groups.",
         ),
         default=None,
     )
     kernel_group_resource_slots: KernelGroupResourceSlotNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by the resource slot rows of the session's kernel groups.",
         ),
         default=None,
@@ -558,7 +557,7 @@ class SessionV2MetadataInfoGQL:
     )
     access_key: str = gql_field(
         description="Access key used to create this session.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `user` on the session.",
+        deprecation_reason="Deprecated since 26.10.0. Use `user` on the session.",
     )
     cluster_mode: ClusterModeGQL = gql_field(
         description="Cluster mode for distributed sessions (single-node, multi-node)."
@@ -611,13 +610,13 @@ class SessionV2ResourceInfoGQL:
     )
     session_group_id: UUID | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Placement group ID. Null if the session does not belong to a session group.",
         )
     )
     designated_agent_ids: list[str] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Agent IDs designated at session creation.",
         )
     )
@@ -645,7 +644,7 @@ class SessionV2LifecycleInfoGQL:
     )
     requested_starts_at: datetime | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Reserved start time requested at creation. The scheduler honors it only for batch sessions.",
         )
     )
@@ -854,7 +853,7 @@ class SessionV2GQL(PydanticNodeMixin[SessionNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The main kernel group of this session.",
         )
     )
@@ -865,7 +864,7 @@ class SessionV2GQL(PydanticNodeMixin[SessionNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The kernel groups of this session, one per role.",
         )
     )
@@ -934,7 +933,7 @@ class SessionV2GQL(PydanticNodeMixin[SessionNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The session group whose placement policy this session follows. Null when the "
                 "session belongs to no group or to a group a deployment's replica group holds."
@@ -1204,7 +1203,7 @@ class EnqueueSessionInputGQL(PydanticInputMixin[EnqueueSessionInputDTO]):
                 "Session group UUID the session joins. The group must belong to the "
                 "session's owner and project."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
         ),
         default=None,
     )
@@ -1215,7 +1214,7 @@ class EnqueueSessionInputGQL(PydanticInputMixin[EnqueueSessionInputDTO]):
                 "Variable syntax of the service arguments, fixed for the session. "
                 "Omit to use the resource group's `defaultSessionOptions`."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
         ),
         default=None,
     )
@@ -1261,7 +1260,7 @@ class TerminateSessionsPayloadGQL:
 
 @gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="What a termination request did to one session.",
     ),
     name="SessionTerminationStatus",
@@ -1275,7 +1274,7 @@ class SessionTerminationStatusGQL(StrEnum):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for terminating several sessions, each answered for separately.",
     ),
     name="PartialBulkTerminateSessionsInput",
@@ -1291,7 +1290,7 @@ class PartialBulkTerminateSessionsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="What a termination request did to one session.",
     ),
     model=SessionTerminationInfoDTO,
@@ -1306,7 +1305,7 @@ class SessionTerminationInfoGQL(PydanticOutputMixin[SessionTerminationInfoDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk session termination: the sessions processed, each with "
             "the state it ended in, and the ones that failed."
@@ -1499,7 +1498,7 @@ class SessionUsesGQL(PydanticInputMixin[SessionUses]):
     )
     vfolder: list[UUID] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Vfolders the session's kernel groups mount.",
         ),
         default=None,

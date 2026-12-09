@@ -11,7 +11,6 @@ from pydantic import Field, field_validator
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import IntFilter, StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import (
@@ -154,7 +153,7 @@ class ArtifactFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by artifact ID.",
+        description="Added in 26.10.0. Filter by artifact ID.",
     )
 
 
@@ -345,7 +344,7 @@ class ArtifactGQLFilterInputDTO(BaseRequestModel):
     availability: list[ArtifactAvailability] | None = Field(default=None)
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by artifact ID.",
+        description="Added in 26.10.0. Filter by artifact ID.",
     )
     AND: list[ArtifactGQLFilterInputDTO] | None = Field(default=None)
     OR: list[ArtifactGQLFilterInputDTO] | None = Field(default=None)
@@ -391,7 +390,7 @@ class ArtifactRevisionGQLFilterInputDTO(BaseRequestModel):
     size: IntFilter | None = Field(default=None)
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by artifact revision ID.",
+        description="Added in 26.10.0. Filter by artifact revision ID.",
     )
     AND: list[ArtifactRevisionGQLFilterInputDTO] | None = Field(default=None)
     OR: list[ArtifactRevisionGQLFilterInputDTO] | None = Field(default=None)

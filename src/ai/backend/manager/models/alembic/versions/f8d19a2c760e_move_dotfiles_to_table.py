@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.engine import Connection, RowMapping
 
-revision = "f8d19a2c760e"  # Part of: NEXT_RELEASE_VERSION
+revision = "f8d19a2c760e"  # Part of: 26.10.0
 down_revision = "c7e2a91f4d36"
 branch_labels = None
 depends_on = None

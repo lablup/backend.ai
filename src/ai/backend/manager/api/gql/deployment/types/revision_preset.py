@@ -110,7 +110,6 @@ from ai.backend.common.dto.manager.v2.deployment_revision_preset.types import (
     PresetModelDefinitionInfoDTO,
     PresetModelServiceConfigInfoDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import StringFilter as StringFilterGQL
 from ai.backend.manager.api.gql.base import UUIDFilter as UUIDFilterGQL
 from ai.backend.manager.api.gql.common.types import (
@@ -549,10 +548,10 @@ class DeploymentRevisionPresetFilterGQL(PydanticInputMixin[FilterDTO]):
     id: UUIDFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(added_version="26.4.4", description="Filter by preset ID."),
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `entityId`.",
     )
     entity_id: UUIDFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by preset ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by preset ID."),
         default=None,
     )
     name: StringFilterGQL | None = gql_field(default=None, description="Name filter.")
@@ -561,7 +560,7 @@ class DeploymentRevisionPresetFilterGQL(PydanticInputMixin[FilterDTO]):
     )
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Select entities by the labels on them.",
         ),
         default=None,
@@ -1222,7 +1221,7 @@ class DeleteDeploymentRevisionPresetPayloadGQL(PydanticOutputMixin[DeletePayload
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for deployment revision preset purge.",
     ),
     model=DeletePayloadDTO,
@@ -1237,7 +1236,7 @@ class PurgeDeploymentRevisionPresetPayloadGQL(PydanticOutputMixin[DeletePayloadD
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several presets, each answered for separately.",
     ),
     name="PartialBulkUpdateDeploymentRevisionPresetsInput",
@@ -1252,7 +1251,7 @@ class PartialBulkUpdateDeploymentRevisionPresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for permanently removing several presets, each answered for separately.",
     ),
     name="PartialBulkPurgeDeploymentRevisionPresetsInput",
@@ -1265,7 +1264,7 @@ class PartialBulkPurgeDeploymentRevisionPresetsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk preset operation: the presets processed and the ones "
             "that failed."

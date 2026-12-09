@@ -66,7 +66,6 @@ from ai.backend.common.dto.manager.v2.runtime_variant.types import (
     RuntimeVariantUsage,
     RuntimeVariantUsedBy,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import StringFilter as StringFilterGQL
 from ai.backend.manager.api.gql.base import UUIDFilter as UUIDFilterGQL
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
@@ -249,9 +248,7 @@ class RuntimeVariantConnection(Connection[RuntimeVariantGQL]):
 class RuntimeVariantFilterGQL(PydanticInputMixin[RuntimeVariantFilterDTO]):
     name: StringFilterGQL | None = gql_field(default=None, description="Name filter.")
     entity_id: UUIDFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by runtime variant ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by runtime variant ID."),
         default=None,
     )
     AND: list[Self] | None = gql_added_field(
@@ -365,7 +362,7 @@ class DeleteRuntimeVariantPayloadGQL(PydanticOutputMixin[DeleteRuntimeVariantPay
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for runtime variant purge.",
     ),
     model=DeleteRuntimeVariantPayloadDTO,
@@ -426,7 +423,7 @@ class DeleteRuntimeVariantsPayloadGQL(PydanticOutputMixin[DeleteRuntimeVariantsP
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several runtime variants, each answered for separately.",
     ),
     name="PartialBulkUpdateRuntimeVariantsInput",
@@ -441,7 +438,7 @@ class PartialBulkUpdateRuntimeVariantsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several runtime variants, each answered for separately.",
     ),
     name="PartialBulkPurgeRuntimeVariantsInput",
@@ -454,7 +451,7 @@ class PartialBulkPurgeRuntimeVariantsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk runtime variant operation: the runtime variants processed "
             "and the ones that failed."

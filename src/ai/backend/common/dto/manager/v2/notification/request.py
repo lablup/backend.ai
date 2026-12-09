@@ -12,7 +12,6 @@ from pydantic import Field, field_validator
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import (
@@ -292,7 +291,7 @@ class NotificationChannelFilter(BaseRequestModel):
     enabled: bool | None = Field(default=None, description="Filter by enabled status")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by channel ID",
+        description="Added in 26.10.0. Filter by channel ID",
     )
     AND: list[NotificationChannelFilter] | None = Field(
         default=None, description="Combine with AND logic"
@@ -353,7 +352,7 @@ class NotificationRuleFilter(BaseRequestModel):
     enabled: bool | None = Field(default=None, description="Filter by enabled status")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by rule ID",
+        description="Added in 26.10.0. Filter by rule ID",
     )
     AND: list[NotificationRuleFilter] | None = Field(
         default=None, description="Combine with AND logic"

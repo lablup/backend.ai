@@ -15,7 +15,6 @@ from ai.backend.common.dto.manager.v2.role_permission_preset.types import (
     RolePermissionPresetEntry,
     RolePermissionPresetOrderField,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "BulkAddRolePermissionPresetsInput",
@@ -72,7 +71,7 @@ class RolePermissionPresetFilter(BaseRequestModel):
     )
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by role permission preset ID.",
+        description="Added in 26.10.0. Filter by role permission preset ID.",
     )
     AND: list[RolePermissionPresetFilter] | None = Field(
         default=None, description="AND conjunction."

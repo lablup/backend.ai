@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.v2.prometheus_query_preset.types import (
     MetricValueInfo,
     QueryDefinitionOptionsInfo,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_field,
@@ -109,7 +108,7 @@ class DeleteQueryDefinitionPayload(PydanticOutputMixin[DeleteQueryDefinitionPayl
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for query definition purge.",
     ),
     model=DeleteQueryDefinitionPayloadDTO,

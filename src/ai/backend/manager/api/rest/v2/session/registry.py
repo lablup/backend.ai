@@ -128,7 +128,7 @@ def register_v2_session_routes(
         handler.update,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/terminate",

@@ -69,7 +69,6 @@ from ai.backend.common.dto.manager.v2.scheduling_history.types import (
     SessionHistoryScopeDTO,
     SubStepResultInfo,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -679,12 +678,10 @@ class SessionSchedulingHistoryFilter(PydanticInputMixin[SessionHistoryFilterDTO]
     id: UUIDFilter | None = gql_field(
         description="Filter by history record ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by history record ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by history record ID."),
         default=None,
     )
     session_id: UUIDFilter | None = None
@@ -720,12 +717,10 @@ class KernelSchedulingHistoryFilterGQL(PydanticInputMixin[KernelHistoryFilterDTO
     id: UUIDFilter | None = gql_field(
         description="Filter by history record ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by history record ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by history record ID."),
         default=None,
     )
     kernel_id: UUIDFilter | None = None
@@ -763,12 +758,10 @@ class DeploymentHistoryFilter(PydanticInputMixin[DeploymentHistoryFilterDTO]):
     id: UUIDFilter | None = gql_field(
         description="Filter by history record ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by history record ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by history record ID."),
         default=None,
     )
     deployment_id: UUIDFilter | None = None
@@ -807,12 +800,10 @@ class ReplicaGroupHistoryFilterGQL(PydanticInputMixin[ReplicaGroupHistoryFilterD
     id: UUIDFilter | None = gql_field(
         description="Filter by history record ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by history record ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by history record ID."),
         default=None,
     )
     deployment_id: UUIDFilter | None = None
@@ -850,12 +841,10 @@ class RouteHistoryFilter(PydanticInputMixin[RouteHistoryFilterDTO]):
     id: UUIDFilter | None = gql_field(
         description="Filter by history record ID.",
         default=None,
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `fieldId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by history record ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by history record ID."),
         default=None,
     )
     route_id: UUIDFilter | None = None

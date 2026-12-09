@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.query import (
 )
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.dto.manager.v2.entity_label.request import EntityLabelNestedFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import (
@@ -98,12 +97,12 @@ class ImageFilterInputDTO(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by image ID.",
+        description="Added in 26.10.0. Filter by image ID.",
     )
     status: ImageStatusFilterInputDTO | None = Field(default=None, description="Filter by status.")
     name: StringFilter | None = Field(default=None, description="Filter by name.")

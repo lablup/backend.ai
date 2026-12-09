@@ -10,7 +10,6 @@ from ai.backend.common.dto.manager.v2.vfolder.types import (
     VFolderStatusFilter,
     VFolderUsageModeFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -99,12 +98,12 @@ class VFolderFilterGQL(PydanticInputMixin[VFolderFilter]):
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by vfolder ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by vfolder ID."),
         default=None,
     )
     auto_mounts: VFolderAutoMountNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Select vfolders by the auto-mounts set on them.",
         ),
         default=None,

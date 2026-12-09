@@ -11,7 +11,6 @@ from typing import cast
 from strawberry import Info, relay
 from strawberry.federation.schema_directives import Override
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_root_field
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 
@@ -29,7 +28,7 @@ async def node(id: relay.GlobalID, info: Info[StrawberryGQLContext]) -> relay.No
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Relay Global Object Identification: resolve Nodes by their global IDs, in the "
             "given order. An ID matching no node, or one the caller may not read, is null."

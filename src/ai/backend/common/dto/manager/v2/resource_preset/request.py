@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.resource_preset.types import (
     ResourcePresetOrderDirection,
     ResourcePresetOrderField,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
@@ -108,7 +107,7 @@ class ResourcePresetFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by resource preset ID.",
+        description="Added in 26.10.0. Filter by resource preset ID.",
     )
     AND: list[ResourcePresetFilter] | None = Field(default=None, description="AND conjunction.")
     OR: list[ResourcePresetFilter] | None = Field(default=None, description="OR conjunction.")

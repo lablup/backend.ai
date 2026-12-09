@@ -18,7 +18,6 @@ from ai.backend.common.dto.manager.v2.vfolder.types import VFolderScope, VFolder
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
     VFolderAutoMountNestedFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 from ai.backend.common.typed_validators import VFolderName, VFolderRelativePath
 
@@ -417,13 +416,11 @@ class VFolderFilter(BaseRequestModel):
     )
     auto_mounts: VFolderAutoMountNestedFilter | None = Field(
         default=None,
-        description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Filter by the auto-mounts set on the vfolder."
-        ),
+        description=("Added in 26.10.0. Filter by the auto-mounts set on the vfolder."),
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by vfolder ID.",
+        description="Added in 26.10.0. Filter by vfolder ID.",
     )
     AND: list[VFolderFilter] | None = Field(default=None, description="AND logical combinator.")
     OR: list[VFolderFilter] | None = Field(default=None, description="OR logical combinator.")

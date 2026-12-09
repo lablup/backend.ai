@@ -6,7 +6,6 @@ from uuid import UUID
 
 from strawberry import Info
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -38,7 +37,7 @@ async def create_access_token(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.4", description="Delete access token."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeAccessToken`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeAccessToken`.",
 )
 async def delete_access_token(
     input: DeleteAccessTokenInput, info: Info[StrawberryGQLContext]
@@ -49,9 +48,7 @@ async def delete_access_token(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove an access token."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove an access token.")
 )
 async def purge_access_token(id: UUID, info: Info[StrawberryGQLContext]) -> PurgeAccessTokenPayload:
     payload = await info.context.adapters.deployment.purge_access_token(id)
@@ -62,7 +59,7 @@ async def purge_access_token(id: UUID, info: Info[StrawberryGQLContext]) -> Purg
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several access tokens, answering for each one.",
     )
 )

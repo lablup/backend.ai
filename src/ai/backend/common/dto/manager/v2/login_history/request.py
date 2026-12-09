@@ -6,7 +6,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import LoginAttemptResult, LoginHistoryOrderField, OrderDirection
 
@@ -46,7 +45,7 @@ class LoginHistoryFilter(BaseRequestModel):
     )
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by login history ID.",
+        description="Added in 26.10.0. Filter by login history ID.",
     )
     AND: list[LoginHistoryFilter] | None = Field(
         default=None, description="All conditions must match"

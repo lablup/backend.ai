@@ -5,7 +5,6 @@ from __future__ import annotations
 from strawberry import ID, Info
 
 from ai.backend.common.data.entity.entity_label import EntityLabelID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import parse_uuid, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -49,7 +48,7 @@ async def upsert_entity_label(
             "Set keys on several entities in one call, answering per entity. An entity "
             "the caller may not write is one failed item; the rest are written."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     )
 )
 async def partial_bulk_upsert_entity_labels(
@@ -66,11 +65,9 @@ async def partial_bulk_upsert_entity_labels(
             "Set keys on several entities in one call, answering per entity. An entity "
             "the caller may not write is one failed item; the rest are written."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkUpsertEntityLabels`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkUpsertEntityLabels`."),
 )
 async def partial_bulk_upsert_entity_label(
     info: Info[StrawberryGQLContext],
@@ -106,7 +103,7 @@ async def purge_entity_label(
             "for on its own. A label that is gone or on an entity the caller may not "
             "write is one failed item; the rest are taken off."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     )
 )
 async def partial_bulk_purge_entity_labels(
@@ -124,11 +121,9 @@ async def partial_bulk_purge_entity_labels(
             "for on its own. A label that is gone or on an entity the caller may not "
             "write is one failed item; the rest are taken off."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkPurgeEntityLabels`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkPurgeEntityLabels`."),
 )
 async def partial_bulk_purge_entity_label(
     info: Info[StrawberryGQLContext],

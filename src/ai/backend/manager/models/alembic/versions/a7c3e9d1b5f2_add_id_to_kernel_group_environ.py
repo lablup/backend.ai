@@ -9,7 +9,7 @@ Create Date: 2026-10-26
 import sqlalchemy as sa
 from alembic import op
 
-revision = "a7c3e9d1b5f2"  # Part of: NEXT_RELEASE_VERSION
+revision = "a7c3e9d1b5f2"  # Part of: 26.10.0
 down_revision = "f73d1b0ee986"
 branch_labels = None
 depends_on = None
