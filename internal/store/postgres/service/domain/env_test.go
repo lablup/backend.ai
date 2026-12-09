@@ -122,7 +122,8 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 	if err != nil {
 		t.Fatal(err)
 	}
-	wake, err := wakeup.New(pool, wakeup.Options{})
+	// A wide window keeps the requests of a test in one window on a slow runner.
+	wake, err := wakeup.New(pool, wakeup.Options{Interval: 250 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
