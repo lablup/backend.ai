@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 )
 
@@ -30,7 +31,11 @@ func TestRunSendsOneNotificationForEachMarkedType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn, err := pgx.ConnectConfig(t.Context(), pool.Config().ConnConfig)
+	cfg, err := postgres.Options{URL: dbtest.URL(t, pool)}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := postgres.OpenListener(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

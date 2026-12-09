@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 )
 
@@ -26,7 +27,11 @@ func newWakeupFixture(t *testing.T) wakeupFixture {
 	t.Helper()
 	pool := dbtest.New(t)
 	base := startedServerOn(t, pool)
-	conn, err := pgx.ConnectConfig(t.Context(), pool.Config().ConnConfig)
+	cfg, err := postgres.Options{URL: dbtest.URL(t, pool)}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := postgres.OpenListener(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

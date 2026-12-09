@@ -7,8 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/store/postgres"
 	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 )
 
@@ -62,7 +64,11 @@ func TestBulkPurgeWithoutAChangeNotifiesNothing(t *testing.T) {
 // listen starts a connection that listens on the wake-up channel and runs the notifier of e.
 func (e *env) listen(t *testing.T) *pgx.Conn {
 	t.Helper()
-	conn, err := pgx.ConnectConfig(t.Context(), e.pool.Config().ConnConfig)
+	cfg, err := postgres.Options{URL: dbtest.URL(t, e.pool)}.Complete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := postgres.OpenListener(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
