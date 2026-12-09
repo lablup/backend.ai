@@ -20,7 +20,7 @@ The worker's store packages are under `reconcile/` and implement the interfaces 
 | `reconcile/<entity>` | the `Reconciler` or the `purge.Spec` of an entity | the entity tables |
 
 - `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the purge transaction of the target deletes its row.
-- `RecordFailure` and a purge write with the lease term in the condition.
+- `RecordFailure`, `Clear` and a purge write with the lease term in the condition.
 
 ## Read targets
 

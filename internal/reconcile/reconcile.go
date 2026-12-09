@@ -56,7 +56,9 @@ type RetryStore interface {
 	// RecordFailure increases the attempt count, sets the next attempt time and writes the
 	// failure history row in one transaction, on the condition of the lease term.
 	RecordFailure(ctx context.Context, l worker.Lease, r worker.RetryRecord) error
-	Clear(ctx context.Context, id entity.RuntimeID) error
+	// Clear removes the record of a target that succeeded, on the condition of the lease
+	// term. When the term has changed it removes nothing.
+	Clear(ctx context.Context, l worker.Lease, id entity.RuntimeID) error
 }
 
 // Options tunes one reconciler.

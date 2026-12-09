@@ -24,7 +24,8 @@
 //     this contract.
 //   - RetryStore.RecordFailure increases the attempt count, sets the next attempt time and
 //     writes the failure history row in one transaction, on the condition of the lease
-//     term. Clear removes the record of a target that succeeded.
+//     term. Clear removes the record of a target that succeeded, also on the condition of
+//     the lease term; when the term has changed it removes nothing.
 //   - Listener.Listen returns a channel of Notification on a direct connection apart from
 //     the pool. After it connects again it sends a Notification with Reconnected set.
 //
