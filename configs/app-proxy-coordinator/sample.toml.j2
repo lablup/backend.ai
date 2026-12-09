@@ -276,6 +276,23 @@
     # Added in 25.9.0
     ## lock_retry_interval = 0.5
 
+  # Hosts and ports that proxy traffic may go to. The coordinator checks every
+  # target registered through /v2/conf, the endpoint route APIs and the ingress
+  # API, and refuses a request with a target outside them with 400. Targets
+  # stored before a change are not checked again.
+  # Added in 26.10.0
+  [proxy_coordinator.allowed_targets]
+    # Networks that the host of a proxy target must belong to, such as
+    # ["10.0.0.0/16"]. Set them to the networks of the agents' advertised or
+    # bind hosts. When set, the host must be an IP address; a hostname is
+    # refused. Leave it empty to accept any host.
+    # Added in 26.10.0
+    networks = []
+    # Inclusive range of ports that a proxy target must use. Set it to the
+    # agents' [container] port-range. Leave it unset to accept any port.
+    # Added in 26.10.0
+    ## port_range = [30000, 31000]
+
   # Rules applied to the Content-Encoding of requests before they are forwarded
   # to session apps. Applies to both the built-in proxy workers and Traefik.
   # Built-in workers read it when they register, so restart them after changing

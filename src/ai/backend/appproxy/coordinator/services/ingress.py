@@ -15,6 +15,7 @@ from ai.backend.appproxy.common.types import IngressDeliveryMode
 from ai.backend.appproxy.coordinator.clients.worker.base import AbstractWorkerClient
 from ai.backend.appproxy.coordinator.clients.worker.client import AppProxyWorkerClient
 from ai.backend.appproxy.coordinator.clients.worker.traefik.client import TraefikWorkerClient
+from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
 from ai.backend.appproxy.coordinator.errors.ingress import IngressPushFailedError
 from ai.backend.common.clients.http_client.client_pool import ClientKey, ClientPool
 from ai.backend.common.dto.appproxy.v2.ingress.types import Ingress, IngressAuthority, IngressKey
@@ -30,6 +31,7 @@ class IngressService:
     _client_pool: ClientPool
     _secrets: SecretConfig
     _traefik_worker_client: TraefikWorkerClient | None
+    _allowed_targets: AllowedTargetsConfig
 
     def __init__(
         self,
@@ -37,13 +39,19 @@ class IngressService:
         client_pool: ClientPool,
         secrets: SecretConfig,
         traefik_worker_client: TraefikWorkerClient | None,
+        allowed_targets: AllowedTargetsConfig,
     ) -> None:
         self._worker_service_discovery = worker_service_discovery
         self._client_pool = client_pool
         self._secrets = secrets
         self._traefik_worker_client = traefik_worker_client
+        self._allowed_targets = allowed_targets
 
     async def upsert(self, ingresses: Sequence[Ingress]) -> None:
+        for ingress in ingresses:
+            for target_group in ingress.backend.target_groups:
+                for target in target_group.targets:
+                    self._allowed_targets.ensure_allowed(target.host, target.port)
         ingresses_by_authority: defaultdict[IngressAuthority, list[Ingress]] = defaultdict(list)
         for ingress in ingresses:
             ingresses_by_authority[ingress.authority].append(ingress)
