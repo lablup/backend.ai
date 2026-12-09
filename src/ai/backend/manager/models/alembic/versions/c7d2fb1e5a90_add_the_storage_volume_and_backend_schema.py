@@ -1,7 +1,7 @@
 """add the storage volume and backend schema
 
 Revision ID: c7d2fb1e5a90
-Revises: d1117da8d8bd
+Revises: a582c2dd9d36
 Create Date: 2026-09-04
 
 """
@@ -19,7 +19,7 @@ from ai.backend.manager.models.base import GUID
 
 # revision identifiers, used by Alembic.
 revision = "c7d2fb1e5a90"
-down_revision = "d1117da8d8bd"
+down_revision = "a582c2dd9d36"
 branch_labels = None
 depends_on = None
 
