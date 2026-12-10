@@ -22,7 +22,7 @@ An authentication webhook is called synchronously per request and denies on fail
 | `timeout` | Configured value | Configured value |
 | `failure_policy` | `deny` (default) or `allow` | Give up after retries, only record it |
 | Retry | None | The host retries with increasing intervals up to a count limit |
-| Signature | HMAC over the request body, verified with the secret in the configuration | Same |
+| Signature | HMAC over the request body, verified with the implementation `secret` (BEP-1096) | Same |
 | Order | Called in the configured order, the first decision is used | No order guarantee, the service handles duplicate delivery |
 
 Rejected: make `allow` the default failure policy of the authentication webhook, because authentication opens when the authentication service stops.
