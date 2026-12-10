@@ -325,7 +325,7 @@ class AllowedTargetsConfig(BaseSchema):
             description=(
                 "Networks that the host of a proxy target must belong to, such as "
                 '["10.0.0.0/16"]. Set them to the networks of the agents\' advertised or bind '
-                "hosts. When set, the host must be an IP address; a hostname is refused. Leave it "
+                "hosts. When set, the host must be an IP address; a hostname is rejected. Leave it "
                 "empty to accept any host."
             ),
             added_version=NEXT_RELEASE_VERSION,
@@ -597,7 +597,7 @@ class ProxyCoordinatorConfig(BaseSchema):
             description=(
                 "Hosts and ports that proxy traffic may go to. The coordinator checks every "
                 "target registered through /v2/conf, the endpoint route APIs and the ingress API, "
-                "and refuses a request with a target outside them with 400. Targets stored before "
+                "and rejects a request with a target outside them with 400. Targets stored before "
                 "a change are not checked again."
             ),
             added_version=NEXT_RELEASE_VERSION,
