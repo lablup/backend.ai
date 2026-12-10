@@ -1,22 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="plugin 조립"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 250" width="680" height="250" role="img" aria-label="plugin 조립"><style>
 .bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
 .t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}
 .ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
 @media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
 </style>
-<rect class="bg" width="680" height="200" rx="12"/>
+<rect class="bg" width="680" height="250" rx="12"/>
 <rect class="box" x="30" y="40" width="170" height="64" rx="10"/>
-<text class="t" x="115.0" y="67.0" text-anchor="middle">설정 파일</text>
-<text class="s" x="115.0" y="85.0" text-anchor="middle">Options, Complete</text>
+<text class="t" x="115.0" y="67.0" text-anchor="middle">config</text>
+<text class="s" x="115.0" y="85.0" text-anchor="middle">dir, sha256, 노드 구현 목록</text>
 <rect class="acc" x="255" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="340.0" y="67.0" text-anchor="middle">app</text>
-<text class="s" x="340.0" y="85.0" text-anchor="middle">구현을 이름으로 선택</text>
+<text class="s" x="340.0" y="85.0" text-anchor="middle">종류별 등록표에 등록</text>
 <rect class="box" x="480" y="40" width="170" height="64" rx="10"/>
 <text class="t" x="565.0" y="67.0" text-anchor="middle">구현</text>
 <text class="s" x="565.0" y="85.0" text-anchor="middle">네 방식 중 하나</text>
+<rect class="box" x="255" y="140" width="170" height="64" rx="10"/>
+<text class="t" x="340.0" y="167.0" text-anchor="middle">DB (BEP-1096)</text>
+<text class="s" x="340.0" y="185.0" text-anchor="middle">row 의 구현체 이름, settings</text>
 <path class="ac" d="M200 72 L255 72"/>
 <polygon class="ah" points="249,66 249,78 255,72"/>
 <path class="ac" d="M425 72 L480 72"/>
 <polygon class="ah" points="474,66 474,78 480,72"/>
-<text class="s" x="30" y="150" text-anchor="start">init() 등록과 DI 라이브러리 없음. app 의 코드가 생성자를 직접 호출</text>
+<path class="ac" d="M425 172 L565 172 L565 104"/>
+<polygon class="ah" points="559,110 571,110 565,104"/>
+<text class="s" x="30" y="232" text-anchor="start">init() 등록과 DI 라이브러리 없음. app 의 코드가 생성자를 직접 호출</text>
 </svg>

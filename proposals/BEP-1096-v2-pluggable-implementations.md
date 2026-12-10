@@ -1,0 +1,137 @@
+---
+Author: HyeokJin Kim (hyeokjin@lablup.com)
+Status: Draft
+Created: 2026-12-09
+Created-Version: 26.10.0
+Target-Version:
+Implemented-Version:
+---
+
+# v2 Pluggable Implementations
+
+## Goals
+
+The implementation that each entity row selects is registered through an interface whether it is built in or a plugin, and the DB schema, writes, reads and the API follow the same rules for every implementation.
+
+| Goal | Current | Done when | Related issue |
+|---|---|---|---|
+| Implementation registration | No path registers an implementation (`internal/`) | Built-in and plugin implementations enter the same registry and a row references one by name | (issue pending) |
+| Implementation value validation | Per-implementation values are unvalidated json (`migrations/0001_initial_schema.sql`) | An invalid value gets 400 with the field path, and an unknown field is rejected | (issue pending) |
+| Typed jsonb | A jsonb column is `[]byte` (`internal/store/postgres/AGENTS.md`) | The store reads and writes jsonb as a Go struct | (issue pending) |
+| Implementation list | No API tells the implementations and the shape of their values (`api/graphql`) | A client gets the JSON Schema of the values of each implementation | (issue pending) |
+| Implementation value filter | No jsonb condition (`internal/store/postgres/search/cond.go`) | An equality condition on a declared key uses an index | (issue pending) |
+| Secret separation | Secrets are plaintext columns (`migrations/0001_initial_schema.sql`) | The values of a secret-taking implementation are stored only in the BEP-1065 format | (issue pending) |
+
+## Non-goals
+
+- Loading, versions and checksums of plugin executables: BEP-1088 covers them.
+- The encryption format, key providers and re-encryption: BEP-1065 covers them.
+- Observed values and results returned by a plugin (network `options`): BEP-1087 applies.
+- Behavior per entity kind (registry rescan, deployment steps, authentication flow): each entity Epic settles it.
+- When the storage proxy volume settings move to the DB: the v2 Storage Proxy BEP covers it.
+- A single secret unrelated to an implementation (`users.totp_key` and others): BEP-1065 applies.
+- Node-bound implementations (accelerator, network driver): the config file (`config`) of BEP-1088 applies.
+
+## Design
+
+### Implementation interface
+
+![Implementation interface and registry](BEP-1096/interface.svg)
+
+Each entity kind has one implementation interface and one registry: `app` registers a built-in implementation through its constructor, and a plugin implementation is loaded as BEP-1088 describes and enters the same registry. An entity row references an implementation by name, and the DB and the API decide which implementation to use and its values. `config` is the component config file and holds only values that must not change at runtime, such as the executable path and the checksum, and the values of an implementation kept in the DB are `settings`.
+
+| The interface provides | Meaning |
+|---|---|
+| Name | The value of the row's implementation name column. Built-in and plugin implementations share one name space |
+| `settings` shape | A Go struct for a built-in, a JSON Schema for a plugin |
+| `secret` shape | Optional. Only an implementation that takes secrets provides it |
+| Validation | Value rules after the shape check. An error carries the field path |
+| Query keys | `settings` keys that accept an equality condition. string, integer or boolean, at most 8 |
+| Behavior | The methods the entity kind defines |
+
+| Entity kind | Implementations |
+|---|---|
+| container registry | docker, harbor, gitlab, github, ecr and others |
+| artifact registry | huggingface, reservoir |
+| storage | object storage, vfs, storage proxy volume |
+| notification channel, idle checker | webhook, email. session lifetime, network, utilization |
+| deployment strategy | rolling, blue green |
+| authentication provider, authentication hook | local password, OIDC, SAML, LDAP, webhook. A hook has the call point and the order as common columns |
+| resource group | scheduler, agent selector |
+
+Rejected: a column and a CHECK per shape for built-in implementations and a `plugin` column for plugins. Validation and the API come in two sets, and moving a built-in implementation to a plugin changes the columns (the CSI migration of Kubernetes in-tree volumes).
+
+### DB schema
+
+![Common columns, settings, secret](BEP-1096/columns.svg)
+
+A value used to filter, sort, group, keep unique or reference is a normal column, and a value only the implementation code reads is in `settings jsonb`. Only an entity with a secret-taking implementation has a `secret text` column, and no jsonb holds secrets. The DB does not check the implementation name or the shape of `settings`.
+
+| Value | Where |
+|---|---|
+| Used to filter, sort, group or keep unique | A normal column. A common column when several implementations use it |
+| References another entity | An FK column, never in jsonb (`migrations/AGENTS.md`) |
+| Implementation name | `varchar NOT NULL` with the existing name (`type`, `driver`), not a generated column |
+| Read only by the implementation code | `settings jsonb NOT NULL DEFAULT '{}'`, a CHECK for an object and a size limit (8KB). No state, observed or frequently changing value |
+| Secret | `secret text NULL`. A credential entity when its lifetime differs from the server information |
+| Several implementation slots | `<slot>` and `<slot>_settings` per slot (`scheduler`, `agent_selector`) |
+| Query keys | One `jsonb_path_ops` GIN index on `settings` |
+
+Rejected: a 1:1 table per implementation (the artifact registry of main). Each new implementation adds a table and a join, and a plugin implementation cannot create a table.
+
+### Writes and reads
+
+![Writes and reads of settings and secret](BEP-1096/readwrite.svg)
+
+On write, the API validates `settings` and `secret` through the implementation and only the store writes, and the store encrypts the whole implementation `secret` struct as JSON in the BEP-1065 format. On read, the store picks the struct by the implementation name and decodes it, an unknown field is an error, and only the store function of the operation that uses `secret` decrypts it. A jsonb column with one fixed shape gets a Go struct through a sqlc override.
+
+| Item | Rule |
+|---|---|
+| Update | `settings` is replaced whole. For `secret` the store decrypts, merges and encrypts |
+| A field missing from `secret` | Keeps the stored value. `null` deletes it |
+| A row without its implementation | When a plugin is removed the row stays and the response shows no implementation |
+| Audit record | The values of `settings`, only the changed field names of `secret` |
+| Existing plaintext | The migration moves it as unmarked plaintext and BEP-1065 re-encryption converts it |
+| Shape change | A DB test that decodes every row into the implementation struct after the migration |
+| Change propagation | Each api replica receives the change through NOTIFY and rebuilds the implementation instance |
+
+Rejected: a shared `secrets` table with a row per key (Grafana unified secrets). No owner FK is possible and an update changes several rows together.
+
+### API
+
+![Implementation list and settings conditions](BEP-1096/api.svg)
+
+The implementation name is a string field, `settings` is a GraphQL `JSON` scalar (objects only) and a REST `type: object`, and `secret` is input only while the response has the names of the filled fields, `secretFields`. The implementation list API returns, per entity kind, the implementation names, whether each is built in, and the JSON Schemas of `settings` and `secret`, and the WebUI builds its input forms from them. A `settings` condition accepts only equality on query keys, which the search frame converts to `settings @> '{"<key>": <value>}'`, and sorting and pagination use common columns only.
+
+| Query | Rule |
+|---|---|
+| Equality, one of a list | Declared query keys only. The GIN index narrows the candidate rows |
+| Range, partial match, sort, group | Common columns. A key of a built-in implementation is promoted to a common or generated column |
+| Pagination | A cursor on a common column order and the id. GIN gives no order |
+| Undeclared key | 400 |
+| Several keys | AND. Without a name condition, rows of every implementation that declares the key match |
+| `secret` | Never used in a condition or a sort |
+
+Rejected: a search table that spreads the declared keys (Backstage catalog). Every write rewrites as many rows as keys, and no requirement sorts by a per-implementation value.
+
+## Impact
+
+- WebUI: builds per-implementation input fields from the JSON Schema of the implementation list.
+- API: the implementation name field changes from a GraphQL enum to a string.
+- BEP-1088: the selection and values of implementations move from the config file to the DB.
+- Authentication: superadmin local password login cannot be disabled. TOTP is a built-in policy setting.
+- Operations SQL: SQL that searches by a value inside `settings` uses `@>`.
+
+## Implementation Order
+
+1. Foundation: typed jsonb, the registry and validation, the list API, query keys, `secret`
+2. container registry: credential split, `extra` to `settings`, secret migration
+3. Other entities: the rest of the entity kind table, one entity at a time
+
+## References
+
+- [BEP-1065](BEP-1065-encrypted-secret-key-storage.md): the storage format of secrets and key providers
+- [BEP-1085 DB and API](BEP-1085/db-api.md): the store, sqlc and the search frame
+- [BEP-1087](BEP-1087-v2-worker.md): jsonb of observed values
+- [BEP-1088](BEP-1088-v2-extension-points.md): how plugins run
+- [BEP-1093](BEP-1093-v2-credentials.md): v2 credentials

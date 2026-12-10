@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 290" width="680" height="290" role="img" aria-label="Common columns, settings, secret"><style>
+.bg{fill:#f6f7f9}.box{fill:#fff;stroke:#e6e8ec;stroke-width:1.5}.acc{fill:#eef2ff;stroke:#a5b4fc;stroke-width:1.5}.ext{fill:#fafbfc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:4 3}
+.t{font:600 13px -apple-system,Pretendard,system-ui,sans-serif;fill:#0f172a}.s{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#64748b}.h{font:600 12px -apple-system,Pretendard,system-ui,sans-serif;fill:#4f46e5}.c{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#334155}
+.ln{fill:none;stroke:#94a3b8;stroke-width:1.5}.ac{fill:none;stroke:#4f46e5;stroke-width:1.5}.ah{fill:#4f46e5}.al{fill:#94a3b8}
+@media (prefers-color-scheme: dark){.bg{fill:#0b0f17}.box{fill:#121826;stroke:#222b3a}.acc{fill:#1e1b4b;stroke:#4f46e5}.ext{fill:#0f1520;stroke:#64748b}.t{fill:#e5e7eb}.s{fill:#94a3b8}.h{fill:#818cf8}.c{fill:#cbd5e1}.ln{stroke:#64748b}.ac{stroke:#818cf8}.ah{fill:#818cf8}.al{fill:#64748b}}
+</style>
+<rect class="bg" width="680" height="290" rx="12"/>
+<rect class="acc" x="20" y="20" width="200" height="90" rx="10"/>
+<text class="t" x="120.0" y="42" text-anchor="middle">Common columns</text>
+<text class="s" x="120.0" y="60" text-anchor="middle">Values to filter, sort,</text>
+<text class="s" x="120.0" y="78" text-anchor="middle">group, keep unique, reference</text>
+<rect class="acc" x="240" y="20" width="200" height="90" rx="10"/>
+<text class="t" x="340.0" y="42" text-anchor="middle">Name + settings</text>
+<text class="s" x="340.0" y="60" text-anchor="middle">jsonb, read by the implementation</text>
+<text class="s" x="340.0" y="78" text-anchor="middle">One GIN index</text>
+<rect class="ext" x="460" y="20" width="200" height="90" rx="10"/>
+<text class="t" x="560.0" y="42" text-anchor="middle">secret (optional)</text>
+<text class="s" x="560.0" y="60" text-anchor="middle">Only entities with a</text>
+<text class="s" x="560.0" y="78" text-anchor="middle">secret-taking implementation, text</text>
+<text class="h" x="20" y="140" text-anchor="start">Applied to container registry</text>
+<rect class="box" x="20" y="152" width="420" height="118" rx="10"/>
+<text class="t" x="230.0" y="174" text-anchor="middle">container_registries</text>
+<text class="c" x="36" y="196" text-anchor="start">url, registry_name, project, ssl_verify</text>
+<text class="c" x="36" y="216" text-anchor="start">type = &#x27;gitlab&#x27;</text>
+<text class="c" x="36" y="236" text-anchor="start">settings = {&quot;api_endpoint&quot;: &quot;...&quot;}</text>
+<text class="c" x="36" y="256" text-anchor="start">credential_id → credential</text>
+<rect class="box" x="460" y="152" width="200" height="118" rx="10"/>
+<text class="t" x="560.0" y="174" text-anchor="middle">Credential</text>
+<text class="c" x="476" y="196" text-anchor="start">name, type, principal</text>
+<text class="c" x="476" y="216" text-anchor="start">secret = &#x27;bai-enc:1:...&#x27;</text>
+<path class="ac" d="M440 211 L460 211"/>
+<polygon class="ah" points="454.0,207.4 454.0,214.6 460,211"/>
+</svg>

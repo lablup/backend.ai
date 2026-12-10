@@ -19,11 +19,11 @@ phases: 3
 
 ## Goals
 
-Each v2 plugin kind has a defined way to attach, and operators choose and deploy plugins through a configuration file.
+Each v2 plugin kind has a defined way to attach, operators deploy plugins through the config file (`config`), and the DB decides the implementation selection and its values.
 
 | Goal | Current | Done when | Issue |
 |---|---|---|---|
-| Per-kind mechanism and assembly | No code attaches plugins (`internal/` has only `doc.go`, `dbtest`, `example`) | `app` picks implementations by the names in the configuration and assembles them, with no `init()` registration | BAI-1726 |
+| Per-kind mechanism and assembly | No code attaches plugins (`internal/` has only `doc.go`, `dbtest`, `example`) | `app` puts implementations into the per-kind registry and assembles them, with no `init()` registration | BAI-1726 |
 | go-plugin subprocess | No code starts plugin processes (`internal/` has only `doc.go`, `dbtest`, `example`) | A plugin binary with a matching checksum starts, and startup stops when the protocol number differs | BAI-1726 |
 | HTTP webhook calls | No code calls webhooks (`internal/` has only `doc.go`, `dbtest`, `example`) | Calls follow the timeout and failure policy, and the signature is verified | BAI-1726 |
 | Main entry point mapping | v2 has no counterpart for the entry point groups (`cmd/` has only `doc.go`) | Every group maps to one v2 kind or to removal | BAI-1726 |
@@ -67,28 +67,27 @@ Each kind chooses among built-in Go, a go-plugin subprocess and an HTTP webhook,
 
 ![Plugin assembly](BEP-1088/ext-assembly.svg)
 
-`app` picks the implementation by the plugin name in the configuration and calls the constructor directly; `init()` registration and a DI library are not used, following BEP-1085. The configuration is the component's configuration file, and etcd is not used.
+`app` builds built-in implementations through their constructors, loads plugins from the executables in `config` and puts both into the per-kind registry, without `init()` registration or a DI library (BEP-1085). The DB and the API decide the implementation each entity row selects and its values (`settings`, BEP-1096). `config` is the component's config file, holds only values that must not change at runtime, and etcd is not used.
 
-| Configuration item | Meaning |
+| Item | Where |
 |---|---|
-| Per-kind list | The names and order of the implementations to enable for each kind |
-| `dir` | The directory where go-plugin binaries and WASM files are found |
-| `sha256` | The expected checksum of each go-plugin binary |
-| `url` | The target of the webhook call |
-| `timeout`, `failure_policy` | The time limit and failure policy of a webhook |
-| Per-implementation values | The Config that each implementation receives |
+| The list and order of node-bound implementations (accelerator, network driver) | `config` |
+| `dir` | `config`. The directory where go-plugin binaries and WASM files are found |
+| `sha256` | `config`. The expected checksum of each go-plugin binary |
+| The implementation name of an entity row | DB (BEP-1096) |
+| Implementation values (including webhook `url`, `timeout`, `failure_policy`) | `settings` in the DB, secrets in `secret` (BEP-1096) |
 
-Rejected alternative: each implementation registers itself with `init()`. BEP-1085 forbids it, and `app` cannot see which implementations are enabled.
+Rejected: each implementation registers itself with `init()`. BEP-1085 forbids it, and `app` cannot see which implementations are enabled.
 
 ## Impact
 
-- Operators: write plugins in the configuration file and place the binaries, service addresses and `.wasm` files.
+- Operators: place binaries and `.wasm` files, put checksums in `config`, set `settings` through the API.
 - Python plugins of main: they are not loaded as they are in v2, and a mapping is defined for each entry point group.
 - Accelerator plugins (BEP-1091) and the Storage Proxy: follow the mechanisms and version rules of this BEP.
 
 ## Implementation Order
 
-1. Assembly and kind interfaces: `app` picks built-in implementations by configuration (issue TBD)
+1. Assembly and kind interfaces: `app` puts built-in implementations into the registry (issue TBD)
 2. go-plugin loader and webhook caller: checksum and protocol number checks, timeout and failure policy work (issue TBD)
 3. WASM pilot: load one agent selector as a `.wasm` file (issue TBD)
 
@@ -97,6 +96,7 @@ Rejected alternative: each implementation registers itself with `init()`. BEP-10
 - BEP-1084 v2 Architecture
 - BEP-1085 v2 Go Code Structure
 - BEP-1091 v2 Accelerator Plugins
+- BEP-1096 v2 Pluggable Implementations
 - Caddy `xcaddy`, CoreDNS `plugin.cfg`, OpenTelemetry `ocb`: precedents for compile-time inclusion
 - HashiCorp go-plugin: precedent for the subprocess mechanism
 - Kubernetes admission webhook, Envoy ext_authz: precedents for the webhook policy
