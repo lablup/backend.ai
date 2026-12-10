@@ -67,6 +67,7 @@ A root type left with no field in the merge is dropped from the merged schema. A
   - A to-one reference field reuses the by-id loader of its target.
   - A to-many field under a parent (`Domain.containerRegistries`) has a loader keyed by the parent id and the arguments (`requestLoaders.registries`, a `registryListLoader`). Its batch function (`Resolver.registryLists`) groups the keys by the arguments and calls one list of the ops per group, which pages each parent on its own.
   - A top-level search has no loader.
+- A field of a `Node` Object type that refers to one other `Node` Object type (`Image.registry`, not a list) has no REST property: REST carries the id (`registry_id`), and `apischema check` leaves the field out of the pair check.
 - A field with arguments on an Object type has no REST property, so `apischema check` leaves it out of the GraphQL and REST pair check. Map it to a resolver in `gqlgen.yml` (`models: <Type>: fields: <field>: resolver: true`).
 - A list under a parent has no `orderBy` when its row has no column to order by other than ids; it is read in the order of its key.
 - `internal/api/frametest` holds one test tag and one test GraphQL type with their own sources and generated code, so the real schema keeps no fake entity. Only test files import it.

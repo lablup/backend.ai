@@ -1,0 +1,403 @@
+"""
+Added in 27.01.0. A container registry that holds images.
+"""
+type ContainerRegistry implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the container registry.
+  """
+  entityId: UUID!
+  """
+  URL of the container registry.
+  """
+  url: String!
+  """
+  Name of the container registry.
+  """
+  registryName: String!
+  """
+  Type of the container registry.
+  """
+  type: ContainerRegistryType!
+  """
+  Project or namespace within the registry.
+  """
+  project: String
+  """
+  Username for the registry authentication. The password is never returned.
+  """
+  username: String
+  """
+  Whether the SSL certificate of the registry is verified.
+  """
+  sslVerify: Boolean!
+  """
+  Whether the registry is public, readable by every account.
+  """
+  isGlobal: Boolean!
+  """
+  Extra settings of the registry type. The entries with the key `access_key` or `secret_access_key` are never returned.
+  """
+  extra: [ContainerRegistryExtraEntry!]!
+  """
+  The purge request the worker handles. `null` while there is none. Read only.
+  """
+  desiredState: ContainerRegistryDesiredState
+  """
+  The state of the container registry: `READY`, or `PURGING` while the worker cleans up. Read only.
+  """
+  state: ContainerRegistryState!
+  """
+  Time the container registry was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the container registry was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  Added in 27.01.0. The images of the registry. `filter` selects images; with no `limit` the page has 10 images. The order is `createdAt` descending, then the image id. With no condition on `state` only the ready images are returned.
+  """
+  images(filter: ImageFilter = null, limit: Int = null, offset: Int = null): ImagePage!
+}
+
+"""
+Added in 27.01.0. The type of a container registry.
+"""
+enum ContainerRegistryType {
+  DOCKER
+  HARBOR
+  HARBOR2
+  GITHUB
+  GITLAB
+  ECR
+  ECR_PUBLIC
+  LOCAL
+  OCP
+}
+
+"""
+Added in 27.01.0. The request the worker handles: `PURGED` (permanent deletion requested, finished by the worker).
+"""
+enum ContainerRegistryDesiredState {
+  PURGED
+}
+
+"""
+Added in 27.01.0. The state of a container registry: `READY` (kept) or `PURGING` (cleanup in progress, set by the worker; the registry is gone when `node` returns nothing).
+"""
+enum ContainerRegistryState {
+  READY
+  PURGING
+}
+
+"""
+Added in 27.01.0. One page of container registries.
+"""
+type ContainerRegistryPage {
+  """
+  The container registries of the page.
+  """
+  items: [ContainerRegistry!]!
+  """
+  Number of container registries that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryType`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryTypeEnumFilter {
+  equals: ContainerRegistryType = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryType = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryType!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryDesiredState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryDesiredStateEnumFilter {
+  equals: ContainerRegistryDesiredState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryDesiredState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryDesiredState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for `ContainerRegistryState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input ContainerRegistryStateEnumFilter {
+  equals: ContainerRegistryState = null
+  """
+  At least one value.
+  """
+  in: [ContainerRegistryState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: ContainerRegistryState = null
+  """
+  At least one value.
+  """
+  notIn: [ContainerRegistryState!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a container registry. The conditions that are set apply together. Without a condition on `state`, only the rows with `state` `READY` are returned.
+"""
+input ContainerRegistryFilter {
+  entityId: UUIDFilter = null
+  url: StringFilter = null
+  registryName: StringFilter = null
+  type: ContainerRegistryTypeEnumFilter = null
+  project: StringFilter = null
+  username: StringFilter = null
+  sslVerify: Boolean = null
+  isGlobal: Boolean = null
+  desiredState: ContainerRegistryDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the top-level container registry search: the fields of `ContainerRegistryFilter`, `images`, and `AND`, `OR`, `NOT`.
+"""
+input AdminContainerRegistryFilter {
+  entityId: UUIDFilter = null
+  url: StringFilter = null
+  registryName: StringFilter = null
+  type: ContainerRegistryTypeEnumFilter = null
+  project: StringFilter = null
+  username: StringFilter = null
+  sslVerify: Boolean = null
+  isGlobal: Boolean = null
+  desiredState: ContainerRegistryDesiredStateEnumFilter = null
+  """
+  Without a condition on `state`, only the rows with `state` `READY` are returned.
+  """
+  state: ContainerRegistryStateEnumFilter = null
+  createdAt: DateTimeFilter = null
+  updatedAt: DateTimeFilter = null
+  """
+  The images of the registry. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
+  """
+  images: ImageRelationFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminContainerRegistryFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ContainerRegistry search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input ContainerRegistryOrderBy @oneOf {
+  createdAt: OrderDirection @goTag(key: "validate", value: "required_without_all=UpdatedAt RegistryName URL Type IsGlobal,excluded_with=UpdatedAt RegistryName URL Type IsGlobal")
+  updatedAt: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt RegistryName URL Type IsGlobal,excluded_with=CreatedAt RegistryName URL Type IsGlobal")
+  registryName: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt URL Type IsGlobal,excluded_with=CreatedAt UpdatedAt URL Type IsGlobal")
+  url: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt RegistryName Type IsGlobal,excluded_with=CreatedAt UpdatedAt RegistryName Type IsGlobal")
+  type: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt RegistryName URL IsGlobal,excluded_with=CreatedAt UpdatedAt RegistryName URL IsGlobal")
+  isGlobal: OrderDirection @goTag(key: "validate", value: "required_without_all=CreatedAt UpdatedAt RegistryName URL Type,excluded_with=CreatedAt UpdatedAt RegistryName URL Type")
+}
+
+"""
+Added in 27.01.0. Input for creating a container registry.
+"""
+input CreateContainerRegistryInput {
+  """
+  URL of the container registry. 1 to 512 characters.
+  """
+  url: String! @goTag(key: "validate", value: "min=1,max=512")
+  """
+  Name of the container registry. 1 to 255 characters.
+  """
+  registryName: String! @goTag(key: "validate", value: "min=1,max=255")
+  """
+  Type of the container registry.
+  """
+  type: ContainerRegistryType!
+  """
+  Project or namespace within the registry, at most 255 characters.
+  """
+  project: String = null @goTag(key: "validate", value: "omitnil,max=255")
+  """
+  Username for the registry authentication, at most 255 characters.
+  """
+  username: String = null @goTag(key: "validate", value: "omitnil,max=255")
+  """
+  Password for the registry authentication, at most 1024 characters. It is stored and never returned.
+  """
+  password: String = null @goTag(key: "validate", value: "omitnil,max=1024")
+  """
+  Whether to verify the SSL certificate. `true` when left out.
+  """
+  sslVerify: Boolean = null
+  """
+  Whether the registry is public. `true` when left out.
+  """
+  isGlobal: Boolean = null
+  """
+  Extra settings of the registry type, at most 32 entries.
+  """
+  extra: [ContainerRegistryExtraEntryInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+}
+
+"""
+Added in 27.01.0. Input for updating a container registry. A field left out stays as it is and a field sent as `null` is cleared where the field allows it. `isGlobal` has its own operation.
+"""
+input UpdateContainerRegistryInput {
+  """
+  New URL. 1 to 512 characters.
+  """
+  url: String = null @goTag(key: "validate", value: "omitnil,min=1,max=512")
+  """
+  New name. 1 to 255 characters.
+  """
+  registryName: String = null @goTag(key: "validate", value: "omitnil,min=1,max=255")
+  """
+  New type.
+  """
+  type: ContainerRegistryType = null
+  """
+  Project or namespace within the registry, at most 255 characters.
+  """
+  project: String = null @goTag(key: "validate", value: "omitnil,max=255") @goField(omittable: true)
+  """
+  Username for the registry authentication, at most 255 characters.
+  """
+  username: String = null @goTag(key: "validate", value: "omitnil,max=255") @goField(omittable: true)
+  """
+  Password for the registry authentication, at most 1024 characters. It is stored and never returned.
+  """
+  password: String = null @goTag(key: "validate", value: "omitnil,max=1024") @goField(omittable: true)
+  """
+  Whether to verify the SSL certificate.
+  """
+  sslVerify: Boolean = null
+  """
+  Extra settings of the registry type, at most 32 entries. The list replaces the old one.
+  """
+  extra: [ContainerRegistryExtraEntryInput!] = null @goTag(key: "validate", value: "omitnil,max=32,dive")
+}
+
+"""
+Added in 27.01.0. One extra setting of a container registry.
+"""
+type ContainerRegistryExtraEntry {
+  """
+  Key of the setting.
+  """
+  key: String!
+  """
+  Value of the setting.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. One extra setting of a container registry.
+"""
+input ContainerRegistryExtraEntryInput {
+  """
+  Key of the setting. 1 to 128 characters.
+  """
+  key: String! @goTag(key: "validate", value: "min=1,max=128")
+  """
+  Value of the setting, at most 1024 characters.
+  """
+  value: String! @goTag(key: "validate", value: "max=1024")
+}
+
+"""
+Added in 27.01.0. Input for making a container registry public or not.
+"""
+input UpdateContainerRegistryIsGlobalInput {
+  """
+  `true` to make the registry readable by every account.
+  """
+  isGlobal: Boolean!
+}
+
+"""
+Added in 27.01.0. Input for requesting the permanent deletion of several container registries, each answered for separately.
+"""
+input PartialBulkPurgeContainerRegistryInput {
+  """
+  UUIDs of the container registries to purge. At least one and at most 100, and a registry at most once.
+  """
+  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
+}
+
+"""
+Added in 27.01.0. Result of a partial bulk operation on container registries. A registry that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all registries failed, so the client has to check `failed`.
+"""
+type PartialBulkContainerRegistryPayload {
+  """
+  The registries processed, as they stand after the request: `desiredState` is `PURGED` and `state` is `PURGING` while the cleanup runs.
+  """
+  successes: [ContainerRegistry!]!
+  """
+  The registries not processed, each with the reason.
+  """
+  failed: [PartialBulkFailure!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get a container registry by its UUID.
+  """
+  containerRegistry(id: UUID!): ContainerRegistry
+  """
+  Added in 27.01.0. Search container registries (a superadmin or a monitor). With no `limit` the page has 10 registries. `orderBy` lists the order keys, the first key first; the search frame rejects an empty list as invalid input, and leaving it out is the default order.
+  """
+  adminContainerRegistries(filter: AdminContainerRegistryFilter = null, orderBy: [ContainerRegistryOrderBy!] = null, limit: Int = null, offset: Int = null): ContainerRegistryPage!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create a container registry (superadmin only).
+  """
+  adminCreateContainerRegistry(input: CreateContainerRegistryInput!): ContainerRegistry!
+  """
+  Added in 27.01.0. Update a container registry. Only the fields sent are changed. A registry whose purge is requested or under way answers a conflict.
+  """
+  updateContainerRegistry(id: UUID!, input: UpdateContainerRegistryInput!): ContainerRegistry!
+  """
+  Added in 27.01.0. Make a container registry public or not (superadmin only). A registry whose purge is requested or under way answers a conflict.
+  """
+  updateContainerRegistryIsGlobal(id: UUID!, input: UpdateContainerRegistryIsGlobalInput!): ContainerRegistry!
+  """
+  Added in 27.01.0. Request the permanent deletion of a container registry and its data (superadmin only). The request sets `desiredState` to `PURGED` and does not wait for the worker; sending it again to a registry whose `desiredState` is `PURGED` returns the same registry. The purge is in progress while `state` is `PURGING` and done when `node` returns nothing.
+  """
+  purgeContainerRegistry(id: UUID!): ContainerRegistry!
+  """
+  Added in 27.01.0. Request the permanent deletion of several container registries (superadmin only). Like `purgeContainerRegistry`, the request does not wait for the worker.
+  """
+  partialBulkPurgeContainerRegistry(input: PartialBulkPurgeContainerRegistryInput!): PartialBulkContainerRegistryPayload!
+}

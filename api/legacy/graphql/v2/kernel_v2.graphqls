@@ -97,7 +97,7 @@ type KernelV2 implements Node {
   """
   Added in 26.4.3. The image used by this kernel.
   """
-  image: ImageV2
+  image: Image
   """
   Added in 26.10.0. The kernel group this kernel belongs to.
   """
