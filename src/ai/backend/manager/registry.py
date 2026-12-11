@@ -1727,7 +1727,8 @@ class AgentRegistry:
             )
             if kernel.agent is None:
                 raise AgentNotFound(
-                    "Kernel has not been assigned to an agent.", extra_data={"kernel_id": kernel_id}
+                    "Kernel has not been assigned to an agent.",
+                    extra_data={"kernel_id": str(kernel_id)},
                 )
             async with self._agent_client_pool.acquire(AgentId(kernel.agent)) as client:
                 reply = await client.get_logs(kernel.id)

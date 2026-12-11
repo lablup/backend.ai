@@ -1,6 +1,4 @@
-import dataclasses
 import datetime
-import enum
 import json
 import uuid
 from typing import Any, Protocol, override
@@ -16,28 +14,10 @@ class ExtendedJSONEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-def _datetime_uuid_enum_dataclass_to_json(o: Any) -> Any:
-    if isinstance(o, (datetime.date, datetime.time)):
-        return o.isoformat()
-    if isinstance(o, uuid.UUID):
-        return str(o)
-    if isinstance(o, enum.Enum):
-        return o.value
-    if dataclasses.is_dataclass(o) and not isinstance(o, type):
-        return {
-            field.name: getattr(o, field.name)
-            for field in dataclasses.fields(o)
-            if not field.name.startswith("_")
-        }
-    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
-
-
-def load_json(s: bytes | bytearray | memoryview | str) -> Any:
+def load_json(s: bytes | bytearray | str) -> Any:
     """
     Loads a JSON string into a Python object.
     """
-    if isinstance(s, memoryview):
-        return json.loads(s.tobytes())
     return json.loads(s)
 
 
@@ -58,12 +38,7 @@ def dump_json_str(obj: Any) -> str:
     """
     Dumps the given object into a JSON string.
     """
-    return json.dumps(
-        obj,
-        default=_datetime_uuid_enum_dataclass_to_json,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    return json.dumps(obj)
 
 
 def dump_json(obj: Any) -> bytes:
@@ -77,9 +52,7 @@ def pretty_json_str(obj: Any) -> str:
     """
     Dumps the given object into a pretty JSON string.
     """
-    return json.dumps(
-        obj, default=_datetime_uuid_enum_dataclass_to_json, ensure_ascii=False, indent=2
-    )
+    return json.dumps(obj, indent=2)
 
 
 def pretty_json(obj: Any) -> bytes:
