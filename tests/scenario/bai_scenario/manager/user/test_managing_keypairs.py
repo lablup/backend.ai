@@ -1085,19 +1085,9 @@ class AGrantedUserRegistersAnothersSSHKey(
 
     @override
     def describe(self) -> str:
-<<<<<<< HEAD
         return (
-            "대상 스코프에서 READ와 UPDATE를 받은 사용자가 공개키를 주면, 형식 검사 없이 "
+            "대상 스코프에서 READ와 UPDATE를 받은 사용자가 공개키를 주면, "
             "공개키를 덮어쓰고 access key가 답으로 온다"
-=======
-        return Says(
-            "대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, "
-            "공개키를 덮어쓰고 access key 가 응답으로 옵니다",
-            english=(
-                "when a user granted READ and UPDATE in the target scope gives a public key, "
-                "it overwrites the stored public key and the access key comes back"
-            ),
->>>>>>> a8b8ffc3 (fix(BAI-2092): validate the SSH public key an admin registers for a user (#17616))
         )
 
     @override
@@ -1115,7 +1105,7 @@ class AGrantedUserRegistersAnothersSSHKey(
 
 @dataclass(frozen=True)
 class AMalformedSSHKeyMayNotBeRegistered(
-    Scenario[TestSeedingSession, AKeyOwnerAndACaller, UserAdapter, Answer]
+    Scenario[SeedingSession, AKeyOwnerAndACaller, UserAdapter, Answer]
 ):
     @override
     def summary(self) -> str:
@@ -1123,17 +1113,13 @@ class AMalformedSSHKeyMayNotBeRegistered(
 
     @override
     def describe(self) -> str:
-        return Says(
-            "대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, "
-            "공개키 형식 검사가 막습니다",
-            english=(
-                "a user granted READ and UPDATE in the target scope who gives a public key "
-                "not in the OpenSSH format is rejected by the public key format check"
-            ),
+        return (
+            "대상 스코프에서 READ와 UPDATE를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, "
+            "공개키 형식 검사가 막는다"
         )
 
     @override
-    def given(self) -> Given[TestSeedingSession, AKeyOwnerAndACaller]:
+    def given(self) -> Given[SeedingSession, AKeyOwnerAndACaller]:
         return SomeoneAndAKeyOwner(grant=(Permission.READ, Permission.UPDATE), helper=True)
 
     @override

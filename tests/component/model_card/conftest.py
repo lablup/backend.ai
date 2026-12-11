@@ -41,6 +41,7 @@ from ai.backend.manager.data.permission.status import RoleStatus
 from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.model_card.row import ModelCardRow
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
@@ -176,6 +177,7 @@ def user_processors(
             KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ),
         scheduling_controller=AsyncMock(),
+        ssh_key_validator=SSHKeyValidator(),
     )
     return UserProcessors(processor_registry.group(GroupMeta(UserEntityType())), service)
 
