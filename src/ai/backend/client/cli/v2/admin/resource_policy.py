@@ -10,6 +10,7 @@ from typing import Any
 
 import click
 
+from ai.backend.cli.params import ByteSizeParamType
 from ai.backend.client.cli.v2.helpers import (
     create_v2_registry,
     load_v2_config,
@@ -441,7 +442,11 @@ def user_get(name: str) -> None:
 @user_rp.command(name="create")
 @click.option("--name", required=False, help="Policy name.")
 @click.option("--max-vfolder-count", type=int, help="Maximum vfolders.")
-@click.option("--max-quota-scope-size", type=int, help="Maximum quota scope size in bytes.")
+@click.option(
+    "--max-quota-scope-size",
+    type=ByteSizeParamType(),
+    help="Maximum quota scope size, in bytes or with a unit (e.g. 10g).",
+)
 @click.option(
     "--max-session-count-per-model-session", type=int, help="Maximum sessions per model session."
 )
@@ -491,7 +496,9 @@ def user_create(
         file_path,
         name=name,
         max_vfolder_count=max_vfolder_count,
-        max_quota_scope_size=max_quota_scope_size,
+        max_quota_scope_size=(
+            {"expr": str(max_quota_scope_size)} if max_quota_scope_size is not None else None
+        ),
         max_session_count_per_model_session=max_session_count_per_model_session,
         max_customized_image_count=max_customized_image_count,
         max_concurrent_logins=max_concurrent_logins,
@@ -513,7 +520,10 @@ def user_create(
 @click.argument("name")
 @click.option("--max-vfolder-count", type=int, default=None, help="Updated max vfolder count.")
 @click.option(
-    "--max-quota-scope-size", type=int, default=None, help="Updated max quota scope size."
+    "--max-quota-scope-size",
+    type=ByteSizeParamType(),
+    default=None,
+    help="Updated max quota scope size, in bytes or with a unit (e.g. 10g).",
 )
 @click.option(
     "--max-session-count-per-model-session",
@@ -560,7 +570,9 @@ def user_update(
         json_str,
         file_path,
         max_vfolder_count=max_vfolder_count,
-        max_quota_scope_size=max_quota_scope_size,
+        max_quota_scope_size=(
+            {"expr": str(max_quota_scope_size)} if max_quota_scope_size is not None else None
+        ),
         max_session_count_per_model_session=max_session_count_per_model_session,
         max_customized_image_count=max_customized_image_count,
         max_concurrent_logins=max_concurrent_logins,
@@ -681,7 +693,11 @@ def project_get(name: str) -> None:
 @project.command(name="create")
 @click.option("--name", required=False, help="Policy name.")
 @click.option("--max-vfolder-count", type=int, help="Maximum vfolders.")
-@click.option("--max-quota-scope-size", type=int, help="Maximum quota scope size in bytes.")
+@click.option(
+    "--max-quota-scope-size",
+    type=ByteSizeParamType(),
+    help="Maximum quota scope size, in bytes or with a unit (e.g. 10g).",
+)
 @click.option("--max-network-count", type=int, help="Maximum networks. -1 for unlimited.")
 @click.option("--json", "json_str", default=None, help="Full input as JSON string.")
 @click.option(
@@ -716,7 +732,9 @@ def project_create(
         file_path,
         name=name,
         max_vfolder_count=max_vfolder_count,
-        max_quota_scope_size=max_quota_scope_size,
+        max_quota_scope_size=(
+            {"expr": str(max_quota_scope_size)} if max_quota_scope_size is not None else None
+        ),
         max_network_count=max_network_count,
     )
 
@@ -737,7 +755,10 @@ def project_create(
 @click.argument("name")
 @click.option("--max-vfolder-count", type=int, default=None, help="Updated max vfolder count.")
 @click.option(
-    "--max-quota-scope-size", type=int, default=None, help="Updated max quota scope size."
+    "--max-quota-scope-size",
+    type=ByteSizeParamType(),
+    default=None,
+    help="Updated max quota scope size, in bytes or with a unit (e.g. 10g).",
 )
 @click.option("--max-network-count", type=int, default=None, help="Updated max network count.")
 @click.option("--json", "json_str", default=None, help="Full update input as JSON string.")
@@ -765,7 +786,9 @@ def project_update(
         json_str,
         file_path,
         max_vfolder_count=max_vfolder_count,
-        max_quota_scope_size=max_quota_scope_size,
+        max_quota_scope_size=(
+            {"expr": str(max_quota_scope_size)} if max_quota_scope_size is not None else None
+        ),
         max_network_count=max_network_count,
     )
 
