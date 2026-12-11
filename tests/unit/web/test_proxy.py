@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any
+from typing import Any, Final, Self, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -23,6 +23,7 @@ from ai.backend.common.endpoint_pool.types import EndpointPoolSpec
 from ai.backend.common.web.session import SESSION_KEY, STORAGE_KEY, Session
 from ai.backend.web.errors import ManagerConnectionUnavailable
 from ai.backend.web.proxy import (
+    WebSocketProxy,
     _direct_acquire,
     _run_proxy_request,
     web_handler,
@@ -559,6 +560,155 @@ class TestStickyWebsocket:
             assert ws_upstream.received == [b"ping"]
             assert not store.saved.is_set()
             assert endpoint_pool.is_healthy(refused_endpoint)
+
+
+class _ClientWebSocketStub:
+    """The client side of the proxy: sends ``messages``, then stays connected until closed."""
+
+    closed: bool
+    read_count: int
+    _messages: Sequence[aiohttp.WSMessage]
+    _closed_event: asyncio.Event
+
+    def __init__(self, messages: Sequence[aiohttp.WSMessage]) -> None:
+        self.closed = False
+        self.read_count = 0
+        self._messages = messages
+        self._closed_event = asyncio.Event()
+
+    async def __aiter__(self) -> AsyncIterator[aiohttp.WSMessage]:
+        for message in self._messages:
+            self.read_count += 1
+            yield message
+        await self._closed_event.wait()
+
+    async def close(self) -> None:
+        self.closed = True
+        self._closed_event.set()
+
+
+class _UpstreamWebSocketStub:
+    """The upstream side of the proxy: sends nothing. A write raises ``ConnectionResetError``
+    when ``write_resets``, otherwise it does not finish while the stub is open."""
+
+    closed: bool
+    write_started: asyncio.Event
+    _write_resets: bool
+    _closed_event: asyncio.Event
+
+    def __init__(self, *, closed: bool, write_resets: bool) -> None:
+        self.closed = closed
+        self.write_started = asyncio.Event()
+        self._write_resets = write_resets
+        self._closed_event = asyncio.Event()
+        if closed:
+            self._closed_event.set()
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> aiohttp.WSMessage:
+        await self._closed_event.wait()
+        raise StopAsyncIteration
+
+    async def send_bytes(self, data: bytes) -> None:
+        self.write_started.set()
+        if self._write_resets:
+            raise ConnectionResetError
+        await self._closed_event.wait()
+
+    async def close(self) -> None:
+        self.closed = True
+        self._closed_event.set()
+
+
+@dataclass
+class _RunningWebSocketProxy:
+    client: _ClientWebSocketStub
+    upstream: _UpstreamWebSocketStub
+    proxying: asyncio.Task[None]
+
+
+@asynccontextmanager
+async def _running_websocket_proxy(
+    client: _ClientWebSocketStub, upstream: _UpstreamWebSocketStub
+) -> AsyncIterator[_RunningWebSocketProxy]:
+    proxy = WebSocketProxy(
+        cast(aiohttp.ClientWebSocketResponse, upstream), cast(web.WebSocketResponse, client)
+    )
+    proxying = asyncio.create_task(proxy.proxy())
+    try:
+        yield _RunningWebSocketProxy(client=client, upstream=upstream, proxying=proxying)
+    finally:
+        proxying.cancel()
+        await upstream.close()
+        await asyncio.gather(proxying, return_exceptions=True)
+        if proxy.downstream_task is not None:
+            await proxy.downstream_task
+
+
+_BINARY_MESSAGE: Final = aiohttp.WSMessage(type=aiohttp.WSMsgType.BINARY, data=b"data", extra=None)
+
+
+@dataclass(frozen=True)
+class _EndedUpstreamCase:
+    description: str
+    upstream_closed: bool
+    write_resets: bool
+    client_messages: tuple[aiohttp.WSMessage, ...]
+
+
+@pytest.fixture
+async def proxy_with_upstream_stuck_on_write() -> AsyncIterator[_RunningWebSocketProxy]:
+    client = _ClientWebSocketStub([_BINARY_MESSAGE, _BINARY_MESSAGE])
+    upstream = _UpstreamWebSocketStub(closed=False, write_resets=False)
+    async with _running_websocket_proxy(client, upstream) as running:
+        yield running
+
+
+@pytest.fixture
+async def proxy_with_ended_upstream(
+    case: _EndedUpstreamCase,
+) -> AsyncIterator[_RunningWebSocketProxy]:
+    client = _ClientWebSocketStub(case.client_messages)
+    upstream = _UpstreamWebSocketStub(closed=case.upstream_closed, write_resets=case.write_resets)
+    async with _running_websocket_proxy(client, upstream) as running:
+        yield running
+
+
+class TestWebSocketProxy:
+    async def test_client_is_not_read_while_an_upstream_write_is_pending(
+        self, proxy_with_upstream_stuck_on_write: _RunningWebSocketProxy
+    ) -> None:
+        await proxy_with_upstream_stuck_on_write.upstream.write_started.wait()
+
+        assert proxy_with_upstream_stuck_on_write.client.read_count == 1
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _EndedUpstreamCase(
+                description="upstream-closed",
+                upstream_closed=True,
+                write_resets=False,
+                client_messages=(),
+            ),
+            _EndedUpstreamCase(
+                description="upstream-reset-on-write",
+                upstream_closed=False,
+                write_resets=True,
+                client_messages=(_BINARY_MESSAGE,),
+            ),
+        ],
+        ids=lambda case: case.description,
+    )
+    async def test_client_is_closed_when_the_upstream_ends(
+        self, proxy_with_ended_upstream: _RunningWebSocketProxy
+    ) -> None:
+        async with asyncio.timeout(5):
+            await asyncio.shield(proxy_with_ended_upstream.proxying)
+
+        assert proxy_with_ended_upstream.client.closed
 
 
 @pytest.fixture

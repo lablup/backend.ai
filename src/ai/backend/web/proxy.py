@@ -8,7 +8,7 @@ import posixpath
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from functools import partial
-from typing import Any, Final, cast
+from typing import Final, cast
 
 import aiohttp
 from aiohttp import ClientConnectionError, web
@@ -76,14 +76,10 @@ class WebSocketProxy:
         "down_conn",
         "downstream_task",
         "up_conn",
-        "upstream_buffer",
-        "upstream_buffer_task",
     )
 
     up_conn: aiohttp.ClientWebSocketResponse
     down_conn: web.WebSocketResponse
-    upstream_buffer: asyncio.Queue[tuple[str | bytes, aiohttp.WSMsgType]]
-    upstream_buffer_task: asyncio.Task[Any] | None
     downstream_task: asyncio.Future[None] | None
 
     def __init__(
@@ -91,8 +87,6 @@ class WebSocketProxy:
     ) -> None:
         self.up_conn = up_conn
         self.down_conn = down_conn
-        self.upstream_buffer = asyncio.Queue()
-        self.upstream_buffer_task = None
         self.downstream_task = None
 
     async def proxy(self) -> None:
@@ -116,12 +110,13 @@ class WebSocketProxy:
         except asyncio.CancelledError:
             # here, client forcibly disconnected
             pass
+        except ConnectionResetError:
+            pass
         finally:
             await self.close_downstream()
 
     async def downstream(self) -> None:
         try:
-            self.upstream_buffer_task = asyncio.create_task(self.consume_upstream_buffer())
             async for msg in self.up_conn:
                 if msg.type == aiohttp.WSMsgType.TEXT:
                     await self.down_conn.send_str(msg.data)
@@ -136,30 +131,23 @@ class WebSocketProxy:
             log.exception("websocket downstream relay failed")
         finally:
             await self.close_upstream()
+            await self.close_downstream()
 
-    async def consume_upstream_buffer(self) -> None:
-        try:
-            while True:
-                data, tp = await self.upstream_buffer.get()
-                if not self.up_conn.closed:
-                    if tp == aiohttp.WSMsgType.BINARY:
-                        await self.up_conn.send_bytes(cast(bytes, data))
-                    elif tp == aiohttp.WSMsgType.TEXT:
-                        await self.up_conn.send_str(cast(str, data))
-        except asyncio.CancelledError:
-            pass
-
-    async def send(self, msg: str, tp: aiohttp.WSMsgType) -> None:
-        await self.upstream_buffer.put((msg, tp))
+    async def send(self, msg: str | bytes, tp: aiohttp.WSMsgType) -> None:
+        # Awaiting the upstream write holds back reading from the client, so a slow
+        # upstream slows the client down instead of growing this process's memory.
+        if self.up_conn.closed:
+            return
+        if tp == aiohttp.WSMsgType.BINARY:
+            await self.up_conn.send_bytes(cast(bytes, msg))
+        elif tp == aiohttp.WSMsgType.TEXT:
+            await self.up_conn.send_str(cast(str, msg))
 
     async def close_downstream(self) -> None:
         if not self.down_conn.closed:
             await self.down_conn.close()
 
     async def close_upstream(self) -> None:
-        if self.upstream_buffer_task is not None and not self.upstream_buffer_task.done():
-            self.upstream_buffer_task.cancel()
-            await self.upstream_buffer_task
         if not self.up_conn.closed:
             await self.up_conn.close()
 
