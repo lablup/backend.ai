@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePath, PurePosixPath
 from typing import TYPE_CHECKING, Any, Final
 
-import orjson
 import trafaret as t
 from aiohttp import hdrs, web
 
@@ -107,8 +106,6 @@ async def check_params(
                     "title": "Invalid API parameters",
                     "data": e.as_dict(),
                 },
-                # A `t.Or` failure keys its branches by index.
-                option=orjson.OPT_NON_STR_KEYS,
             ),
             content_type="application/problem+json",
         ) from e

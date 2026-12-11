@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import json
 import tomllib
 from collections.abc import Mapping
 from importlib.resources.abc import Traversable
 
-import orjson
 import yaml
 
 from ai.backend.common.json import load_json
@@ -25,7 +25,7 @@ class FileLoader:
         file_format = FileFormat.from_name(name)
         try:
             value = self._decode(file_format, text)
-        except (yaml.YAMLError, orjson.JSONDecodeError, tomllib.TOMLDecodeError) as e:
+        except (yaml.YAMLError, json.JSONDecodeError, tomllib.TOMLDecodeError) as e:
             raise InvalidFileContent(f"{name} is not readable as {file_format}: {e}") from e
         if not isinstance(value, Mapping):
             raise InvalidFileContent(
