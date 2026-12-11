@@ -30,6 +30,17 @@ class DuplicateEntityShareError(EntityError, web.HTTPConflict):
         )
 
 
+class EntityShareUpdateConflict(EntityError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/entity-share-update-conflict"
+    error_title = "The recipient already holds an open or accepted share of the entity."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            EntityShareEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
+        )
+
+
 class ShareToAPersonalProject(EntityError, web.HTTPConflict):
     """A project that is one person's own is not offered to as a project.
 

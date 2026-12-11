@@ -30,6 +30,7 @@ class EventProducerTask(PeriodicTask):
 
     _spec: Final[EventTaskSpec]
     _event_producer: Final[EventProducer]
+    _failure_count: int
 
     def __init__(
         self,
@@ -45,6 +46,7 @@ class EventProducerTask(PeriodicTask):
         """
         self._spec = spec
         self._event_producer = event_producer
+        self._failure_count = 0
 
     @override
     async def run(self) -> None:
@@ -53,8 +55,25 @@ class EventProducerTask(PeriodicTask):
             event = self._spec.event_factory()
             await self._event_producer.anycast_event(event)
             log.debug("Event task {} produced event", self._spec.name)
-        except Exception:
-            log.exception("Failed to produce event for task {}", self._spec.name)
+            if self._failure_count > 0:
+                log.info(
+                    "Event task {} recovered after {} failures",
+                    self._spec.name,
+                    self._failure_count,
+                )
+                self._failure_count = 0
+        except Exception as e:
+            self._count_and_log_production_failure(e)
+
+    def _count_and_log_production_failure(self, e: Exception) -> None:
+        self._failure_count += 1
+        log.error(
+            "Failed to produce event for task {} (failure {}): {!r}",
+            self._spec.name,
+            self._failure_count,
+            e,
+            exc_info=e if self._failure_count == 1 else None,
+        )
 
     @property
     @override

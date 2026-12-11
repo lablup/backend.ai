@@ -431,6 +431,12 @@ class RedisConsumer(AbstractConsumer):
             stream_key: The Redis stream key that successfully completed operation
         """
         if stream_key in self._backoff_state:
+            if self._backoff_state[stream_key].attempt > 0:
+                log.info(
+                    "Reading messages from stream {} recovered after {} failures",
+                    stream_key,
+                    self._backoff_state[stream_key].attempt,
+                )
             self._backoff_state[stream_key].reset()
 
     async def _failover_consumer(self, stream_key: str, e: Exception) -> None:
@@ -457,7 +463,15 @@ class RedisConsumer(AbstractConsumer):
                     stream_key,
                 )
         else:
-            log.exception("Error while reading messages from stream {}: {}", stream_key, e)
+            state = self._backoff_state.get(stream_key)
+            attempt_count = (state.attempt if state is not None else 0) + 1
+            log.error(
+                "Error while reading messages from stream {} (attempt {}): {}",
+                stream_key,
+                attempt_count,
+                e,
+                exc_info=e if attempt_count == 1 else None,
+            )
 
 
 def _generate_consumer_id(node_id: str | None) -> str:
