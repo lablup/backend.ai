@@ -1,0 +1,6 @@
+import{i as e,r as t}from"./framework-CVPMN6D0.js";import{Bn as n,zn as r}from"./ui-DN0-KC5t.js";import{Ii as i}from"./astryx-Bz8_Hhsn.js";import{t as a}from"./i18n-tvR15jpE.js";import{n as o}from"./useThemeMode-Dea6r1qA.js";import{i as s}from"./useHelpURL-DelsyR9b.js";
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+*/
+var c=e(),l=t(),u=e=>{"use memo";let t=(0,c.c)(19),u,d;t[0]===e?(u=t[1],d=t[2]):({isOnHeaderBand:u,...d}=e,t[0]=e,t[1]=u,t[2]=d);let{t:f}=a(),p=s(),{isDarkMode:m}=o();if(!p)return null;let h;t[3]===f?h=t[4]:(h=f(`webui.menu.Help`),t[3]=f,t[4]=h);let g=u?m?`light`:`dark`:void 0,_;t[5]===f?_=t[6]:(_=f(`webui.menu.Help`),t[5]=f,t[6]=_);let v;t[7]===Symbol.for(`react.memo_cache_sentinel`)?(v=(0,l.jsx)(r,{size:`1em`}),t[7]=v):v=t[7];let y;t[8]===u?y=t[9]:(y=u?{color:`var(--color-icon-primary)`}:void 0,t[8]=u,t[9]=y);let b;t[10]!==p||t[11]!==d||t[12]!==g||t[13]!==_||t[14]!==y?(b=(0,l.jsx)(i,{"data-astryx-media":g,variant:`ghost`,label:_,icon:v,onClick:p,style:y,...d}),t[10]=p,t[11]=d,t[12]=g,t[13]=_,t[14]=y,t[15]=b):b=t[15];let x;return t[16]!==h||t[17]!==b?(x=(0,l.jsx)(n,{content:h,placement:`start`,children:b}),t[16]=h,t[17]=b,t[18]=x):x=t[18],x};export{u as t};
