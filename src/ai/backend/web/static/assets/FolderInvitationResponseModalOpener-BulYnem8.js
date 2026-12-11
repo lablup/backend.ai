@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/FolderInvitationResponseModal-Dlst6Lcw.js","assets/index-BWbSHtFJ.js","assets/index-Bo67L5aK.css"])))=>i.map(i=>d[i]);
+import{bC as o,av as s,j as t,au as a,c7 as i,e8 as r}from"./index-BWbSHtFJ.js";const l=i.lazy(()=>r(()=>import("./FolderInvitationResponseModal-Dlst6Lcw.js"),__vite__mapDeps([0,1,2]))),u=()=>{const[e,n]=o("invitation",s.withOptions({history:"replace"}));return t.jsx(a,{children:t.jsx(l,{open:e==="true",onCancel:()=>{n(null)}})})};export{u as default};
