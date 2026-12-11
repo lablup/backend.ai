@@ -77,6 +77,7 @@ async def session_service(
     session_repository.resolve_image_by_id = AsyncMock()
     session_repository.get_session_data_by_id = AsyncMock(return_value=MagicMock())
     scheduler_repository = MagicMock()
+    scheduler_repository.check_available_image = AsyncMock()
     return SessionService(
         SessionServiceArgs(
             agent_registry=MagicMock(),

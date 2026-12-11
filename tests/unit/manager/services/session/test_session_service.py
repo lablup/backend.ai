@@ -171,7 +171,9 @@ def mock_scheduling_controller() -> MagicMock:
 @pytest.fixture
 def mock_scheduler_repository() -> MagicMock:
     """Create mocked scheduler repository."""
-    return MagicMock()
+    repository = MagicMock()
+    repository.check_available_image = AsyncMock()
+    return repository
 
 
 @pytest.fixture

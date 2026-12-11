@@ -1561,6 +1561,9 @@ class SessionService:
         # Keep the image resolve so callers passing a stale UUID get a
         # sharp error here instead of deep inside the preparer chain.
         await self._session_repository.resolve_image_by_id(action.image_id)
+        await self._scheduler_repository.check_available_image(
+            ImageID(action.image_id), domain_name, user_id
+        )
 
         resource_entries = tuple(
             ResourceSlotEntry(resource_type=entry.resource_type, quantity=entry.quantity)
