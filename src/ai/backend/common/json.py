@@ -3,8 +3,6 @@ import json
 import uuid
 from typing import Any, Protocol
 
-import orjson
-
 
 class ExtendedJSONEncoder(json.JSONEncoder):
     def default(self, o: Any) -> Any:
@@ -15,11 +13,11 @@ class ExtendedJSONEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-def load_json(s: bytes | bytearray | memoryview | str) -> Any:
+def load_json(s: bytes | bytearray | str) -> Any:
     """
     Loads a JSON string into a Python object.
     """
-    return orjson.loads(s)
+    return json.loads(s)
 
 
 class AsyncReader(Protocol):
@@ -35,29 +33,29 @@ async def read_json(reader: AsyncReader) -> Any:
     return load_json(data)
 
 
-def dump_json_str(obj: Any, option: int | None = None) -> str:
+def dump_json_str(obj: Any) -> str:
     """
     Dumps the given object into a JSON string.
     """
-    return orjson.dumps(obj, option=option).decode("utf-8")
+    return json.dumps(obj, cls=ExtendedJSONEncoder)
 
 
-def dump_json(obj: Any, option: int | None = None) -> bytes:
+def dump_json(obj: Any) -> bytes:
     """
     Dumps the given object into a JSON bytes.
     """
-    return orjson.dumps(obj, option=option)
+    return dump_json_str(obj).encode("utf-8")
 
 
 def pretty_json_str(obj: Any) -> str:
     """
     Dumps the given object into a pretty JSON string.
     """
-    return dump_json_str(obj, orjson.OPT_INDENT_2)
+    return json.dumps(obj, ensure_ascii=False, indent=2)
 
 
 def pretty_json(obj: Any) -> bytes:
     """ "
     Dumps the given object into a pretty JSON bytes.
     """
-    return dump_json(obj, orjson.OPT_INDENT_2)
+    return pretty_json_str(obj).encode("utf-8")

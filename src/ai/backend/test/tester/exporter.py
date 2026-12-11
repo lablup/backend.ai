@@ -1,7 +1,7 @@
 import time
 import traceback
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ai.backend.common.json import pretty_json_str
@@ -162,6 +162,6 @@ class DefaultExporter(TestExporter):
             ),
         )
         with file_path.open("w") as f:
-            f.write(pretty_json_str(output))
+            f.write(pretty_json_str(asdict(output)))
 
         print(f"Exception details written to {file_path}")
