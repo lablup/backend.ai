@@ -1,0 +1,6 @@
+import{i as e,r as t}from"./framework-CVPMN6D0.js";import{S as n,l as r,n as i,p as a,u as o}from"./index-Ddeuh2Hd.js";import{AdminRedirect as s,ProjectScopedRedirect as c}from"./legacyRedirects-CW5T3XLA.js";
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+*/
+var l=e(),u=t(),d=()=>{"use memo";let e=(0,l.c)(2),{defaultMenuPath:t}=o(),n;return e[0]===t?n=e[1]:(n=(0,u.jsx)(i,{to:t,replace:!0}),e[0]=t,e[1]=n),n},f=()=>{"use memo";let e=(0,l.c)(2),{defaultMenuPath:t,firstAvailableAdminMenuItem:n}=o(),r=a()===`superadmin`&&(n==null?void 0:n.to)||t,s;return e[0]===r?s=e[1]:(s=(0,u.jsx)(i,{to:r,replace:!0}),e[0]=r,e[1]=s),s},p=e=>{"use memo";let t=(0,l.c)(8),{scope:a}=e,{firstAvailableAdminMenuItem:s,firstAvailableProjectAdminMenuKey:c,defaultMenuPath:d}=o(),f=n();if(a===`projectAdmin`){let e;t[0]!==f||t[1]!==d||t[2]!==c?(e=c?r(c,f,`currentProjectAdmin`):d,t[0]=f,t[1]=d,t[2]=c,t[3]=e):e=t[3];let n;return t[4]===e?n=t[5]:(n=(0,u.jsx)(i,{to:e,replace:!0}),t[4]=e,t[5]=n),n}let p=(s==null?void 0:s.to)??d,m;return t[6]===p?m=t[7]:(m=(0,u.jsx)(i,{to:p,replace:!0}),t[6]=p,t[7]=m),m},m=e=>{"use memo";let{featureKey:t}=e;return a()===`superadmin`?(0,u.jsx)(s,{featureKey:t}):(0,u.jsx)(c,{scope:`projectAdmin`,featureKey:t})};export{m as AdminSharedPageRedirect,d as DefaultMenuRedirect,f as RootRedirect,p as ScopeIndexRedirect};
