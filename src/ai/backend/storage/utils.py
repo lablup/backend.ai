@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePath, PurePosixPath
 from typing import TYPE_CHECKING, Any, Final
 
-import orjson
 import trafaret as t
 from aiohttp import hdrs, web
 
@@ -67,6 +66,12 @@ def resolve_upload_target(
     return target
 
 
+def _stringify_data_error_keys(error: object) -> object:
+    if isinstance(error, dict):
+        return {str(key): _stringify_data_error_keys(value) for key, value in error.items()}
+    return error
+
+
 @actxmgr
 async def check_params(
     request: web.Request,
@@ -105,10 +110,9 @@ async def check_params(
                 {
                     "type": "https://api.backend.ai/probs/storage/invalid-api-params",
                     "title": "Invalid API parameters",
-                    "data": e.as_dict(),
+                    # A `t.Or` failure keys its branches by index.
+                    "data": _stringify_data_error_keys(e.as_dict()),
                 },
-                # A `t.Or` failure keys its branches by index.
-                option=orjson.OPT_NON_STR_KEYS,
             ),
             content_type="application/problem+json",
         ) from e
