@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import signal
 import site
 import traceback
 from pathlib import Path
@@ -125,3 +126,12 @@ def parse_proc_stat(pid: int) -> dict[str, Any]:
         "vsize": int(fields[20]),  # bytes
         "rss": int(fields[21]),  # num pages
     }
+
+
+def ignore_job_control_stop_signals() -> None:
+    """
+    Any process can send these with kill() (a job-control shell does, to its group), so the runner
+    must survive them. A no-op handler, unlike SIG_IGN, resets to the default on exec.
+    """
+    for sig in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP):
+        signal.signal(sig, lambda *_: None)
