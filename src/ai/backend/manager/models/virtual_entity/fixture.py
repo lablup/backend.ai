@@ -5,7 +5,8 @@ provision alongside a created row is missing and every graph read of that entity
 fails. Each table below declares the entity its rows are, and provisioning gives
 every row of it a node owning and governing itself.
 
-Every declared entity is created in the `global` scope as well.
+Every declared entity is created in the `global` scope as well, and an entity whose
+creator is created in public, in the `public` scope too.
 
 The declaration covers the tables the repository's fixtures load. A fixture of an
 entity table left out of it writes rows with no node, the state this module exists
@@ -60,11 +61,12 @@ class FixtureEntitySpec:
     """The entity a table's rows are, and the column carrying the entity's id.
 
     The id column is not always the primary key: a table keyed by name carries it
-    beside that key.
+    beside that key. ``in_public`` marks an entity its creator places in `public`.
     """
 
     entity_type: EntityType
     id_column: str
+    in_public: bool = False
 
 
 FIXTURE_ENTITY_SPECS: Final[Mapping[str, FixtureEntitySpec]] = {
@@ -86,7 +88,7 @@ FIXTURE_ENTITY_SPECS: Final[Mapping[str, FixtureEntitySpec]] = {
     "retention_policies": FixtureEntitySpec(RetentionPolicyEntityType(), "id"),
     "role_presets": FixtureEntitySpec(RolePresetEntityType(), "id"),
     "runtime_variant_presets": FixtureEntitySpec(RuntimeVariantPresetEntityType(), "id"),
-    "runtime_variants": FixtureEntitySpec(RuntimeVariantEntityType(), "id"),
+    "runtime_variants": FixtureEntitySpec(RuntimeVariantEntityType(), "id", in_public=True),
     "scaling_groups": FixtureEntitySpec(ResourceGroupEntityType(), "id"),
     "storage_namespace": FixtureEntitySpec(StorageNamespaceEntityType(), "id"),
     "user_resource_policies": FixtureEntitySpec(UserResourcePolicyEntityType(), "uuid"),
@@ -96,8 +98,9 @@ FIXTURE_ENTITY_SPECS: Final[Mapping[str, FixtureEntitySpec]] = {
 
 async def provision_fixture_entities(conn: AsyncConnection, table_names: Collection[str]) -> None:
     """Give every row of each declared table among ``table_names`` a virtual entity node
-    that owns and governs it, owned and governed by the `global` scope too, as creating
-    the row through the entity ops would have.
+    that owns and governs it, owned and governed by the `global` scope too (and the
+    `public` scope where the spec says so), as creating the row through the entity ops
+    would have.
 
     Runs over the whole table rather than the rows just written, so a fixture leaving
     the id to the server default is covered and a second run changes nothing. A node a
@@ -140,18 +143,21 @@ async def _provision_table(conn: AsyncConnection, table_name: str, spec: Fixture
         )
         .on_conflict_do_nothing()
     )
-    global_nodes = (
+    scope_names = [GlobalEntityName.GLOBAL]
+    if spec.in_public:
+        scope_names.append(GlobalEntityName.PUBLIC)
+    scope_nodes = (
         sa.select(VirtualEntityRow.id)
         .join(GlobalEntityRow, VirtualEntityRow.entity_id == GlobalEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == GlobalEntityType(),
-            GlobalEntityRow.name == GlobalEntityName.GLOBAL,
+            GlobalEntityRow.name.in_(scope_names),
         )
         .subquery()
     )
     members = nodes.subquery()
-    pairs = sa.select(global_nodes.c.id.label("scope"), members.c.id.label("member")).select_from(
-        global_nodes.join(members, sa.true())
+    pairs = sa.select(scope_nodes.c.id.label("scope"), members.c.id.label("member")).select_from(
+        scope_nodes.join(members, sa.true())
     )
     await conn.execute(
         pg_insert(EntityMembershipRow)
@@ -165,8 +171,8 @@ async def _provision_table(conn: AsyncConnection, table_name: str, spec: Fixture
         pg_insert(ScopeBindingRow)
         .from_select(
             ["virtual_entity_id", "scope_entity_id"],
-            sa.select(members.c.id, global_nodes.c.id).select_from(
-                global_nodes.join(members, sa.true())
+            sa.select(members.c.id, scope_nodes.c.id).select_from(
+                scope_nodes.join(members, sa.true())
             ),
         )
         .on_conflict_do_nothing()
