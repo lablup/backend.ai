@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -36,6 +37,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteSubStatus,
     RouteTrafficStatus,
 )
+from ai.backend.manager.data.session.types import SchedulingResult
 from ai.backend.manager.data.session_group.types import (
     SessionGroupPlacementDirection,
     SessionGroupPlacementEnforcement,
@@ -54,9 +56,11 @@ from ai.backend.manager.models.replica_group.searchable_fields import (
 )
 from ai.backend.manager.models.replica_group.updaters import (
     ReplicaGroupDeployUpdater,
+    ReplicaGroupLifecycleUpdater,
     ReplicaGroupScalingUpdater,
 )
 from ai.backend.manager.models.replica_group_history import ReplicaGroupHistoryRow
+from ai.backend.manager.models.replica_group_history.creators import ReplicaGroupHistoryCreator
 from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
 from ai.backend.manager.models.resource_policy import (
     KeyPairResourcePolicyRow,
@@ -79,14 +83,19 @@ from ai.backend.manager.models.virtual_entity.entity_membership_field import (
 )
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
+from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.replica_group.provider import ReplicaGroupOpsProvider
 from ai.backend.manager.repositories.replica_group import ReplicaGroupRepository
 from ai.backend.manager.repositories.replica_group.types import (
     GroupRolloutSetup,
     GroupRouteDrainInstruction,
+    ReplicaGroupLifecycleReconcileApply,
+    ReplicaGroupReconcileTransition,
     ReplicaGroupScalingReconcileApply,
 )
 from ai.backend.manager.types import OptionalState
+from ai.backend.manager.views.replica_group import ReplicaGroupAutoscaleReconcileView
 from ai.backend.testutils.db import with_tables
 
 
@@ -170,146 +179,153 @@ def _password_info(password: str) -> PasswordInfo:
     )
 
 
+@pytest.fixture
+async def db_with_cleanup(
+    database_connection: ExtendedAsyncSAEngine,
+) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    async with with_tables(
+        database_connection,
+        [
+            VirtualEntityRow,
+            EntityMembershipRow,
+            EntityMembershipCapRow,
+            EntityMembershipFieldRow,
+            ScopeBindingRow,
+            EntityLabelRow,
+            PermissionRow,
+            DomainRow,
+            ResourceGroupRow,
+            ResourcePresetRow,
+            UserResourcePolicyRow,
+            ProjectResourcePolicyRow,
+            KeyPairResourcePolicyRow,
+            RoleRow,
+            UserRoleRow,
+            UserRow,
+            KeyPairRow,
+            ProjectRow,
+            EndpointRow,
+            SessionGroupRow,
+            ReplicaGroupRow,
+            ReplicaGroupHistoryRow,
+            SessionRow,
+            RoutingRow,
+        ],
+    ):
+        yield database_connection
+
+
+@pytest.fixture
+async def test_endpoint_id(
+    db_with_cleanup: ExtendedAsyncSAEngine,
+) -> DeploymentID:
+    domain_id = DomainID(uuid.uuid4())
+    domain_name = f"test-domain-{uuid.uuid4().hex[:8]}"
+    sgroup_name = f"test-sgroup-{uuid.uuid4().hex[:8]}"
+    user_policy_name = f"test-user-policy-{uuid.uuid4().hex[:8]}"
+    project_policy_name = f"test-proj-policy-{uuid.uuid4().hex[:8]}"
+    user_uuid = uuid.uuid4()
+    group_id = uuid.uuid4()
+    endpoint_id = DeploymentID(uuid.uuid4())
+
+    async with db_with_cleanup.begin_session() as db_sess:
+        db_sess.add(
+            DomainRow(
+                id=domain_id,
+                name=domain_name,
+                description="Test domain",
+                is_active=True,
+                total_resource_slots=ResourceSlot(),
+                allowed_vfolder_hosts={},
+                allowed_docker_registries=[],
+            )
+        )
+        db_sess.add(
+            ResourceGroupRow(
+                name=sgroup_name,
+                description="Test scaling group",
+                is_active=True,
+                driver="static",
+                driver_opts={},
+                scheduler="fifo",
+                scheduler_opts=ResourceGroupOpts(),
+            )
+        )
+        db_sess.add(
+            UserResourcePolicyRow(
+                name=user_policy_name,
+                max_vfolder_count=10,
+                max_quota_scope_size=BinarySize.finite_from_str("10GiB"),
+                max_session_count_per_model_session=5,
+                max_customized_image_count=3,
+            )
+        )
+        db_sess.add(
+            ProjectResourcePolicyRow(
+                name=project_policy_name,
+                max_vfolder_count=10,
+                max_quota_scope_size=int(BinarySize.from_str("100GiB")),
+                max_network_count=5,
+            )
+        )
+        await db_sess.flush()
+        db_sess.add(
+            UserRow(
+                uuid=user_uuid,
+                username=f"testuser-{user_uuid.hex[:8]}",
+                email=f"test-{user_uuid.hex[:8]}@example.com",
+                password=_password_info("test_password"),
+                need_password_change=False,
+                status=UserStatus.ACTIVE,
+                status_info="active",
+                domain_name=domain_name,
+                role=UserRole.USER,
+                resource_policy=user_policy_name,
+                domain_id=domain_id,
+            )
+        )
+        db_sess.add(
+            ProjectRow(
+                id=group_id,
+                name=f"test-group-{uuid.uuid4().hex[:8]}",
+                domain_name=domain_name,
+                resource_policy=project_policy_name,
+            )
+        )
+        await db_sess.flush()
+        # A session group joins its project and its owner, which must be in the
+        # graph first.
+        db_sess.add(VirtualEntityRow(entity_type=ProjectEntityType(), entity_id=group_id))
+        db_sess.add(VirtualEntityRow(entity_type=UserEntityType(), entity_id=user_uuid))
+        await db_sess.flush()
+        db_sess.add(
+            EndpointRow(
+                id=endpoint_id,
+                name=f"test-endpoint-{uuid.uuid4().hex[:8]}",
+                created_user=user_uuid,
+                session_owner=user_uuid,
+                domain=domain_name,
+                project=group_id,
+                resource_group=sgroup_name,
+                desired_replicas=1,
+                url=f"http://test-{uuid.uuid4().hex[:8]}.example.com",
+                open_to_public=False,
+                lifecycle_stage=EndpointLifecycle.CREATED,
+            )
+        )
+        await db_sess.commit()
+
+    return endpoint_id
+
+
+@pytest.fixture
+def replica_group_repository(
+    db_with_cleanup: ExtendedAsyncSAEngine,
+) -> ReplicaGroupRepository:
+    return ReplicaGroupRepository(ReplicaGroupOpsProvider(db_with_cleanup))
+
+
 class TestReplicaGroupRepository:
-    @pytest.fixture
-    async def db_with_cleanup(
-        self,
-        database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
-        async with with_tables(
-            database_connection,
-            [
-                VirtualEntityRow,
-                EntityMembershipRow,
-                EntityMembershipCapRow,
-                EntityMembershipFieldRow,
-                ScopeBindingRow,
-                EntityLabelRow,
-                PermissionRow,
-                DomainRow,
-                ResourceGroupRow,
-                ResourcePresetRow,
-                UserResourcePolicyRow,
-                ProjectResourcePolicyRow,
-                KeyPairResourcePolicyRow,
-                RoleRow,
-                UserRoleRow,
-                UserRow,
-                KeyPairRow,
-                ProjectRow,
-                EndpointRow,
-                SessionGroupRow,
-                ReplicaGroupRow,
-                ReplicaGroupHistoryRow,
-                SessionRow,
-                RoutingRow,
-            ],
-        ):
-            yield database_connection
-
-    @pytest.fixture
-    async def test_endpoint_id(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> DeploymentID:
-        domain_id = DomainID(uuid.uuid4())
-        domain_name = f"test-domain-{uuid.uuid4().hex[:8]}"
-        sgroup_name = f"test-sgroup-{uuid.uuid4().hex[:8]}"
-        user_policy_name = f"test-user-policy-{uuid.uuid4().hex[:8]}"
-        project_policy_name = f"test-proj-policy-{uuid.uuid4().hex[:8]}"
-        user_uuid = uuid.uuid4()
-        group_id = uuid.uuid4()
-        endpoint_id = DeploymentID(uuid.uuid4())
-
-        async with db_with_cleanup.begin_session() as db_sess:
-            db_sess.add(
-                DomainRow(
-                    id=domain_id,
-                    name=domain_name,
-                    description="Test domain",
-                    is_active=True,
-                    total_resource_slots=ResourceSlot(),
-                    allowed_vfolder_hosts={},
-                    allowed_docker_registries=[],
-                )
-            )
-            db_sess.add(
-                ResourceGroupRow(
-                    name=sgroup_name,
-                    description="Test scaling group",
-                    is_active=True,
-                    driver="static",
-                    driver_opts={},
-                    scheduler="fifo",
-                    scheduler_opts=ResourceGroupOpts(),
-                )
-            )
-            db_sess.add(
-                UserResourcePolicyRow(
-                    name=user_policy_name,
-                    max_vfolder_count=10,
-                    max_quota_scope_size=BinarySize.finite_from_str("10GiB"),
-                    max_session_count_per_model_session=5,
-                    max_customized_image_count=3,
-                )
-            )
-            db_sess.add(
-                ProjectResourcePolicyRow(
-                    name=project_policy_name,
-                    max_vfolder_count=10,
-                    max_quota_scope_size=int(BinarySize.from_str("100GiB")),
-                    max_network_count=5,
-                )
-            )
-            await db_sess.flush()
-            db_sess.add(
-                UserRow(
-                    uuid=user_uuid,
-                    username=f"testuser-{user_uuid.hex[:8]}",
-                    email=f"test-{user_uuid.hex[:8]}@example.com",
-                    password=_password_info("test_password"),
-                    need_password_change=False,
-                    status=UserStatus.ACTIVE,
-                    status_info="active",
-                    domain_name=domain_name,
-                    role=UserRole.USER,
-                    resource_policy=user_policy_name,
-                    domain_id=domain_id,
-                )
-            )
-            db_sess.add(
-                ProjectRow(
-                    id=group_id,
-                    name=f"test-group-{uuid.uuid4().hex[:8]}",
-                    domain_name=domain_name,
-                    resource_policy=project_policy_name,
-                )
-            )
-            await db_sess.flush()
-            # A session group joins its project and its owner, which must be in the
-            # graph first.
-            db_sess.add(VirtualEntityRow(entity_type=ProjectEntityType(), entity_id=group_id))
-            db_sess.add(VirtualEntityRow(entity_type=UserEntityType(), entity_id=user_uuid))
-            await db_sess.flush()
-            db_sess.add(
-                EndpointRow(
-                    id=endpoint_id,
-                    name=f"test-endpoint-{uuid.uuid4().hex[:8]}",
-                    created_user=user_uuid,
-                    session_owner=user_uuid,
-                    domain=domain_name,
-                    project=group_id,
-                    resource_group=sgroup_name,
-                    desired_replicas=1,
-                    url=f"http://test-{uuid.uuid4().hex[:8]}.example.com",
-                    open_to_public=False,
-                    lifecycle_stage=EndpointLifecycle.DESTROYED,
-                )
-            )
-            await db_sess.commit()
-
-        return endpoint_id
-
     @pytest.fixture
     async def two_group_ids(
         self,
@@ -343,13 +359,6 @@ class TestReplicaGroupRepository:
             )
             await db_sess.commit()
         return first, second
-
-    @pytest.fixture
-    def replica_group_repository(
-        self,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> ReplicaGroupRepository:
-        return ReplicaGroupRepository(ReplicaGroupOpsProvider(db_with_cleanup))
 
     async def test_setup_target_groups_gives_a_fresh_group_its_placement_group(
         self,
@@ -836,3 +845,223 @@ class TestReplicaGroupRepository:
         assert status_by_id[provisioning_new_id] is RouteStatus.TERMINATING
         assert status_by_id[running_healthy_id] is RouteStatus.RUNNING
         assert status_by_id[running_unhealthy_id] is RouteStatus.RUNNING
+
+
+def _autoscale_apply(
+    endpoint_id: DeploymentID,
+    group_ids: list[ReplicaGroupID],
+    from_lifecycle: ReplicaGroupLifecycle,
+    desired_count: int = 5,
+) -> ReplicaGroupLifecycleReconcileApply:
+    """An autoscale write per group, decided while each group had ``from_lifecycle``."""
+    return ReplicaGroupLifecycleReconcileApply(
+        transitions=[
+            ReplicaGroupReconcileTransition(
+                deployment_id=endpoint_id,
+                history_creator=ReplicaGroupHistoryCreator(
+                    replica_group_id=group_id,
+                    category=ReplicaGroupHandlerCategory.LIFECYCLE,
+                    phase="autoscale",
+                    result=SchedulingResult.SUCCESS,
+                    message="",
+                    from_status=from_lifecycle.value,
+                ),
+                status_updater=ReplicaGroupLifecycleUpdater(
+                    replica_group_id=group_id,
+                    desired_current_replica_count=OptionalState.update(desired_count),
+                    from_lifecycle=from_lifecycle,
+                ),
+            )
+            for group_id in group_ids
+        ],
+    )
+
+
+async def _add_group(
+    db: ExtendedAsyncSAEngine,
+    endpoint_id: DeploymentID,
+    lifecycle: ReplicaGroupLifecycle,
+) -> ReplicaGroupID:
+    group_id = ReplicaGroupID(uuid.uuid4())
+    async with db.begin_session() as db_sess:
+        db_sess.add(
+            ReplicaGroupRow(
+                id=group_id,
+                deployment_id=endpoint_id,
+                session_group_id=await _create_session_group(db_sess, endpoint_id),
+                desired_current_replica_count=2,
+                desired_target_replica_count=0,
+                lifecycle=lifecycle,
+                scaling_status=ReplicaGroupScalingStatus.STABLE,
+                rollout=ReplicaGroupRolloutSpec(
+                    max_surge=IntOrPercent(count=1),
+                    max_unavailable=IntOrPercent(count=0),
+                ),
+            )
+        )
+        await db_sess.commit()
+    return group_id
+
+
+async def _view(
+    repository: ReplicaGroupRepository, group_id: ReplicaGroupID
+) -> ReplicaGroupAutoscaleReconcileView:
+    fetch = await repository.fetch_autoscale_reconcile_views(
+        [], ReplicaGroupHandlerCategory.LIFECYCLE
+    )
+    return next(view for view in fetch.views if view.group_id == group_id)
+
+
+class TestAutoscaleRaceWithDestroy:
+    """A destroy that lands between the autoscale fetch and apply must stand."""
+
+    @pytest.fixture
+    def deployment_repository(self, db_with_cleanup: ExtendedAsyncSAEngine) -> DeploymentRepository:
+        return DeploymentRepository(
+            db=db_with_cleanup,
+            reconcile_ops_provider=ReconcileOpsProvider(db_with_cleanup),
+            storage_manager=MagicMock(),
+            valkey_stat=MagicMock(),
+            valkey_live=MagicMock(),
+            valkey_schedule=MagicMock(),
+            permission_check=MagicMock(),
+        )
+
+    @pytest.fixture
+    async def stable_group_id(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, test_endpoint_id: DeploymentID
+    ) -> ReplicaGroupID:
+        return await _add_group(db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.STABLE)
+
+    @pytest.fixture
+    async def drained_group_id(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, test_endpoint_id: DeploymentID
+    ) -> ReplicaGroupID:
+        """A group the destroy leaves alone."""
+        return await _add_group(db_with_cleanup, test_endpoint_id, ReplicaGroupLifecycle.DRAINED)
+
+    @pytest.fixture(params=[EndpointLifecycle.DESTROYING, EndpointLifecycle.DESTROYED])
+    async def destroyed_deployment_group_id(
+        self,
+        request: pytest.FixtureRequest,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+    ) -> ReplicaGroupID:
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.update(EndpointRow)
+                .where(EndpointRow.id == test_endpoint_id)
+                .values(lifecycle_stage=request.param)
+            )
+            await db_sess.commit()
+        return stable_group_id
+
+    async def test_destroy_between_fetch_and_apply_stands(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        deployment_repository: DeploymentRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+    ) -> None:
+        await _view(replica_group_repository, stable_group_id)
+
+        await deployment_repository.retire_replica_groups_on_destroy({test_endpoint_id})
+        await replica_group_repository.apply_lifecycle_reconcile(
+            _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        )
+
+        view = await _view(replica_group_repository, stable_group_id)
+        assert view.lifecycle is ReplicaGroupLifecycle.DRAINING
+        assert view.desired_current_replica_count == 0
+        assert view.last_history is None
+
+    async def test_guard_failure_does_not_block_the_rest_of_the_batch(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        deployment_repository: DeploymentRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        await deployment_repository.retire_replica_groups_on_destroy({test_endpoint_id})
+        raced = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        unraced = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED
+        )
+
+        await replica_group_repository.apply_lifecycle_reconcile(
+            ReplicaGroupLifecycleReconcileApply(
+                transitions=[*raced.transitions, *unraced.transitions],
+            )
+        )
+
+        raced_view = await _view(replica_group_repository, stable_group_id)
+        unraced_view = await _view(replica_group_repository, drained_group_id)
+        assert raced_view.desired_current_replica_count == 0
+        assert raced_view.last_history is None
+        assert unraced_view.desired_current_replica_count == 5
+        assert unraced_view.last_history is not None
+
+    async def test_deleted_group_does_not_block_the_rest_of_the_batch(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.delete(ReplicaGroupRow).where(ReplicaGroupRow.id == stable_group_id)
+            )
+            await db_sess.commit()
+        gone = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        alive = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED
+        )
+
+        await replica_group_repository.apply_lifecycle_reconcile(
+            ReplicaGroupLifecycleReconcileApply(
+                transitions=[*gone.transitions, *alive.transitions],
+            )
+        )
+
+        view = await _view(replica_group_repository, drained_group_id)
+        assert view.desired_current_replica_count == 5
+        assert view.last_history is not None
+
+    async def test_database_error_rolls_the_whole_batch_back(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        test_endpoint_id: DeploymentID,
+        stable_group_id: ReplicaGroupID,
+        drained_group_id: ReplicaGroupID,
+    ) -> None:
+        good = _autoscale_apply(test_endpoint_id, [stable_group_id], ReplicaGroupLifecycle.STABLE)
+        # Beyond the integer column's range: the database refuses the write.
+        bad = _autoscale_apply(
+            test_endpoint_id, [drained_group_id], ReplicaGroupLifecycle.DRAINED, 2**40
+        )
+
+        with pytest.raises(sa.exc.DBAPIError):
+            await replica_group_repository.apply_lifecycle_reconcile(
+                ReplicaGroupLifecycleReconcileApply(
+                    transitions=[*good.transitions, *bad.transitions],
+                )
+            )
+
+        view = await _view(replica_group_repository, stable_group_id)
+        assert view.desired_current_replica_count == 2
+        assert view.last_history is None
+
+    async def test_autoscale_fetch_skips_groups_of_a_destroyed_deployment(
+        self,
+        replica_group_repository: ReplicaGroupRepository,
+        destroyed_deployment_group_id: ReplicaGroupID,
+    ) -> None:
+        fetch = await replica_group_repository.fetch_autoscale_reconcile_views(
+            [], ReplicaGroupHandlerCategory.LIFECYCLE
+        )
+
+        assert fetch.views == []

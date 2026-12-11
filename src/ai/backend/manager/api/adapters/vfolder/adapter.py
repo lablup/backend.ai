@@ -487,7 +487,6 @@ class VFolderAdapter(BaseAdapter):
         finds it by the owner, so no request reaches somebody else's."""
         return PersonalVFolderCreator(
             name=input.name,
-            domain_name=me.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, me.user_id)),
             host=input.host or "",
             creator_id=me.user_id,
@@ -508,7 +507,6 @@ class VFolderAdapter(BaseAdapter):
         """A folder the named project owns."""
         return ProjectVFolderCreator(
             name=input.name,
-            domain_name=me.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, project_id)),
             host=input.host or "",
             creator_id=me.user_id,
