@@ -110,7 +110,7 @@ class WebSocketProxy:
         except asyncio.CancelledError:
             # here, client forcibly disconnected
             pass
-        except ConnectionResetError:
+        except ConnectionError:
             pass
         finally:
             await self.close_downstream()

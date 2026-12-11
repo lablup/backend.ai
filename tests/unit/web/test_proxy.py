@@ -588,18 +588,18 @@ class _ClientWebSocketStub:
 
 
 class _UpstreamWebSocketStub:
-    """The upstream side of the proxy: sends nothing. A write raises ``ConnectionResetError``
-    when ``write_resets``, otherwise it does not finish while the stub is open."""
+    """The upstream side of the proxy: sends nothing. A write fails as aiohttp fails it on a lost
+    connection when ``write_loses_connection``, otherwise it does not finish while the stub is open."""
 
     closed: bool
     write_started: asyncio.Event
-    _write_resets: bool
+    _write_loses_connection: bool
     _closed_event: asyncio.Event
 
-    def __init__(self, *, closed: bool, write_resets: bool) -> None:
+    def __init__(self, *, closed: bool, write_loses_connection: bool) -> None:
         self.closed = closed
         self.write_started = asyncio.Event()
-        self._write_resets = write_resets
+        self._write_loses_connection = write_loses_connection
         self._closed_event = asyncio.Event()
         if closed:
             self._closed_event.set()
@@ -613,8 +613,8 @@ class _UpstreamWebSocketStub:
 
     async def send_bytes(self, data: bytes) -> None:
         self.write_started.set()
-        if self._write_resets:
-            raise ConnectionResetError
+        if self._write_loses_connection:
+            raise ConnectionError("Connection lost")
         await self._closed_event.wait()
 
     async def close(self) -> None:
@@ -654,14 +654,14 @@ _BINARY_MESSAGE: Final = aiohttp.WSMessage(type=aiohttp.WSMsgType.BINARY, data=b
 class _EndedUpstreamCase:
     description: str
     upstream_closed: bool
-    write_resets: bool
+    write_loses_connection: bool
     client_messages: tuple[aiohttp.WSMessage, ...]
 
 
 @pytest.fixture
 async def proxy_with_upstream_stuck_on_write() -> AsyncIterator[_RunningWebSocketProxy]:
     client = _ClientWebSocketStub([_BINARY_MESSAGE, _BINARY_MESSAGE])
-    upstream = _UpstreamWebSocketStub(closed=False, write_resets=False)
+    upstream = _UpstreamWebSocketStub(closed=False, write_loses_connection=False)
     async with _running_websocket_proxy(client, upstream) as running:
         yield running
 
@@ -671,7 +671,9 @@ async def proxy_with_ended_upstream(
     case: _EndedUpstreamCase,
 ) -> AsyncIterator[_RunningWebSocketProxy]:
     client = _ClientWebSocketStub(case.client_messages)
-    upstream = _UpstreamWebSocketStub(closed=case.upstream_closed, write_resets=case.write_resets)
+    upstream = _UpstreamWebSocketStub(
+        closed=case.upstream_closed, write_loses_connection=case.write_loses_connection
+    )
     async with _running_websocket_proxy(client, upstream) as running:
         yield running
 
@@ -690,13 +692,13 @@ class TestWebSocketProxy:
             _EndedUpstreamCase(
                 description="upstream-closed",
                 upstream_closed=True,
-                write_resets=False,
+                write_loses_connection=False,
                 client_messages=(),
             ),
             _EndedUpstreamCase(
-                description="upstream-reset-on-write",
+                description="upstream-lost-on-write",
                 upstream_closed=False,
-                write_resets=True,
+                write_loses_connection=True,
                 client_messages=(_BINARY_MESSAGE,),
             ),
         ],
