@@ -3,6 +3,7 @@ import os
 import socket
 import sys
 from collections.abc import Mapping
+from ipaddress import ip_address
 from pathlib import Path
 from pprint import pformat
 from typing import Annotated, Any, Self
@@ -30,6 +31,7 @@ from ai.backend.appproxy.common.config import (
 )
 from ai.backend.appproxy.common.errors import ConfigValidationError
 from ai.backend.appproxy.common.types import EventLoopType
+from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.common import config
 from ai.backend.common.configs import (
     EtcdConfig,
@@ -38,6 +40,7 @@ from ai.backend.common.configs import (
     ServiceDiscoveryConfig,
 )
 from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ServiceDiscoveryType
 from ai.backend.logging import LogLevel
 from ai.backend.logging.config import LoggingConfig
@@ -314,6 +317,63 @@ class TraefikConfig(BaseSchema):
     ]
 
 
+class AllowedTargetsConfig(BaseSchema):
+    networks: Annotated[
+        list[IPvAnyNetwork],
+        Field(default_factory=list),
+        BackendAIConfigMeta(
+            description=(
+                "Networks that the host of a proxy target must belong to, such as "
+                '["10.0.0.0/16"]. Set them to the networks of the agents\' advertised or bind '
+                "hosts. When set, the host must be an IP address; a hostname is rejected. Leave it "
+                "empty to accept any host."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="[]", prod="[]"),
+        ),
+    ]
+    port_range: Annotated[
+        tuple[Annotated[int, Field(ge=1, le=65535)], Annotated[int, Field(ge=1, le=65535)]] | None,
+        Field(default=None),
+        BackendAIConfigMeta(
+            description=(
+                "Inclusive range of ports that a proxy target must use. Set it to the agents' "
+                "[container] port-range. Leave it unset to accept any port."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="", prod="[30000, 31000]"),
+        ),
+    ]
+
+    @model_validator(mode="after")
+    def validate_port_range(self) -> Self:
+        if self.port_range is not None and self.port_range[0] > self.port_range[1]:
+            raise ConfigValidationError(
+                "allowed_targets: the start of 'port_range' is greater than its end"
+            )
+        return self
+
+    def ensure_allowed(self, host: str, port: int) -> None:
+        if self.networks:
+            try:
+                address = ip_address(host)
+            except ValueError as e:
+                # The proxy resolves a hostname when it connects, after this check.
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target host {host!r} is not an IP address"
+                ) from e
+            if not any(address in network for network in self.networks):
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target host {host} is not in the allowed networks"
+                )
+        if self.port_range is not None:
+            start, end = self.port_range
+            if not start <= port <= end:
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target port {port} is not in the allowed port range"
+                )
+
+
 class ProxyCoordinatorConfig(BaseSchema):
     ipc_base_path: Annotated[
         Path,
@@ -527,6 +587,21 @@ class ProxyCoordinatorConfig(BaseSchema):
             ),
             added_version="25.9.0",
             example=ConfigExample(local="false", prod="false"),
+        ),
+    ]
+
+    allowed_targets: Annotated[
+        AllowedTargetsConfig,
+        Field(default_factory=lambda: AllowedTargetsConfig()),
+        BackendAIConfigMeta(
+            description=(
+                "Hosts and ports that proxy traffic may go to. The coordinator checks every "
+                "target registered through /v2/conf, the endpoint route APIs and the ingress API, "
+                "and rejects a request with a target outside them with 400. Targets stored before "
+                "a change are not checked again."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            composite=CompositeType.FIELD,
         ),
     ]
 

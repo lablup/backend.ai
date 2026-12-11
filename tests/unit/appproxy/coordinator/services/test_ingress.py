@@ -4,7 +4,9 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from http import HTTPStatus
+from ipaddress import ip_network
 from unittest.mock import AsyncMock, MagicMock, Mock, call
+from uuid import uuid4
 
 import aiohttp
 import pytest
@@ -17,12 +19,14 @@ from ai.backend.appproxy.common.defs import (
 )
 from ai.backend.appproxy.common.types import IngressDeliveryMode
 from ai.backend.appproxy.coordinator.clients.worker.traefik.client import TraefikWorkerClient
+from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
 from ai.backend.appproxy.coordinator.errors.ingress import (
     ApiDeliveryWorkerServerError,
     ApiDeliveryWorkerUnreachableError,
     IngressPushFailedError,
     TraefikIngressWriteFailedError,
 )
+from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.appproxy.coordinator.services.ingress import IngressService
 from ai.backend.common.clients.http_client.client_pool import ClientPool
 from ai.backend.common.dto.appproxy.v2.ingress.request import (
@@ -44,12 +48,14 @@ from ai.backend.common.dto.appproxy.v2.ingress.types import (
     IngressTargetGroup,
     IngressTargetGroupID,
     PortFrontend,
+    SessionIngressTarget,
 )
 from ai.backend.common.service_discovery.service_discovery import (
     ServiceDiscovery,
     ServiceEndpoint,
     ServiceMetadata,
 )
+from ai.backend.common.types import SessionId
 
 WORKER_1_NODE_A = "10.0.0.1:10201"
 WORKER_1_NODE_B = "10.0.0.2:10201"
@@ -88,6 +94,13 @@ class _FailedTraefikWriteSituation:
     ingress_service: IngressService
     ingresses: list[Ingress]
     other_authority_write_finished: asyncio.Event
+
+
+@dataclass(frozen=True)
+class _TargetOutsideAllowedNetworksSituation:
+    ingress_service: IngressService
+    worker_sessions: dict[str, MagicMock]
+    ingress: Ingress
 
 
 def _node(authority: str, delivery_mode: IngressDeliveryMode, addr: str) -> ServiceMetadata:
@@ -259,6 +272,7 @@ def traefik_accepting_ingresses_of_two_authorities(
             client_pool,
             secrets,
             traefik_worker_client=traefik_worker_client,
+            allowed_targets=AllowedTargetsConfig(networks=[], port_range=None),
         ),
         traefik_worker_client=traefik_worker_client,
         worker_sessions=worker_sessions,
@@ -293,6 +307,7 @@ def traefik_failing_the_write_of_one_authority(
             client_pool,
             secrets,
             traefik_worker_client=traefik_worker_client,
+            allowed_targets=AllowedTargetsConfig(networks=[], port_range=None),
         ),
         ingresses=[worker_1_ingress, worker_2_ingress],
         other_authority_write_finished=other_authority_write_finished,
@@ -304,7 +319,58 @@ def api_delivery_ingress_service(
     worker_service_discovery: AsyncMock, client_pool: Mock, secrets: SecretConfig
 ) -> IngressService:
     return IngressService(
-        worker_service_discovery, client_pool, secrets, traefik_worker_client=None
+        worker_service_discovery,
+        client_pool,
+        secrets,
+        traefik_worker_client=None,
+        allowed_targets=AllowedTargetsConfig(networks=[], port_range=None),
+    )
+
+
+@pytest.fixture
+def ingress_with_a_target_outside_the_allowed_networks(
+    worker_service_discovery: AsyncMock,
+    client_pool: Mock,
+    secrets: SecretConfig,
+    worker_sessions: dict[str, MagicMock],
+    public_access: IngressAccess,
+) -> _TargetOutsideAllowedNetworksSituation:
+    return _TargetOutsideAllowedNetworksSituation(
+        ingress_service=IngressService(
+            worker_service_discovery,
+            client_pool,
+            secrets,
+            traefik_worker_client=None,
+            allowed_targets=AllowedTargetsConfig(
+                networks=[ip_network("10.0.0.0/24")], port_range=None
+            ),
+        ),
+        worker_sessions=worker_sessions,
+        ingress=Ingress(
+            id=IngressID("ingress-10205"),
+            authority=IngressAuthority("worker-1"),
+            revision=3,
+            frontend=IngressFrontend(
+                kind=IngressFrontendKind.PORT,
+                protocol=IngressProtocol.HTTP,
+                port=PortFrontend(number=10205),
+            ),
+            access=public_access,
+            backend=IngressBackend(
+                id=IngressBackendID("backend-1"),
+                target_groups=[
+                    IngressTargetGroup(
+                        id=IngressTargetGroupID("group-1"),
+                        weight=1,
+                        targets=[
+                            SessionIngressTarget(
+                                session_id=SessionId(uuid4()), host="192.168.0.10", port=30000
+                            )
+                        ],
+                    )
+                ],
+            ),
+        ),
     )
 
 
@@ -386,7 +452,11 @@ class TestIngressService:
         worker_1_ingress: Ingress,
     ) -> None:
         ingress_service = IngressService(
-            empty_worker_service_discovery, client_pool, secrets, traefik_worker_client=None
+            empty_worker_service_discovery,
+            client_pool,
+            secrets,
+            traefik_worker_client=None,
+            allowed_targets=AllowedTargetsConfig(networks=[], port_range=None),
         )
         await ingress_service.upsert([worker_1_ingress])
         for session in worker_sessions.values():
@@ -518,5 +588,15 @@ class TestIngressService:
         assert situation.traefik_worker_client.remove.await_args_list == [
             call([ingress.key()]) for ingress in situation.ingresses
         ]
+        for session in situation.worker_sessions.values():
+            session.post.assert_not_called()
+
+    async def test_upsert_refuses_a_target_outside_the_allowed_networks_before_any_push(
+        self,
+        ingress_with_a_target_outside_the_allowed_networks: _TargetOutsideAllowedNetworksSituation,
+    ) -> None:
+        situation = ingress_with_a_target_outside_the_allowed_networks
+        with pytest.raises(ProxyTargetNotAllowedError):
+            await situation.ingress_service.upsert([situation.ingress])
         for session in situation.worker_sessions.values():
             session.post.assert_not_called()

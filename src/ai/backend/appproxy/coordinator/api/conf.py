@@ -42,6 +42,9 @@ async def conf_v2(
 
     if not params.session.id or not params.session.access_key:
         raise InvalidSessionParameterError("Not meant for inference apps")
+    root_ctx.local_config.proxy_coordinator.allowed_targets.ensure_allowed(
+        params.kernel_host, params.kernel_port
+    )
 
     async with root_ctx.db.begin_session() as sess:
         token_id = uuid.uuid4()

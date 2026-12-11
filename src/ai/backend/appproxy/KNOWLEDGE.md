@@ -1,15 +1,18 @@
 ---
 name: appproxy-coordinator-worker
 type: design-rationale
-description: The app/deployment routing component that forwards external requests to kernels, the coordinator/worker split, the coordinator DB slated for removal and treated as schema-frozen, circuit pushes over the event bus, stateless workers, a single shared API secret
+description: The app/deployment routing component that forwards external requests to kernels, the coordinator/worker split, the coordinator DB slated for removal and treated as schema-frozen, circuit pushes over the event bus, stateless workers, a single shared API secret, proxy targets bounded only by allowed_targets at registration
 scope: src/ai/backend/appproxy
-keywords: [coordinator, worker, circuit, SerializableCircuit, alembic, advisory-lock, traefik, stateless]
+keywords: [coordinator, worker, circuit, SerializableCircuit, alembic, advisory-lock, traefik, stateless, allowed_targets, AllowedTargetsConfig]
 sources:
   - src/ai/backend/appproxy/coordinator
   - src/ai/backend/appproxy/worker
 generated:
   by: claude-code/fable-5
   at: 2026-08-10
+updated:
+  by: claude-code/opus-5.5
+  at: 2026-12-11
 status: stable
 ---
 
@@ -58,6 +61,13 @@ service ports): it handles routing for app connections and deployment
 
 - manager→coordinator and worker→coordinator both authenticate with the same API secret: the declared auth scope is metadata only.
 - The v1/v2 API module pairs coexist because managers of different versions talk to the same coordinator: keep both.
+
+## Proxy targets are bounded only by `allowed_targets`, at registration
+
+- A caller holding the API secret can register any host and port as a proxy target: the coordinator does not check that a target belongs to the session.
+- `[proxy_coordinator.allowed_targets]` (`AllowedTargetsConfig.ensure_allowed`) is the only bound, and it is empty by default, which accepts every target.
+- The APIs that take a proxy target are `/v2/conf`, route register and update, and ingress upsert, and each checks the target before storing or pushing it; a new API that takes a target needs the same check, or the bound has a hole.
+- The check runs at registration, not at connection: because the proxy resolves a hostname again when it connects, a hostname is rejected once `networks` is set, and targets stored before the setting changed are not checked again.
 
 ## Coordinator replicas
 
