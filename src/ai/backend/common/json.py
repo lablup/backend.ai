@@ -38,7 +38,7 @@ def dump_json_str(obj: Any) -> str:
     """
     Dumps the given object into a JSON string.
     """
-    return json.dumps(obj)
+    return json.dumps(obj, cls=ExtendedJSONEncoder)
 
 
 def dump_json(obj: Any) -> bytes:
@@ -52,7 +52,7 @@ def pretty_json_str(obj: Any) -> str:
     """
     Dumps the given object into a pretty JSON string.
     """
-    return json.dumps(obj, indent=2)
+    return json.dumps(obj, ensure_ascii=False, indent=2)
 
 
 def pretty_json(obj: Any) -> bytes:

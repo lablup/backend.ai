@@ -617,7 +617,7 @@ class AuthDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if not await db_session.scalar(sa.select(sa.exists().where(UserRow.uuid == user_uuid))):
-                raise UserNotFound(extra_data=str(user_uuid))
+                raise UserNotFound(extra_data=user_uuid)
             querier = DefaultKeypairQuerier()
             marked = await db_session.scalar(
                 querier.build_select().where(querier.owner_id_column() == user_uuid)
