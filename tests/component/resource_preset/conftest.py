@@ -23,6 +23,7 @@ from ai.backend.manager.api.rest.types import RouteDeps
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
 from ai.backend.manager.models.group import GroupRow
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.agent.repository import AgentRepository
@@ -141,7 +142,14 @@ def user_processors(
     storage_manager: AsyncMock,
 ) -> UserProcessors:
     user_repo = UserRepository(database_engine)
-    service = UserService(storage_manager, valkey_clients.stat, AsyncMock(), user_repo, AsyncMock())
+    service = UserService(
+        storage_manager,
+        valkey_clients.stat,
+        AsyncMock(),
+        user_repo,
+        AsyncMock(),
+        SSHKeyValidator(),
+    )
     return UserProcessors(
         user_service=service, action_monitors=[], validators=_create_mock_validators()
     )

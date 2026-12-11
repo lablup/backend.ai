@@ -15,6 +15,7 @@ from ai.backend.manager.data.user.types import (
     UserInfoContext,
 )
 from ai.backend.manager.errors.user import UserPurgeFailure
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.storage import StorageSessionManager
 from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.repositories.user.creators import UserCreatorSpec
@@ -123,6 +124,7 @@ class UserService:
     _agent_registry: AgentRegistry
     _user_repository: UserRepository
     _scheduling_controller: SchedulingController
+    _ssh_key_validator: SSHKeyValidator
 
     def __init__(
         self,
@@ -131,12 +133,14 @@ class UserService:
         agent_registry: AgentRegistry,
         user_repository: UserRepository,
         scheduling_controller: SchedulingController,
+        ssh_key_validator: SSHKeyValidator,
     ) -> None:
         self._storage_manager = storage_manager
         self._valkey_stat_client = valkey_stat_client
         self._user_repository = user_repository
         self._agent_registry = agent_registry
         self._scheduling_controller = scheduling_controller
+        self._ssh_key_validator = ssh_key_validator
 
     async def create_user(self, action: CreateUserAction) -> CreateUserActionResult:
         user_data_result = await self._user_repository.create_user_validated(
@@ -549,6 +553,7 @@ class UserService:
         self, action: AdminRegisterSSHKeypairAction
     ) -> AdminRegisterSSHKeypairActionResult:
         """Admin registers (overwrites) a user's SSH public key."""
+        self._ssh_key_validator.validate(action.ssh_public_key)
         await self._user_repository.admin_update_ssh_public_key(
             access_key=action.access_key,
             ssh_public_key=action.ssh_public_key,

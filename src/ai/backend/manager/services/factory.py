@@ -193,6 +193,7 @@ def create_services(args: ServiceArgs) -> Services:
             args.agent_registry,
             repositories.user.repository,
             args.scheduling_controller,
+            args.ssh_key_validator,
         ),
         image=ImageService(
             args.agent_registry, repositories.image.repository, args.config_provider
