@@ -11,10 +11,12 @@ import sqlalchemy as sa
 
 from ai.backend.common.data.entity.container_registry import ContainerRegistryEntityType
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
+from ai.backend.common.data.entity.login_client_type import LoginClientTypeEntityType
 from ai.backend.common.data.entity.types import GlobalEntityType
 from ai.backend.manager.data.permission.global_entity import global_entity_id
 from ai.backend.manager.models.base import populate_fixture
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.login_client_type.row import LoginClientTypeRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
@@ -35,6 +37,7 @@ class TestProvisionFixtureEntities:
                 EntityMembershipRow,
                 ScopeBindingRow,
                 ContainerRegistryRow,
+                LoginClientTypeRow,
             ],
         ):
             yield global_entity_ids
@@ -61,13 +64,13 @@ class TestProvisionFixtureEntities:
                 ).all()
             )
 
-    async def _global_node_id(self, db: ExtendedAsyncSAEngine) -> uuid.UUID:
+    async def _scope_node_id(self, db: ExtendedAsyncSAEngine, name: GlobalEntityName) -> uuid.UUID:
         async with db.begin_readonly_session() as sess:
             return (
                 await sess.scalars(
                     sa.select(VirtualEntityRow.id).where(
                         VirtualEntityRow.entity_type == GlobalEntityType(),
-                        VirtualEntityRow.entity_id == global_entity_id(GlobalEntityName.GLOBAL),
+                        VirtualEntityRow.entity_id == global_entity_id(name),
                     )
                 )
             ).one()
@@ -104,7 +107,7 @@ class TestProvisionFixtureEntities:
         await populate_fixture(db, {"container_registries": [self._registry()]})
 
         (node,) = await self._nodes(db)
-        global_node_id = await self._global_node_id(db)
+        global_node_id = await self._scope_node_id(db, GlobalEntityName.GLOBAL)
         async with db.begin_readonly_session() as sess:
             owners = (
                 await sess.scalars(
@@ -122,6 +125,41 @@ class TestProvisionFixtureEntities:
             ).all()
         assert set(owners) == {node.id, global_node_id}
         assert set(governed_by) == {node.id, global_node_id}
+
+    async def test_creates_a_public_type_row_in_the_public_scope_as_well(
+        self, db: ExtendedAsyncSAEngine
+    ) -> None:
+        await populate_fixture(db, {"login_client_types": [{"name": "webui"}]})
+
+        async with db.begin_readonly_session() as sess:
+            node_id = (
+                await sess.scalars(
+                    sa.select(VirtualEntityRow.id).where(
+                        VirtualEntityRow.entity_type == LoginClientTypeEntityType()
+                    )
+                )
+            ).one()
+            owners = (
+                await sess.scalars(
+                    sa.select(EntityMembershipRow.virtual_entity_id).where(
+                        EntityMembershipRow.member_entity_id == node_id
+                    )
+                )
+            ).all()
+            governed_by = (
+                await sess.scalars(
+                    sa.select(ScopeBindingRow.scope_entity_id).where(
+                        ScopeBindingRow.virtual_entity_id == node_id
+                    )
+                )
+            ).all()
+        scopes = {
+            node_id,
+            await self._scope_node_id(db, GlobalEntityName.GLOBAL),
+            await self._scope_node_id(db, GlobalEntityName.PUBLIC),
+        }
+        assert set(owners) == scopes
+        assert set(governed_by) == scopes
 
     async def test_covers_a_row_whose_id_the_server_defaults(
         self, db: ExtendedAsyncSAEngine

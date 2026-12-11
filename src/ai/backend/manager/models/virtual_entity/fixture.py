@@ -5,8 +5,8 @@ provision alongside a created row is missing and every graph read of that entity
 fails. Each table below declares the entity its rows are, and provisioning gives
 every row of it a node owning and governing itself.
 
-Every declared entity is created in the `global` scope as well, and an entity whose
-creator is created in public, in the `public` scope too.
+Every declared entity is created in the `global` scope as well, and an entity its
+creation places in public, in the `public` scope too.
 
 The declaration covers the tables the repository's fixtures load. A fixture of an
 entity table left out of it writes rows with no node, the state this module exists
@@ -75,19 +75,23 @@ FIXTURE_ENTITY_SPECS: Final[Mapping[str, FixtureEntitySpec]] = {
     "groups": FixtureEntitySpec(ProjectEntityType(), "id"),
     "huggingface_registries": FixtureEntitySpec(ArtifactRegistryEntityType(), "id"),
     "keypair_resource_policies": FixtureEntitySpec(KeyPairResourcePolicyEntityType(), "uuid"),
-    "login_client_types": FixtureEntitySpec(LoginClientTypeEntityType(), "id"),
+    "login_client_types": FixtureEntitySpec(LoginClientTypeEntityType(), "id", in_public=True),
     "object_storages": FixtureEntitySpec(ObjectStorageEntityType(), "id"),
     "project_resource_policies": FixtureEntitySpec(ProjectResourcePolicyEntityType(), "uuid"),
     "prometheus_query_preset_categories": FixtureEntitySpec(
-        PrometheusQueryPresetCategoryEntityType(), "id"
+        PrometheusQueryPresetCategoryEntityType(), "id", in_public=True
     ),
-    "prometheus_query_presets": FixtureEntitySpec(PrometheusQueryPresetEntityType(), "id"),
+    "prometheus_query_presets": FixtureEntitySpec(
+        PrometheusQueryPresetEntityType(), "id", in_public=True
+    ),
     "reservoir_registries": FixtureEntitySpec(ArtifactRegistryEntityType(), "id"),
     "resource_presets": FixtureEntitySpec(ResourcePresetEntityType(), "id"),
-    "resource_slot_types": FixtureEntitySpec(ResourceSlotTypeEntityType(), "uuid"),
+    "resource_slot_types": FixtureEntitySpec(ResourceSlotTypeEntityType(), "uuid", in_public=True),
     "retention_policies": FixtureEntitySpec(RetentionPolicyEntityType(), "id"),
     "role_presets": FixtureEntitySpec(RolePresetEntityType(), "id"),
-    "runtime_variant_presets": FixtureEntitySpec(RuntimeVariantPresetEntityType(), "id"),
+    "runtime_variant_presets": FixtureEntitySpec(
+        RuntimeVariantPresetEntityType(), "id", in_public=True
+    ),
     "runtime_variants": FixtureEntitySpec(RuntimeVariantEntityType(), "id", in_public=True),
     "scaling_groups": FixtureEntitySpec(ResourceGroupEntityType(), "id"),
     "storage_namespace": FixtureEntitySpec(StorageNamespaceEntityType(), "id"),
