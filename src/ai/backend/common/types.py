@@ -233,7 +233,7 @@ class BackendAISchema(BaseModel):
         # Strip ``input`` and ``ctx`` per-entry. ``ctx`` may carry
         # non-JSON-serializable objects (e.g. a raised ``ValueError``
         # from a ``model_validator``), and ``BackendAIError.__init__``
-        # eagerly serializes the response body via orjson, so those
+        # eagerly serializes the response body via ``dump_json``, so those
         # values would crash exception construction itself.
         sanitized = [
             cast(

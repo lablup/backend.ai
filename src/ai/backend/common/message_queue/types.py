@@ -1,7 +1,7 @@
 import base64
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Self, cast
 
 from ai.backend.common import msgpack
@@ -64,7 +64,7 @@ class MessageMetadata:
         """
         Serialize the metadata to bytes.
         """
-        return dump_json(self)
+        return dump_json(asdict(self))
 
     @classmethod
     def deserialize(cls, data: str | bytes) -> Self:
