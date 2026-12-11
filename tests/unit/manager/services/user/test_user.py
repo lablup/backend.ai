@@ -64,6 +64,7 @@ class TestUserServiceCompatibility:
             agent_registry=mock_dependencies["agent_registry"],
             user_repository=mock_dependencies["user_repository"],
             scheduling_controller=MagicMock(),
+            ssh_key_validator=MagicMock(),
         )
 
     @pytest.fixture

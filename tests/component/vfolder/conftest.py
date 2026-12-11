@@ -198,7 +198,6 @@ def vfolder_sharing_processors(
         validators=ActionValidators(
             rbac=RBACValidators(scope=AsyncMock(), single_entity=AsyncMock(), bulk=AsyncMock())
         ),
-        ssh_key_validator=SSHKeyValidator(),
     )
 
 

@@ -124,6 +124,7 @@ def _make_service(mock_repo: MagicMock) -> UserService:
         agent_registry=MagicMock(),
         user_repository=mock_repo,
         scheduling_controller=MagicMock(),
+        ssh_key_validator=MagicMock(),
     )
 
 
