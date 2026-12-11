@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -28,7 +28,7 @@ from ai.backend.common.data.entity.session import SessionEntityType, SessionID
 from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.data.entity.vfolder import VFolderEntityType
 from ai.backend.common.plugin.monitor import ErrorPluginContext
-from ai.backend.common.types import AgentId, SessionTypes
+from ai.backend.common.types import AgentId, ResourceSlot, SessionTypes
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import (
     Concern,
@@ -48,9 +48,12 @@ from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.kernel.types import KernelInfo, KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.models.agent import AgentRow
+from ai.backend.manager.models.domain.row import domains
 from ai.backend.manager.models.kernel import kernels
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.session import SessionRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.session.repository import SessionRepository
@@ -511,3 +514,69 @@ async def user_session_seed(
         await conn.execute(
             SessionRow.__table__.delete().where(SessionRow.__table__.c.id == session_id)
         )
+
+
+@dataclass(frozen=True)
+class OtherDomainProject:
+    domain_name: str
+    project_id: uuid.UUID
+    project_name: str
+
+
+@pytest.fixture()
+async def other_domain_project(
+    db_engine: SAEngine,
+    resource_policy_fixture: str,
+) -> AsyncIterator[OtherDomainProject]:
+    """A project of a domain no test user belongs to."""
+    domain_name = f"other-domain-{secrets.token_hex(6)}"
+    project = OtherDomainProject(
+        domain_name=domain_name,
+        project_id=uuid.uuid4(),
+        project_name=f"other-project-{secrets.token_hex(6)}",
+    )
+    async with db_engine.begin() as conn:
+        await conn.execute(
+            sa.insert(domains).values(
+                name=domain_name,
+                is_active=True,
+                total_resource_slots=ResourceSlot(),
+            )
+        )
+        await conn.execute(
+            sa.insert(ProjectRow.__table__).values(
+                id=project.project_id,
+                name=project.project_name,
+                is_active=True,
+                domain_name=domain_name,
+                resource_policy=resource_policy_fixture,
+            )
+        )
+    yield project
+    async with db_engine.begin() as conn:
+        await conn.execute(
+            ProjectRow.__table__.delete().where(ProjectRow.__table__.c.id == project.project_id)
+        )
+        await conn.execute(domains.delete().where(domains.c.name == domain_name))
+
+
+@pytest.fixture()
+def mock_create_session(
+    agent_registry: AgentRegistry, session_repository: SessionRepository
+) -> AsyncMock:
+    """The agent registry accepts the session, and the image lookup is stubbed."""
+    image_row = MagicMock()
+    image_row.id = uuid.uuid4()
+    session_repository.resolve_image = AsyncMock(return_value=image_row)  # type: ignore[method-assign]
+    mock = AsyncMock(
+        return_value={
+            "sessionId": "00000000-0000-0000-0000-000000000001",
+            "sessionName": "project-session",
+            "status": "PENDING",
+            "service_ports": [],
+            "servicePorts": [],
+            "created": True,
+        }
+    )
+    agent_registry.create_session = mock  # type: ignore[method-assign]
+    return mock

@@ -131,7 +131,6 @@ _CASES: dict[str, _Case] = {
             sudo_session_enabled=False,
             template_id=uuid.uuid4(),
             session_type=MagicMock(),
-            group_name="default",
             domain_name="default",
             resource_group_name="default",
             requester_access_key=AccessKey("AKTEST"),
