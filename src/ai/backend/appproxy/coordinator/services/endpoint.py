@@ -8,11 +8,13 @@ knows about the repository and the circuit manager, so it never touches
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from pydantic import AnyUrl
 
 from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
+from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.appproxy.coordinator.models import Circuit
 from ai.backend.appproxy.coordinator.repositories.endpoint import (
     EndpointRepository,
@@ -26,6 +28,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.types import (
     DeletedEndpointItem,
     RegisteredRoutesItem,
     RegisterRoutesItem,
+    RouteEntry,
     UnregisteredRoutesItem,
     UnregisterRoutesItem,
     UpdatedRoutesItem,
@@ -93,21 +96,27 @@ class EndpointService:
         """
         if not items:
             return []
-        for item in items:
-            for route in item.routes:
-                self._allowed_targets.ensure_allowed(route.kernel_host, route.kernel_port)
+        rejected_by_index = {
+            index: UpdatedRoutesItem(deployment_id=item.deployment_id, success=False, error=reason)
+            for index, item in enumerate(items)
+            if (reason := self._rejection_reason_of_routes(item.routes)) is not None
+        }
+        allowed_items = [item for index, item in enumerate(items) if index not in rejected_by_index]
         try:
-            results = await self._repository.update_routes(items)
+            results = await self._repository.update_routes(allowed_items)
         except Exception as exc:
             log.exception("failed to update routes in bulk")
-            return [
-                UpdatedRoutesItem(
-                    deployment_id=item.deployment_id,
-                    success=False,
-                    error=str(exc),
-                )
-                for item in items
-            ]
+            return self._merge_in_request_order(
+                rejected_by_index,
+                [
+                    UpdatedRoutesItem(
+                        deployment_id=item.deployment_id,
+                        success=False,
+                        error=str(exc),
+                    )
+                    for item in allowed_items
+                ],
+            )
 
         update_items = [
             CircuitRouteUpdateItem(circuit=result.circuit, old_routes=result.old_routes)
@@ -135,14 +144,17 @@ class EndpointService:
                         result.success = False
                         result.error = f"Worker propagation failed: {exc}"
 
-        return [
-            UpdatedRoutesItem(
-                deployment_id=result.deployment_id,
-                success=result.success,
-                error=result.error,
-            )
-            for result in results
-        ]
+        return self._merge_in_request_order(
+            rejected_by_index,
+            [
+                UpdatedRoutesItem(
+                    deployment_id=result.deployment_id,
+                    success=result.success,
+                    error=result.error,
+                )
+                for result in results
+            ],
+        )
 
     async def register_routes_bulk(
         self,
@@ -158,23 +170,35 @@ class EndpointService:
         """
         if not items:
             return []
-        for item in items:
-            for route in item.routes:
-                self._allowed_targets.ensure_allowed(route.kernel_host, route.kernel_port)
+        rejected_by_index = {
+            index: RegisteredRoutesItem(
+                deployment_id=item.deployment_id,
+                success=False,
+                registered_route_ids=[],
+                already_registered_route_ids=[],
+                error=reason,
+            )
+            for index, item in enumerate(items)
+            if (reason := self._rejection_reason_of_routes(item.routes)) is not None
+        }
+        allowed_items = [item for index, item in enumerate(items) if index not in rejected_by_index]
         try:
-            results = await self._repository.register_routes(items)
+            results = await self._repository.register_routes(allowed_items)
         except Exception as exc:
             log.exception("failed to register routes in bulk")
-            return [
-                RegisteredRoutesItem(
-                    deployment_id=item.deployment_id,
-                    success=False,
-                    registered_route_ids=[],
-                    already_registered_route_ids=[],
-                    error=str(exc),
-                )
-                for item in items
-            ]
+            return self._merge_in_request_order(
+                rejected_by_index,
+                [
+                    RegisteredRoutesItem(
+                        deployment_id=item.deployment_id,
+                        success=False,
+                        registered_route_ids=[],
+                        already_registered_route_ids=[],
+                        error=str(exc),
+                    )
+                    for item in allowed_items
+                ],
+            )
 
         update_items = [
             CircuitRouteUpdateItem(circuit=result.circuit, old_routes=result.old_routes)
@@ -200,16 +224,19 @@ class EndpointService:
                         result.success = False
                         result.error = f"Worker propagation failed: {exc}"
 
-        return [
-            RegisteredRoutesItem(
-                deployment_id=result.deployment_id,
-                success=result.success,
-                registered_route_ids=result.registered_route_ids,
-                already_registered_route_ids=result.already_registered_route_ids,
-                error=result.error,
-            )
-            for result in results
-        ]
+        return self._merge_in_request_order(
+            rejected_by_index,
+            [
+                RegisteredRoutesItem(
+                    deployment_id=result.deployment_id,
+                    success=result.success,
+                    registered_route_ids=result.registered_route_ids,
+                    already_registered_route_ids=result.already_registered_route_ids,
+                    error=result.error,
+                )
+                for result in results
+            ],
+        )
 
     async def unregister_routes_bulk(
         self,
@@ -320,3 +347,22 @@ class EndpointService:
             url=AnyUrl(str(synced.url)),
             health_check_enabled=synced.health_check_enabled,
         )
+
+    def _rejection_reason_of_routes(self, routes: Sequence[RouteEntry]) -> str | None:
+        for route in routes:
+            try:
+                self._allowed_targets.ensure_allowed(route.kernel_host, route.kernel_port)
+            except ProxyTargetNotAllowedError as e:
+                return str(e)
+        return None
+
+    @staticmethod
+    def _merge_in_request_order[T](
+        rejected_by_index: Mapping[int, T], processed: Sequence[T]
+    ) -> list[T]:
+        # The repository answers every item it receives, in the order it received them.
+        processed_in_order = iter(processed)
+        return [
+            rejected_by_index[index] if index in rejected_by_index else next(processed_in_order)
+            for index in range(len(rejected_by_index) + len(processed))
+        ]

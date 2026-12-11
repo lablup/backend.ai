@@ -9,7 +9,7 @@ converge state on the next pass.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from ipaddress import ip_network
 from typing import cast
@@ -19,19 +19,21 @@ from uuid import UUID, uuid4
 import pytest
 
 from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
-from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.appproxy.coordinator.repositories.endpoint import (
     EndpointRepository,
     RegisteredRouteSet,
     UnregisteredRouteSet,
+    UpdatedRouteSet,
 )
 from ai.backend.appproxy.coordinator.services.endpoint import EndpointService
 from ai.backend.appproxy.coordinator.types import CircuitManager
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.types import (
+    RegisteredRoutesItem,
     RegisterRoutesItem,
     RouteEntry,
     UnregisterRoutesItem,
+    UpdatedRoutesItem,
     UpdateRoutesItem,
 )
 
@@ -325,39 +327,85 @@ class TestUnregisterRoutesBulk:
 
 
 @dataclass(frozen=True)
-class _RouteSyncCase:
-    name: str
-    sync_routes: Callable[[EndpointService, DeploymentID, RouteEntry], Awaitable[object]]
-
-
-@dataclass(frozen=True)
-class _RouteOutsideAllowedNetworksSituation:
-    endpoint_service: EndpointService
-    repository: AsyncMock
-    circuit_manager: AsyncMock
+class _DeploymentRoute:
     deployment_id: DeploymentID
     route: RouteEntry
 
 
+@dataclass(frozen=True)
+class _RouteSyncCase:
+    name: str
+    sync_routes: Callable[
+        [EndpointService, list[_DeploymentRoute]],
+        Awaitable[Sequence[UpdatedRoutesItem | RegisteredRoutesItem]],
+    ]
+    repository_method: Callable[[AsyncMock], AsyncMock]
+
+
+@dataclass(frozen=True)
+class _RouteSyncOutcome:
+    deployment_id: DeploymentID
+    success: bool
+
+
+@dataclass(frozen=True)
+class _RoutesInsideAndOutsideAllowedNetworksSituation:
+    endpoint_service: EndpointService
+    repository: AsyncMock
+    route_outside: _DeploymentRoute
+    route_inside: _DeploymentRoute
+
+
 @pytest.fixture
-def route_outside_the_allowed_networks() -> _RouteOutsideAllowedNetworksSituation:
+def routes_inside_and_outside_the_allowed_networks() -> (
+    _RoutesInsideAndOutsideAllowedNetworksSituation
+):
+    route_outside = _DeploymentRoute(
+        deployment_id=DeploymentID(uuid4()),
+        route=RouteEntry(
+            session_id=uuid4(), route_id=uuid4(), kernel_host="192.168.0.10", kernel_port=8000
+        ),
+    )
+    route_inside = _DeploymentRoute(
+        deployment_id=DeploymentID(uuid4()),
+        route=RouteEntry(
+            session_id=uuid4(), route_id=uuid4(), kernel_host="10.0.0.5", kernel_port=8000
+        ),
+    )
     repository = AsyncMock(spec=EndpointRepository)
-    circuit_manager = AsyncMock(spec=CircuitManager)
-    return _RouteOutsideAllowedNetworksSituation(
+    repository.update_routes = AsyncMock(
+        return_value=[
+            UpdatedRouteSet(
+                deployment_id=route_inside.deployment_id,
+                success=True,
+                error=None,
+                circuit=None,
+                old_routes=[],
+            )
+        ]
+    )
+    repository.register_routes = AsyncMock(
+        return_value=[
+            RegisteredRouteSet(
+                deployment_id=route_inside.deployment_id,
+                success=True,
+                error=None,
+                circuit=None,
+                old_routes=[],
+                registered_route_ids=[route_inside.route.route_id],
+                already_registered_route_ids=[],
+            )
+        ]
+    )
+    return _RoutesInsideAndOutsideAllowedNetworksSituation(
         endpoint_service=EndpointService(
             cast(EndpointRepository, repository),
-            cast(CircuitManager, circuit_manager),
+            cast(CircuitManager, AsyncMock(spec=CircuitManager)),
             AllowedTargetsConfig(networks=[ip_network("10.0.0.0/24")], port_range=None),
         ),
         repository=repository,
-        circuit_manager=circuit_manager,
-        deployment_id=DeploymentID(uuid4()),
-        route=RouteEntry(
-            session_id=uuid4(),
-            route_id=uuid4(),
-            kernel_host="192.168.0.10",
-            kernel_port=8000,
-        ),
+        route_outside=route_outside,
+        route_inside=route_inside,
     )
 
 
@@ -367,32 +415,48 @@ class TestRouteTargetsOutsideAllowedNetworks:
         [
             _RouteSyncCase(
                 name="update",
-                sync_routes=lambda service, deployment_id, route: service.update_routes_bulk([
-                    UpdateRoutesItem(deployment_id=deployment_id, routes=[route])
+                sync_routes=lambda service, deployment_routes: service.update_routes_bulk([
+                    UpdateRoutesItem(deployment_id=entry.deployment_id, routes=[entry.route])
+                    for entry in deployment_routes
                 ]),
+                repository_method=lambda repository: repository.update_routes,
             ),
             _RouteSyncCase(
                 name="register",
-                sync_routes=lambda service, deployment_id, route: service.register_routes_bulk([
-                    RegisterRoutesItem(deployment_id=deployment_id, routes=[route])
+                sync_routes=lambda service, deployment_routes: service.register_routes_bulk([
+                    RegisterRoutesItem(deployment_id=entry.deployment_id, routes=[entry.route])
+                    for entry in deployment_routes
                 ]),
+                repository_method=lambda repository: repository.register_routes,
             ),
         ],
         ids=lambda case: case.name,
     )
-    async def test_refused_before_any_write(
+    async def test_only_the_endpoint_outside_fails(
         self,
-        route_outside_the_allowed_networks: _RouteOutsideAllowedNetworksSituation,
+        routes_inside_and_outside_the_allowed_networks: (
+            _RoutesInsideAndOutsideAllowedNetworksSituation
+        ),
         case: _RouteSyncCase,
     ) -> None:
-        situation = route_outside_the_allowed_networks
-        with pytest.raises(ProxyTargetNotAllowedError):
-            await case.sync_routes(
-                situation.endpoint_service, situation.deployment_id, situation.route
-            )
-        situation.repository.update_routes.assert_not_awaited()
-        situation.repository.register_routes.assert_not_awaited()
-        situation.circuit_manager.update_circuit_routes_bulk.assert_not_awaited()
+        situation = routes_inside_and_outside_the_allowed_networks
+
+        results = await case.sync_routes(
+            situation.endpoint_service, [situation.route_outside, situation.route_inside]
+        )
+
+        assert [
+            _RouteSyncOutcome(deployment_id=result.deployment_id, success=result.success)
+            for result in results
+        ] == [
+            _RouteSyncOutcome(deployment_id=situation.route_outside.deployment_id, success=False),
+            _RouteSyncOutcome(deployment_id=situation.route_inside.deployment_id, success=True),
+        ]
+        assert "not in the allowed networks" in (results[0].error or "")
+        assert [
+            item.deployment_id
+            for item in case.repository_method(situation.repository).await_args_list[0].args[0]
+        ] == [situation.route_inside.deployment_id]
 
 
 # Avoid unused-import warning for pytest when the file is loaded but no

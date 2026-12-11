@@ -596,9 +596,10 @@ class ProxyCoordinatorConfig(BaseSchema):
         BackendAIConfigMeta(
             description=(
                 "Hosts and ports that proxy traffic may go to. The coordinator checks every "
-                "target registered through /v2/conf, the endpoint route APIs and the ingress API, "
-                "and rejects a request with a target outside them with 400. Targets stored before "
-                "a change are not checked again."
+                "target registered through /v2/conf, the endpoint route APIs and the ingress API. "
+                "/v2/conf and the ingress API reject a request with a target outside them with "
+                "400, and the endpoint route APIs report an endpoint with such a target as a "
+                "failed entry. Targets stored before a change are not checked again."
             ),
             added_version=NEXT_RELEASE_VERSION,
             composite=CompositeType.FIELD,
