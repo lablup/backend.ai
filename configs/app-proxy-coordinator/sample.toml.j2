@@ -278,10 +278,8 @@
 
   # Hosts and ports that proxy traffic may go to. The coordinator checks every
   # target registered through /v2/conf, the endpoint route APIs and the ingress
-  # API. /v2/conf and the ingress API reject a request with a target outside
-  # them with 400, and the endpoint route APIs report an endpoint with such a
-  # target as a failed entry. Targets stored before a change are not checked
-  # again.
+  # API, and rejects a request with a target outside them with 400. Targets
+  # stored before a change are not checked again.
   # Added in 26.10.0
   [proxy_coordinator.allowed_targets]
     # Networks that the host of a proxy target must belong to, such as
