@@ -320,6 +320,7 @@ def create_services(args: ServiceArgs, action_registry: ProcessorRegistry[Any]) 
             args.agent_registry,
             repositories.user.repository,
             args.scheduling_controller,
+            args.ssh_key_validator,
         ),
         idle_checker=IdleCheckerService(
             repositories.idle_checker.repository,

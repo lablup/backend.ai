@@ -1502,7 +1502,7 @@ Then
 
 #### [a-granted-user-registering-another-users-ssh-key-gets-the-access-key](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py) — pass
 
-대상 스코프에서 READ와 UPDATE를 받은 사용자가 공개키를 주면, 형식 검사 없이 공개키를 덮어쓰고 access key가 답으로 온다
+대상 스코프에서 READ와 UPDATE를 받은 사용자가 공개키를 주면, 공개키를 덮어쓰고 access key가 답으로 온다
 
 Given
 
@@ -1534,7 +1534,7 @@ Then
 
 - 대상 기본 키가 오고, 뒤이은 읽기에서 공개키가 바뀌어 있다
   - access_key: 대상의 기본 키와 같다
-  - 뒤이은 읽기의 ssh_public_key = 'ssh-rsa scenario-public-key'
+  - 뒤이은 읽기의 ssh_public_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuqqTj6Ee2CFRyYHeq1INgqKdEoYvyazZPR69RTWOJI'
 
 #### [a-key-may-not-be-made-under-a-policy-that-does-not-exist](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py) — pass
 
@@ -1566,6 +1566,41 @@ Then
 
 - 거부된다
   - 거부: KeypairResourcePolicyNotFound
+
+#### [a-malformed-ssh-public-key-may-not-be-registered](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py) — pass
+
+대상 스코프에서 READ와 UPDATE를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, 공개키 형식 검사가 막는다
+
+Given
+
+- 도메인 하나와 대상 사용자, 부르는 사용자, 부르는 사람은 대상에 대한 사용자 READ, UPDATE 권한을 받았다
+  - 도메인 home-1
+  - 도메인에 속한 사용자 한 명 준비
+    - 프로젝트 정책 default: 사용자를 만들 때 딸려 만들어지는 개인 프로젝트가 이 이름으로 찾는다
+    - 사용자 정책 user-policy-1: 사용자 한 명당 폴더 10개까지
+    - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+    - 일반 사용자 user-1: 자기 키와 개인 프로젝트를 갖는다
+    - 사용자 정책 user-policy-2: 사용자 한 명당 폴더 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키와 개인 프로젝트를 갖는다
+    - 사용자 정책 user-policy-3: 사용자 한 명당 폴더 10개까지
+    - 키페어 정책 keypair-policy-3: 동시 세션 5개까지
+    - 슈퍼관리자 user-3: 자기 키와 개인 프로젝트를 갖는다
+  - 키페어 정책 granted-policy-1: 동시 세션 5개까지
+  - 사용자 READ, UPDATE 권한을 준 역할 배정
+    - 역할 user-role-1: 이 역할이 앉은 스코프 안에서만 통한다
+    - 역할 user-role-1: user 전체에 READ 허용
+    - 역할 user-role-1: user 전체에 UPDATE 허용
+    - 일반 사용자 user-2: 역할 user-role-1 보유
+
+When
+
+- UserAdapter.admin_register_ssh_keypair — user-2이 user-1의 기본 키에 SSH 키를 등록하고 읽음
+
+Then
+
+- 거부된다
+  - 거부: InvalidSSHPublicKey
 
 #### [a-user-granted-nothing-may-not-change-another-users-key](/tests/scenario/bai_scenario/manager/user/test_managing_keypairs.py) — pass
 

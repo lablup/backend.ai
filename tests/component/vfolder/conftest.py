@@ -61,6 +61,7 @@ from ai.backend.manager.data.vfolder.types import (
 from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
 from ai.backend.manager.models.domain import domains
 from ai.backend.manager.models.entity_share.row import EntityShareRow
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.project import ProjectRow, ProjectType
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
 from ai.backend.manager.models.rbac_models.role import RoleRow
@@ -267,6 +268,7 @@ def user_processors(
         agent_registry=MagicMock(),
         user_repository=user_repository,
         scheduling_controller=MagicMock(),
+        ssh_key_validator=SSHKeyValidator(),
     )
     return UserProcessors(processor_registry.group(GroupMeta(UserEntityType())), service)
 

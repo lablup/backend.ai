@@ -27,6 +27,7 @@ from ai.backend.manager.api.adapters.project.adapter import ProjectAdapter
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.secret.types import KeyProviderType
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.repositories.domain.repository import DomainRepository
 from ai.backend.manager.repositories.ops.repository import OpsRepository
@@ -126,6 +127,7 @@ async def adapter(
                 KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
             ),
             unwired(SchedulingController, "only enqueue schedules"),
+            unwired(SSHKeyValidator, "only registering an SSH key validates one"),
         ),
     )
     return ProjectAdapter(project, rbac, domain, user)

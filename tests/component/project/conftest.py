@@ -55,6 +55,7 @@ from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
 from ai.backend.manager.models.domain import DomainRow
 from ai.backend.manager.models.hasher.types import PasswordInfo
 from ai.backend.manager.models.keypair import keypairs
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
 from ai.backend.manager.models.rbac_models.role import RoleRow
@@ -165,6 +166,7 @@ def user_processors(
         agent_registry=agent_registry,
         user_repository=repo,
         scheduling_controller=AsyncMock(),
+        ssh_key_validator=SSHKeyValidator(),
     )
     return UserProcessors(
         processor_registry.group(GroupMeta(UserEntityType())),

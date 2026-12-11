@@ -38,6 +38,7 @@ from ai.backend.manager.clients.container_registry.pool import (
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.project import ProjectRow
 from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -216,7 +217,9 @@ def user_processors(
         ResourcePolicyOpsProvider(database_engine),
         KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
     )
-    service = UserService(storage_manager, valkey_clients.stat, AsyncMock(), user_repo, AsyncMock())
+    service = UserService(
+        storage_manager, valkey_clients.stat, AsyncMock(), user_repo, AsyncMock(), SSHKeyValidator()
+    )
     return UserProcessors(
         processor_registry.group(GroupMeta(UserEntityType())),
         service,

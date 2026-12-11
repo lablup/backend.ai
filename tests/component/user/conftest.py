@@ -40,6 +40,7 @@ from ai.backend.manager.clients.storage_proxy.session_manager import StorageSess
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.models.keypair import keypairs
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.project import association_groups_users
 from ai.backend.manager.models.user import users
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -87,6 +88,7 @@ def user_processors(
         agent_registry=agent_registry,
         user_repository=user_repository,
         scheduling_controller=AsyncMock(),
+        ssh_key_validator=SSHKeyValidator(),
     )
     return UserProcessors(
         processor_registry.group(GroupMeta(UserEntityType())),

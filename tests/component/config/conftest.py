@@ -39,6 +39,7 @@ from ai.backend.manager.api.rest.userconfig.handler import UserConfigHandler
 from ai.backend.manager.api.rest.userconfig.registry import register_userconfig_routes
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.secret.types import KeyProviderType
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.domain.repository import DomainRepository
 from ai.backend.manager.repositories.ops.repository import OpsRepository
@@ -127,6 +128,7 @@ def server_module_registries(
                 KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
             ),
             MagicMock(),
+            SSHKeyValidator(),
         ),
     )
     return [

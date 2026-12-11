@@ -98,6 +98,7 @@ async def adapter(
                 key_pool,
             ),
             unwired(SchedulingController, "only purging a user with sessions reaches it"),
+            SSHKeyValidator(),
         ),
     )
     domain = DomainProcessors(

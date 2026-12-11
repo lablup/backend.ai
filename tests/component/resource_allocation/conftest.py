@@ -40,6 +40,7 @@ from ai.backend.manager.api.rest.v2.resource_allocation.registry import (
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.dependencies.infrastructure.redis import ValkeyClients
+from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.domain.repository import DomainRepository
 from ai.backend.manager.repositories.ops.v2.domain.provider import DomainOpsProvider
@@ -122,6 +123,7 @@ def user_processors(
             KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ),
         scheduling_controller=AsyncMock(),
+        ssh_key_validator=SSHKeyValidator(),
     )
     return UserProcessors(processor_registry.group(GroupMeta(UserEntityType())), service)
 
