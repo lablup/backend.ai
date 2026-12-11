@@ -6,7 +6,7 @@ does not inherit that conftest.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, cast
 
 from ai.backend.common.typed_validators import HostPortPair as HostPortPairModel
@@ -43,6 +43,15 @@ class _KitLegacyEtcdLoader:
     async def get_resource_slots(self) -> Mapping[SlotName, SlotTypes]:
         """The intrinsic slots alone; the kit configures no additional slot."""
         return INTRINSIC_SLOTS
+
+    async def get_sftp_resource_groups(self, proxy_name: str) -> list[str]:
+        """The kit's etcd lists no resource group for any storage proxy."""
+        return []
+
+    async def remove_sftp_resource_group(
+        self, resource_group_name: str, proxy_names: Iterable[str]
+    ) -> None:
+        """Nothing to remove from an etcd that lists no resource group."""
 
 
 class ScenarioConfigProvider(ManagerConfigProvider):

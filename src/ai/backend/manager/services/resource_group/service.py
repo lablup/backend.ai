@@ -15,6 +15,7 @@ from ai.backend.manager.repositories.resource_group.repository import ResourceGr
 
 if TYPE_CHECKING:
     from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
+    from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.services.resource_group.actions.create import (
     CreateResourceGroupAction,
     CreateResourceGroupActionResult,
@@ -76,14 +77,17 @@ WSPROXY_V1_VERSION = "v1"
 
 class ResourceGroupService:
     _repository: ResourceGroupRepository
+    _config_provider: ManagerConfigProvider
     _appproxy_client_pool: AppProxyClientPool | None
 
     def __init__(
         self,
         repository: ResourceGroupRepository,
+        config_provider: ManagerConfigProvider,
         appproxy_client_pool: AppProxyClientPool | None = None,
     ) -> None:
         self._repository = repository
+        self._config_provider = config_provider
         self._appproxy_client_pool = appproxy_client_pool
 
     async def get_wsproxy_version(
@@ -122,8 +126,11 @@ class ResourceGroupService:
     async def purge_resource_group(
         self, action: PurgeResourceGroupAction
     ) -> PurgeResourceGroupActionResult:
-        """Purges a resource group and all related sessions and routes."""
+        """Purges a resource group, then drops its name from the storage proxies' SFTP lists."""
         data = await self._repository.purge_resource_group(action.resource_group_id)
+        await self._config_provider.legacy_etcd_config_loader.remove_sftp_resource_group(
+            data.name, self._config_provider.config.volumes.proxies
+        )
         return PurgeResourceGroupActionResult(data=data)
 
     async def update_resource_group(

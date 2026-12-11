@@ -4,6 +4,7 @@ import secrets
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 import sqlalchemy as sa
@@ -114,7 +115,8 @@ def resource_group_processors(
     processor_registry: ProcessorRegistry[Any],
 ) -> ResourceGroupProcessors:
     service = ResourceGroupService(
-        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine))
+        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine)),
+        AsyncMock(),
     )
     return ResourceGroupProcessors(
         processor_registry.group(GroupMeta(ResourceGroupEntityType())), service
