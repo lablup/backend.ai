@@ -76,7 +76,6 @@
     "opentelemetry-instrumentation-asyncpg~=0.66b2",
     "opentelemetry-instrumentation-logging~=0.66b2",
     "opentelemetry-sdk~=1.45.2",
-    "orjson~=3.11.6",
     "packaging>=24.1",
     "pexpect~=4.8",
     "prometheus-client~=0.21.1",
