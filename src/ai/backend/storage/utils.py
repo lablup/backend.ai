@@ -66,12 +66,6 @@ def resolve_upload_target(
     return target
 
 
-def _stringify_data_error_keys(error: object) -> object:
-    if isinstance(error, dict):
-        return {str(key): _stringify_data_error_keys(value) for key, value in error.items()}
-    return error
-
-
 @actxmgr
 async def check_params(
     request: web.Request,
@@ -110,8 +104,7 @@ async def check_params(
                 {
                     "type": "https://api.backend.ai/probs/storage/invalid-api-params",
                     "title": "Invalid API parameters",
-                    # A `t.Or` failure keys its branches by index.
-                    "data": _stringify_data_error_keys(e.as_dict()),
+                    "data": e.as_dict(),
                 },
             ),
             content_type="application/problem+json",
