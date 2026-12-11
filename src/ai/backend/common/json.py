@@ -2,9 +2,8 @@ import dataclasses
 import datetime
 import enum
 import json
-import math
 import uuid
-from typing import Any, Final, Protocol, override
+from typing import Any, Protocol, override
 
 
 class ExtendedJSONEncoder(json.JSONEncoder):
@@ -17,63 +16,20 @@ class ExtendedJSONEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-class _DataclassEnumDatetimeUUIDEncoder(json.JSONEncoder):
-    """Writes NaN and the infinities as ``null``. Construct it with ``allow_nan=False``."""
-
-    @override
-    def encode(self, o: Any) -> str:
-        try:
-            return super().encode(o)
-        except ValueError:
-            return super().encode(self._replace_non_finite_floats(o, set()))
-
-    @override
-    def default(self, o: Any) -> Any:
-        if isinstance(o, (datetime.date, datetime.time)):
-            return o.isoformat()
-        if isinstance(o, uuid.UUID):
-            return str(o)
-        if isinstance(o, enum.Enum):
-            return o.value
-        if dataclasses.is_dataclass(o) and not isinstance(o, type):
-            return self._public_dataclass_attributes(o)
-        return super().default(o)
-
-    def _public_dataclass_attributes(self, o: Any) -> dict[str, Any]:
-        if "__slots__" in type(o).__dict__ or not hasattr(o, "__dict__"):
-            field_names = (field.name for field in dataclasses.fields(o))
-            return {name: getattr(o, name) for name in field_names if not name.startswith("_")}
-        # The instance attributes rather than the fields: readers of this JSON already
-        # get the cached property values.
-        return {name: value for name, value in vars(o).items() if not name.startswith("_")}
-
-    def _replace_non_finite_floats(self, o: Any, ids_on_path: set[int]) -> Any:
-        if isinstance(o, float):
-            return o if math.isfinite(o) else None
-        if o is None or isinstance(o, (str, int)):
-            return o
-        if id(o) in ids_on_path:
-            raise ValueError("Circular reference detected")
-        ids_on_path.add(id(o))
-        try:
-            if isinstance(o, dict):
-                return {
-                    key: self._replace_non_finite_floats(value, ids_on_path)
-                    for key, value in o.items()
-                }
-            if isinstance(o, (list, tuple)):
-                return [self._replace_non_finite_floats(item, ids_on_path) for item in o]
-            return self._replace_non_finite_floats(self.default(o), ids_on_path)
-        finally:
-            ids_on_path.discard(id(o))
-
-
-_COMPACT_ENCODER: Final = _DataclassEnumDatetimeUUIDEncoder(
-    ensure_ascii=False, allow_nan=False, separators=(",", ":")
-)
-_INDENTED_ENCODER: Final = _DataclassEnumDatetimeUUIDEncoder(
-    ensure_ascii=False, allow_nan=False, indent=2, separators=(",", ": ")
-)
+def _datetime_uuid_enum_dataclass_to_json(o: Any) -> Any:
+    if isinstance(o, (datetime.date, datetime.time)):
+        return o.isoformat()
+    if isinstance(o, uuid.UUID):
+        return str(o)
+    if isinstance(o, enum.Enum):
+        return o.value
+    if dataclasses.is_dataclass(o) and not isinstance(o, type):
+        return {
+            field.name: getattr(o, field.name)
+            for field in dataclasses.fields(o)
+            if not field.name.startswith("_")
+        }
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
 
 
 def load_json(s: bytes | bytearray | memoryview | str) -> Any:
@@ -102,7 +58,12 @@ def dump_json_str(obj: Any) -> str:
     """
     Dumps the given object into a JSON string.
     """
-    return _COMPACT_ENCODER.encode(obj)
+    return json.dumps(
+        obj,
+        default=_datetime_uuid_enum_dataclass_to_json,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
 
 
 def dump_json(obj: Any) -> bytes:
@@ -116,7 +77,9 @@ def pretty_json_str(obj: Any) -> str:
     """
     Dumps the given object into a pretty JSON string.
     """
-    return _INDENTED_ENCODER.encode(obj)
+    return json.dumps(
+        obj, default=_datetime_uuid_enum_dataclass_to_json, ensure_ascii=False, indent=2
+    )
 
 
 def pretty_json(obj: Any) -> bytes:

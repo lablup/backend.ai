@@ -3,7 +3,6 @@ import enum
 import json
 import uuid
 from dataclasses import dataclass
-from functools import cached_property
 
 import pytest
 
@@ -43,45 +42,10 @@ class _Point:
     _cache_key: str = "k"
 
 
-@dataclass(slots=True)
-class _SlottedPoint:
-    x: int
-    _cache_key: str = "k"
-
-
-@dataclass
-class _Measurement:
-    value: float
-
-
-@dataclass
-class _Rect:
-    width: int
-    height: int
-
-    @cached_property
-    def area(self) -> int:
-        return self.width * self.height
-
-
 @dataclass(frozen=True)
 class _DumpCase:
     obj: object
     expected: str
-
-
-@pytest.fixture
-def rect_with_cached_area() -> _Rect:
-    rect = _Rect(width=2, height=3)
-    _ = rect.area
-    return rect
-
-
-@pytest.fixture
-def circular_list_holding_nan() -> list[object]:
-    circular: list[object] = [float("nan")]
-    circular.append(circular)
-    return circular
 
 
 class TestDumpJsonStr:
@@ -101,24 +65,11 @@ class TestDumpJsonStr:
             ),
             _DumpCase(obj=_Color.RED, expected='"red"'),
             _DumpCase(obj=_Point(x=1), expected='{"x":1}'),
-            _DumpCase(obj=_SlottedPoint(x=1), expected='{"x":1}'),
-            _DumpCase(
-                obj=[float("nan"), float("inf"), float("-inf"), 1.5],
-                expected="[null,null,null,1.5]",
-            ),
-            _DumpCase(obj=_Measurement(value=float("nan")), expected='{"value":null}'),
         ],
         ids=lambda case: type(case.obj).__name__,
     )
     def test_writes_compact_json(self, case: _DumpCase) -> None:
         assert dump_json_str(case.obj) == case.expected
-
-    def test_a_cached_property_value_is_written(self, rect_with_cached_area: _Rect) -> None:
-        assert dump_json_str(rect_with_cached_area) == '{"width":2,"height":3,"area":6}'
-
-    def test_a_circular_reference_is_refused(self, circular_list_holding_nan: list[object]) -> None:
-        with pytest.raises(ValueError, match="Circular reference"):
-            dump_json_str(circular_list_holding_nan)
 
 
 class TestPrettyJsonStr:
