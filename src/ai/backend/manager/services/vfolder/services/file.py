@@ -12,6 +12,7 @@ from ai.backend.manager.data.vfolder.types import VFolderData
 from ai.backend.manager.errors.storage import VFolderInvalidParameter
 from ai.backend.manager.models.storage import StorageSessionManager
 from ai.backend.manager.models.vfolder import (
+    VFolderStatusSet,
     is_unmanaged,
 )
 from ai.backend.manager.repositories.user.repository import UserRepository
@@ -48,6 +49,7 @@ from ai.backend.manager.services.vfolder.actions.file_v2 import (
     MoveFileV2Action,
     MoveFileV2ActionResult,
 )
+from ai.backend.manager.services.vfolder.services.vfolder import _check_vfolder_status
 from ai.backend.manager.services.vfolder.types import FileInfo
 
 
@@ -437,6 +439,7 @@ class VFolderFileService:
         vfolder_data = await self._vfolder_repository.get_by_id_validated(
             action.vfolder_id, user.id, user.domain_name
         )
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -479,6 +482,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -508,6 +512,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -536,6 +541,7 @@ class VFolderFileService:
         if not vfolder_data:
             raise VFolderInvalidParameter("The specified vfolder is not accessible.")
         await self._ensure_writable(vfolder_data, action.user_id, user.role)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         proxy_name, volume_name = self._storage_manager.get_proxy_and_volume(
             vfolder_data.host, is_unmanaged(vfolder_data.unmanaged_path)
@@ -566,6 +572,7 @@ class VFolderFileService:
         )
         if not vfolder_data:
             raise VFolderInvalidParameter("VFolder not found")
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.READABLE)
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(

@@ -107,6 +107,12 @@ class ValkeyLeaderElection(AbstractLeaderElection):
             was_leader = self._is_leader
             try:
                 acquired = await self._try_acquire_or_renew_leadership()
+                if failure_count > 0:
+                    log.info(
+                        "Leadership renewal for {} recovered after {} failures",
+                        self._config.leader_key,
+                        failure_count,
+                    )
                 failure_count = 0
                 if acquired:
                     if not was_leader:
