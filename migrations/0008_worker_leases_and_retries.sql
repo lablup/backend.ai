@@ -3,7 +3,7 @@
 -- +goose Up
 
 -- One row per lease name. A holder takes an expired row by raising term; a write of the worker
--- carries the term it holds.
+-- carries the term it holds. A row is never deleted; Release expires it.
 CREATE TABLE public.leases (
     name character varying(64) NOT NULL,
     holder character varying(255) NOT NULL,

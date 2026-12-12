@@ -28,6 +28,7 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 | 항목 | 규칙 |
 |---|---|
 | lease | DB 만 사용하는 reconciler 는 lease `global` 로 실행한다. 실행 환경을 호출하는 reconciler 는 그 환경의 lease 로 실행한다(BEP-1087). 환경별 lease 는 runtime reconciler 와 함께 추가한다 |
+| `Release` | row 를 삭제하지 않고 holder 와 term 이 같은 경우에만 `expires_at = now()` 로 만료시킨다. `leases` 의 row 는 삭제하지 않으므로 term 은 늘기만 한다 |
 | `Renew` | term 이 그대로인 경우만 연장한다. `false` 는 lease 를 잃은 것이고 루프가 그 lease 의 reconciler 를 멈춘다 |
 | 기록 | 상태를 기록하는 쓰기는 lease term 을 조건에 넣는다. lease 를 잃은 worker 의 쓰기는 아무 row 도 변경하지 않는다 |
 | `RecordFailure` | 시도 횟수 증가, 다음 시도 시각, 실패 history row 를 한 트랜잭션에서 하고 lease term 을 조건으로 한다 |

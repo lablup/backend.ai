@@ -39,7 +39,7 @@ See the package documentation in `internal/reconcile/doc.go` (Contract: the resu
 
 ## The lease, the wake-up and the retry record are bound by the lease term
 
-See the package documentation in `internal/reconcile/doc.go` (Contract: the lease and its scope, `RetryStore` and `Listener`).
+See the package documentation in `internal/reconcile/doc.go` (Contract: the lease, its scope and its release, `RetryStore` and `Listener`).
 
 ## A Reconciler with a Machine handles one target in four steps
 

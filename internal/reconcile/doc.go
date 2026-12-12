@@ -18,7 +18,9 @@
 //   - An error from Reconcile is an unexpected failure. The loop records it as a failure
 //     with no code and retries it.
 //   - A write that records state carries the lease term as a condition; a lost lease
-//     writes nothing. Renew returns false when the term changed, and the loop stops the
+//     writes nothing. Release keeps the row and sets `expires_at = now()` on the condition of
+//     the holder and the term; a row of `leases` is never deleted, so the term only grows.
+//     Renew returns false when the term changed, and the loop stops the
 //     reconcilers of that lease.
 //   - Reconcilers that use only the DB run under the lease `global`. A reconciler that calls
 //     a runtime environment runs under the lease of that environment (BEP-1087); it is
