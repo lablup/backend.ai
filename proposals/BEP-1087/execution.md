@@ -44,13 +44,15 @@ Rejected: NOTIFY inside the write transaction. Commits serialize and the through
 
 ![Flow of a session termination](terminate-flow.svg)
 
+![Roles in the reconcile contract](reconcile-contract.svg)
+
 The worker repeats three steps: transition, trigger and observation. A transition is decided only from values in the DB (observation, request, worker decision, time) and committed first, and an external call after the commit only starts the work without waiting for completion, and its response causes no transition. Each state has one task: `running` → `terminating` is only a transition, and the kernel deletion is requested in `terminating`.
 
 | Step | Rule |
 |---|---|
 | Candidate | The transition condition is decided again from the current values every time: the gap between request and state, the gap between state and observation, time (timeout, termination grace, next attempt time). Each transition declares its condition and index, and at most 100 rows are read per state |
-| Transition | A batch update with `WHERE state = from` and the history of the changed rows in one transaction. Only declared transitions are allowed. A row that did not change is stale and is read again |
-| Trigger | Requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
+| Transition | The entity declares the transition table and the store applies one transition in one transaction: a batch update (or delete) on `WHERE state = from` and the lease `term`, and the history of the changed rows. Only declared transitions are allowed. A row that did not change is stale and is read again |
+| Trigger | The action of a state with no matching transition requests in parallel after the commit and checks only acceptance. Concurrent calls are limited per execution environment |
 | Trigger failure | Keeps `state` and requests again at the next attempt time. An error to give up on is stored and read by the next transition |
 | Retry record | The common internal table `reconcile_retries`, one row per target. The purge transaction deletes it too |
 | Observation | The api records the gateway reports in the observation table (runtime, BEP-1089) |

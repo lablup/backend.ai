@@ -44,13 +44,15 @@ api 는 쓰기 트랜잭션을 커밋한 후 별도 트랜잭션으로 NOTIFY �
 
 ![session 종료의 흐름](terminate-flow.ko.svg)
 
+![reconcile 계약의 역할 분담](reconcile-contract.ko.svg)
+
 worker 는 전이, 트리거, 관측 세 단계를 반복합니다. 전이는 DB 에 있는 값(관측, 요청, worker 의 결정, 시간)으로만 판단해 먼저 커밋하고, 외부 호출은 커밋한 후 작업을 시작시킬 뿐 완료를 기다리지 않으며 그 응답으로 전이하지 않습니다. 상태마다 할 일은 하나이고, `running` → `terminating` 은 전이만 하고 커널 삭제는 `terminating` 에서 요청합니다.
 
 | 단계 | 규칙 |
 |---|---|
 | 후보 | 매번 현재 값으로 전이 조건을 다시 판단: 요청과 상태의 차이, 상태와 관측의 차이, 시간(timeout, 종료 유예, 다음 시도 시각). 전이마다 조건과 index 를 선언하고 상태별로 최대 100개를 조회 |
-| 전이 | `WHERE state = from` 조건의 묶음 update 와 바뀐 row 의 history 를 한 트랜잭션에서 기록. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
-| 트리거 | 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
+| 전이 | 엔티티가 전이 표를 선언하고 store 가 전이 하나를 한 트랜잭션에서 적용: `WHERE state = from` 과 lease `term` 조건의 묶음 update(또는 삭제)와 바뀐 row 의 history. 선언된 전이만 허용. 바뀌지 않은 row 는 stale 로 보고 다시 읽음 |
+| 트리거 | 맞는 전이가 없는 상태의 동작이 커밋한 후 병렬로 요청하고 접수 여부만 확인. 실행 환경마다 동시 호출 수를 제한 |
 | 트리거 실패 | `state` 를 유지하고 다음 시도 시각에 다시 요청. 포기할 오류는 저장하고 다음 전이가 읽음 |
 | 재시도 기록 | 공통 내부 table `reconcile_retries`, 대상마다 한 row. purge 트랜잭션이 함께 삭제 |
 | 관측 | gateway 의 보고를 api 가 관측 table 에 기록(runtime, BEP-1089) |
