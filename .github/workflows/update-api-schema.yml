@@ -9,6 +9,8 @@ on:
 
 jobs:
   generate-api-schema:
+    # The API docs of a release branch are updated at release time (`/release`).
+    if: ${{ !startsWith(github.head_ref, 'backport/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
