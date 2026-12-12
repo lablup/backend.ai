@@ -25,6 +25,7 @@ from ai.backend.manager.actions.registry.types import (
 )
 from ai.backend.manager.actions.v2.validators import ActionValidators as V2ActionValidators
 from ai.backend.manager.api.adapters.resource_group.adapter import ResourceGroupAdapter
+from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.repositories.domain.repository import DomainRepository
 from ai.backend.manager.repositories.ops.repository import OpsRepository
 from ai.backend.manager.repositories.ops.v2.domain.provider import DomainOpsProvider
@@ -91,6 +92,7 @@ async def adapter(
     engine: Any,
     validators: V2ActionValidators,
     monitors: ActionMonitors,
+    config: ManagerConfigProvider,
     deployment_handlers: Sequence[DeploymentHandler],
     lifecycle_handlers: Sequence[SessionLifecycleHandler],
 ) -> ResourceGroupAdapter:
@@ -107,7 +109,7 @@ async def adapter(
     return ResourceGroupAdapter(
         ResourceGroupProcessors(
             registry.group(GroupMeta(ResourceGroupEntityType())),
-            ResourceGroupService(ResourceGroupRepository(engine, provider)),
+            ResourceGroupService(ResourceGroupRepository(engine, provider), config),
         ),
         RbacProcessors(
             rbac_groups.relation_group(),

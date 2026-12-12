@@ -494,6 +494,7 @@ def create_services(args: ServiceArgs, action_registry: ProcessorRegistry[Any]) 
         ),
         resource_group=ResourceGroupService(
             repositories.resource_group.repository,
+            args.config_provider,
             appproxy_client_pool=args.appproxy_client_pool,
         ),
         metric=MetricService(

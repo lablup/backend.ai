@@ -34,6 +34,7 @@ async def adapter(
     engine: Any,
     validators: V2ActionValidators,
     monitors: ActionMonitors,
+    config: ManagerConfigProvider,
 ) -> ResourcePresetAdapter:
     provider = V2DBOpsProvider(engine)
     registry: ProcessorRegistry[Any] = ProcessorRegistry(
@@ -56,6 +57,6 @@ async def adapter(
         ),
         ResourceGroupProcessors(
             registry.group(GroupMeta(ResourceGroupEntityType())),
-            ResourceGroupService(ResourceGroupRepository(engine, provider)),
+            ResourceGroupService(ResourceGroupRepository(engine, provider), config),
         ),
     )

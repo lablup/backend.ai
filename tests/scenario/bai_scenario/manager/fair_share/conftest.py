@@ -27,6 +27,7 @@ from ai.backend.manager.actions.registry.types import (
 )
 from ai.backend.manager.actions.v2.validators import ActionValidators as V2ActionValidators
 from ai.backend.manager.api.adapters.fair_share.adapter import FairShareAdapter
+from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.fair_share.types import (
     DomainFairShareData,
     ProjectFairShareData,
@@ -47,6 +48,7 @@ async def adapter(
     engine: Any,
     validators: V2ActionValidators,
     monitors: ActionMonitors,
+    config: ManagerConfigProvider,
 ) -> FairShareAdapter:
     provider = V2DBOpsProvider(engine)
     registry: ProcessorRegistry[Any] = ProcessorRegistry(
@@ -72,6 +74,6 @@ async def adapter(
         ),
         ResourceGroupProcessors(
             registry.group(GroupMeta(ResourceGroupEntityType())),
-            ResourceGroupService(ResourceGroupRepository(engine, provider)),
+            ResourceGroupService(ResourceGroupRepository(engine, provider), config),
         ),
     )

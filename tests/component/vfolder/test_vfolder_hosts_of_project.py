@@ -35,7 +35,6 @@ def storage_manager() -> StorageSessionManager:
     manager.get_all_volumes = AsyncMock(
         return_value=[("local", {"name": "volume1", "backend": "vfs", "capabilities": []})]
     )
-    manager.get_sftp_resource_groups = AsyncMock(return_value=[])
     manager._exposed_volume_info = []
     return manager
 
