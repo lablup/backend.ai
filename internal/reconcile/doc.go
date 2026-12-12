@@ -20,8 +20,9 @@
 //   - A write that records state carries the lease term as a condition; a lost lease
 //     writes nothing. Renew returns false when the term changed, and the loop stops the
 //     reconcilers of that lease.
-//   - There is one lease, named `global`. A lease per execution environment is not part of
-//     this contract.
+//   - Reconcilers that use only the DB run under the lease `global`. A reconciler that calls
+//     a runtime environment runs under the lease of that environment (BEP-1087); it is
+//     added with the runtime reconcilers.
 //   - RetryStore.RecordFailure increases the attempt count, sets the next attempt time and
 //     writes the failure history row in one transaction, on the condition of the lease
 //     term. Clear removes the record of a target that succeeded, also on the condition of
@@ -44,7 +45,10 @@
 // Rules:
 //
 //   - Apply checks the condition and runs the effect, the update (or the delete) on
-//     `state = From` and the lease term, and the history row in one transaction.
+//     `state = From` and the lease term, and the history row in one transaction. The
+//     condition of a transition out of a state that has an Action includes that the work of
+//     that Action is finished, checked in the same transaction; while it is not, Apply
+//     returns Retry.
 //   - An Action starts the external work and does not wait for it to finish.
 //   - The loop owns the retry time: it records Result.Failure and schedules the next attempt
 //     with backoff. An Action returns Retry to schedule the next check. Start runs again on

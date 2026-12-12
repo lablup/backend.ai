@@ -27,7 +27,7 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 
 | 항목 | 규칙 |
 |---|---|
-| lease | 전역 lease `global` 하나. 실행 환경별 lease 는 이 계약에 없다 |
+| lease | DB 만 사용하는 reconciler 는 lease `global` 로 실행한다. 실행 환경을 호출하는 reconciler 는 그 환경의 lease 로 실행한다(BEP-1087). 환경별 lease 는 runtime reconciler 와 함께 추가한다 |
 | `Renew` | term 이 그대로인 경우만 연장한다. `false` 는 lease 를 잃은 것이고 루프가 그 lease 의 reconciler 를 멈춘다 |
 | 기록 | 상태를 기록하는 쓰기는 lease term 을 조건에 넣는다. lease 를 잃은 worker 의 쓰기는 아무 row 도 변경하지 않는다 |
 | `RecordFailure` | 시도 횟수 증가, 다음 시도 시각, 실패 history row 를 한 트랜잭션에서 하고 lease term 을 조건으로 한다 |
@@ -51,6 +51,7 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 | 외부 작업 시작 | `Action`. 시작만 하고 완료를 기다리지 않는다 |
 
 - 재시도 시각은 루프가 정한다. 루프가 `Result.Failure` 를 기록하고 backoff 로 다음 시도를 예약한다. `Action` 은 `Retry` 를 돌려주어 다음 확인을 예약한다.
+- `Apply` 의 조건 확인은 `Action` 이 있는 상태에서 나가는 전이에서 트랜잭션 안에 그 `Action` 의 작업이 끝났는지 확인하는 것을 포함한다. 끝나지 않았으면 `Retry` 를 반환한다.
 - `Start` 는 확인할 때마다 다시 실행되므로 외부 작업은 멱등이어야 한다.
 - `Transition.Removes` 인 전이는 row 를 삭제하고 history 의 `to_state` 는 `Desired` 이다. 이때 `To` 는 쓰지 않는다.
 - `New` 는 같은 `(From, Desired)` 전이가 둘이거나 같은 상태의 `Action` 이 둘이면 에러를 돌려준다.
