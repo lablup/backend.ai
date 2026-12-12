@@ -102,24 +102,40 @@ func Time(c schema.Col[time.Time], f query.TimeFilter) Cond {
 	return Cond{kind: condTime, table: c.Table(), col: c.Name(), tm: f}
 }
 
+// SettingsColumns are the columns of an entity table with implementations: the
+// implementation name and `settings`.
+type SettingsColumns struct {
+	Name     schema.AnyCol
+	Settings schema.Col[implementation.Settings]
+}
+
+// SettingsFilter is the equality condition on query keys of a request. Name is the
+// implementation name condition of the request, nil without one.
+type SettingsFilter struct {
+	Keys  implementation.QueryChecker
+	Name  *implementation.Name
+	Conds []implementation.KeyValue
+}
+
 // SettingsContains matches the rows whose `settings` column equals every condition on a
-// query key: `settings @> '{"key": value, ...}'`, which a `jsonb_path_ops` GIN index serves.
-// name is the implementation name condition of the request (nil without one). A key that the
-// registered implementations do not declare as a query key, or a value of another type, is an
-// invalid condition (errcode.InvalidInput), and so is an empty list of conditions. The
+// query key: `settings @> '{"key": value, ...}'`, which a `jsonb_path_ops` GIN index serves,
+// and whose implementation name is the name of the request, or without one an implementation
+// that declares every key (a row of another implementation can hold the key but it is not
+// a query key there). A key that is not declared, a value of another type, a key given
+// twice and an empty list of conditions are invalid conditions (errcode.InvalidInput). The
 // condition is AND; for one of a list of values use Or of several.
-func SettingsContains(c schema.Col[implementation.Settings], keys implementation.QueryChecker, name *implementation.Name, conds ...implementation.KeyValue) Cond {
-	if len(conds) == 0 {
+func SettingsContains(cols SettingsColumns, f SettingsFilter) Cond {
+	if len(f.Conds) == 0 {
 		return invalidCond("SettingsContains without a condition")
 	}
-	if err := keys.CheckQuery(name, conds); err != nil {
+	if err := f.Keys.CheckQuery(f.Name, f.Conds); err != nil {
 		if e, ok := err.(*errcode.Error); ok {
 			return invalidCond(e.Msg)
 		}
 		return invalidCond(err.Error())
 	}
-	doc := make(map[string]json.RawMessage, len(conds))
-	for _, kv := range conds {
+	doc := make(map[string]json.RawMessage, len(f.Conds))
+	for _, kv := range f.Conds {
 		v, err := kv.Value.JSON()
 		if err != nil {
 			return invalidCond(err.Error())
@@ -130,7 +146,17 @@ func SettingsContains(c schema.Col[implementation.Settings], keys implementation
 	if err != nil {
 		return invalidCond(err.Error())
 	}
-	return Cond{kind: condContains, table: c.Table(), col: c.Name(), val: string(raw)}
+	var names []string
+	if f.Name != nil {
+		names = []string{string(*f.Name)}
+	} else {
+		for _, n := range f.Keys.Declaring(f.Conds) {
+			names = append(names, string(n))
+		}
+	}
+	contains := Cond{kind: condContains, table: cols.Settings.Table(), col: cols.Settings.Name(), val: string(raw)}
+	byName := Cond{kind: condIn, table: cols.Name.Table(), col: cols.Name.Name(), val: names}
+	return And(byName, contains)
 }
 
 // And matches the rows every condition matches. A zero Cond is dropped.

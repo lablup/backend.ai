@@ -28,14 +28,6 @@ func ParseName(s string) (Name, error) {
 	return Name(s), nil
 }
 
-// ParseKind checks an entity kind with the rule of a name.
-func ParseKind(s string) (Kind, error) {
-	if !validWord(s) {
-		return "", invalid(errcode.Read, fmt.Sprintf("%q is not an entity kind", s))
-	}
-	return Kind(s), nil
-}
-
 func validWord(s string) bool {
 	if s == "" || len(s) > maxNameLength || s[0] < 'a' || s[0] > 'z' {
 		return false
@@ -163,39 +155,55 @@ func (r *Registry[B]) Describe() []Description {
 	return out
 }
 
-// Validate checks the `settings` and the `secret` of a write against the implementation of
-// name and returns the settings. A nil secret is not checked; a secret for an implementation
-// without a secret shape is an error. The error carries the field path (FieldErrors).
-func (r *Registry[B]) Validate(name Name, settings, secret json.RawMessage) (Settings, error) {
+// Validate checks the `settings` and the `secret` of a write (op is Create or Update)
+// against the implementation of name and returns the settings. A nil secret is not checked;
+// a secret for an implementation without a secret shape is an error. The error carries the
+// field paths (FieldErrors) and no value of the input.
+func (r *Registry[B]) Validate(op errcode.Operation, name Name, settings, secret json.RawMessage) (Settings, error) {
 	d, ok := r.Get(name)
 	if !ok {
-		return Settings{}, invalid(errcode.Create, fmt.Sprintf("unknown %s implementation %q", r.kind, name))
+		return Settings{}, invalid(op, fmt.Sprintf("unknown %s implementation %q", r.kind, name))
 	}
-	s, err := NewSettings(settings)
+	s, err := newSettings(op, settings)
 	if err != nil {
 		return Settings{}, err
 	}
 	if err := d.Settings.Validate(s.JSON()); err != nil {
-		return Settings{}, fieldError("settings", err)
+		return Settings{}, fieldError(op, "settings", err)
 	}
 	if secret == nil {
 		return s, nil
 	}
 	if d.Secret == nil {
-		return Settings{}, invalid(errcode.Create, fmt.Sprintf("the %s implementation %q takes no secret", r.kind, name))
+		return Settings{}, invalid(op, fmt.Sprintf("the %s implementation %q takes no secret", r.kind, name))
 	}
 	if err := d.Secret.Validate(secret); err != nil {
-		return Settings{}, fieldError("secret", err)
+		return Settings{}, fieldError(op, "secret", err)
 	}
 	return s, nil
 }
 
+// CheckChange checks an update that may change the implementation name from to. The stored
+// secret belongs to the implementation it was written for, so a change to an implementation
+// that takes a secret needs a new secret (secretGiven). A change to one that takes none leaves
+// the stored secret to be cleared by the store.
+func (r *Registry[B]) CheckChange(from, to Name, secretGiven bool) error {
+	d, ok := r.Get(to)
+	if !ok {
+		return invalid(errcode.Update, fmt.Sprintf("unknown %s implementation %q", r.kind, to))
+	}
+	if from != to && d.Secret != nil && !secretGiven {
+		return invalid(errcode.Update, fmt.Sprintf("changing the %s implementation to %q needs its secret", r.kind, to))
+	}
+	return nil
+}
+
 // fieldError wraps FieldErrors of one value (`settings` or `secret`) in an invalid input
 // error whose paths start with the value name.
-func fieldError(value string, err error) error {
+func fieldError(op errcode.Operation, value string, err error) error {
 	errs, ok := err.(FieldErrors)
 	if !ok {
-		return invalid(errcode.Create, value+": "+err.Error())
+		return invalid(op, "invalid "+value)
 	}
 	prefixed := make(FieldErrors, len(errs))
 	for i, f := range errs {
@@ -207,9 +215,9 @@ func fieldError(value string, err error) error {
 		default:
 			p += "." + f.Path
 		}
-		prefixed[i] = FieldError{Path: p, Msg: f.Msg}
+		prefixed[i] = FieldError{Path: p, Rule: f.Rule, Msg: f.Msg}
 	}
-	return invalid(errcode.Create, "invalid "+value).Wrap(prefixed)
+	return invalid(op, "invalid "+value).Wrap(prefixed)
 }
 
 // CheckQuery accepts equality conditions on declared query keys only. With a name the keys
@@ -223,6 +231,9 @@ func (r *Registry[B]) CheckQuery(name *Name, conds []KeyValue) error {
 		if _, ok := r.defs[*name]; !ok {
 			return badQuery(fmt.Sprintf("unknown %s implementation %q", r.kind, *name))
 		}
+	}
+	if name == nil && len(conds) > 0 && len(r.declaringLocked(conds)) == 0 {
+		return badQuery(fmt.Sprintf("no %s implementation declares the settings keys together with these value types", r.kind))
 	}
 	seen := map[string]bool{}
 	for _, c := range conds {
@@ -240,17 +251,38 @@ func (r *Registry[B]) CheckQuery(name *Name, conds []KeyValue) error {
 	return nil
 }
 
-func (r *Registry[B]) declares(name *Name, c KeyValue) bool {
-	has := func(d Definition[B]) bool {
-		return slices.ContainsFunc(d.QueryKeys, func(k QueryKey) bool {
-			return k.Name == c.Key && k.Type == c.Value.Type()
-		})
+// Declaring lists the implementations that declare every condition as a query key with the
+// type of its value, in name order. Without a name condition a search is limited to them.
+func (r *Registry[B]) Declaring(conds []KeyValue) []Name {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.declaringLocked(conds)
+}
+
+func (r *Registry[B]) declaringLocked(conds []KeyValue) []Name {
+	var out []Name
+	for n, d := range r.defs {
+		if slices.ContainsFunc(conds, func(c KeyValue) bool { return !hasKey(d, c) }) {
+			continue
+		}
+		out = append(out, n)
 	}
+	slices.Sort(out)
+	return out
+}
+
+func hasKey[B any](d Definition[B], c KeyValue) bool {
+	return slices.ContainsFunc(d.QueryKeys, func(k QueryKey) bool {
+		return k.Name == c.Key && k.Type == c.Value.Type()
+	})
+}
+
+func (r *Registry[B]) declares(name *Name, c KeyValue) bool {
 	if name != nil {
-		return has(r.defs[*name])
+		return hasKey(r.defs[*name], c)
 	}
 	for _, d := range r.defs {
-		if has(d) {
+		if hasKey(d, c) {
 			return true
 		}
 	}

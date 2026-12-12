@@ -8,8 +8,8 @@
 //
 // The last three fields are base64url. A value without the `bai-enc:` marker is legacy
 // plaintext. A key encryption key (KEK) wraps the data encryption key (DEK) of one value, and
-// the DEK encrypts the value (AES-256-GCM). The context (`<table>.<column>` of the secret) is the
-// associated data of both, so a value read under another context fails to decrypt.
+// the DEK encrypts the value (AES-256-GCM). The associated data aad (`<table>.<column>` of the secret) is
+// used for both, so a value read under another aad fails to decrypt.
 //
 // Value parses and serializes the stored form, KeyProvider encrypts and decrypts through
 // one source of KEKs (ConfigProvider reads them from the config), and Pool routes a read to

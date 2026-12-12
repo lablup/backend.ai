@@ -44,7 +44,7 @@ func siblingGroups() []string {
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.
 func sharedDomain() []string {
-	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle"}
+	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "implementation"}
 }
 
 // sharedService lists the subdirectories of internal/store/postgres/service every entity may import.

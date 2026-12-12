@@ -1,6 +1,7 @@
 package secret
 
 import (
+	"context"
 	"fmt"
 )
 
@@ -23,7 +24,7 @@ func NewPool(providers []KeyProvider, write ProviderType) (*Pool, error) {
 		byType[p.Type()] = p
 	}
 	pool := &Pool{providers: byType}
-	if write == ProviderPlain {
+	if write == ProviderPlain || write == "" {
 		return pool, nil
 	}
 	w, ok := byType[write]
@@ -43,11 +44,11 @@ func (p *Pool) WriteProvider() ProviderType {
 }
 
 // Encrypt makes the stored value of plaintext. It is Plain without a write provider.
-func (p *Pool) Encrypt(plaintext, context string) (Value, error) {
+func (p *Pool) Encrypt(ctx context.Context, plaintext, aad string) (Value, error) {
 	if p.writer == nil {
 		return Plain(plaintext)
 	}
-	e, err := p.writer.Encrypt(plaintext, context)
+	e, err := p.writer.Encrypt(ctx, plaintext, aad)
 	if err != nil {
 		return Value{}, err
 	}
@@ -55,7 +56,7 @@ func (p *Pool) Encrypt(plaintext, context string) (Value, error) {
 }
 
 // Decrypt returns the plaintext of a stored value. A legacy plaintext value is returned as it is.
-func (p *Pool) Decrypt(v Value, context string) (string, error) {
+func (p *Pool) Decrypt(ctx context.Context, v Value, aad string) (string, error) {
 	e, ok := v.Encrypted()
 	if !ok {
 		s, _ := v.Plaintext()
@@ -65,14 +66,14 @@ func (p *Pool) Decrypt(v Value, context string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%w: no provider of type %q is configured", ErrUnknownProvider, e.Provider)
 	}
-	return provider.Decrypt(e, context)
+	return provider.Decrypt(ctx, e, aad)
 }
 
 // DecryptStored parses a stored string and decrypts it.
-func (p *Pool) DecryptStored(stored, context string) (string, error) {
+func (p *Pool) DecryptStored(ctx context.Context, stored, aad string) (string, error) {
 	v, err := ParseValue(stored)
 	if err != nil {
 		return "", err
 	}
-	return p.Decrypt(v, context)
+	return p.Decrypt(ctx, v, aad)
 }

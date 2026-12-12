@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/lablup/backend.ai/internal/domain/implementation"
 )
@@ -32,7 +33,7 @@ func (s *shape) Properties() []implementation.Property { return slices.Clone(s.p
 func (s *shape) Validate(raw json.RawMessage) error {
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
-		return implementation.FieldErrors{{Msg: "not valid JSON"}}
+		return implementation.FieldErrors{{Rule: "invalid", Msg: "not valid JSON"}}
 	}
 	if err := s.compiled.Validate(inst); err != nil {
 		return schemaErrors(err)
@@ -46,7 +47,9 @@ func (s *shape) Validate(raw json.RawMessage) error {
 }
 
 // NewSchema builds the Shape of a plugin from a JSON Schema. The schema is an object
-// schema (`type: object`) and references nothing outside itself.
+// schema (`type: object`) with `additionalProperties: false`, so an unknown field is
+// rejected, and references nothing outside itself. `format` is an annotation and is not
+// checked.
 func NewSchema(schema json.RawMessage) (implementation.Shape, error) {
 	return newShape(schema)
 }
@@ -67,24 +70,46 @@ func newShape(schema json.RawMessage) (*shape, error) {
 		return nil, fmt.Errorf("the JSON Schema: %w", err)
 	}
 	var top struct {
-		Type       string                     `json:"type"`
-		Properties map[string]json.RawMessage `json:"properties"`
+		Type                 string                     `json:"type"`
+		Properties           map[string]json.RawMessage `json:"properties"`
+		AdditionalProperties json.RawMessage            `json:"additionalProperties"`
 	}
 	if err := json.Unmarshal(schema, &top); err != nil || top.Type != "object" {
 		return nil, errors.New("the JSON Schema must have the type object")
 	}
+	if string(bytes.TrimSpace(top.AdditionalProperties)) != "false" {
+		return nil, errors.New("the JSON Schema must set additionalProperties to false, so an unknown field is rejected")
+	}
 	props := make([]implementation.Property, 0, len(top.Properties))
 	for name, p := range top.Properties {
-		var t struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal(p, &t); err != nil {
-			t.Type = ""
-		}
-		props = append(props, implementation.Property{Name: name, Type: t.Type})
+		props = append(props, implementation.Property{Name: name, Type: propertyType(p)})
 	}
 	sort.Slice(props, func(i, j int) bool { return props[i].Name < props[j].Name })
 	return &shape{schema: bytes.Clone(schema), compiled: compiled, props: props}, nil
+}
+
+// propertyType is the type of a property schema; for a list of types (a nullable field) it is
+// the first one that is not null.
+func propertyType(p json.RawMessage) string {
+	var t struct {
+		Type json.RawMessage `json:"type"`
+	}
+	if err := json.Unmarshal(p, &t); err != nil {
+		return ""
+	}
+	var one string
+	if err := json.Unmarshal(t.Type, &one); err == nil {
+		return one
+	}
+	var many []string
+	if err := json.Unmarshal(t.Type, &many); err == nil {
+		for _, m := range many {
+			if m != "null" {
+				return m
+			}
+		}
+	}
+	return ""
 }
 
 // NewStruct builds the Shape of a built-in implementation from its Go struct T. The
@@ -92,7 +117,8 @@ func newShape(schema json.RawMessage) (*shape, error) {
 // the tag has `omitempty` or `omitzero` or the field is a pointer, and takes `desc:"..."` as
 // its description; a field of a struct type is an object that rejects an unknown field. The
 // types are string, bool, the integers, the floats, a slice, a map with string keys, a struct
-// and a pointer to one of them. rules checks what the schema cannot and may be nil.
+// and a pointer to one of them. A pointer, a slice and a map accept null, which is how a nil
+// value encodes. rules checks what the schema cannot and may be nil.
 func NewStruct[T any](rules func(T) implementation.FieldErrors) (implementation.Shape, error) {
 	var zero T
 	schema, err := structSchema(zero)
@@ -118,36 +144,66 @@ func NewStruct[T any](rules func(T) implementation.FieldErrors) (implementation.
 	return sh, nil
 }
 
-// decodeErrors turns an error of json.Decoder into a field error.
+// decodeErrors turns an error of json.Decoder into a field error. The message holds no value
+// of the input.
 func decodeErrors(err error) implementation.FieldErrors {
 	if te, ok := err.(*json.UnmarshalTypeError); ok {
-		return implementation.FieldErrors{{Path: te.Field, Msg: "cannot hold a " + te.Value}}
+		return implementation.FieldErrors{{Path: te.Field, Rule: "type", Msg: "cannot hold a " + te.Value}}
 	}
-	return implementation.FieldErrors{{Msg: err.Error()}}
+	return implementation.FieldErrors{{Rule: "invalid", Msg: "does not match the shape"}}
 }
 
-// schemaErrors flattens the error of the JSON Schema validator into field errors.
+// schemaErrors flattens the error of the JSON Schema validator into field errors. The
+// message names the rule that failed and never the value: the validator prints the value of
+// a `pattern`, `format` or `minimum` failure, so its text is not used.
 func schemaErrors(err error) implementation.FieldErrors {
 	verr, ok := err.(*jsonschema.ValidationError)
 	if !ok {
-		return implementation.FieldErrors{{Msg: err.Error()}}
+		return implementation.FieldErrors{{Rule: "invalid", Msg: "does not match the schema"}}
 	}
 	var out implementation.FieldErrors
 	seen := map[implementation.FieldError]bool{}
-	for _, u := range verr.BasicOutput().Errors {
-		if u.Error == nil {
-			continue
-		}
-		f := implementation.FieldError{Path: dottedPath(u.InstanceLocation), Msg: u.Error.String()}
+	add := func(f implementation.FieldError) {
 		if !seen[f] {
 			seen[f] = true
 			out = append(out, f)
 		}
 	}
+	for _, u := range verr.BasicOutput().Errors {
+		if u.Error == nil {
+			continue
+		}
+		path := dottedPath(u.InstanceLocation)
+		switch k := u.Error.Kind.(type) {
+		case *kind.Required:
+			for _, name := range k.Missing {
+				add(implementation.FieldError{Path: join(path, name), Rule: "required", Msg: "is required"})
+			}
+		case *kind.AdditionalProperties:
+			for _, name := range k.Properties {
+				add(implementation.FieldError{Path: join(path, name), Rule: "unknown", Msg: "is not a known field"})
+			}
+		case *kind.Type:
+			add(implementation.FieldError{Path: path, Rule: "type", Msg: "must be of the type " + strings.Join(k.Want, " or ")})
+		default:
+			rule := "invalid"
+			if kp := k.KeywordPath(); len(kp) > 0 {
+				rule = kp[len(kp)-1]
+			}
+			add(implementation.FieldError{Path: path, Rule: rule, Msg: "does not satisfy " + rule})
+		}
+	}
 	if len(out) == 0 {
-		out = implementation.FieldErrors{{Msg: verr.Error()}}
+		out = implementation.FieldErrors{{Rule: "invalid", Msg: "does not match the schema"}}
 	}
 	return out
+}
+
+func join(path, name string) string {
+	if path == "" {
+		return name
+	}
+	return path + "." + name
 }
 
 // dottedPath turns the JSON pointer `/a/0/b` into `a[0].b`.

@@ -36,9 +36,9 @@ func TestSchemaShapeOfAPlugin(t *testing.T) {
 	}
 	for name, bad := range map[string]string{
 		"not an object schema": `{"type":"string"}`,
-		"remote reference":     `{"type":"object","properties":{"a":{"$ref":"https://example.invalid/s.json"}}}`,
+		"remote reference":     `{"type":"object","additionalProperties":false,"properties":{"a":{"$ref":"https://example.invalid/s.json"}}}`,
 		"not JSON":             `{`,
-		"invalid keyword":      `{"type":"object","properties":{"a":{"type":"nope"}}}`,
+		"invalid keyword":      `{"type":"object","additionalProperties":false,"properties":{"a":{"type":"nope"}}}`,
 	} {
 		if _, err := implshape.NewSchema(json.RawMessage(bad)); err == nil {
 			t.Errorf("%s: expected an error", name)

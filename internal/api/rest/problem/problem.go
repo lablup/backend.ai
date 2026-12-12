@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/implementation"
 )
 
 // ContentType is the media type of a problem response.
@@ -82,11 +83,25 @@ func Of(err error) (int, Body) {
 	if status < http.StatusInternalServerError {
 		b.Msg = e.Msg
 		var invalid *validate.Error
-		if errors.As(err, &invalid) {
+		var fields implementation.FieldErrors
+		switch {
+		case errors.As(err, &invalid):
 			b.Data = &Data{Errors: invalid.Fields}
+		case errors.As(err, &fields):
+			b.Data = &Data{Errors: implementationFields(fields)}
 		}
 	}
 	return status, b
+}
+
+// implementationFields lists the invalid fields of a `settings` or `secret` value: the field
+// path and the rule that failed, never the value.
+func implementationFields(fields implementation.FieldErrors) []validate.FieldError {
+	out := make([]validate.FieldError, len(fields))
+	for i, f := range fields {
+		out[i] = validate.FieldError{Field: f.Path, Rule: f.Rule}
+	}
+	return out
 }
 
 // Failure is a failed request to log.

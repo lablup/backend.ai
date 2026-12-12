@@ -9,6 +9,9 @@ import (
 // the value itself).
 type FieldError struct {
 	Path string `json:"path"`
+	// Rule is the rule that failed (`required`, `type`, `pattern`, `unknown`, `invalid`). The
+	// message never holds the value of the input.
+	Rule string `json:"rule"`
 	Msg  string `json:"message"`
 }
 

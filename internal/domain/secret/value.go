@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -134,8 +135,31 @@ func ParseValue(stored string) (Value, error) {
 	return Value{}, fmt.Errorf("%w: version %q", ErrUnsupportedVersion, fields[1])
 }
 
-// String returns the stored form.
+// String and GoString hide the value: a plaintext value and the ciphertext are not printed.
+// Serialize returns the stored form.
 func (v Value) String() string {
+	if v.encrypted == nil {
+		return "secret.Value(plaintext, hidden)"
+	}
+	return "secret.Value(" + string(v.encrypted.Provider) + ":" + string(v.encrypted.WrappedKey.KeyID) + ", hidden)"
+}
+
+// GoString is String.
+func (v Value) GoString() string { return v.String() }
+
+// LogValue is String, for slog.
+func (v Value) LogValue() slog.Value { return slog.StringValue(v.String()) }
+
+// String hides the nonce, the ciphertext and the wrapped key.
+func (e Encrypted) String() string {
+	return "secret.Encrypted(" + string(e.Provider) + ":" + string(e.WrappedKey.KeyID) + ", hidden)"
+}
+
+// GoString is String.
+func (e Encrypted) GoString() string { return e.String() }
+
+// Serialize returns the stored form.
+func (v Value) Serialize() string {
 	if v.encrypted == nil {
 		return v.plaintext
 	}

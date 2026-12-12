@@ -232,6 +232,8 @@ func TestSiblingImport(t *testing.T) {
 		{name: "domain sibling", file: "internal/domain/user/u.go", src: imp("internal/domain/project"),
 			stubs: stub("internal/domain/project"), want: hit("internal/domain/project")},
 		{name: "shared domain package", file: "internal/domain/user/u.go", src: imp("internal/domain/errcode"), stubs: stub("internal/domain/errcode")},
+		{name: "shared domain package implementation", file: "internal/domain/container_registry/c.go", src: imp("internal/domain/implementation"),
+			stubs: stub("internal/domain/implementation")},
 		{name: "shared service package", file: "internal/store/postgres/service/domain/d.go", src: imp("internal/store/postgres/service/operate"),
 			stubs: stub("internal/store/postgres/service/operate")},
 		{name: "shared service package imports an entity package", file: "internal/store/postgres/service/operate/o.go", src: imp("internal/store/postgres/service/domain"),

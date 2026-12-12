@@ -22,6 +22,13 @@ const (
 	sqlstateUntranslatable = "22P05"
 )
 
+// The suffixes of the CHECK constraints of a `settings` column (migrations/AGENTS.md,
+// "Implementation settings"): `ck_<table>_settings_object` and `ck_<table>_settings_size`.
+const (
+	settingsObjectCheck = "_settings_object"
+	settingsSizeCheck   = "_settings_size"
+)
+
 // Optional reads the result of a `:one` query that may match no row, as
 // postgres.Optional(q.Select(ctx, ...)). pgx.ErrNoRows gives (zero, false, nil);
 // another error passes through.
@@ -60,7 +67,16 @@ func TranslateError(err error, owner entity.Type, op errcode.Operation) error {
 			return errcode.NewEntity(owner, op, errcode.Conflict).Wrap(err)
 		}
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
-	case sqlstateCheck, sqlstateNotNull, sqlstateInvalidByte, sqlstateUntranslatable:
+	case sqlstateCheck:
+		e := errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
+		switch {
+		case strings.HasSuffix(pgErr.ConstraintName, settingsSizeCheck):
+			e = e.WithMsg("settings is over the size limit")
+		case strings.HasSuffix(pgErr.ConstraintName, settingsObjectCheck):
+			e = e.WithMsg("settings must be a JSON object")
+		}
+		return e
+	case sqlstateNotNull, sqlstateInvalidByte, sqlstateUntranslatable:
 		return errcode.NewEntity(owner, op, errcode.InvalidInput).Wrap(err)
 	}
 	return err

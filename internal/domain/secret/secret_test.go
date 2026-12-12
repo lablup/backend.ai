@@ -2,6 +2,8 @@ package secret_test
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -55,7 +57,7 @@ func TestDecryptsValuesFromPython(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := pool.DecryptStored(c.stored, c.context)
+			got, err := pool.DecryptStored(t.Context(), c.stored, c.context)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -69,11 +71,11 @@ func TestDecryptsValuesFromPython(t *testing.T) {
 func TestGoOutputFollowsTheFormat(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t)
-	v, err := pool.Encrypt("hello", ctxKeypair)
+	v, err := pool.Encrypt(t.Context(), "hello", ctxKeypair)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored := v.String()
+	stored := v.Serialize()
 	// The prefix and the field layout main parses: marker, version, provider, key id, then three
 	// base64url fields (padded, 12-byte nonce).
 	parts := strings.Split(stored, ":")
@@ -85,16 +87,16 @@ func TestGoOutputFollowsTheFormat(t *testing.T) {
 			t.Fatalf("field %q is not padded base64url", f)
 		}
 	}
-	back, err := pool.DecryptStored(stored, ctxKeypair)
+	back, err := pool.DecryptStored(t.Context(), stored, ctxKeypair)
 	if err != nil || back != "hello" {
 		t.Fatalf("round trip: %q, %v", back, err)
 	}
 	// Each encryption draws a new data key and nonce.
-	v2, err := pool.Encrypt("hello", ctxKeypair)
+	v2, err := pool.Encrypt(t.Context(), "hello", ctxKeypair)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v2.String() == stored {
+	if v2.Serialize() == stored {
 		t.Fatal("two encryptions of the same value are equal")
 	}
 }
@@ -106,8 +108,8 @@ func TestParseSerializeRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v.String() != stored {
-			t.Fatalf("serialized %q, want %q", v.String(), stored)
+		if v.Serialize() != stored {
+			t.Fatalf("serialized %q, want %q", v.Serialize(), stored)
 		}
 	}
 }
@@ -115,7 +117,7 @@ func TestParseSerializeRoundTrip(t *testing.T) {
 func TestUnmarkedValueIsPlaintext(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t)
-	got, err := pool.DecryptStored("legacy-token_value", ctxKeypair)
+	got, err := pool.DecryptStored(t.Context(), "legacy-token_value", ctxKeypair)
 	if err != nil || got != "legacy-token_value" {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -134,14 +136,14 @@ func TestPlainWriteProviderStoresPlaintext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := pool.Encrypt("abc", ctxKeypair)
+	v, err := pool.Encrypt(t.Context(), "abc", ctxKeypair)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.String() != "abc" || pool.WriteProvider() != secret.ProviderPlain {
-		t.Fatalf("stored %q provider %q", v.String(), pool.WriteProvider())
+	if v.Serialize() != "abc" || pool.WriteProvider() != secret.ProviderPlain {
+		t.Fatalf("stored %q provider %q", v.Serialize(), pool.WriteProvider())
 	}
-	if _, err := pool.Encrypt("bai-enc:1:x", ctxKeypair); !errors.Is(err, secret.ErrInvalidFormat) {
+	if _, err := pool.Encrypt(t.Context(), "bai-enc:1:x", ctxKeypair); !errors.Is(err, secret.ErrInvalidFormat) {
 		t.Fatalf("a plaintext with the marker: %v", err)
 	}
 }
@@ -188,7 +190,7 @@ func TestDecryptFailures(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := c.pool.DecryptStored(c.stored, c.context)
+			_, err := c.pool.DecryptStored(t.Context(), c.stored, c.context)
 			if !errors.Is(err, c.want) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
@@ -203,11 +205,11 @@ func TestKeyIDMayHoldTheDelimiter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := pool.Encrypt("x", ctxKeypair)
+	v, err := pool.Encrypt(t.Context(), "x", ctxKeypair)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := secret.ParseValue(v.String())
+	parsed, err := secret.ParseValue(v.Serialize())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +217,7 @@ func TestKeyIDMayHoldTheDelimiter(t *testing.T) {
 	if e.WrappedKey.KeyID != "org:2026:a" {
 		t.Fatalf("key id %q", e.WrappedKey.KeyID)
 	}
-	if got, err := pool.Decrypt(parsed, ctxKeypair); err != nil || got != "x" {
+	if got, err := pool.Decrypt(t.Context(), parsed, ctxKeypair); err != nil || got != "x" {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
@@ -262,7 +264,7 @@ func TestPoolMisconfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.DecryptStored(pyV2Keypair, ctxKeypair); !errors.Is(err, secret.ErrUnknownProvider) {
+	if _, err := pool.DecryptStored(t.Context(), pyV2Keypair, ctxKeypair); !errors.Is(err, secret.ErrUnknownProvider) {
 		t.Fatalf("a value of an unconfigured provider: %v", err)
 	}
 }
@@ -271,10 +273,70 @@ func TestPoolMisconfigured(t *testing.T) {
 // (ConfigKeyProvider.decrypt) with the same keys and context.
 const goV2Keypair = "bai-enc:1:config:v2:HF8gCxmprWLKnM2ZAMJSTy2dpaNRqB9MP3kz2syLrE2FGQUlaOjx9z39U4FUH6l_DdENC4Xf4l9ZMyVQ:FZulrBkwz-xOzFqe:ez_8fp5M7NWVQg_xU5mvNIFDZVyokR_3J065"
 
+func TestEmptyWriteProviderIsPlain(t *testing.T) {
+	t.Parallel()
+	pool, err := secret.NewPool(nil, "")
+	if err != nil || pool.WriteProvider() != secret.ProviderPlain {
+		t.Fatalf("pool %v, %v", pool, err)
+	}
+}
+
 func TestValueWrittenByGoDecryptsInPython(t *testing.T) {
 	t.Parallel()
-	got, err := newPool(t).DecryptStored(goV2Keypair, ctxKeypair)
+	got, err := newPool(t).DecryptStored(t.Context(), goV2Keypair, ctxKeypair)
 	if err != nil || got != "go-wrote-é" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestNonceOfAnotherLengthFailsWithoutPanic(t *testing.T) {
+	t.Parallel()
+	pool := newPool(t)
+	parts := strings.Split(pyV2Keypair, ":")
+	// parts: marker, version, provider, key id, wrapped key, nonce, ciphertext.
+	short := append([]string(nil), parts...)
+	short[5] = "xTFa"
+	long := append([]string(nil), parts...)
+	long[5] = parts[5] + "AAAA"
+	badWrap := append([]string(nil), parts...)
+	badWrap[4] = parts[4][:len(parts[4])-8]
+	for name, fields := range map[string][]string{"short nonce": short, "long nonce": long, "short wrapped key": badWrap} {
+		_, err := pool.DecryptStored(t.Context(), strings.Join(fields, ":"), ctxKeypair)
+		if !errors.Is(err, secret.ErrDecryptionFailed) && !errors.Is(err, secret.ErrInvalidFormat) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestSecretTypesHideTheirContent(t *testing.T) {
+	t.Parallel()
+	plain, err := secret.Plain("hunter2-plaintext")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := secret.ParseValue(pyV2Keypair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := enc.Encrypted()
+	opts := secret.ConfigProviderOptions{ActiveKeyID: "v2", Keys: map[string]string{"v2": keyV2}}
+	provider := newConfig(t, "v2", map[string]string{"v2": keyV2})
+	var logs strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	logger.Info("x", "plain", plain, "enc", enc, "opts", opts)
+	for name, v := range map[string]any{"plain": plain, "enc": enc, "encrypted": e, "opts": opts, "provider": provider} {
+		for _, text := range []string{fmt.Sprintf("%v", v), fmt.Sprintf("%+v", v), fmt.Sprintf("%#v", v), fmt.Sprintf("%s", v)} {
+			for _, leak := range []string{"hunter2-plaintext", keyV2, "3ajYiTvY", "xTFaBjM", "cQIydh2H"} {
+				if strings.Contains(text, leak) {
+					t.Errorf("%s prints %q: %s", name, leak, text)
+				}
+			}
+		}
+	}
+	if strings.Contains(logs.String(), "hunter2-plaintext") || strings.Contains(logs.String(), keyV2) || strings.Contains(logs.String(), "3ajYiTvY") {
+		t.Errorf("slog prints a secret: %s", logs.String())
+	}
+	if plain.Serialize() != "hunter2-plaintext" {
+		t.Fatal("Serialize of a plaintext value")
 	}
 }

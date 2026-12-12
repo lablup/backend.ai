@@ -2,11 +2,14 @@ package implementationapi_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/api/implementationapi"
 	"github.com/lablup/backend.ai/internal/api/implshape"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/implementation"
 )
@@ -32,7 +35,7 @@ func registry(t *testing.T, kind implementation.Kind) *implementation.Registry[b
 	if err != nil {
 		t.Fatal(err)
 	}
-	plugin, err := implshape.NewSchema(json.RawMessage(`{"type":"object","properties":{"to":{"type":"string"}}}`))
+	plugin, err := implshape.NewSchema(json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"to":{"type":"string"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +93,7 @@ func TestListReturnsRegisteredImplementations(t *testing.T) {
 		t.Fatalf("query keys %+v", webhook.QueryKeys)
 	}
 	// The plugin schema is returned as it was given.
-	if string(email.SettingsSchema) != `{"type":"object","properties":{"to":{"type":"string"}}}` {
+	if string(email.SettingsSchema) != `{"type":"object","additionalProperties":false,"properties":{"to":{"type":"string"}}}` {
 		t.Fatalf("plugin schema %s", email.SettingsSchema)
 	}
 }
@@ -111,5 +114,38 @@ func TestNewRejectsTwoRegistriesOfAKind(t *testing.T) {
 	t.Parallel()
 	if _, err := implementationapi.New(registry(t, "idle_checker"), registry(t, "idle_checker")); err == nil {
 		t.Fatal("expected an error")
+	}
+}
+
+func TestFieldPathsReachTheProblemResponse(t *testing.T) {
+	t.Parallel()
+	r := registry(t, "notification_channel")
+	const leak = "super-secret-token"
+	_, err := r.Validate(errcode.Update, "webhook", json.RawMessage(`{"url":5,"bogus":"`+leak+`"}`), json.RawMessage(`{"token":7}`))
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	status, body := problem.Of(err)
+	if status != http.StatusBadRequest || body.Data == nil {
+		t.Fatalf("status %d body %+v", status, body)
+	}
+	got := map[string]string{}
+	for _, f := range body.Data.Errors {
+		got[f.Field] = f.Rule
+	}
+	if got["settings.url"] != "type" || got["settings.bogus"] != "unknown" {
+		t.Fatalf("fields %v", got)
+	}
+	out, err := json.Marshal(body)
+	if err != nil || strings.Contains(string(out), leak) {
+		t.Fatalf("body %s, %v", out, err)
+	}
+	if body.ErrorCode != "implementation_update_bad-request" {
+		t.Fatalf("code %s", body.ErrorCode)
+	}
+	_, err = r.Validate(errcode.Update, "webhook", json.RawMessage(`{"url":"u"}`), json.RawMessage(`{"token":7}`))
+	_, body = problem.Of(err)
+	if body.Data == nil || body.Data.Errors[0].Field != "secret.token" {
+		t.Fatalf("secret path: %+v", body.Data)
 	}
 }

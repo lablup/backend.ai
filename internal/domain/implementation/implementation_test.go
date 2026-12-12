@@ -194,7 +194,7 @@ func TestRegistryRejectsABadDefinition(t *testing.T) {
 
 func TestRegistryAcceptsEightQueryKeys(t *testing.T) {
 	t.Parallel()
-	schema := `{"type":"object","properties":{`
+	schema := `{"type":"object","additionalProperties":false,"properties":{`
 	var keys []implementation.QueryKey
 	for i := range implementation.MaxQueryKeys {
 		name := "k" + string(rune('a'+i))
@@ -219,7 +219,7 @@ func TestValidateSettings(t *testing.T) {
 	t.Parallel()
 	r := newRegistry(t)
 	ok := `{"url":"https://r.example","retries":3,"proxy":{"host":"p","port":8080}}`
-	s, err := r.Validate("docker", json.RawMessage(ok), nil)
+	s, err := r.Validate(errcode.Update, "docker", json.RawMessage(ok), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,9 +231,9 @@ func TestValidateSettings(t *testing.T) {
 	cases := []struct {
 		name, json, path string
 	}{
-		{"unknown field", `{"url":"u","extra":1}`, ""},
+		{"unknown field", `{"url":"u","extra":1}`, "settings.extra"},
 		{"unknown nested field", `{"url":"u","proxy":{"host":"h","port":1,"x":1}}`, "settings.proxy"},
-		{"missing required field", `{"insecure":true}`, "settings"},
+		{"missing required field", `{"insecure":true}`, "settings.url"},
 		{"wrong type", `{"url":5}`, "settings.url"},
 		{"wrong nested type", `{"url":"u","proxy":{"host":"h","port":"x"}}`, "settings.proxy.port"},
 		{"wrong array item", `{"url":"u","tags":["a",2]}`, "settings.tags[1]"},
@@ -243,7 +243,7 @@ func TestValidateSettings(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := r.Validate("docker", json.RawMessage(c.json), nil)
+			_, err := r.Validate(errcode.Update, "docker", json.RawMessage(c.json), nil)
 			if err == nil {
 				t.Fatal("expected an error")
 			}
@@ -262,20 +262,20 @@ func TestValidateNameAndSecret(t *testing.T) {
 	t.Parallel()
 	r := newRegistry(t)
 	good := json.RawMessage(`{"url":"u"}`)
-	if _, err := r.Validate("gitlab", good, nil); kindOf(t, err) != errcode.InvalidInput {
+	if _, err := r.Validate(errcode.Update, "gitlab", good, nil); kindOf(t, err) != errcode.InvalidInput {
 		t.Fatalf("unknown name: %v", err)
 	}
-	if _, err := r.Validate("docker", good, json.RawMessage(`{"username":"a","password":"b"}`)); err != nil {
+	if _, err := r.Validate(errcode.Update, "docker", good, json.RawMessage(`{"username":"a","password":"b"}`)); err != nil {
 		t.Fatalf("a valid secret: %v", err)
 	}
-	_, err := r.Validate("docker", good, json.RawMessage(`{"username":"a"}`))
+	_, err := r.Validate(errcode.Update, "docker", good, json.RawMessage(`{"username":"a"}`))
 	if fe := fieldErrors(t, err); len(fe) == 0 || !strings.HasPrefix(fe[0].Path, "secret") {
 		t.Fatalf("a missing secret field: %v", err)
 	}
-	if _, err := r.Validate("docker", good, json.RawMessage(`{"username":"a","password":"b","token":"t"}`)); err == nil {
+	if _, err := r.Validate(errcode.Update, "docker", good, json.RawMessage(`{"username":"a","password":"b","token":"t"}`)); err == nil {
 		t.Fatal("an unknown secret field is accepted")
 	}
-	if _, err := r.Validate("harbor", good, json.RawMessage(`{"a":"b"}`)); kindOf(t, err) != errcode.InvalidInput {
+	if _, err := r.Validate(errcode.Update, "harbor", good, json.RawMessage(`{"a":"b"}`)); kindOf(t, err) != errcode.InvalidInput {
 		t.Fatalf("a secret for an implementation without one: %v", err)
 	}
 }
@@ -331,7 +331,7 @@ func TestDecodeSettingsRejectsAnUnknownField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := implementation.DecodeSettings[dockerSettings](s); kindOf(t, err) != errcode.InvalidInput {
+	if _, err := implementation.DecodeSettings[dockerSettings](s); kindOf(t, err) != errcode.Internal {
 		t.Fatalf("err = %v", err)
 	}
 	enc, err := implementation.EncodeSettings(dockerSettings{URL: "u", Project: "p"})
@@ -346,7 +346,7 @@ func TestDecodeSettingsRejectsAnUnknownField(t *testing.T) {
 
 func TestAPluginRegistersInTheSameRegistry(t *testing.T) {
 	t.Parallel()
-	shape, err := implshape.NewSchema(json.RawMessage(`{"type":"object","properties":{"timeout":{"type":"integer"}}}`))
+	shape, err := implshape.NewSchema(json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"timeout":{"type":"integer"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,6 +446,209 @@ func TestParseName(t *testing.T) {
 	for _, s := range []string{"", "Docker", "1abc", "a b", "a.b", strings.Repeat("a", 65)} {
 		if _, err := implementation.ParseName(s); err == nil {
 			t.Errorf("%q is accepted", s)
+		}
+	}
+}
+
+func TestValidateErrorsCarryNoValue(t *testing.T) {
+	t.Parallel()
+	shape, err := implshape.NewSchema(json.RawMessage(`{"type":"object","additionalProperties":false,
+		"properties":{"token":{"type":"string","pattern":"^tok_"},"level":{"type":"integer","minimum":5},"mail":{"type":"string","format":"email","minLength":40}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := implementation.NewRegistry[behavior]("x")
+	if err := r.Register(implementation.Definition[behavior]{Name: "p", Settings: shape, Secret: shape}); err != nil {
+		t.Fatal(err)
+	}
+	const leak = "my-real-password"
+	for _, raw := range []string{
+		`{"token":"` + leak + `"}`,
+		`{"level":3, "token":"tok_x", "mail":"` + leak + `"}`,
+		`{"unknown-` + leak[:3] + `":"` + leak + `"}`,
+	} {
+		_, err := r.Validate(errcode.Create, "p", json.RawMessage(`{}`), json.RawMessage(raw))
+		if err == nil {
+			t.Fatalf("%s is accepted", raw)
+		}
+		if strings.Contains(err.Error(), leak) {
+			t.Errorf("the error holds the value: %v", err)
+		}
+		for _, f := range fieldErrors(t, err) {
+			if strings.Contains(f.Msg, leak) || strings.Contains(f.Path, leak) {
+				t.Errorf("the field error holds the value: %+v", f)
+			}
+		}
+	}
+	_, err = r.Validate(errcode.Create, "p", json.RawMessage(`{"token":"`+leak+`"}`), nil)
+	if err == nil || strings.Contains(err.Error(), leak) {
+		t.Fatalf("settings: %v", err)
+	}
+	if fe := fieldErrors(t, err); fe[0].Path != "settings.token" || fe[0].Rule != "pattern" {
+		t.Fatalf("field error %+v", fe)
+	}
+}
+
+func TestValidateUsesTheOperationOfTheWrite(t *testing.T) {
+	t.Parallel()
+	r := newRegistry(t)
+	for _, op := range []errcode.Operation{errcode.Create, errcode.Update} {
+		for _, in := range []string{`[]`, `{"url":5}`, `{"url":"u","x":1}`} {
+			_, err := r.Validate(op, "docker", json.RawMessage(in), nil)
+			var e *errcode.Error
+			if !errors.As(err, &e) || e.Operation != op {
+				t.Errorf("%s %s: %v", op, in, err)
+			}
+		}
+		_, err := r.Validate(op, "nope", json.RawMessage(`{}`), nil)
+		var e *errcode.Error
+		if !errors.As(err, &e) || e.Operation != op {
+			t.Errorf("%s unknown name: %v", op, err)
+		}
+	}
+}
+
+func TestPointerAndSliceFieldsRoundTripAsNull(t *testing.T) {
+	t.Parallel()
+	type withNil struct {
+		Name  string            `json:"name"`
+		Proxy *proxy            `json:"proxy"`
+		Tags  []string          `json:"tags"`
+		Extra map[string]string `json:"extra"`
+	}
+	shape, err := implshape.NewStruct[withNil](nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := implementation.NewRegistry[behavior]("x")
+	if err := r.Register(implementation.Definition[behavior]{Name: "p", Settings: shape}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := implementation.EncodeSettings(withNil{Name: "n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(s.JSON()), `"proxy":null`) {
+		t.Fatalf("encoded %s", s.JSON())
+	}
+	// The stored value comes back through an update.
+	if _, err := r.Validate(errcode.Update, "p", s.JSON(), nil); err != nil {
+		t.Fatalf("the stored value is rejected: %v", err)
+	}
+	if _, err := r.Validate(errcode.Update, "p", json.RawMessage(`{"name":null,"proxy":null,"tags":null,"extra":null}`), nil); err == nil {
+		t.Fatal("null for a plain string is accepted")
+	}
+}
+
+func TestSettingsSizeMatchesTheDatabaseText(t *testing.T) {
+	t.Parallel()
+	// An exponent is expanded by jsonb, so the number is over the limit.
+	for _, raw := range []string{`{"n":1e9000}`, `{"n":1E+9000}`, `{"n":1e-9000}`, `{"n":1e99999999999}`} {
+		if _, err := implementation.NewSettings([]byte(raw)); err == nil {
+			t.Errorf("%s is accepted", raw)
+		}
+	}
+	for _, raw := range []string{`{"n":1e3}`, `{"n":1.5e2}`, `{"n":-2e-3}`} {
+		if _, err := implementation.NewSettings([]byte(raw)); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	// '&', '<' and '>' are not escaped on encode: 1500 of them are 1500 bytes in jsonb.
+	type html struct {
+		V string `json:"v"`
+	}
+	if _, err := implementation.EncodeSettings(html{V: strings.Repeat("&<>", 500)}); err != nil {
+		t.Fatalf("html characters: %v", err)
+	}
+}
+
+func TestDecodeOfAStoredRowIsAServerError(t *testing.T) {
+	t.Parallel()
+	s, err := implementation.NewSettings([]byte(`{"url":"u","removed":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = implementation.DecodeSettings[dockerSettings](s)
+	if kindOf(t, err) != errcode.Internal {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSchemaWithoutAdditionalPropertiesFalseIsRejected(t *testing.T) {
+	t.Parallel()
+	for name, schema := range map[string]string{
+		"missing": `{"type":"object","properties":{"a":{"type":"string"}}}`,
+		"true":    `{"type":"object","additionalProperties":true}`,
+		"schema":  `{"type":"object","additionalProperties":{"type":"string"}}`,
+	} {
+		if _, err := implshape.NewSchema(json.RawMessage(schema)); err == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+	shape, err := implshape.NewSchema(json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"a":{"type":"string"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := implementation.NewRegistry[behavior]("x")
+	if err := r.Register(implementation.Definition[behavior]{Name: "plugin", Settings: shape}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Validate(errcode.Create, "plugin", json.RawMessage(`{"a":"x","bogus":1}`), nil); err == nil {
+		t.Fatal("an unknown field of a plugin is accepted")
+	}
+}
+
+func TestDeclaringLimitsANameLessSearch(t *testing.T) {
+	t.Parallel()
+	r := newRegistry(t)
+	one := []implementation.KeyValue{{Key: "project", Value: implementation.StringValue("p")}}
+	if got := r.Declaring(one); !slices.Equal(got, []implementation.Name{"docker", "harbor"}) {
+		t.Fatalf("project: %v", got)
+	}
+	two := []implementation.KeyValue{one[0], {Key: "retries", Value: implementation.IntegerValue(1)}}
+	if got := r.Declaring(two); !slices.Equal(got, []implementation.Name{"docker"}) {
+		t.Fatalf("project and retries: %v", got)
+	}
+	// Keys no single implementation declares together match nothing, so the search is invalid.
+	harborOnly := implementation.NewRegistry[behavior]("x")
+	for name, key := range map[implementation.Name]string{"a": "project", "b": "insecure"} {
+		shape, err := implshape.NewSchema(json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"` + key + `":{"type":"string"}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		typ := implementation.KeyString
+		if err := harborOnly.Register(implementation.Definition[behavior]{Name: name, Settings: shape, QueryKeys: []implementation.QueryKey{{Name: key, Type: typ}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := []implementation.KeyValue{{Key: "project", Value: implementation.StringValue("p")}, {Key: "insecure", Value: implementation.StringValue("x")}}
+	if err := harborOnly.CheckQuery(nil, both); kindOf(t, err) != errcode.InvalidInput {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCheckChange(t *testing.T) {
+	t.Parallel()
+	r := newRegistry(t)
+	cases := []struct {
+		name        string
+		from, to    implementation.Name
+		secretGiven bool
+		ok          bool
+	}{
+		{"same implementation, no secret", "docker", "docker", false, true},
+		{"change to one with a secret, none sent", "harbor", "docker", false, false},
+		{"change to one with a secret, sent", "harbor", "docker", true, true},
+		{"change to one without a secret", "docker", "harbor", false, true},
+		{"unknown target", "docker", "nope", false, false},
+	}
+	for _, c := range cases {
+		err := r.CheckChange(c.from, c.to, c.secretGiven)
+		if c.ok && err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if !c.ok && kindOf(t, err) != errcode.InvalidInput {
+			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 }

@@ -88,6 +88,12 @@ func implSpec(t testing.TB) *search.Spec {
 	return s
 }
 
+func contains(r implementation.QueryChecker, name *implementation.Name, conds ...implementation.KeyValue) search.Cond {
+	return search.SettingsContains(
+		search.SettingsColumns{Name: colImplName, Settings: colImplSettings},
+		search.SettingsFilter{Keys: r, Name: name, Conds: conds})
+}
+
 func ptrName(n implementation.Name) *implementation.Name { return &n }
 
 func TestSettingsContainsUsesDeclaredKeysOnly(t *testing.T) {
@@ -96,37 +102,49 @@ func TestSettingsContainsUsesDeclaredKeysOnly(t *testing.T) {
 	s := implSpec(t)
 	docker, harbor := ptrName("docker"), ptrName("harbor")
 
-	st, err := s.Statement(search.Query{Columns: implColumns(), Where: search.SettingsContains(colImplSettings, r, docker,
+	st, err := s.Statement(search.Query{Columns: implColumns(), Where: contains(r, docker,
 		implementation.KeyValue{Key: "project", Value: implementation.StringValue("p1")},
 		implementation.KeyValue{Key: "retries", Value: implementation.IntegerValue(3)},
 	)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(st.SQL, `"search_impls"."settings" @> $1::jsonb`) && !strings.Contains(st.SQL, "search_impls.settings @> $1::jsonb") {
+	if !strings.Contains(st.SQL, `"search_impls"."settings" @> $2::jsonb`) {
 		t.Fatalf("SQL: %s", st.SQL)
 	}
-	if len(st.Args) == 0 || st.Args[0] != `{"project":"p1","retries":3}` {
+	if len(st.Args) < 2 || st.Args[1] != `{"project":"p1","retries":3}` {
 		t.Fatalf("args: %v", st.Args)
 	}
 
-	// Without a name a key of any implementation is accepted.
-	if _, err := s.Statement(search.Query{Columns: implColumns(), Where: search.SettingsContains(colImplSettings, r, nil,
-		implementation.KeyValue{Key: "insecure", Value: implementation.BooleanValue(true)})}); err != nil {
+	// Without a name the search is limited to the implementations that declare the key.
+	nameless, err := s.Statement(search.Query{Columns: implColumns(), Where: contains(r, nil,
+		implementation.KeyValue{Key: "project", Value: implementation.StringValue("p1")})})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if got, ok := nameless.Args[0].([]string); !ok || len(got) != 2 || got[0] != "docker" || got[1] != "harbor" {
+		t.Fatalf("names %v", nameless.Args[0])
+	}
+	only, err := s.Statement(search.Query{Columns: implColumns(), Where: contains(r, nil,
+		implementation.KeyValue{Key: "insecure", Value: implementation.BooleanValue(true)})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := only.Args[0].([]string); !ok || len(got) != 1 || got[0] != "docker" {
+		t.Fatalf("names %v", only.Args[0])
 	}
 
 	rejected := map[string]search.Cond{
-		"undeclared key": search.SettingsContains(colImplSettings, r, docker,
+		"undeclared key": contains(r, docker,
 			implementation.KeyValue{Key: "url", Value: implementation.StringValue("u")}),
-		"undeclared key without a name": search.SettingsContains(colImplSettings, r, nil,
+		"undeclared key without a name": contains(r, nil,
 			implementation.KeyValue{Key: "url", Value: implementation.StringValue("u")}),
-		"key of another implementation": search.SettingsContains(colImplSettings, r, harbor,
+		"key of another implementation": contains(r, harbor,
 			implementation.KeyValue{Key: "retries", Value: implementation.IntegerValue(1)}),
-		"value of another type": search.SettingsContains(colImplSettings, r, docker,
+		"value of another type": contains(r, docker,
 			implementation.KeyValue{Key: "project", Value: implementation.IntegerValue(1)}),
-		"no condition": search.SettingsContains(colImplSettings, r, docker),
-		"invalid inside Or": search.Or(search.SettingsContains(colImplSettings, r, docker,
+		"no condition": contains(r, docker),
+		"invalid inside Or": search.Or(contains(r, docker,
 			implementation.KeyValue{Key: "url", Value: implementation.StringValue("u")})),
 	}
 	for name, cond := range rejected {
@@ -140,8 +158,9 @@ func TestSettingsContainsUsesDeclaredKeysOnly(t *testing.T) {
 	}
 
 	t.Run("column of another table", func(t *testing.T) {
-		_, err := s.Statement(search.Query{Columns: implColumns(), Where: search.SettingsContains(colTagSettings, r, nil,
-			implementation.KeyValue{Key: "insecure", Value: implementation.BooleanValue(true)})})
+		other := search.SettingsContains(search.SettingsColumns{Name: colImplName, Settings: colTagSettings}, search.SettingsFilter{
+			Keys: r, Conds: []implementation.KeyValue{{Key: "insecure", Value: implementation.BooleanValue(true)}}})
+		_, err := s.Statement(search.Query{Columns: implColumns(), Where: other})
 		if err == nil || !strings.Contains(err.Error(), "another table") {
 			t.Fatalf("err = %v", err)
 		}
@@ -209,6 +228,22 @@ func TestSettingsColumnChecks(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO search_impls (name, settings) VALUES ('x', $1::jsonb)`, fit); err != nil {
 		t.Errorf("a value at the limit is rejected: %v", err)
 	}
+	// The Go check and the CHECK agree on a number with an exponent and on escaped characters.
+	for _, raw := range []string{`{"n":1e9000}`, `{"n":1e-9000}`} {
+		if _, err := implementation.NewSettings([]byte(raw)); err == nil {
+			t.Errorf("Go accepts %s", raw)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO search_impls (name, settings) VALUES ('x', $1::jsonb)`, raw); err == nil {
+			t.Errorf("the CHECK accepts %s", raw)
+		}
+	}
+	for _, raw := range []string{`{"n":1.5e2}`, `{"v":"` + strings.Repeat(`\u0026`, 1500) + `"}`, `{"v":"` + strings.Repeat("\n", 3000) + `"}`} {
+		_, goErr := implementation.NewSettings([]byte(raw))
+		_, dbErr := pool.Exec(ctx, `INSERT INTO search_impls (name, settings) VALUES ('x', $1::jsonb)`, raw)
+		if (goErr == nil) != (dbErr == nil) {
+			t.Errorf("Go %v, CHECK %v for %.40s", goErr, dbErr, raw)
+		}
+	}
 	var def string
 	if _, err := pool.Exec(ctx, `INSERT INTO search_impls (name) VALUES ('d')`); err != nil {
 		t.Fatal(err)
@@ -244,6 +279,8 @@ func TestSettingsContainsSearchesRows(t *testing.T) {
 		{"docker", `{"url":"b","project":"p2","insecure":true,"retries":1}`},
 		{"harbor", `{"url":"c","project":"p1"}`},
 		{"harbor", `{"url":"d","project":"p2"}`},
+		// harbor does not declare retries, so this row is not a match of a retries search.
+		{"harbor", `{"url":"e","retries":1}`},
 	}
 	for _, row := range rows {
 		insertImpl(t, pool, row.name, mustSettings(t, row.json))
@@ -286,28 +323,30 @@ func TestSettingsContainsSearchesRows(t *testing.T) {
 	}
 
 	// Without a name, rows of every implementation that declares the key match.
-	sameSet(urls(search.SettingsContains(colImplSettings, r, nil, project("p1"))), "a", "c")
+	sameSet(urls(contains(r, nil, project("p1"))), "a", "c")
 	// With a name, the name condition narrows them.
-	sameSet(urls(search.And(name("docker"), search.SettingsContains(colImplSettings, r, ptrName("docker"), project("p1")))), "a")
+	sameSet(urls(search.And(name("docker"), contains(r, ptrName("docker"), project("p1")))), "a")
 	// Several keys are AND.
-	sameSet(urls(search.SettingsContains(colImplSettings, r, ptrName("docker"), project("p2"),
+	sameSet(urls(contains(r, ptrName("docker"), project("p2"),
 		implementation.KeyValue{Key: "insecure", Value: implementation.BooleanValue(true)})), "b")
-	sameSet(urls(search.SettingsContains(colImplSettings, r, ptrName("docker"), project("p1"),
+	sameSet(urls(contains(r, ptrName("docker"), project("p1"),
 		implementation.KeyValue{Key: "insecure", Value: implementation.BooleanValue(true)})))
 	// One of a list is Or.
 	sameSet(urls(search.Or(
-		search.SettingsContains(colImplSettings, r, nil, project("p1")),
-		search.SettingsContains(colImplSettings, r, nil, project("p2")),
+		contains(r, nil, project("p1")),
+		contains(r, nil, project("p2")),
 	)), "a", "b", "c", "d")
 	// An integer matches as a number, not as a string.
-	sameSet(urls(search.SettingsContains(colImplSettings, r, ptrName("docker"),
+	sameSet(urls(contains(r, ptrName("docker"),
 		implementation.KeyValue{Key: "retries", Value: implementation.IntegerValue(1)})), "a", "b")
+	// A row of an implementation that does not declare the key is left out without a name.
+	sameSet(urls(contains(r, nil, implementation.KeyValue{Key: "retries", Value: implementation.IntegerValue(1)})), "a", "b")
 	// A value that is a bind argument cannot change the query.
-	sameSet(urls(search.SettingsContains(colImplSettings, r, nil, project(`p1"} OR 1=1 --`))))
+	sameSet(urls(contains(r, nil, project(`p1"} OR 1=1 --`))))
 	// Sorting and pagination use the common columns.
 	res, err := search.New(s, scanImpl).Admin(t.Context(), pool, search.Query{
 		Columns: implColumns(),
-		Where:   search.SettingsContains(colImplSettings, r, nil, project("p1")),
+		Where:   contains(r, nil, project("p1")),
 		Page:    query.Page{Limit: new(1)},
 	})
 	if err != nil || len(res.Items) != 1 || res.Total != 2 {
@@ -327,7 +366,7 @@ func TestSettingsContainsUsesTheGINIndex(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ANALYZE search_impls`); err != nil {
 		t.Fatal(err)
 	}
-	st, err := s.Statement(search.Query{Columns: implColumns(), Where: search.SettingsContains(colImplSettings, r, nil,
+	st, err := s.Statement(search.Query{Columns: implColumns(), Where: contains(r, nil,
 		implementation.KeyValue{Key: "project", Value: implementation.StringValue("p7")})})
 	if err != nil {
 		t.Fatal(err)

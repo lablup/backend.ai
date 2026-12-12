@@ -31,7 +31,7 @@ type sealed struct {
 	ciphertext []byte
 }
 
-func seal(key, plaintext []byte, context string) (sealed, error) {
+func seal(key, plaintext []byte, aad string) (sealed, error) {
 	gcm, err := newGCM(key)
 	if err != nil {
 		return sealed{}, err
@@ -40,15 +40,18 @@ func seal(key, plaintext []byte, context string) (sealed, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return sealed{}, fmt.Errorf("draw a nonce: %w", err)
 	}
-	return sealed{nonce: nonce, ciphertext: gcm.Seal(nil, nonce, plaintext, []byte(context))}, nil
+	return sealed{nonce: nonce, ciphertext: gcm.Seal(nil, nonce, plaintext, []byte(aad))}, nil
 }
 
-func unseal(key, nonce, ciphertext []byte, context string) ([]byte, error) {
+func unseal(key, nonce, ciphertext []byte, aad string) ([]byte, error) {
 	gcm, err := newGCM(key)
 	if err != nil {
 		return nil, err
 	}
-	plaintext, err := gcm.Open(nil, nonce, ciphertext, []byte(context))
+	if len(nonce) != gcm.NonceSize() {
+		return nil, fmt.Errorf("%w: the nonce is %d bytes, not %d", ErrDecryptionFailed, len(nonce), gcm.NonceSize())
+	}
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, []byte(aad))
 	if err != nil {
 		return nil, fmt.Errorf("%w: the authentication tag did not verify", ErrDecryptionFailed)
 	}
@@ -72,19 +75,23 @@ func newKeyEncryptionKey(id KeyID, material []byte) (keyEncryptionKey, error) {
 }
 
 // wrap encrypts the data encryption key. The blob is the nonce followed by the ciphertext.
-func (k keyEncryptionKey) wrap(dek []byte, context string) (WrappedKey, error) {
-	s, err := seal(k.material, dek, context)
+func (k keyEncryptionKey) wrap(dek []byte, aad string) (WrappedKey, error) {
+	s, err := seal(k.material, dek, aad)
 	if err != nil {
 		return WrappedKey{}, err
 	}
 	return WrappedKey{KeyID: k.id, Blob: append(s.nonce, s.ciphertext...)}, nil
 }
 
-func (k keyEncryptionKey) unwrap(w WrappedKey, context string) ([]byte, error) {
+// String and GoString hide the key material.
+func (k keyEncryptionKey) String() string   { return "keyEncryptionKey(" + string(k.id) + ")" }
+func (k keyEncryptionKey) GoString() string { return k.String() }
+
+func (k keyEncryptionKey) unwrap(w WrappedKey, aad string) ([]byte, error) {
 	if len(w.Blob) <= nonceSize {
 		return nil, fmt.Errorf("%w: the wrapped key is %d bytes, too short to unwrap", ErrDecryptionFailed, len(w.Blob))
 	}
-	dek, err := unseal(k.material, w.Blob[:nonceSize], w.Blob[nonceSize:], context)
+	dek, err := unseal(k.material, w.Blob[:nonceSize], w.Blob[nonceSize:], aad)
 	if err != nil {
 		return nil, fmt.Errorf("the key wrapped by %q: %w", k.id, err)
 	}

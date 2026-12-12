@@ -78,6 +78,8 @@ type KeyValue struct {
 // implementation name condition of the request, nil without one. Registry implements it.
 type QueryChecker interface {
 	CheckQuery(name *Name, conds []KeyValue) error
+	// Declaring lists the implementations that declare every condition.
+	Declaring(conds []KeyValue) []Name
 }
 
 // checkQueryKeys checks the declaration of an implementation against its settings shape: the
