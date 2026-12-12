@@ -8,6 +8,7 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 | `ops/AGENTS.md` | The spec families an entity declares and the write functions that run them (create, update, purge, relation) |
 | `search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
 | `writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
+| `wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |
 
 ## Read targets
 

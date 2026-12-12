@@ -29,6 +29,11 @@ type dropAudit struct{}
 
 func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
+// dropWake drops the wake-up notification.
+type dropWake struct{}
+
+func (dropWake) Notify(entity.Type) {}
+
 // Env is a domain store on a test database with the contexts of two callers.
 type Env struct {
 	Pool  *pgxpool.Pool
@@ -52,6 +57,7 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),
+		Wakeup:    dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)
