@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -18,7 +18,7 @@ from ai.backend.manager.services.scaling_group.service import ScalingGroupServic
 @pytest.fixture()
 def scaling_group_processors(database_engine: ExtendedAsyncSAEngine) -> ScalingGroupProcessors:
     repo = ScalingGroupRepository(database_engine)
-    service = ScalingGroupService(repo)
+    service = ScalingGroupService(repo, AsyncMock())
     return ScalingGroupProcessors(
         service=service, action_monitors=[], validators=MagicMock(spec=ActionValidators)
     )

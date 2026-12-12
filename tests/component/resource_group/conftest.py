@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import yarl
@@ -36,7 +36,7 @@ def scaling_group_processors(
     database_engine: ExtendedAsyncSAEngine,
 ) -> ScalingGroupProcessors:
     repo = ScalingGroupRepository(database_engine)
-    service = ScalingGroupService(repo)
+    service = ScalingGroupService(repo, AsyncMock())
     return ScalingGroupProcessors(
         service=service,
         action_monitors=[],

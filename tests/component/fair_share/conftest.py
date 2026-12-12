@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from collections.abc import AsyncIterator
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -52,7 +52,7 @@ def resource_usage_processors(database_engine: ExtendedAsyncSAEngine) -> Resourc
 @pytest.fixture()
 def scaling_group_processors(database_engine: ExtendedAsyncSAEngine) -> ScalingGroupProcessors:
     repo = ScalingGroupRepository(database_engine)
-    service = ScalingGroupService(repo, appproxy_client_pool=None)
+    service = ScalingGroupService(repo, AsyncMock(), appproxy_client_pool=None)
     return ScalingGroupProcessors(
         service=service, action_monitors=[], validators=MagicMock(spec=ActionValidators)
     )
