@@ -181,7 +181,7 @@ def scaling_group_processors(
     database_engine: ExtendedAsyncSAEngine,
 ) -> ScalingGroupProcessors:
     repo = ScalingGroupRepository(database_engine)
-    service = ScalingGroupService(repo, appproxy_client_pool=AsyncMock())
+    service = ScalingGroupService(repo, AsyncMock(), appproxy_client_pool=AsyncMock())
     return ScalingGroupProcessors(
         service=service, action_monitors=[], validators=_create_mock_validators()
     )

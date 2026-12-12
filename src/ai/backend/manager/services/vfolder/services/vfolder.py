@@ -1036,7 +1036,7 @@ class VFolderService:
             for proxy_name, volume_data in volumes
         ]
         get_sftp_tasks = [
-            self._storage_manager.get_sftp_scaling_groups(proxy_name)
+            self._config_provider.legacy_etcd_config_loader.get_sftp_resource_groups(proxy_name)
             for proxy_name, volume_data in volumes
         ]
 

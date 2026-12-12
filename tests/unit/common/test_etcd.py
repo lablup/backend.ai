@@ -38,6 +38,15 @@ async def test_basic_crud(etcd: AsyncEtcd) -> None:
     assert len(vp) == 0
 
 
+async def test_delete_if_value_leaves_a_key_that_moved_on(etcd: AsyncEtcd) -> None:
+    await etcd.put("cas/claim", "owner-2")
+
+    assert not await etcd.delete_if_value("cas/claim", "owner-1")
+    assert await etcd.get("cas/claim", scope=ConfigScopes.GLOBAL) == "owner-2"
+    assert await etcd.delete_if_value("cas/claim", "owner-2")
+    assert await etcd.get("cas/claim", scope=ConfigScopes.GLOBAL) is None
+
+
 async def test_quote_for_put_prefix(etcd: AsyncEtcd) -> None:
     await etcd.put_prefix(
         "data",

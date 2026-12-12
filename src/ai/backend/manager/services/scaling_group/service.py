@@ -19,6 +19,7 @@ from ai.backend.manager.repositories.scaling_group.updaters import (
 
 if TYPE_CHECKING:
     from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
+    from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.services.scaling_group.actions.associate_with_domain import (
     AssociateScalingGroupWithDomainsAction,
     AssociateScalingGroupWithDomainsActionResult,
@@ -128,14 +129,17 @@ WSPROXY_V1_VERSION = "v1"
 
 class ScalingGroupService:
     _repository: ScalingGroupRepository
+    _config_provider: ManagerConfigProvider
     _appproxy_client_pool: AppProxyClientPool | None
 
     def __init__(
         self,
         repository: ScalingGroupRepository,
+        config_provider: ManagerConfigProvider,
         appproxy_client_pool: AppProxyClientPool | None = None,
     ) -> None:
         self._repository = repository
+        self._config_provider = config_provider
         self._appproxy_client_pool = appproxy_client_pool
 
     async def list_allowed_sgroups(
@@ -208,8 +212,11 @@ class ScalingGroupService:
     async def purge_scaling_group(
         self, action: PurgeScalingGroupAction
     ) -> PurgeScalingGroupActionResult:
-        """Purges a scaling group and all related sessions and routes."""
+        """Purges a scaling group, then drops its name from the storage proxies' SFTP lists."""
         data = await self._repository.purge_scaling_group(action.purger)
+        await self._config_provider.legacy_etcd_config_loader.remove_sftp_resource_group(
+            data.name, self._config_provider.config.volumes.proxies
+        )
         return PurgeScalingGroupActionResult(data=data)
 
     async def modify_scaling_group(

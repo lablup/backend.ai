@@ -988,6 +988,8 @@ class _TestConfigProvider(ManagerConfigProvider):
             }
         )
         mock_etcd_loader.get_raw = AsyncMock(return_value="true")
+        mock_etcd_loader.get_sftp_resource_groups = AsyncMock(return_value=[])
+        mock_etcd_loader.remove_sftp_resource_group = AsyncMock()
         mock_etcd_loader.update_manager_status = AsyncMock()
         mock_etcd_loader.get_manager_nodes_info = AsyncMock(return_value={})
         mock_etcd_loader.register_myself = AsyncMock()

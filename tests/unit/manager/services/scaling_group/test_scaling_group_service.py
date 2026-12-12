@@ -44,7 +44,7 @@ from ai.backend.manager.models.scaling_group.types import FairShareScalingGroupS
 from ai.backend.manager.registry import check_scaling_group
 from ai.backend.manager.repositories.base import BatchQuerier, OffsetPagination
 from ai.backend.manager.repositories.base.creator import BulkCreator, Creator
-from ai.backend.manager.repositories.base.purger import BatchPurger
+from ai.backend.manager.repositories.base.purger import BatchPurger, Purger
 from ai.backend.manager.repositories.base.rbac.scope_binder import (
     RBACScopeBinder,
     RBACScopeBindingPair,
@@ -100,6 +100,9 @@ from ai.backend.manager.services.scaling_group.actions.list_scaling_groups impor
 from ai.backend.manager.services.scaling_group.actions.modify import (
     ModifyScalingGroupAction,
 )
+from ai.backend.manager.services.scaling_group.actions.purge_scaling_group import (
+    PurgeScalingGroupAction,
+)
 from ai.backend.manager.services.scaling_group.service import (
     WSPROXY_V1_VERSION,
     ScalingGroupService,
@@ -118,7 +121,7 @@ class TestScalingGroupService:
     @pytest.fixture
     def scaling_group_service(self, mock_repository: MagicMock) -> ScalingGroupService:
         """Create ScalingGroupService instance with mocked repository"""
-        return ScalingGroupService(repository=mock_repository)
+        return ScalingGroupService(repository=mock_repository, config_provider=AsyncMock())
 
     @pytest.fixture
     def sample_scaling_group(self) -> ScalingGroupData:
@@ -691,6 +694,7 @@ class TestGetWsproxyVersion:
     ) -> ScalingGroupService:
         return ScalingGroupService(
             repository=mock_repository,
+            config_provider=AsyncMock(),
             appproxy_client_pool=mock_appproxy_client_pool,
         )
 
@@ -821,7 +825,9 @@ class TestGetWsproxyVersion:
         mock_repository: MagicMock,
     ) -> None:
         """AppProxy client pool not available raises ObjectNotFound."""
-        service = ScalingGroupService(repository=mock_repository, appproxy_client_pool=None)
+        service = ScalingGroupService(
+            repository=mock_repository, config_provider=AsyncMock(), appproxy_client_pool=None
+        )
 
         action = GetWsproxyVersionAction(
             scaling_group_name="gpu-group",
@@ -843,7 +849,7 @@ class TestListAllowedScalingGroups:
 
     @pytest.fixture
     def scaling_group_service(self, mock_repository: MagicMock) -> ScalingGroupService:
-        return ScalingGroupService(repository=mock_repository)
+        return ScalingGroupService(repository=mock_repository, config_provider=AsyncMock())
 
     def _make_sgroup(self, name: str, *, is_public: bool = True) -> ScalingGroupData:
         return ScalingGroupData(
@@ -942,3 +948,53 @@ class TestListAllowedScalingGroups:
         result = await scaling_group_service.list_allowed_sgroups(action)
 
         assert result.scaling_group_names == []
+
+
+class TestPurgeScalingGroup:
+    @pytest.fixture
+    def mock_repository(self) -> MagicMock:
+        return MagicMock(spec=ScalingGroupRepository)
+
+    @pytest.fixture
+    def mock_config_provider(self) -> MagicMock:
+        provider = MagicMock()
+        provider.legacy_etcd_config_loader.remove_sftp_resource_group = AsyncMock()
+        provider.config.volumes.proxies = {"local": MagicMock(), "nas": MagicMock()}
+        return provider
+
+    @pytest.fixture
+    def service(
+        self, mock_repository: MagicMock, mock_config_provider: MagicMock
+    ) -> ScalingGroupService:
+        return ScalingGroupService(mock_repository, mock_config_provider)
+
+    async def test_drops_the_name_from_the_sftp_lists_of_every_proxy(
+        self,
+        service: ScalingGroupService,
+        mock_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        scaling_group = MagicMock(spec=ScalingGroupData)
+        scaling_group.name = "gpu-group"
+        mock_repository.purge_scaling_group = AsyncMock(return_value=scaling_group)
+
+        await service.purge_scaling_group(PurgeScalingGroupAction(purger=MagicMock(spec=Purger)))
+
+        remove = mock_config_provider.legacy_etcd_config_loader.remove_sftp_resource_group
+        remove.assert_awaited_once_with("gpu-group", mock_config_provider.config.volumes.proxies)
+
+    async def test_keeps_the_sftp_lists_when_the_purge_fails(
+        self,
+        service: ScalingGroupService,
+        mock_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        mock_repository.purge_scaling_group = AsyncMock(side_effect=ScalingGroupNotFound())
+
+        with pytest.raises(ScalingGroupNotFound):
+            await service.purge_scaling_group(
+                PurgeScalingGroupAction(purger=MagicMock(spec=Purger))
+            )
+
+        remove = mock_config_provider.legacy_etcd_config_loader.remove_sftp_resource_group
+        remove.assert_not_awaited()

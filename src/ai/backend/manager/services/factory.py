@@ -293,6 +293,7 @@ def create_services(args: ServiceArgs) -> Services:
         ),
         scaling_group=ScalingGroupService(
             repositories.scaling_group.repository,
+            args.config_provider,
             appproxy_client_pool=args.appproxy_client_pool,
         ),
         metric=MetricService(
