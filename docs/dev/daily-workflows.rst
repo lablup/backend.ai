@@ -950,7 +950,9 @@ Required status checks:
 
    ``update-api-schema.yml`` only runs on pull requests touching
    ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**`` or
-   ``VERSION``.  A required check that never reports leaves the pull request
+   ``VERSION``, and skips ``backport/`` branches: the release compares the API
+   docs with the previous tag instead.
+   A required check that never reports leaves the pull request
    pending forever, so ``GraphQL Inspector`` can be marked required only once it
    reports on every pull request -- the way ``ci.yml`` does it with its
    ``test-*-gate`` jobs.
