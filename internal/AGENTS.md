@@ -28,6 +28,7 @@ Read the `AGENTS.md` of a package before you work in it.
 | Package | Content |
 |---|---|
 | `store/postgres/AGENTS.md` | Store generation, query rules, typed columns, SQL checks, and the index of the store package guides |
+| `reconcile/AGENTS.md` | How to attach an entity to the reconcile layer and how to change its contract |
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
 | `domain/requestctx/AGENTS.md` | The request id and the client address in the context |
 
