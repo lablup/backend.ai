@@ -19,7 +19,7 @@ The manager and the worker are built from the layers below. A request flows from
 - The package name of an entity subpackage carries the layer suffix (`domainstore`, `domainsrest`, `domainasm`), so it does not collide with the `domain` type package.
 - `api/rest/<tag>/gen`, `api/graphql/gen`, `store/postgres/**/internal/sqlgen` and `store/postgres/schema` are generated. Do not edit them. How the SQL ones are generated is in `store/postgres/AGENTS.md`. How the API code is generated and registered is in `api/AGENTS.md`.
 - `api/frametest` is the test entity of the API frame. Do not import it outside test files.
-- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/postgres/AGENTS.md`.
+- Packages of different entities under `domain/` (except `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker`) do not import each other; the `bai` analyzer `siblingimport` checks it. The same rule for the stores is in `store/postgres/AGENTS.md`.
 
 ## Package guides
 

@@ -205,9 +205,11 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/rbac/
             - github.com/lablup/backend.ai/internal/domain/lifecycle$
             - github.com/lablup/backend.ai/internal/domain/lifecycle/
+            - github.com/lablup/backend.ai/internal/domain/worker$
+            - github.com/lablup/backend.ai/internal/domain/worker/
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac and lifecycle of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle and worker of domain
         api:
           list-mode: lax
           files:

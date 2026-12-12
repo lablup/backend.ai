@@ -6,6 +6,7 @@ scope: internal/reconcile
 keywords: [reconcile, Reconciler, Machine, Action, Transition, lease, term, RetryStore, Listener, Stale, Retry]
 sources:
   - internal/reconcile/doc.go
+  - internal/reconcile/reconcile.go
 generated:
   by: claude-code/sonnet-5.5
   at: 2026-12-13
