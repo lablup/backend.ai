@@ -54,6 +54,7 @@ from ai.backend.common.types import (
     ResourceSlot,
     SessionId,
 )
+from ai.backend.manager.data.deployment.route_error import RouteErrorData
 from ai.backend.manager.data.deployment.scale import AutoScalingRule
 from ai.backend.manager.data.deployment_revision_preset.types import (
     DeploymentRevisionPresetData,
@@ -1091,6 +1092,10 @@ class ModelReplicaData(FieldData):
     health_status: RouteHealthStatus
     detail: dict[str, Any]
     created_at: datetime
+    sub_status: RouteSubStatus | None
+    # From the route history; the creation time until the first transition.
+    last_transition_at: datetime
+    error: RouteErrorData
 
 
 @dataclass

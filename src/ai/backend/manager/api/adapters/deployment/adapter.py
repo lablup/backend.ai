@@ -46,6 +46,7 @@ from ai.backend.common.data.model_deployment.types import (
     ModelDeploymentStatus,
     RouteHealthStatus,
     RouteStatus,
+    RouteSubStatus,
     RouteTrafficStatus,
 )
 from ai.backend.common.dto.manager.v2.auto_scaling_rule.request import (
@@ -118,7 +119,11 @@ from ai.backend.common.dto.manager.v2.deployment.response import (
     GetAutoScalingRulePayload,
     GetDeploymentPolicyPayload,
     ReplaceDeploymentOptionsPayload,
+    ReplicaFailureHintInfo,
+    ReplicaFailureInfo,
+    ReplicaMissingResourceInfo,
     ReplicaNode,
+    ReplicaWaitInfo,
     RevisionNode,
     RevisionRefreshResultInfo,
     RouteNode,
@@ -197,6 +202,7 @@ from ai.backend.manager.data.deployment.creator import (
     NewDeploymentCreator,
     VFolderMountsCreator,
 )
+from ai.backend.manager.data.deployment.route_error import ReplicaFailureData, ReplicaWaitData
 from ai.backend.manager.data.deployment.scale import ModelDeploymentAutoScalingRuleCreator
 from ai.backend.manager.data.deployment.scale_modifier import (
     ModelDeploymentAutoScalingRuleModifier,
@@ -592,6 +598,39 @@ def _to_common_route_health_status(value: ManagerRouteHealthStatus) -> RouteHeal
             return RouteHealthStatus.UNHEALTHY
         case ManagerRouteHealthStatus.DEGRADED:
             return RouteHealthStatus.DEGRADED
+
+
+def _to_replica_failure_info(data: ReplicaFailureData | None) -> ReplicaFailureInfo | None:
+    if data is None:
+        return None
+    return ReplicaFailureInfo(
+        code=data.code,
+        fixable_by=data.fixable_by,
+        phase=data.phase,
+        message=data.message,
+        hints=[
+            ReplicaFailureHintInfo(name=name, value=value)
+            for name, value in (data.hints or {}).items()
+        ],
+        log_tail=data.log_tail,
+        occurred_at=data.occurred_at,
+    )
+
+
+def _to_replica_wait_info(data: ReplicaWaitData | None) -> ReplicaWaitInfo | None:
+    if data is None:
+        return None
+    return ReplicaWaitInfo(
+        reason=data.reason,
+        missing_resources=[
+            ReplicaMissingResourceInfo(
+                slot_name=resource.slot_name,
+                requested=resource.requested,
+                available=resource.available,
+            )
+            for resource in data.missing_resources
+        ],
+    )
 
 
 def _statuses_to_lifecycles(
@@ -2633,4 +2672,11 @@ class DeploymentAdapter(BaseAdapter):
             traffic_status=_to_common_route_traffic_status(data.traffic_status),
             health_status=_to_common_route_health_status(data.health_status),
             created_at=data.created_at,
+            sub_status=RouteSubStatus(data.sub_status.value) if data.sub_status else None,
+            last_transition_at=data.last_transition_at,
+            failure=_to_replica_failure_info(data.error.failure),
+            # A wait read after the replica left PROVISIONING is stale.
+            wait=_to_replica_wait_info(data.error.wait)
+            if data.status == ManagerRouteStatus.PROVISIONING
+            else None,
         )

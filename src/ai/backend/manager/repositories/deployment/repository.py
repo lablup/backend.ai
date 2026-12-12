@@ -51,6 +51,7 @@ from ai.backend.manager.clients.valkey_client.statistics import (
     KernelStatistics,
 )
 from ai.backend.manager.data.deployment.creator import DeploymentPolicyConfig
+from ai.backend.manager.data.deployment.route_error import ReplicaWaitData
 from ai.backend.manager.data.deployment.scale import (
     AutoScalingAction,
     AutoScalingRule,
@@ -797,6 +798,18 @@ class DeploymentRepository:
         return await self._db_source.update_route_status_bulk_with_history(
             batch_updaters, histories
         )
+
+    @deployment_repository_resilience.apply()
+    async def record_route_waits(
+        self,
+        waits: Mapping[ReplicaID, ReplicaWaitData | None],
+    ) -> int:
+        """Record why each provisioning route waits to be placed; None clears the wait.
+
+        The one path that writes ``error_data.wait``. Failures are recorded by the route
+        coordinator with the failure transition.
+        """
+        return await self._db_source.record_route_waits(waits)
 
     @deployment_repository_resilience.apply()
     async def mark_terminating_route_status_bulk(

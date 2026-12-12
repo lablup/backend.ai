@@ -961,9 +961,10 @@ class Endpoint(graphene.ObjectType):  # type: ignore[misc]
         ]
         errors = []
         for route in error_routes:
-            if not route.error_data:
+            # error_data written by the route coordinator has no "errors" list.
+            if not route.error_data or "errors" not in route.error_data:
                 continue
-            match route.error_data["type"]:
+            match route.error_data.get("type"):
                 case "session_cancelled":
                     session_id = route.error_data["session_id"]
                 case _:

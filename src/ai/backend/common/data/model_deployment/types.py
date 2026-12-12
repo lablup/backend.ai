@@ -83,6 +83,27 @@ class RouteStatus(CIStrEnum):
     FAILED_TO_START = "failed_to_start"
 
 
+class RouteSubStatus(CIStrEnum):
+    """Progress of a route within its lifecycle status.
+
+    PENDING, STARTING and WARMING_UP belong to PROVISIONING; DRAINING and
+    COOLING_DOWN belong to TERMINATING.
+    """
+
+    PENDING = "pending"
+    STARTING = "starting"
+    WARMING_UP = "warming_up"
+    DRAINING = "draining"
+    COOLING_DOWN = "cooling_down"
+
+
+class ReplicaFailureFixableBy(CIStrEnum):
+    """Who can fix the cause of a replica failure."""
+
+    USER = "user"
+    ADMIN = "admin"
+
+
 class RouteHealthStatus(CIStrEnum):
     """Health check status of a route."""
 

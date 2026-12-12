@@ -10232,6 +10232,24 @@ type ModelReplica implements Node {
   """Timestamp when the replica was created."""
   createdAt: DateTime!
 
+  """Added in 26.10.0. Progress of the replica within its status."""
+  subStatus: ReplicaSubStatus
+
+  """
+  Added in 26.10.0. When the replica entered its current status and sub-status. The creation time until its first transition.
+  """
+  lastTransitionAt: DateTime
+
+  """
+  Added in 26.10.0. Why the replica failed. Null unless the replica stopped on a failure.
+  """
+  failure: ReplicaFailure
+
+  """
+  Added in 26.10.0. Why the provisioning replica is waiting to be placed. Null otherwise.
+  """
+  wait: ReplicaWait
+
   """
   The session associated with the replica. Can be null if the replica is still provisioning.
   """
@@ -17804,6 +17822,49 @@ type ReplaceRolePermissionsPayload {
   failed: [ReplaceRolePermissionFailureInfo!]! @deprecated(reason: "Always empty. The write states the whole set or raises; a later API reports what it refused.")
 }
 
+"""Added in 26.10.0. Why a replica failed."""
+type ReplicaFailure {
+  """Failure code. Null when the failure is not classified."""
+  code: String
+
+  """Who can fix the cause. Null when the failure is not classified."""
+  fixableBy: ReplicaFailureFixableBy
+
+  """The route lifecycle phase in which the replica failed."""
+  phase: String!
+
+  """What failed."""
+  message: String!
+
+  """Values that explain the failure."""
+  hints: [ReplicaFailureHint!]!
+
+  """
+  The last lines of the replica container log, masked. Null when not kept.
+  """
+  logTail: String
+
+  """When the failure was recorded."""
+  occurredAt: DateTime!
+}
+
+"""Added in 26.10.0. Who can fix the cause of a replica failure."""
+enum ReplicaFailureFixableBy {
+  USER
+  ADMIN
+}
+
+"""
+Added in 26.10.0. One value that explains a replica failure, such as a limit and the measured value.
+"""
+type ReplicaFailureHint {
+  """Name of the value."""
+  name: String!
+
+  """The value as text."""
+  value: String!
+}
+
 """Added in 25.19.0. """
 input ReplicaFilter {
   status: ReplicaStatusFilter = null
@@ -17955,6 +18016,20 @@ input ReplicaHealthStatusFilter {
   notEquals: ReplicaHealthStatus = null
 }
 
+"""
+Added in 26.10.0. A resource slot with too little capacity to place the replica.
+"""
+type ReplicaMissingResource {
+  """Resource slot name."""
+  slotName: String!
+
+  """Amount the replica requests."""
+  requested: String!
+
+  """Largest amount available. Null when unknown."""
+  available: String
+}
+
 """Added in 26.8.0. Filter deployments by conditions on their replicas."""
 input ReplicaNestedFilter {
   """
@@ -18030,6 +18105,26 @@ input ReplicaStatusFilter {
 
   """Excludes exact status match."""
   notEquals: ReplicaStatus = null
+}
+
+"""
+Added in 26.10.0. Progress of a replica within its status. PENDING, STARTING and WARMING_UP belong to PROVISIONING; DRAINING and COOLING_DOWN belong to TERMINATING.
+"""
+enum ReplicaSubStatus {
+  PENDING
+  STARTING
+  WARMING_UP
+  DRAINING
+  COOLING_DOWN
+}
+
+"""Added in 26.10.0. Why a provisioning replica is waiting to be placed."""
+type ReplicaWait {
+  """Why the replica is waiting."""
+  reason: String!
+
+  """Resource slots with too little capacity."""
+  missingResources: [ReplicaMissingResource!]!
 }
 
 """Added in 25.14.0. Reservoir registry node."""
