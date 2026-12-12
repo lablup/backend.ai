@@ -17,6 +17,8 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 
 ## Reconciler 의 결과는 Done, Stale, Retry 셋이다
 
+이 절과 다음 두 절은 `internal/reconcile/doc.go` 의 계약을 한글로 옮긴 것이다.
+
 - `Done` 은 일이 끝났다는 결과다. `Stale` 은 조건부 update 가 0행이라는 결과이고 루프가 성공과 같게 처리한다. `Retry` 는 루프가 `Failure` 를 `RetryStore` 에 기록하고 간격을 늘려 다시 시도한다. 포기하지 않는다.
 - `Reconcile` 이 돌려준 `error` 는 예상하지 못한 실패이고, 루프가 코드 없는 실패로 기록하고 다시 시도한다.
 - `Candidates` 는 다음 시도 시각이 오지 않은 row 를 빼고 최대 limit 개를 돌려준다.
