@@ -27,6 +27,7 @@ Read the `AGENTS.md` of a package before you work in it.
 | `store/postgres/AGENTS.md` | Store generation, query rules, typed columns, SQL checks, and the index of the store package guides |
 | `domain/rbac/AGENTS.md` | `rbac.Operation.ActionName` |
 | `domain/requestctx/AGENTS.md` | The request id and the client address in the context |
+| `domain/implementation/AGENTS.md` | Pluggable implementations of an entity kind: `settings`, the registry, query keys, the list API, and `domain/secret` |
 
 ## Assembly
 

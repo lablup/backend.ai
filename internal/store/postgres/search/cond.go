@@ -1,6 +1,7 @@
 package search
 
 import (
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/implementation"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/postgres/schema"
 )
@@ -25,6 +28,7 @@ const (
 	condIsNull
 	condTime
 	condIn
+	condContains
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -96,6 +100,37 @@ func Time(c schema.Col[time.Time], f query.TimeFilter) Cond {
 		return invalidCond("Time with an empty filter")
 	}
 	return Cond{kind: condTime, table: c.Table(), col: c.Name(), tm: f}
+}
+
+// SettingsContains matches the rows whose `settings` column equals every condition on a
+// query key: `settings @> '{"key": value, ...}'`, which a `jsonb_path_ops` GIN index serves.
+// name is the implementation name condition of the request (nil without one). A key that the
+// registered implementations do not declare as a query key, or a value of another type, is an
+// invalid condition (errcode.InvalidInput), and so is an empty list of conditions. The
+// condition is AND; for one of a list of values use Or of several.
+func SettingsContains(c schema.Col[implementation.Settings], keys implementation.QueryChecker, name *implementation.Name, conds ...implementation.KeyValue) Cond {
+	if len(conds) == 0 {
+		return invalidCond("SettingsContains without a condition")
+	}
+	if err := keys.CheckQuery(name, conds); err != nil {
+		if e, ok := err.(*errcode.Error); ok {
+			return invalidCond(e.Msg)
+		}
+		return invalidCond(err.Error())
+	}
+	doc := make(map[string]json.RawMessage, len(conds))
+	for _, kv := range conds {
+		v, err := kv.Value.JSON()
+		if err != nil {
+			return invalidCond(err.Error())
+		}
+		doc[kv.Key] = v
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return invalidCond(err.Error())
+	}
+	return Cond{kind: condContains, table: c.Table(), col: c.Name(), val: string(raw)}
 }
 
 // And matches the rows every condition matches. A zero Cond is dropped.
@@ -170,7 +205,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return "", sc.invalid("%s", c.msg)
 	}
 	switch c.kind {
-	case condEq, condIn, condIsNull, condMatch, condTime:
+	case condEq, condIn, condIsNull, condMatch, condTime, condContains:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -183,6 +218,8 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return ident(sc.table, c.col) + " = " + b.arg(c.val), nil
 	case condIn:
 		return ident(sc.table, c.col) + " = ANY(" + b.arg(c.val) + ")", nil
+	case condContains:
+		return ident(sc.table, c.col) + " @> " + b.arg(c.val) + "::jsonb", nil
 	case condIsNull:
 		return ident(sc.table, c.col) + " IS NULL", nil
 	case condMatch:
