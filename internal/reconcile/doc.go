@@ -1,0 +1,57 @@
+// Package reconcile holds the contract of the worker's reconcile layer: the interfaces
+// the loop calls and the types they exchange. It defines no loop, no store and no
+// reconciler; the implementations live in the packages below it and in `store/postgres`.
+// A Korean version of this contract is in KNOWLEDGE.ko.md.
+//
+// Import rules: reconcile imports `domain` and the standard library. It does not import
+// a store, a runtime implementation, the DB driver or `database/sql` (`depguard`). Its
+// subpackages (`reconcile/<entity>`) do not import each other (`siblingimport`).
+//
+// Contract:
+//
+//   - A Reconciler handles one entity type. Candidates returns at most limit targets that
+//     need work and leaves out a row whose next attempt time has not come. Reconcile
+//     handles one target under the lease and returns a Result.
+//   - Done: the work is finished. Stale: the conditional update changed no row; the loop
+//     treats it as a success and reads the row again. Retry: the loop records the Failure
+//     through RetryStore, lengthens the interval and tries again; there is no give-up.
+//   - An error from Reconcile is an unexpected failure. The loop records it as a failure
+//     with no code and retries it.
+//   - A write that records state carries the lease term as a condition; a lost lease
+//     writes nothing. Renew returns false when the term changed, and the loop stops the
+//     reconcilers of that lease.
+//   - There is one lease, named `global`. A lease per execution environment is not part of
+//     this contract.
+//   - RetryStore.RecordFailure increases the attempt count, sets the next attempt time and
+//     writes the failure history row in one transaction, on the condition of the lease
+//     term. Clear removes the record of a target that succeeded, also on the condition of
+//     the lease term; when the term has changed it removes nothing.
+//   - Listener.Listen returns a channel of Notification on a direct connection apart from
+//     the pool. After it connects again it sends a Notification with Reconnected set.
+//
+// Machine and Action: an entity with a state and a desired state declares its transitions
+// (worker.Transition) and implements Machine in its store. `New` makes the Reconciler of
+// a Machine. Reconcile of that Reconciler runs four steps for one target:
+//
+//  1. Current. When there is no row or Desired is empty, the result is Done.
+//  2. When a transition matches the row (State is From and Desired is Desired), Apply it.
+//     On Done, go back to step 1, at most as many times as there are transitions. Stale
+//     and Retry are returned as they are.
+//  3. When no transition matches and the state has an Action, the result of its Start is
+//     returned.
+//  4. Otherwise the result is Done.
+//
+// Rules:
+//
+//   - Apply checks the condition and runs the effect, the update (or the delete) on
+//     `state = From` and the lease term, and the history row in one transaction.
+//   - An Action starts the external work and does not wait for it to finish.
+//   - `New` returns an error when two transitions have the same (From, Desired) or when two
+//     Actions have the same state.
+//
+// The constructors are added with the implementations (the loop, and the Machine
+// reconciler):
+//
+//	NewWorker(cfg Config, deps Deps, reconcilers ...Registered)
+//	New[S, D ~string](m Machine[S, D], actions ...StateAction[S, D]) (Reconciler, error)
+package reconcile

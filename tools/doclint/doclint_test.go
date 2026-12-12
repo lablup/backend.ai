@@ -460,6 +460,46 @@ func TestCheckFrontmatter(t *testing.T) {
 	})
 }
 
+func TestCheckKnowledgeSourcesChanged(t *testing.T) {
+	const doc = "---\nname: sample\ntype: guide\ndescription: A sample.\nscope: src\ngenerated:\n  by: human:x\n  at: 2026-01-02\nsources:\n  - src/a.go\n  - dir\n---\n\n# Body\n"
+	tests := []struct {
+		name    string
+		changed map[string]string
+		flags   []string
+		want    string
+	}{
+		{"source file", map[string]string{"src/a.go": "package a\n// x\n"}, nil, "src/a.go: changed without KNOWLEDGE.md\n"},
+		{"file below a source directory", map[string]string{"dir/deep/f.go": "package f\n// x\n"}, nil, "dir: changed without KNOWLEDGE.md\n"},
+		{"not a source", map[string]string{"src/b.go": "package b\n// x\n"}, nil, ""},
+		{"sibling of a directory name", map[string]string{"dir2/f.go": "package f\n// x\n"}, nil, ""},
+		{"document changed", map[string]string{"src/a.go": "package a\n// x\n", "KNOWLEDGE.md": doc + "\nMore.\n"}, nil, ""},
+		{"translation changed", map[string]string{"src/a.go": "package a\n// x\n", "KNOWLEDGE.ko.md": "# 가\n\n더.\n"}, nil, ""},
+		{"allow-one-side does not skip it", map[string]string{"src/a.go": "package a\n// x\n"}, []string{"--allow-one-side"}, "src/a.go: changed without KNOWLEDGE.md\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := newRepo(t)
+			writeFile(t, root, "src/a.go", "package a\n")
+			writeFile(t, root, "src/b.go", "package b\n")
+			writeFile(t, root, "dir/deep/f.go", "package f\n")
+			writeFile(t, root, "dir2/f.go", "package f\n")
+			writeFile(t, root, "KNOWLEDGE.md", doc)
+			writeFile(t, root, "KNOWLEDGE.ko.md", "# 가\n")
+			gitIn(t, root, "add", ".")
+			gitIn(t, root, "commit", "-q", "-m", "base")
+			gitIn(t, root, "tag", "base")
+			for path, content := range tt.changed {
+				writeFile(t, root, path, content)
+			}
+			gitIn(t, root, "commit", "-qam", "change")
+			out, failed := runCheck(t, root, append([]string{"--only", "frontmatter", "--base", "base"}, tt.flags...)...)
+			if out != tt.want || failed != (tt.want != "") {
+				t.Fatalf("failed=%v out=%q, want %q", failed, out, tt.want)
+			}
+		})
+	}
+}
+
 func TestSelectChecks(t *testing.T) {
 	loaded, err := spec.Load("../..")
 	if err != nil {

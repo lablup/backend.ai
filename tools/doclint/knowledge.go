@@ -44,7 +44,62 @@ func runFrontmatter(sc *scope, out *report) error {
 			out.fail(problem)
 		}
 	}
+	if sc.diffing() {
+		problems, err := checkSourcesChanged(sc, relative)
+		if err != nil {
+			return err
+		}
+		for _, problem := range problems {
+			out.fail(problem)
+		}
+	}
 	return nil
+}
+
+// checkSourcesChanged fails for a source of a knowledge document that changed while neither
+// the document nor its translation did. A source is a file, or a directory with the files
+// below it. --allow-one-side does not skip it: neither side of the pair changed.
+func checkSourcesChanged(sc *scope, knowledge []string) ([]string, error) {
+	changed, err := gitLines(sc.root, "diff", "--name-only", sc.diffRange())
+	if err != nil {
+		return nil, err
+	}
+	changedSet := map[string]bool{}
+	for _, path := range changed {
+		changedSet[path] = true
+	}
+	var problems []string
+	for _, rel := range knowledge {
+		translation := strings.TrimSuffix(rel, sc.spec.Documents.Extension) + sc.spec.Documents.TranslationSuffix
+		if changedSet[rel] || changedSet[translation] {
+			continue
+		}
+		data, err := sc.read(rel)
+		if err != nil {
+			continue
+		}
+		parsed, err := kdoc.Parse(data)
+		if err != nil {
+			continue
+		}
+		document, _ := kdoc.Build(sc.spec.Knowledge, parsed.Raw)
+		for _, source := range document.Texts("sources") {
+			if sourceChanged(source, changed) {
+				problems = append(problems, fmt.Sprintf("%s: changed without %s", source, rel))
+			}
+		}
+	}
+	return problems, nil
+}
+
+func sourceChanged(source string, changed []string) bool {
+	dir := strings.TrimSuffix(filepath.ToSlash(filepath.Clean(source)), "/") + "/"
+	for _, path := range changed {
+		if path+"/" == dir || strings.HasPrefix(path, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func checkKnowledge(sc *scope, relPath string, used map[string]string, report bool) []string {
