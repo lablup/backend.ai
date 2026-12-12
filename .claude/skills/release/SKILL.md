@@ -82,6 +82,20 @@ scripts/release.sh --lts {target_version} [webui_version]
 6. Generates sample config files
 7. Generates API docs (OpenAPI, GraphQL schema)
 8. Commits everything as `release: {target_version}`
+
+**API docs check:**
+- A backport PR does not update the API docs (`docs/manager/rest-reference/openapi.json`, `docs/manager/graphql-reference/*.graphql`). The API docs of a release branch are updated at release time
+- `release.sh` does not stop when generating the API docs fails. After the script ends, generate them again and check that they match the commit:
+
+  ```bash
+  ./backend.ai mgr api dump-openapi --output docs/manager/rest-reference/openapi.json &&
+    ./scripts/generate-graphql-schema.sh &&
+    git diff --exit-code -- docs/manager/rest-reference docs/manager/graphql-reference
+  ```
+
+- If the generation fails, fix the cause and run it again. If there is a difference, add the regenerated docs to the release commit
+- For a patch release, compare with the previous tag of the same version branch: `git diff {previous_tag} -- docs/manager/rest-reference docs/manager/graphql-reference`. If a field, type or API endpoint is gone, report it to the user before creating the PR
+
 **Advancing NEXT_RELEASE_VERSION:**
 - `release.sh` does not advance it. When an `X.Y.0rc1` release PR merges and cuts `X.Y`, `create-version-branch.yml` opens a `release: freeze X.Y.0 and bump NEXT_RELEASE_VERSION to X.(Y+1).0` PR against `main`
 - That PR also freezes `main`'s `NEXT_RELEASE_VERSION` references to `X.Y.0`, the same value the version branch freezes them to at its final release. When it rewrites a migration's `# Part of:` marker, it carries the `allow:migration-edit` label
@@ -204,6 +218,7 @@ Release Prepared
   Type:        {Final Release | Release Candidate | Pre-release}
   WebUI:       {webui_version or "not updated"}
   Changelog:   {N} entries across {M} categories
+  API docs:    {matches | updated | generation failed}
   RC Merged:   {list of merged RC versions, or "N/A"}
 ```
 
