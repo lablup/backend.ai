@@ -280,12 +280,15 @@ jobs:
             --notes-file "CHANGELOG_RELEASE.md" \
             --prerelease
         else
+          latest=$(.github/scripts/decide-latest-release.sh "$REPOSITORY" "$TAG")
           gh release create "$TAG" \
             --title "$TAG" \
-            --notes-file "CHANGELOG_RELEASE.md"
+            --notes-file "CHANGELOG_RELEASE.md" \
+            --latest="$latest"
         fi
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPOSITORY: ${{ github.repository }}
     - name: Upload release assets
       run: |
         for file in dist/*; do
