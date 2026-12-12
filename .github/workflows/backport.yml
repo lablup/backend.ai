@@ -75,8 +75,7 @@ jobs:
           git config user.name "$COMMIT_AUTHOR"
           git config user.email "$COMMIT_AUTHOR_EMAIL"
           git fetch origin main "$TARGET_COMMIT"
-          # Generated API docs: keep the release branch's copy (update-api-schema
-          # regenerates them on the backport PR).
+          # Generated API docs: keep the release branch's copy (the release updates them).
           git config merge.ours.driver true
           printf '%s\n' \
             "docs/manager/rest-reference/openapi.json merge=ours" \
