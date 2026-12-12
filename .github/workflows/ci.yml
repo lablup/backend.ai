@@ -468,6 +468,21 @@ jobs:
         gha-cache-key: v1
         named-caches-hash: ${{ hashFiles('python*.lock', 'tools/*.lock') }}
         cache-lmdb-store: 'true'
+    - name: Pull the test container images
+      # A pull that a test starts can fail on the runner's Docker and hide its error, so pull with retries first.
+      run: |
+        images=$(grep -rhoP --include='*.py' 'DockerContainer\("\K[^"]+' src/ai/backend/testutils tests/component | sort -u)
+        for image in $images; do
+          for attempt in 1 2 3 4 5; do
+            if docker pull "$image" && docker image inspect "$image" > /dev/null; then
+              continue 2
+            fi
+            echo "::warning::Pulling $image failed (attempt $attempt)"
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not pull $image"
+          exit 1
+        done
     - name: Test
       timeout-minutes: 60
       run: |
