@@ -23,7 +23,6 @@ from ai.backend.common.dto.manager.v2.session_options.types import (
     AgentSelectionPolicyEnum,
     FailurePolicyEnum,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
 class HandlerOptionsInfo(BaseResponseModel):
@@ -157,7 +156,7 @@ class DefaultSessionOptionsInfo(BaseResponseModel):
     interpolation: ServiceArgumentInterpolationInfoDTO = Field(
         default_factory=ServiceArgumentInterpolationInfoDTO,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Default variable syntax of the service "
+            "Added in 26.10.0. Default variable syntax of the service "
             "arguments, frozen onto new sessions."
         ),
     )

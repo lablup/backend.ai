@@ -8,7 +8,6 @@ from uuid import UUID
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import AuditLogActionKind, AuditLogStatus
 
@@ -39,27 +38,26 @@ class AuditLogNode(BaseResponseModel):
     )
     action_id: UUID = Field(description="UUID of the action that generated this log")
     action_name: str = Field(
-        description=f"Added in {NEXT_RELEASE_VERSION}. Name of the action that wrote this log.",
+        description="Added in 26.10.0. Name of the action that wrote this log.",
     )
     action_kind: AuditLogActionKind | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Shape of the action that wrote this log. "
+            "Added in 26.10.0. Shape of the action that wrote this log. "
             "Null for a log written before the action kind was recorded."
         ),
     )
     lookup_kind: str | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Kind of natural key a lookup action read. "
+            "Added in 26.10.0. Kind of natural key a lookup action read. "
             "Null for other action kinds."
         ),
     )
     lookup_key: str | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Natural key a lookup action read. "
-            "Null for other action kinds."
+            "Added in 26.10.0. Natural key a lookup action read. Null for other action kinds."
         ),
     )
     entity_type: str | None = Field(
@@ -73,14 +71,14 @@ class AuditLogNode(BaseResponseModel):
     entity_id: str | None = Field(
         default=None,
         description=(
-            f"ID of the affected entity. Deprecated since {NEXT_RELEASE_VERSION}; use "
+            "ID of the affected entity. Deprecated since 26.10.0; use "
             "`target_entity_id`, which carries the id as a UUID."
         ),
         deprecated=True,
     )
     target_entity_id: UUID | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. ID of the affected entity.",
+        description="Added in 26.10.0. ID of the affected entity.",
     )
     created_at: datetime = Field(description="Timestamp when the audit log was created")
     request_id: str | None = Field(default=None, description="Request ID that triggered this")

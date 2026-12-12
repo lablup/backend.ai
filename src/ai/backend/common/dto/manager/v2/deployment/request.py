@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from pathlib import PurePosixPath
 from typing import Any
 from uuid import UUID
 
@@ -59,7 +60,6 @@ from ai.backend.common.dto.manager.v2.deployment.types import (
 from ai.backend.common.dto.manager.v2.deployment_options import DeploymentOptionsInput
 from ai.backend.common.dto.manager.v2.entity_label.request import EntityLabelNestedFilter
 from ai.backend.common.dto.manager.v2.resource_slot.types import ResourceOptsDTOInput
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.schema.deployment import IntOrPercent
 from ai.backend.common.tristate.unset import UNSET, Unset
 from ai.backend.common.typed_validators import HealthCheckPath
@@ -336,6 +336,13 @@ class ModelMountConfigInput(BaseRequestModel):
         ),
     )
 
+    @field_validator("mount_destination")
+    @classmethod
+    def mount_destination_must_not_contain_parent_segment(cls, v: str) -> str:
+        if ".." in PurePosixPath(v).parts:
+            raise ValueError("mount_destination must not contain a '..' segment")
+        return v
+
 
 class ExtraVFolderMountInput(BaseRequestModel):
     """Input for an extra vfolder mount."""
@@ -358,6 +365,13 @@ class ExtraVFolderMountInput(BaseRequestModel):
             " Empty string is rejected; omit the field to mount the root."
         ),
     )
+
+    @field_validator("mount_destination")
+    @classmethod
+    def mount_destination_must_not_contain_parent_segment(cls, v: str | None) -> str | None:
+        if v is not None and ".." in PurePosixPath(v).parts:
+            raise ValueError("mount_destination must not contain a '..' segment")
+        return v
 
 
 class CreateRevisionInput(BaseRequestModel):
@@ -759,7 +773,7 @@ class RouteFilter(BaseRequestModel):
         default=None, description="Traffic status filter"
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by route ID."
+        default=None, description="Added in 26.10.0. Filter by route ID."
     )
     AND: list[RouteFilter] | None = Field(default=None, description="AND conjunction")
     OR: list[RouteFilter] | None = Field(default=None, description="OR conjunction")

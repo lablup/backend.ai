@@ -51,7 +51,6 @@ from ai.backend.common.dto.manager.v2.idle_checker_assignment.response import (
 from ai.backend.common.dto.manager.v2.idle_checker_assignment.types import (
     ScopeTypeFilter as ScopeTypeFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -329,7 +328,7 @@ class PurgeIdleCheckerAssignmentInputGQL(PydanticInputMixin[PurgeIdleCheckerAssi
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several idle checker assignments, each answered for separately."
         ),
@@ -346,7 +345,7 @@ class PartialBulkUpdateIdleCheckerAssignmentsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several idle checker assignments, each answered for separately."
         ),
@@ -416,7 +415,7 @@ class PurgeIdleCheckerAssignmentPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk idle checker assignment operation: the assignments "
             "processed and the ones that failed."

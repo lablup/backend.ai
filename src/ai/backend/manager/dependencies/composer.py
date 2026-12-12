@@ -8,6 +8,7 @@ from typing import override
 
 from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.logging.types import LogLevel
+from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.dependencies.agents.composer import (
     AgentsComposer,
     AgentsInput,
@@ -55,6 +56,12 @@ from ai.backend.manager.dependencies.system.composer import (
     SystemResources,
 )
 from ai.backend.manager.plugin.monitor import ManagerErrorPluginContext, ManagerStatsPluginContext
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
+    PostTransitionHookRegistry,
+)
+from ai.backend.manager.sokovan.scheduler.hooks.session_notification import (
+    SessionNotificationHook,
+)
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.pool import (
     create_agent_selector,
 )
@@ -261,6 +268,13 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
             bootstrap.config_provider.config.manager.agent_selection_resource_priority
         )
         agent_selector = create_agent_selector(resource_priority)
+        post_transition_hooks = PostTransitionHookRegistry()
+        post_transition_hooks.register(
+            SessionNotificationHook(
+                domain.repositories.scheduler.repository, messaging.event_producer
+            ),
+            [SessionStatus.RUNNING, SessionStatus.TERMINATED],
+        )
 
         # Stage 8: Agents (controllers, client pools, agent registry)
         agents = await stack.enter_composer(
@@ -281,6 +295,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 deployment_revision_preset_repository=domain.repositories.deployment_revision_preset.repository,
                 runtime_variant_repository=domain.repositories.runtime_variant.repository,
                 agent_selector=agent_selector,
+                post_transition_hooks=post_transition_hooks,
                 ops_provider=domain.repositories.v2_ops_provider,
             ),
         )
@@ -313,6 +328,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 appproxy_client_pool=agents.appproxy_client_pool,
                 network_plugin_ctx=plugins.network_plugin_ctx,
                 agent_selector=agent_selector,
+                post_transition_hooks=post_transition_hooks,
                 scheduling_controller=agents.scheduling_controller,
                 deployment_controller=agents.deployment_controller,
                 route_controller=agents.route_controller,

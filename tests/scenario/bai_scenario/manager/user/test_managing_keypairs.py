@@ -30,7 +30,7 @@ from ai.backend.manager.data.resource.types import KeyPairResourcePolicyData
 from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.errors.common import GenericBadRequest
-from ai.backend.manager.errors.keypair import KeypairResourcePolicyNotFound
+from ai.backend.manager.errors.keypair import InvalidSSHPublicKey, KeypairResourcePolicyNotFound
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.errors.user import KeyPairForbidden
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -76,7 +76,10 @@ SERVER_RATE_LIMIT = 10000
 CREATED_RATE_LIMIT = 30000
 """키를 만드는 요청이 요청 한도를 생략했을 때의 값."""
 
-SSH_PUBLIC_KEY = "ssh-rsa scenario-public-key"
+SSH_PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICuqqTj6Ee2CFRyYHeq1INgqKdEoYvyazZPR69RTWOJI"
+
+MALFORMED_SSH_PUBLIC_KEY = "not a key"
+"""OpenSSH 한 줄 형식이 아닌 공개키."""
 
 
 # ------------------------------------------------------------------ situations
@@ -420,6 +423,8 @@ class ReadingTheExtraKey(When[AKeyOwnerAndACaller, UserAdapter, Answer]):
 class RegisteringAnSSHKey(When[AKeyOwnerAndACaller, UserAdapter, Answer]):
     """대상의 기본 키에 SSH 키를 등록하고, 등록됐는지 뒤이어 읽는다."""
 
+    public_key: str = SSH_PUBLIC_KEY
+
     @override
     def operation(self) -> str:
         return "admin_register_ssh_keypair"
@@ -442,7 +447,7 @@ class RegisteringAnSSHKey(When[AKeyOwnerAndACaller, UserAdapter, Answer]):
             payload = await adapter.admin_register_ssh_keypair(
                 AdminRegisterSSHKeypairInput(
                     access_key=key,
-                    ssh_public_key=SSH_PUBLIC_KEY,
+                    ssh_public_key=self.public_key,
                 )
             )
             after = await adapter.admin_get_ssh_keypair(key)
@@ -1298,11 +1303,10 @@ class AGrantedUserRegistersAnothersSSHKey(
     def describe(self) -> str:
         return Says(
             "대상 스코프에서 READ 와 UPDATE 를 받은 사용자가 공개키를 주면, "
-            "형식 검사 없이 공개키를 덮어쓰고 access key 가 응답으로 옵니다",
+            "공개키를 덮어쓰고 access key 가 응답으로 옵니다",
             english=(
                 "when a user granted READ and UPDATE in the target scope gives a public key, "
-                "it overwrites the stored public key without a format check and "
-                "the access key comes back"
+                "it overwrites the stored public key and the access key comes back"
             ),
         )
 
@@ -1317,6 +1321,38 @@ class AGrantedUserRegistersAnothersSSHKey(
     @override
     def then(self) -> Then[AKeyOwnerAndACaller, Answer]:
         return TheSSHKeyAfterwards(public_key=SSH_PUBLIC_KEY)
+
+
+@dataclass(frozen=True)
+class AMalformedSSHKeyMayNotBeRegistered(
+    Scenario[TestSeedingSession, AKeyOwnerAndACaller, UserAdapter, Answer]
+):
+    @override
+    def summary(self) -> str:
+        return "a-malformed-ssh-public-key-may-not-be-registered"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "대상 스코프에서 READ 와 UPDATE 를 받은 사용자라도 OpenSSH 형식이 아닌 공개키를 주면, "
+            "공개키 형식 검사가 막습니다",
+            english=(
+                "a user granted READ and UPDATE in the target scope who gives a public key "
+                "not in the OpenSSH format is rejected by the public key format check"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AKeyOwnerAndACaller]:
+        return SomeoneAndAKeyOwner(grant=(Permission.READ, Permission.UPDATE), helper=True)
+
+    @override
+    def when(self) -> When[AKeyOwnerAndACaller, UserAdapter, Answer]:
+        return RegisteringAnSSHKey(public_key=MALFORMED_SSH_PUBLIC_KEY)
+
+    @override
+    def then(self) -> Then[AKeyOwnerAndACaller, Answer]:
+        return TheCallIsRefused(InvalidSSHPublicKey)
 
 
 @dataclass(frozen=True)
@@ -1684,6 +1720,7 @@ SCENARIOS: list[Scenario[TestSeedingSession, Any, UserAdapter, Answer]] = [
     AGrantedUserReadsAnothersKey(started=datetime.now(UTC)),
     AUserGrantedNothingMayNotReadAnothersKey(),
     AGrantedUserRegistersAnothersSSHKey(),
+    AMalformedSSHKeyMayNotBeRegistered(),
     AUserGrantedNothingMayNotRegisterAnothersSSHKey(),
     AReaderMayNotRegisterAnothersSSHKey(),
     AGrantedUserClearsAnothersSSHKey(),

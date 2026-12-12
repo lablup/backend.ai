@@ -11,7 +11,6 @@ from strawberry.relay import PageInfo
 from ai.backend.common.dto.manager.v2.resource_preset.request import (
     AdminSearchResourcePresetsInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ResourceSlot
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
@@ -137,7 +136,7 @@ async def admin_create_resource_preset_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a resource preset. Only provided fields will be updated.",
     )
 )
@@ -150,9 +149,7 @@ async def update_resource_preset_v2(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently delete a resource preset."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently delete a resource preset.")
 )
 async def purge_resource_preset_v2(
     info: Info[StrawberryGQLContext],
@@ -166,7 +163,7 @@ async def purge_resource_preset_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several resource presets, answering for each one.",
     )
 )
@@ -180,7 +177,7 @@ async def partial_bulk_update_resource_presets_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently delete several resource presets, answering for each one.",
     )
 )
@@ -197,7 +194,7 @@ async def partial_bulk_purge_resource_presets_v2(
         added_version="26.4.2",
         description="Update a resource preset (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateResourcePresetV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateResourcePresetV2`.",
 )
 async def admin_update_resource_preset_v2(
     info: Info[StrawberryGQLContext],
@@ -215,7 +212,7 @@ async def admin_update_resource_preset_v2(
         added_version="26.4.2",
         description="Delete a resource preset (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeResourcePresetV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeResourcePresetV2`.",
 )
 async def admin_delete_resource_preset_v2(
     info: Info[StrawberryGQLContext],

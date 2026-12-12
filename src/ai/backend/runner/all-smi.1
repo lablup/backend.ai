@@ -1,4 +1,4 @@
-.TH ALL-SMI 1 "October 20, 2026" "all-smi 0.28.1" "User Commands"
+.TH ALL-SMI 1 "December 2, 2026" "all-smi 0.30.0" "User Commands"
 .SH NAME
 all-smi \- Command-line utility for monitoring GPU hardware
 .SH SYNOPSIS
@@ -99,6 +99,8 @@ Format: http://hostname:port or https://hostname:port
 .B \-\-hostfile \fIFILE\fR
 (Required) A CSV file containing a list of host addresses to connect to for remote monitoring.
 The file should contain one URL per line. Either this or --hosts must be specified.
+Hosts from both options are merged, and an endpoint listed twice is scraped once.
+In view mode the file is checked every refresh and re-read when it changes, so added hosts get a tab on the next refresh and removed hosts leave; if the file cannot be read, the previous host list is kept.
 .TP
 .B \-i, \-\-interval \fISECONDS\fR
 The interval in seconds at which to update the hardware information. 
@@ -221,8 +223,8 @@ loginctl enable\-linger "$USER"   # boot persistence for a user service
 .RE
 .PP
 The subcommand default is root rather than a dedicated account, because vendor
-CLIs (\fBhl\-smi\fR, \fBrbln\-stat\fR, \fBfuriosa\-smi\fR,
-\fBtegrastats\fR) differ in the permissions they require and a wrong guess
+CLIs (\fBhl\-smi\fR, \fBrbln\-stat\fR, \fBfuriosa\-smi\fR)
+differ in the permissions they require and a wrong guess
 yields a silently empty metrics page. Pass \fB\-\-service\-user\fR where your
 vendor stack permits a dedicated account.
 .PP
@@ -513,7 +515,7 @@ Support for Trainium and Inferentia devices: one row per NeuronCore, device HBM 
 Support for the ATOM line (ATOM, ATOM+, ATOM Max) and its successor REBEL line (REBEL100) with PCIe Gen5 x16 interfaces. An ATOM Max card has four dies that share one power reading; it is counted once, on the lowest\-numbered die of the card, and the other dies show the card value in parentheses and export no power series
 .TP
 .B Furiosa NPUs
-Support for RNGD architecture with 8-core NPUs and PE utilization tracking
+Support for RNGD architecture with 8\-core NPUs. Card utilization is the average of the PE readings; each PE's utilization is shown in a PE row under the device, exported as \fBall_smi_furiosa_pe_utilization_percent\fR with a \fBpe\fR label, and kept in the snapshot detail as \fBpe_utilization_\fR\fIcore\fR
 .TP
 .B x86 CPUs
 Intel and AMD CPU monitoring on Linux systems

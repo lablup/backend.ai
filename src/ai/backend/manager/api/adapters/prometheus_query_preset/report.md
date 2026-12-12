@@ -13,7 +13,7 @@ Scenario: complete
 - direct implementation (5)
   - admin_preview: success present 2 · rejection present 2 (global_scope)
   - create: success present 4 · rejection present 4 (global_scope)
-  - execute_preset: success present 3 · rejection present 4 (single_entity)
+  - execute_preset: success present 3 · rejection present 5 (global_scope)
   - partial_bulk_update: success present 4 · rejection present 1 (partial_bulk)
   - update: success present 6 · rejection present 3 (single_entity)
 
@@ -89,11 +89,12 @@ Scenario: complete
 |---|---|
 | [when the superadmin runs a preset giving a start, an end and a step, the mock server answers with a range query](#executing-running-a-preset-over-a-range-is-a-range-query) | answered |
 | [when the superadmin runs a preset with no time window, giving a time window and no query range, it answers with an instant query and the query the mock server received carries the requested time window](#executing-running-a-preset-without-a-range-is-an-instant-query-carrying-the-asked-window) | answered |
-| [turning the permission check off lets even a user granted nothing run a preset](#executing-turning-enforcement-off-lets-a-user-run-a-preset) | answered |
+| [when the monitor role runs a preset, the result the mock server answered comes back. The superadmin check allows the monitor only for reads](#executing-the-monitor-role-runs-a-preset) | answered |
 | [when the superadmin runs without labels a preset that renders an empty query without them, Prometheus rejects the query and that rejection propagates as a failure to get the metric](#executing-a-query-prometheus-refuses-is-refused-as-a-failed-metric-read) | rejected |
-| [when a user granted nothing runs a preset, it is rejected for lack of permission. Run requires the same permission as read](#executing-a-user-granted-nothing-may-not-run-a-preset) | rejected |
+| [when a user who can read presets runs one, it is rejected for lack of role, because the query also reads the series of other users](#executing-a-user-who-can-read-presets-may-not-run-one) | rejected |
 | [when the superadmin runs an id that does not exist, it is rejected because the target is not found. Run raises this error by reading the preset directly in the service, so it differs in kind from the not-found of edit and delete](#executing-running-an-id-nothing-answers-to-is-not-found-for-a-superadmin) | rejected |
-| [when a user granted nothing runs an id that does not exist, it is rejected for lack of permission rather than as not found, because a row that does not exist has no permission granted](#executing-running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user) | rejected |
+| [when a user runs an id that does not exist, it is rejected for lack of role rather than as not found, because the role check refuses before the preset is read](#executing-running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user) | rejected |
+| [even with the permission check off, a user running a preset is rejected for lack of role. With the check off, only the superadmin and the monitor role pass](#executing-turning-enforcement-off-still-refuses-a-user-running-a-preset) | rejected |
 
 **partial_bulk_update**
 
@@ -1204,15 +1205,15 @@ Then
   - result_type = 'vector'
   - result = [([], [(1000.0, 'avg by () (rate(container_cpu_seconds_total{}[30s]))')])]
 
-<a id="executing-turning-enforcement-off-lets-a-user-run-a-preset"></a>
+<a id="executing-the-monitor-role-runs-a-preset"></a>
 
-#### [turning-enforcement-off-lets-a-user-run-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [the-monitor-role-runs-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-turning the permission check off lets even a user granted nothing run a preset
+when the monitor role runs a preset, the result the mock server answered comes back. The superadmin check allows the monitor only for reads
 
 Given
 
-- one existing preset and one user who can read presets
+- one existing preset and one monitor who can read presets
   - Query preset preset-1: sets the time window to 1h
   - Domain home-1
   - Prepare a user granted read permission on prometheus_query_preset in public
@@ -1220,10 +1221,10 @@ Given
       - Project resource policy default: the personal project created along with a user looks it up by this name
       - User resource policy user-policy-1: up to 10 folders per user
       - Keypair policy keypair-policy-1: up to 5 concurrent sessions
-      - regular user user-1: has their own keypair and personal project
+      - monitor user-1: has their own keypair and personal project
     - Role public-reader-1: applies only within the scope it is granted in
     - Role public-reader-1: READ allowed on every prometheus_query_preset
-    - regular user user-1: holds Role public-reader-1
+    - monitor user-1: holds Role public-reader-1
 
 When
 
@@ -1266,22 +1267,26 @@ Then
 - the call is rejected
   - rejected: FailedToGetMetric
 
-<a id="executing-a-user-granted-nothing-may-not-run-a-preset"></a>
+<a id="executing-a-user-who-can-read-presets-may-not-run-one"></a>
 
-#### [a-user-granted-nothing-may-not-run-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [a-user-who-can-read-presets-may-not-run-one](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-when a user granted nothing runs a preset, it is rejected for lack of permission. Run requires the same permission as read
+when a user who can read presets runs one, it is rejected for lack of role, because the query also reads the series of other users
 
 Given
 
-- one existing preset and one user with no permission
+- one existing preset and one user who can read presets
   - Query preset preset-1
   - Domain home-1
-  - Prepare one user in the domain
-    - Project resource policy default: the personal project created along with a user looks it up by this name
-    - User resource policy user-policy-1: up to 10 folders per user
-    - Keypair policy keypair-policy-1: up to 5 concurrent sessions
-    - regular user user-1: has their own keypair and personal project
+  - Prepare a user granted read permission on prometheus_query_preset in public
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role public-reader-1: applies only within the scope it is granted in
+    - Role public-reader-1: READ allowed on every prometheus_query_preset
+    - regular user user-1: holds Role public-reader-1
 
 When
 
@@ -1290,7 +1295,7 @@ When
 Then
 
 - the call is rejected
-  - rejected: NotEnoughPermission
+  - rejected: InsufficientPrivilege
 
 <a id="executing-running-an-id-nothing-answers-to-is-not-found-for-a-superadmin"></a>
 
@@ -1322,11 +1327,11 @@ Then
 - the call is rejected
   - rejected: PrometheusQueryPresetNotFound
 
-<a id="executing-running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user"></a>
+<a id="executing-running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user"></a>
 
-#### [running-an-id-nothing-answers-to-is-refused-as-permission-for-a-plain-user](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+#### [running-an-id-nothing-answers-to-is-refused-as-role-for-a-plain-user](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
 
-when a user granted nothing runs an id that does not exist, it is rejected for lack of permission rather than as not found, because a row that does not exist has no permission granted
+when a user runs an id that does not exist, it is rejected for lack of role rather than as not found, because the role check refuses before the preset is read
 
 Given
 
@@ -1350,7 +1355,37 @@ When
 Then
 
 - the call is rejected
-  - rejected: NotEnoughPermission
+  - rejected: InsufficientPrivilege
+
+<a id="executing-turning-enforcement-off-still-refuses-a-user-running-a-preset"></a>
+
+#### [turning-enforcement-off-still-refuses-a-user-running-a-preset](/tests/scenario/bai_scenario/manager/prometheus_query_preset/test_executing.py): pass
+
+even with the permission check off, a user running a preset is rejected for lack of role. With the check off, only the superadmin and the monitor role pass
+
+Given
+
+- one existing preset and one user who can read presets
+  - Query preset preset-1: sets the time window to 1h
+  - Domain home-1
+  - Prepare a user granted read permission on prometheus_query_preset in public
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role public-reader-1: applies only within the scope it is granted in
+    - Role public-reader-1: READ allowed on every prometheus_query_preset
+    - regular user user-1: holds Role public-reader-1
+
+When
+
+- PrometheusQueryPresetAdapter.execute_preset: user-1 runs preset-1 (nothing given)
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientPrivilege
 
 ### partial_bulk_update
 

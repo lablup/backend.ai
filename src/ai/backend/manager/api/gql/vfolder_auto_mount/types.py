@@ -63,7 +63,6 @@ from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import (
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import (
     VFolderAutoMountScopeType,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     NullableDateTimeFilter,
@@ -112,7 +111,7 @@ __all__ = (
 
 VFolderAutoMountOrderFieldGQL: type[VFolderAutoMountOrderFieldDTO] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering vfolder auto-mounts.",
     ),
     VFolderAutoMountOrderFieldDTO,
@@ -122,7 +121,7 @@ VFolderAutoMountOrderFieldGQL: type[VFolderAutoMountOrderFieldDTO] = gql_enum(
 
 VFolderAutoMountScopeTypeGQL: type[VFolderAutoMountScopeType] = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Whether an auto-mount is set on a project or on a user.",
     ),
     VFolderAutoMountScopeType,
@@ -132,7 +131,7 @@ VFolderAutoMountScopeTypeGQL: type[VFolderAutoMountScopeType] = gql_enum(
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "A vfolder mounted into every session created in a project, a personal "
             "project included, or by a user."
@@ -224,7 +223,7 @@ VFolderAutoMountEdgeGQL = Edge[VFolderAutoMountGQL]
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for vfolder auto-mounts.",
     ),
     name="VFolderAutoMountConnection",
@@ -239,7 +238,7 @@ class VFolderAutoMountConnectionGQL(Connection[VFolderAutoMountGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the mount permission with equality and membership operators.",
     ),
     name="VFolderAutoMountPermissionFilter",
@@ -259,7 +258,7 @@ class VFolderAutoMountPermissionFilterGQL(PydanticInputMixin[VFolderAutoMountPer
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the scope type with equality and membership operators.",
     ),
     name="VFolderAutoMountScopeTypeFilter",
@@ -281,7 +280,7 @@ class VFolderAutoMountScopeTypeFilterGQL(PydanticInputMixin[VFolderAutoMountScop
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Filter for vfolder auto-mounts. Auto-mounts marked deleted are left out unless "
             "the top-level filter gives `deletedAt`; one inside AND, OR or NOT does not lift that."
@@ -324,7 +323,7 @@ class VFolderAutoMountFilterGQL(PydanticInputMixin[VFolderAutoMountFilterDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Filter selecting vfolders by the auto-mounts set on them. Each relation matches "
             "one auto-mount at a time."
@@ -352,7 +351,7 @@ class VFolderAutoMountNestedFilterGQL(PydanticInputMixin[VFolderAutoMountNestedF
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a vfolder auto-mount search.",
     ),
     name="VFolderAutoMountOrderBy",
@@ -366,7 +365,7 @@ class VFolderAutoMountOrderByGQL(PydanticInputMixin[VFolderAutoMountOrderDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Scope for the scoped vfolder auto-mount query. The items are OR'd, and every "
             "scope named is authorized before the read runs. At least one of `project`, `user` "
@@ -394,7 +393,7 @@ class VFolderAutoMountScopeGQL(PydanticInputMixin[VFolderAutoMountScopeDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="The one project or user an auto-mount is set on.",
     ),
     name="VFolderAutoMountScopeRef",
@@ -406,10 +405,10 @@ class VFolderAutoMountScopeRefGQL(PydanticInputMixin[VFolderAutoMountScopeRefDTO
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for auto-mounting a vfolder into every session created in a project or by a "
-            "user. The vfolder must belong to that project, or be owned by that user."
+            "user. The vfolder must belong to that project, or to that user's personal project."
         ),
     ),
     name="CreateVFolderAutoMountInput",
@@ -430,7 +429,7 @@ class CreateVFolderAutoMountInputGQL(PydanticInputMixin[CreateVFolderAutoMountIn
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a vfolder auto-mount creation.",
     ),
     model=CreateVFolderAutoMountPayloadDTO,
@@ -442,7 +441,7 @@ class CreateVFolderAutoMountPayloadGQL(PydanticOutputMixin[CreateVFolderAutoMoun
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for changing where and how an auto-mounted vfolder is mounted. At least one "
             "of the three fields must be given."
@@ -465,7 +464,7 @@ class UpdateVFolderAutoMountInputGQL(PydanticInputMixin[UpdateVFolderAutoMountIn
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a vfolder auto-mount update.",
     ),
     model=UpdateVFolderAutoMountPayloadDTO,
@@ -477,7 +476,7 @@ class UpdateVFolderAutoMountPayloadGQL(PydanticOutputMixin[UpdateVFolderAutoMoun
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Identifies the vfolder auto-mount to delete.",
     ),
     name="DeleteVFolderAutoMountInput",
@@ -488,7 +487,7 @@ class DeleteVFolderAutoMountInputGQL(PydanticInputMixin[DeleteVFolderAutoMountIn
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a vfolder auto-mount deletion.",
     ),
     model=DeleteVFolderAutoMountPayloadDTO,

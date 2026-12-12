@@ -43,7 +43,7 @@
 
 | 시나리오 | 판정 |
 |---|---|
-| [저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 네임스페이스가 있던 object storage 의 id 가 반환됩니다](#unregistering-a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage) | 성공 |
+| [저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 네임스페이스의 id 가 반환됩니다](#unregistering-a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage) | 성공 |
 | [아무 권한도 받지 않은 사용자가 네임스페이스를 빼려 하면 거부됩니다. 이 호출은 네임스페이스를 먼저 찾아 읽어야 하므로, 읽을 수 없는 대상은 있는지도 드러나지 않습니다](#unregistering-a-user-granted-nothing-may-not-unregister-a-namespace) | 거부 |
 | [superadmin 이 등록되지 않은 네임스페이스를 빼려 하면 대상을 찾을 수 없다는 이유로 거부됩니다](#unregistering-unregistering-a-namespace-nothing-answers-to-is-not-found) | 거부 |
 
@@ -320,7 +320,7 @@ Then
 
 #### [a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage](/tests/scenario/bai_scenario/manager/storage_namespace/test_unregistering.py): pass
 
-저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 네임스페이스가 있던 object storage 의 id 가 반환됩니다
+저장소 네임스페이스 조회와 완전 삭제 권한을 받은 사용자가 네임스페이스를 빼면 그 네임스페이스의 id 가 반환됩니다
 
 Given
 
@@ -345,8 +345,8 @@ When
 
 Then
 
-- 네임스페이스를 빼낸 object storage 의 id 가 반환됩니다
-  - id: 미리 저장한 object storage 와 같다
+- 빼낸 네임스페이스의 id 가 반환됩니다
+  - id: 미리 저장한 네임스페이스와 같다
 
 <a id="unregistering-a-user-granted-nothing-may-not-unregister-a-namespace"></a>
 

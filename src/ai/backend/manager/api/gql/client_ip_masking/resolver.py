@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.client_ip_masking.types import (
     ClientIPMaskingPolicyOrderField,
 )
 from ai.backend.common.dto.manager.v2.common import OrderDirection
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.client_ip_masking.types import (
     ClientIPMaskingPolicyConnectionGQL,
@@ -97,7 +96,7 @@ async def admin_client_ip_masking_policies(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Set the client IP masking one target gets.",
     )
 )
@@ -111,7 +110,7 @@ async def upsert_client_ip_masking_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=("Drop one target's client IP masking policy so it falls back to the default."),
     )
 )
@@ -128,7 +127,7 @@ async def purge_client_ip_masking_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Drop several client IP masking policies, answering for each one.",
     )
 )
@@ -145,9 +144,7 @@ async def partial_bulk_purge_client_ip_masking_policies(
         added_version="26.9.0",
         description="Set the client IP masking one target gets (superadmin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `upsertClientIpMaskingPolicy`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `upsertClientIpMaskingPolicy`."),
 )
 async def admin_upsert_client_ip_masking_policy(
     info: Info[StrawberryGQLContext],
@@ -166,9 +163,7 @@ async def admin_upsert_client_ip_masking_policy(
             "default (superadmin only)."
         ),
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeClientIpMaskingPolicy`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeClientIpMaskingPolicy`."),
 )
 async def admin_purge_client_ip_masking_policy(
     info: Info[StrawberryGQLContext],

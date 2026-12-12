@@ -13,7 +13,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "BgtaskCancelledNode",
@@ -38,10 +37,10 @@ class SessionEventNode(BaseResponseModel):
     owner_access_key: str = Field(
         default="",
         deprecated=True,
-        description=f"Access key of the session owner. Deprecated since {NEXT_RELEASE_VERSION}. Use `owner_user_id`.",
+        description="Access key of the session owner. Deprecated since 26.10.0. Use `owner_user_id`.",
     )
     owner_user_id: UserID | None = Field(
-        description=f"UUID of the session owner, null once the owner is purged. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the session owner, null once the owner is purged. Added in 26.10.0.",
     )
     session_id: str = Field(default="", description="Session ID")
     exit_code: int | None = Field(default=None, description="Exit code of the session process")

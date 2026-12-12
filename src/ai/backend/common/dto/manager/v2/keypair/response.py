@@ -11,7 +11,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.dto.manager.pagination import PaginationInfo
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import SecretKey
 
 __all__ = (
@@ -65,7 +64,7 @@ class KeypairNode(BaseResponseModel):
         default=None,
         description=(
             "The public key of the owner's default SSH keypair, the same for every keypair "
-            f"of one user. Deprecated since {NEXT_RELEASE_VERSION}. An SSH keypair belongs "
+            "of one user. Deprecated since 26.10.0. An SSH keypair belongs "
             "to the user, not to a keypair."
         ),
         deprecated=True,

@@ -123,7 +123,6 @@ from ai.backend.common.dto.manager.v2.rbac.types import (
 from ai.backend.common.dto.manager.v2.rbac.types import (
     RoleStatusFilter as RoleStatusFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter, encode_cursor
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -775,12 +774,12 @@ class RoleFilter(PydanticInputMixin[RoleFilterDTO], GQLFilter):
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by role ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by role ID."),
         default=None,
     )
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Select entities by the labels on them.",
         ),
         default=None,
@@ -921,8 +920,7 @@ class UpdateRoleInput(PydanticInputMixin[UpdateRoleInputDTO]):
         description="ID of the role to update. Required by `adminUpdateRole`.",
         default=UNSET,
         deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Pass the role ID as the `id` argument "
-            "of `updateRole`."
+            "Deprecated since 26.10.0. Pass the role ID as the `id` argument of `updateRole`."
         ),
     )
     name: str | None = UNSET
@@ -933,9 +931,7 @@ class UpdateRoleInput(PydanticInputMixin[UpdateRoleInputDTO]):
             "other values are ignored."
         ),
         default=UNSET,
-        deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleteRole` or `restoreRole`."
-        ),
+        deprecation_reason=("Deprecated since 26.10.0. Use `deleteRole` or `restoreRole`."),
     )
     auto_assign: bool | None = gql_added_field(
         BackendAIGQLMeta(
@@ -1005,7 +1001,7 @@ class PurgeRoleInput(PydanticInputMixin[PurgeRoleInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One role of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateRoleItemInput",
@@ -1017,7 +1013,7 @@ class PartialBulkUpdateRoleItemInputGQL(PydanticInputMixin[PartialBulkUpdateRole
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several roles, each answered for separately.",
     ),
     name="PartialBulkUpdateRolesInput",
@@ -1030,7 +1026,7 @@ class PartialBulkUpdateRolesInputGQL(PydanticInputMixin[PartialBulkUpdateRolesIn
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for soft-deleting several roles, each answered for separately.",
     ),
     name="PartialBulkDeleteRolesInput",
@@ -1041,7 +1037,7 @@ class PartialBulkDeleteRolesInputGQL(PydanticInputMixin[PartialBulkDeleteRolesIn
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for restoring several soft-deleted roles, each answered for separately.",
     ),
     name="PartialBulkRestoreRolesInput",
@@ -1052,7 +1048,7 @@ class PartialBulkRestoreRolesInputGQL(PydanticInputMixin[PartialBulkRestoreRoles
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=("Input for permanently removing several roles, each answered for separately."),
     ),
     name="PartialBulkPurgeRolesInput",
@@ -1072,11 +1068,11 @@ class PartialBulkPurgeRolesInputGQL(PydanticInputMixin[PartialBulkPurgeRolesInpu
 class DeleteRolePayload(PydanticOutputMixin[DeleteRolePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the deleted role.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `role`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `role`.",
     )
     role: RoleGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The soft-deleted role.",
         ),
     )
@@ -1090,41 +1086,37 @@ class DeleteRolePayload(PydanticOutputMixin[DeleteRolePayloadDTO]):
 class PurgeRolePayload(PydanticOutputMixin[PurgeRolePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged role.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged role.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged role."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged role."),
     )
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Payload for restore role mutation."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Payload for restore role mutation."),
     model=RestoreRolePayloadDTO,
     name="RestoreRolePayload",
 )
 class RestoreRolePayload(PydanticOutputMixin[RestoreRolePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the restored role.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `role`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `role`.",
     )
     role: RoleGQL = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="The restored role."),
+        BackendAIGQLMeta(added_version="26.10.0", description="The restored role."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk role operation: the roles processed and the ones that failed."
         ),

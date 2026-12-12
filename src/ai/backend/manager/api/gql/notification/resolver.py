@@ -21,7 +21,6 @@ from ai.backend.common.dto.manager.v2.notification.response import (
 from ai.backend.common.dto.manager.v2.notification.response import (
     DeleteNotificationRulePayload as DeleteNotificationRulePayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -399,7 +398,7 @@ async def create_notification_channel(
     BackendAIGQLMeta(
         added_version="26.4.2", description="Update a notification channel (admin only)"
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateNotificationChannel`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateNotificationChannel`.",
 )
 async def admin_update_notification_channel(
     input: UpdateNotificationChannelInput, info: Info[StrawberryGQLContext]
@@ -427,7 +426,7 @@ async def update_notification_channel(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a notification channel."
+        added_version="26.10.0", description="Permanently remove a notification channel."
     )
 )
 async def purge_notification_channel(
@@ -442,7 +441,7 @@ async def purge_notification_channel(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several notification channels, answering for each one.",
     )
 )
@@ -458,7 +457,7 @@ async def partial_bulk_update_notification_channels(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several notification channels, answering for each one.",
     )
 )
@@ -476,7 +475,7 @@ async def partial_bulk_purge_notification_channels(
     BackendAIGQLMeta(
         added_version="26.4.2", description="Delete a notification channel (admin only)"
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeNotificationChannel`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationChannel`.",
 )
 async def admin_delete_notification_channel(
     input: DeleteNotificationChannelInput, info: Info[StrawberryGQLContext]
@@ -490,7 +489,7 @@ async def admin_delete_notification_channel(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification channel"),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeNotificationChannel`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationChannel`.",
 )
 async def delete_notification_channel(
     input: DeleteNotificationChannelInput, info: Info[StrawberryGQLContext]
@@ -534,7 +533,7 @@ async def create_notification_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Update a notification rule (admin only)"),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateNotificationRule`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateNotificationRule`.",
 )
 async def admin_update_notification_rule(
     input: UpdateNotificationRuleInput, info: Info[StrawberryGQLContext]
@@ -557,9 +556,7 @@ async def update_notification_rule(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a notification rule."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a notification rule.")
 )
 async def purge_notification_rule(
     info: Info[StrawberryGQLContext],
@@ -573,7 +570,7 @@ async def purge_notification_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several notification rules, answering for each one.",
     )
 )
@@ -589,7 +586,7 @@ async def partial_bulk_update_notification_rules(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several notification rules, answering for each one.",
     )
 )
@@ -603,7 +600,7 @@ async def partial_bulk_purge_notification_rules(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification rule (admin only)"),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeNotificationRule`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationRule`.",
 )
 async def admin_delete_notification_rule(
     input: DeleteNotificationRuleInput, info: Info[StrawberryGQLContext]
@@ -617,7 +614,7 @@ async def admin_delete_notification_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification rule"),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeNotificationRule`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationRule`.",
 )
 async def delete_notification_rule(
     input: DeleteNotificationRuleInput, info: Info[StrawberryGQLContext]

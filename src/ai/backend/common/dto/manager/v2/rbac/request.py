@@ -22,7 +22,6 @@ from ai.backend.common.dto.manager.query import (
 )
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.dto.manager.v2.entity_label.request import EntityLabelNestedFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import (
@@ -138,7 +137,7 @@ class UpdateRoleInput(BaseRequestModel):
     status: RoleStatus | None | Unset = Field(
         default=UNSET,
         description=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use the role delete and restore "
+            "Deprecated since 26.10.0. Use the role delete and restore "
             "operations. DELETED is handled as delete, ACTIVE on a deleted role as restore; "
             "other values are ignored."
         ),
@@ -364,7 +363,7 @@ class PermissionFilter(BaseRequestModel):
     created_at: DateTimeFilter | None = None
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by permission ID.",
+        description="Added in 26.10.0. Filter by permission ID.",
     )
     AND: list[PermissionFilter] | None = None
     OR: list[PermissionFilter] | None = None
@@ -402,11 +401,11 @@ class RoleFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by role ID.",
+        description="Added in 26.10.0. Filter by role ID.",
     )
     labels: EntityLabelNestedFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by the labels on the entity.",
+        description="Added in 26.10.0. Filter by the labels on the entity.",
     )
     AND: list[RoleFilter] | None = None
     OR: list[RoleFilter] | None = None

@@ -7,6 +7,8 @@ surfaces can travel through GraphQL with Strawberry-compatible types.
 
 from __future__ import annotations
 
+import strawberry
+
 from ai.backend.common.dto.manager.v2.deployment_options.request import (
     DeploymentHandlerOptionsInput as DeploymentHandlerOptionsInputDTO,
 )
@@ -31,7 +33,6 @@ from ai.backend.common.dto.manager.v2.session_options.request import (
 from ai.backend.common.dto.manager.v2.session_options.request import (
     HandlerOptionsInput as HandlerOptionsInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
@@ -75,8 +76,8 @@ class HandlerOptionsEntryInputGQL(PydanticInputMixin[HandlerOptionsEntryInputDTO
     name="DeploymentHandlerOptionsInput",
 )
 class DeploymentHandlerOptionsInputGQL(PydanticInputMixin[DeploymentHandlerOptionsInputDTO]):
-    default: HandlerOptionsInputGQL | None = None
-    by_handler: list[HandlerOptionsEntryInputGQL] | None = None
+    default: HandlerOptionsInputGQL | None = strawberry.UNSET
+    by_handler: list[HandlerOptionsEntryInputGQL] | None = strawberry.UNSET
 
 
 @gql_pydantic_input(
@@ -90,7 +91,7 @@ class DeploymentOptionsInputGQL(PydanticInputMixin[DeploymentOptionsInputDTO]):
     handler_options: DeploymentHandlerOptionsInputGQL
     agent_selection_policy: AgentSelectionPolicyGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="How the designated agents are enforced. null keeps the stored policy.",
         ),
         default=None,
@@ -149,7 +150,7 @@ class DeploymentOptionsInfoGQL:
     handler_options: DeploymentHandlerOptionsInfoGQL
     agent_selection_policy: AgentSelectionPolicyGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="How the designated agents are enforced.",
         ),
     )

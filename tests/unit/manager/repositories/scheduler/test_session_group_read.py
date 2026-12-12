@@ -155,7 +155,6 @@ def _action(session_group_id: SessionGroupID, project_id: ProjectID) -> EnqueueS
         ),
         scheduling=SessionSchedulingSpec(),
         session_group_id=session_group_id,
-        group_id=project_id,
     )
 
 

@@ -40,6 +40,13 @@
 - manager→coordinator 와 worker→coordinator 는 같은 API secret 으로 인증한다. 선언된 auth scope 는 metadata 일 뿐이다.
 - 버전이 다른 manager 가 같은 coordinator 와 통신하므로 v1, v2 API module 쌍이 공존한다. 둘 다 유지한다.
 
+## 프록시 대상은 등록할 때 `allowed_targets` 로만 제한된다
+
+- API secret 을 가진 호출자는 아무 host 와 port 나 프록시 대상으로 등록할 수 있다. coordinator 는 대상이 그 세션의 것인지 확인하지 않는다.
+- 유일한 제한은 `[proxy_coordinator.allowed_targets]`(`AllowedTargetsConfig.ensure_allowed`)이고, 기본값은 비어 있어 모든 대상을 받는다.
+- 프록시 대상을 받는 API 는 `/v2/conf`, route 등록과 갱신, ingress upsert 이고, 모두 저장이나 push 전에 대상을 검사한다. 대상을 받는 API 를 새로 만들면 같은 검사를 넣어야 하고, 빠지면 제한에 구멍이 난다.
+- 검사는 접속할 때가 아니라 등록할 때 한다. 프록시가 접속할 때 이름을 다시 풀기 때문에 `networks` 를 설정하면 host 이름을 거부하고, 설정을 변경하기 전에 저장된 대상은 다시 검사하지 않는다.
+
 ## coordinator 복제본
 
 - 여러 복제본을 전제한다. singleton 작업(port 수집, Traefik route 조정)은 DB advisory lock 아래에서 실행한다.

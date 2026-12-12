@@ -158,7 +158,7 @@ class PrometheusQueryPresetHandler:
             group_labels=body.parsed.options.group_labels,
         )
 
-        action_result = await self._processor.execute_preset.run(
+        action_result = await self._processor.global_execute_preset.run(
             ExecutePresetAction(
                 preset_id=PrometheusQueryPresetID(path.parsed.id),
                 options=options,

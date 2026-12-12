@@ -33,7 +33,6 @@ from ai.backend.common.dto.manager.v2.user.types import (
     UserStatus,
     UserStatusFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
@@ -134,7 +133,7 @@ class UpdateUserInput(BaseRequestModel):
     old_password: str | None | Unset = Field(
         default=UNSET,
         repr=False,
-        description=f"Current password, required for own password changes. Added in {NEXT_RELEASE_VERSION}.",
+        description="Current password, required for own password changes. Added in 26.10.0.",
     )
     full_name: str | None | Unset = Field(
         default=UNSET,
@@ -148,7 +147,7 @@ class UpdateUserInput(BaseRequestModel):
         default=UNSET,
         description=(
             "New account status, ACTIVE or INACTIVE. Omit to leave unchanged. "
-            f"DELETED is deprecated since {NEXT_RELEASE_VERSION}: it is handled as a user "
+            "DELETED is deprecated since 26.10.0: it is handled as a user "
             "delete, and ACTIVE on a deleted user as a user restore."
         ),
     )
@@ -335,12 +334,12 @@ class UserFilter(BaseRequestModel):
 
     uuid: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by user ID.",
+        description="Added in 26.10.0. Filter by user ID.",
     )
     username: StringFilter | None = Field(default=None, description="Filter by username.")
     email: StringFilter | None = Field(default=None, description="Filter by email.")
@@ -395,7 +394,7 @@ class UserFilter(BaseRequestModel):
     )
     labels: EntityLabelNestedFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by the labels on the entity.",
+        description="Added in 26.10.0. Filter by the labels on the entity.",
     )
     AND: list[UserFilter] | None = Field(
         default=None, description="Combine multiple filters with AND logic."
@@ -469,10 +468,10 @@ class UpdatePasswordInput(BaseRequestModel):
     """Credentials for changing the authenticated user's password."""
 
     old_password: str = Field(
-        description=f"Current password. Added in {NEXT_RELEASE_VERSION}.",
+        description="Current password. Added in 26.10.0.",
         repr=False,
     )
     new_password: str = Field(
-        description=f"New password. Added in {NEXT_RELEASE_VERSION}.",
+        description="New password. Added in 26.10.0.",
         repr=False,
     )

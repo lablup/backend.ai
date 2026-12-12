@@ -3,8 +3,9 @@ Common types for container registry DTO v2.
 """
 
 from enum import StrEnum
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.container_registry import ContainerRegistryType
@@ -50,8 +51,22 @@ class ContainerRegistryTypeFilter(BaseRequestModel):
 
 
 class ContainerRegistryScope(BaseRequestModel):
-    """Scope for the scoped container registry query. The domains are OR'd."""
+    """Scope for the scoped container registry query. Every item of every list is OR'd."""
 
-    domain: list[UUIDScope] = Field(
-        min_length=1, description="Domains whose related container registries are being read"
+    domain: list[UUIDScope] | None = Field(
+        default=None, description="Domains whose related container registries are being read"
     )
+    project: list[UUIDScope] | None = Field(
+        default=None,
+        description=(
+            "Added in 26.10.0. Projects whose related container registries are being read"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _require_non_empty(self) -> Self:
+        if not self.domain and not self.project:
+            raise ValueError(
+                "ContainerRegistryScope requires a non-empty value for 'domain' or 'project'"
+            )
+        return self

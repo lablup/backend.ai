@@ -8,7 +8,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import DateFilter, StringFilter, UUIDFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import OrderDirection, UsageBucketOrderField
 
@@ -102,7 +101,7 @@ class DomainUsageBucketFilter(BaseRequestModel):
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by domain usage bucket ID.",
+        description="Added in 26.10.0. Filter by domain usage bucket ID.",
     )
     AND: list[DomainUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"
@@ -135,7 +134,7 @@ class ProjectUsageBucketFilter(BaseRequestModel):
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by project usage bucket ID.",
+        description="Added in 26.10.0. Filter by project usage bucket ID.",
     )
     AND: list[ProjectUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"
@@ -169,7 +168,7 @@ class UserUsageBucketFilter(BaseRequestModel):
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
     field_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by user usage bucket ID.",
+        description="Added in 26.10.0. Filter by user usage bucket ID.",
     )
     AND: list[UserUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"

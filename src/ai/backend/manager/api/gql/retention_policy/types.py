@@ -45,7 +45,6 @@ from ai.backend.common.dto.manager.v2.retention_policy.response import (
 from ai.backend.common.dto.manager.v2.retention_policy.response import (
     UpdateRetentionPolicyPayload as UpdatePayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -160,9 +159,7 @@ class RetentionPolicyFilterGQL(PydanticInputMixin[FilterDTO]):
     category: RetentionCategoryGQL | None = gql_field(default=None, description="Category filter.")
     enabled: bool | None = gql_field(default=None, description="Enabled filter.")
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by retention policy ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by retention policy ID."),
         default=None,
     )
 
@@ -203,7 +200,7 @@ class UpdateRetentionPolicyInputGQL(PydanticInputMixin[UpdateInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several retention policies, each answered for separately.",
     ),
     name="PartialBulkUpdateRetentionPoliciesInput",
@@ -216,7 +213,7 @@ class PartialBulkUpdateRetentionPoliciesInputGQL(PydanticInputMixin[PartialBulkU
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several retention policies, each answered for separately.",
     ),
     name="PartialBulkPurgeRetentionPoliciesInput",
@@ -260,24 +257,24 @@ class DeleteRetentionPolicyPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
 class PurgeRetentionPolicyPayloadGQL(PydanticOutputMixin[PurgePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged retention policy.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged retention policy.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged retention policy."
+            added_version="26.10.0", description="UUID of the purged retention policy."
         ),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk retention policy operation: the policies processed and "
             "the ones that failed."

@@ -85,7 +85,6 @@ from ai.backend.common.dto.manager.v2.resource_policy.response import (
 from ai.backend.common.dto.manager.v2.resource_policy.response import (
     UpdateUserResourcePolicyPayload as UpdateUserResourcePolicyPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import (
     BinarySizeInputGQL,
     PartialBulkFailureGQL,
@@ -310,7 +309,7 @@ class UpdateProjectResourcePolicyInputGQL(PydanticInputMixin[UpdateProjectResour
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One keypair resource policy of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateKeypairResourcePolicyItemInput",
@@ -326,7 +325,7 @@ class PartialBulkUpdateKeypairResourcePolicyItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several keypair resource policies, each answered for separately."
         ),
@@ -343,7 +342,7 @@ class PartialBulkUpdateKeypairResourcePoliciesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several keypair resource policies, each answered for separately."
         ),
@@ -358,7 +357,7 @@ class PartialBulkPurgeKeypairResourcePoliciesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One user resource policy of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateUserResourcePolicyItemInput",
@@ -374,7 +373,7 @@ class PartialBulkUpdateUserResourcePolicyItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several user resource policies, each answered for separately."
         ),
@@ -391,7 +390,7 @@ class PartialBulkUpdateUserResourcePoliciesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several user resource policies, each answered for separately."
         ),
@@ -406,7 +405,7 @@ class PartialBulkPurgeUserResourcePoliciesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One project resource policy of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateProjectResourcePolicyItemInput",
@@ -422,7 +421,7 @@ class PartialBulkUpdateProjectResourcePolicyItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several project resource policies, each answered for separately."
         ),
@@ -439,7 +438,7 @@ class PartialBulkUpdateProjectResourcePoliciesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several project resource policies, each answered for separately."
         ),
@@ -503,7 +502,7 @@ class DeleteKeypairResourcePolicyPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for keypair resource policy purge.",
     ),
     model=DeleteKeypairResourcePolicyPayloadDTO,
@@ -560,7 +559,7 @@ class DeleteUserResourcePolicyPayloadGQL(PydanticOutputMixin[DeleteUserResourceP
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for user resource policy purge.",
     ),
     model=DeleteUserResourcePolicyPayloadDTO,
@@ -621,7 +620,7 @@ class DeleteProjectResourcePolicyPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for project resource policy purge.",
     ),
     model=DeleteProjectResourcePolicyPayloadDTO,
@@ -638,7 +637,7 @@ class PurgeProjectResourcePolicyPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk keypair resource policy operation: the policies processed "
             "and the ones that failed."
@@ -662,7 +661,7 @@ class PartialBulkKeypairResourcePoliciesPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk user resource policy operation: the policies processed "
             "and the ones that failed."
@@ -686,7 +685,7 @@ class PartialBulkUserResourcePoliciesPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk project resource policy operation: the policies processed "
             "and the ones that failed."

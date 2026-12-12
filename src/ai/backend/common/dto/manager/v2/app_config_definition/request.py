@@ -13,7 +13,6 @@ from ai.backend.common.dto.manager.v2.app_config_definition.types import (
     AppConfigDefinitionOrderField,
 )
 from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "AppConfigDefinitionFilter",
@@ -59,7 +58,7 @@ class AppConfigDefinitionFilter(BaseRequestModel):
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by definition ID.",
+        description="Added in 26.10.0. Filter by definition ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

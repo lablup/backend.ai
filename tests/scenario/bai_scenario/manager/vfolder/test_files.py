@@ -25,7 +25,9 @@ from ai.backend.common.dto.manager.v2.vfolder.response import (
     MoveFilePayload,
 )
 from ai.backend.manager.api.adapters.vfolder.adapter import VFolderAdapter
+from ai.backend.manager.data.vfolder.types import VFolderOperationStatus
 from ai.backend.manager.errors.permission import NotEnoughPermission
+from ai.backend.manager.errors.storage import VFolderFilterStatusFailed
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
     Answered,
@@ -355,6 +357,40 @@ class AGrantedReaderListsTheFiles(
 
 
 @dataclass(frozen=True)
+class AFolderBeingPurgedMayNotHaveItsFilesListed(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, ListFilesPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "listing-the-files-of-a-folder-being-purged-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "영구 삭제가 진행 중인 vfolder 의 파일 목록을 조회하려 하면 상태가 맞지 않는다는 "
+            "이유로 거부됩니다",
+            english=(
+                "when a user tries to list the files of a vfolder being purged, it is rejected "
+                "as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.READ,), status=VFolderOperationStatus.DELETE_ONGOING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, ListFilesPayload]:
+        return ListingTheFiles()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, ListFilesPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
+
+
+@dataclass(frozen=True)
 class AUserGrantedNothingMayNotListTheFiles(
     Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, ListFilesPayload]
 ):
@@ -416,6 +452,40 @@ class AGrantedWriterMakesDirectories(
     @override
     def then(self) -> Then[AFolderAndPeople, MkdirPayload]:
         return TheDirectories()
+
+
+@dataclass(frozen=True)
+class AFolderInTheTrashMayNotHaveDirectoriesMade(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, MkdirPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "making-directories-in-a-folder-in-the-trash-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "휴지통에 있는 vfolder 안에 디렉터리를 만들려 하면 상태가 맞지 않는다는 이유로 "
+            "거부됩니다",
+            english=(
+                "when a user tries to make directories inside a vfolder in the trash, it is "
+                "rejected as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.UPDATE,), status=VFolderOperationStatus.DELETE_PENDING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, MkdirPayload]:
+        return MakingDirectories()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, MkdirPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
 
 
 @dataclass(frozen=True)
@@ -483,6 +553,40 @@ class AGrantedWriterMovesAFile(
 
 
 @dataclass(frozen=True)
+class AFolderInTheTrashMayNotHaveAFileMoved(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, MoveFilePayload]
+):
+    @override
+    def summary(self) -> str:
+        return "moving-a-file-in-a-folder-in-the-trash-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "휴지통에 있는 vfolder 안에서 파일을 옮기려 하면 상태가 맞지 않는다는 이유로 "
+            "거부됩니다",
+            english=(
+                "when a user tries to move a file inside a vfolder in the trash, it is rejected "
+                "as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.UPDATE,), status=VFolderOperationStatus.DELETE_PENDING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, MoveFilePayload]:
+        return MovingAFile()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, MoveFilePayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
+
+
+@dataclass(frozen=True)
 class AUserGrantedNothingMayNotMoveAFile(
     Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, MoveFilePayload]
 ):
@@ -544,6 +648,39 @@ class AGrantedWriterDeletesFiles(
     @override
     def then(self) -> Then[AFolderAndPeople, DeleteFilesPayload]:
         return TheDeletionTask()
+
+
+@dataclass(frozen=True)
+class AFolderInTheTrashMayNotHaveFilesDeleted(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, DeleteFilesPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "deleting-files-in-a-folder-in-the-trash-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "휴지통에 있는 vfolder 안의 파일을 지우려 하면 상태가 맞지 않는다는 이유로 거부됩니다",
+            english=(
+                "when a user tries to delete files inside a vfolder in the trash, it is "
+                "rejected as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.UPDATE,), status=VFolderOperationStatus.DELETE_PENDING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, DeleteFilesPayload]:
+        return DeletingFiles()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, DeleteFilesPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
 
 
 @dataclass(frozen=True)
@@ -610,6 +747,39 @@ class AGrantedWriterOpensAnUploadSession(
 
 
 @dataclass(frozen=True)
+class AFolderInTheTrashMayNotOpenAnUploadSession(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CreateUploadSessionPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "opening-an-upload-session-for-a-folder-in-the-trash-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "휴지통에 있는 vfolder 에 올릴 세션을 열려 하면 상태가 맞지 않는다는 이유로 거부됩니다",
+            english=(
+                "when a user tries to open an upload session for a vfolder in the trash, it is "
+                "rejected as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.UPDATE,), status=VFolderOperationStatus.DELETE_PENDING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, CreateUploadSessionPayload]:
+        return OpeningAnUploadSession()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, CreateUploadSessionPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
+
+
+@dataclass(frozen=True)
 class AUserGrantedNothingMayNotOpenAnUploadSession(
     Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CreateUploadSessionPayload]
 ):
@@ -673,6 +843,40 @@ class AGrantedReaderOpensADownloadSession(
 
 
 @dataclass(frozen=True)
+class AFolderBeingPurgedMayNotOpenADownloadSession(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CreateDownloadSessionPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "opening-a-download-session-for-a-folder-being-purged-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "영구 삭제가 진행 중인 vfolder 에서 내려받을 세션을 열려 하면 상태가 맞지 않는다는 "
+            "이유로 거부됩니다",
+            english=(
+                "when a user tries to open a download session for a vfolder being purged, it is "
+                "rejected as the status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.READ,), status=VFolderOperationStatus.DELETE_ONGOING
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, CreateDownloadSessionPayload]:
+        return OpeningADownloadSession()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, CreateDownloadSessionPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
+
+
+@dataclass(frozen=True)
 class AUserGrantedNothingMayNotOpenADownloadSession(
     Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CreateDownloadSessionPayload]
 ):
@@ -706,16 +910,22 @@ class AUserGrantedNothingMayNotOpenADownloadSession(
 
 SCENARIOS: list[FileStep] = [
     AGrantedReaderListsTheFiles(),
+    AFolderBeingPurgedMayNotHaveItsFilesListed(),
     AUserGrantedNothingMayNotListTheFiles(),
     AGrantedWriterMakesDirectories(),
+    AFolderInTheTrashMayNotHaveDirectoriesMade(),
     AUserGrantedNothingMayNotMakeDirectories(),
     AGrantedWriterMovesAFile(),
+    AFolderInTheTrashMayNotHaveAFileMoved(),
     AUserGrantedNothingMayNotMoveAFile(),
     AGrantedWriterDeletesFiles(),
+    AFolderInTheTrashMayNotHaveFilesDeleted(),
     AUserGrantedNothingMayNotDeleteFiles(),
     AGrantedWriterOpensAnUploadSession(),
+    AFolderInTheTrashMayNotOpenAnUploadSession(),
     AUserGrantedNothingMayNotOpenAnUploadSession(),
     AGrantedReaderOpensADownloadSession(),
+    AFolderBeingPurgedMayNotOpenADownloadSession(),
     AUserGrantedNothingMayNotOpenADownloadSession(),
 ]
 

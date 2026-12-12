@@ -59,6 +59,8 @@ CHUNK_SIZE: Final[int] = 64 * 1024
 
 MAX_SEND_ATTEMPTS: Final[int] = 2
 
+_UPSTREAM_BUFFER_MAX_MESSAGES: Final[int] = 16
+
 HOP_ONLY_HEADERS: Final[CIMultiDict[int]] = CIMultiDict([
     ("Connection", 1),
     ("Keep-Alive", 1),
@@ -91,7 +93,7 @@ class WebSocketProxy:
     ) -> None:
         self.up_conn = up_conn
         self.down_conn = down_conn
-        self.upstream_buffer = asyncio.Queue()
+        self.upstream_buffer = asyncio.Queue(maxsize=_UPSTREAM_BUFFER_MAX_MESSAGES)
         self.upstream_buffer_task = None
         self.downstream_task = None
 
@@ -136,6 +138,11 @@ class WebSocketProxy:
             log.exception("websocket downstream relay failed")
         finally:
             await self.close_upstream()
+            await self.close_downstream()
+            # The consumer is cancelled: release an `upstream()` waiting on a full queue,
+            # so that it sees the closed client and ends.
+            while not self.upstream_buffer.empty():
+                self.upstream_buffer.get_nowait()
 
     async def consume_upstream_buffer(self) -> None:
         try:
@@ -159,7 +166,8 @@ class WebSocketProxy:
     async def close_upstream(self) -> None:
         if self.upstream_buffer_task is not None and not self.upstream_buffer_task.done():
             self.upstream_buffer_task.cancel()
-            await self.upstream_buffer_task
+            # Awaiting a task cancelled before it ran raises CancelledError; wait() does not.
+            await asyncio.wait([self.upstream_buffer_task])
         if not self.up_conn.closed:
             await self.up_conn.close()
 
@@ -338,18 +346,18 @@ async def _run_proxy_request(
                     continue
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     await frontend_resp.prepare(frontend_rqst)
                     try:
                         while True:
@@ -359,12 +367,13 @@ async def _run_proxy_request(
                             await frontend_resp.write(chunk)
                     finally:
                         await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                    return frontend_resp
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
+                    return client_closed_response()
+                raise
 
     try:
         return await _send_upstream(
@@ -573,18 +582,18 @@ async def web_plugin_handler(
             for key in HTTP_HEADERS_TO_FORWARD:
                 if (value := frontend_rqst.headers.get(key)) is not None:
                     backend_rqst.headers[key] = value
-            async with backend_rqst.fetch() as backend_resp:
-                frontend_resp_hdrs = {
-                    key: value
-                    for key, value in backend_resp.headers.items()
-                    if key not in HOP_ONLY_HEADERS
-                }
-                frontend_resp = web.StreamResponse(
-                    status=backend_resp.status,
-                    reason=backend_resp.reason,
-                    headers=frontend_resp_hdrs,
-                )
-                try:
+            try:
+                async with backend_rqst.fetch() as backend_resp:
+                    frontend_resp_hdrs = {
+                        key: value
+                        for key, value in backend_resp.headers.items()
+                        if key not in HOP_ONLY_HEADERS
+                    }
+                    frontend_resp = web.StreamResponse(
+                        status=backend_resp.status,
+                        reason=backend_resp.reason,
+                        headers=frontend_resp_hdrs,
+                    )
                     await frontend_resp.prepare(frontend_rqst)
                     try:
                         while True:
@@ -594,12 +603,13 @@ async def web_plugin_handler(
                             await frontend_resp.write(chunk)
                     finally:
                         await frontend_resp.write_eof()
-                except ConnectionResetError as e:
-                    # Not raised, so the endpoint pool does not count a client disconnect.
-                    if is_client_disconnect(frontend_rqst, e):
-                        return client_closed_response()
-                    raise
-                return frontend_resp
+                    return frontend_resp
+            except (BackendClientError, ConnectionResetError):
+                # Not raised, so the endpoint pool does not count a client disconnect.
+                transport = frontend_rqst.transport
+                if transport is None or transport.is_closing():
+                    return client_closed_response()
+                raise
 
     try:
         content: RequestContent = None

@@ -11,7 +11,6 @@ from ai.backend.common.data.entity.resource_slot import ResourceSlotTypeUUID
 from ai.backend.common.dto.manager.v2.resource_slot.request import (
     AdminSearchResourceSlotTypesInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -134,7 +133,7 @@ async def admin_update_resource_slot_type(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Remove a resource slot type, refusing while anything still references it.",
     )
 )
@@ -152,7 +151,7 @@ async def purge_resource_slot_type(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Remove several resource slot types, answering for each one.",
     )
 )
@@ -171,7 +170,7 @@ async def partial_bulk_purge_resource_slot_types(
         added_version="26.9.0",
         description="Remove a resource slot type by slot name (super admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeResourceSlotType`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeResourceSlotType`.",
 )
 async def admin_purge_resource_slot_type(
     info: Info[StrawberryGQLContext],

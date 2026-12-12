@@ -11,7 +11,7 @@ Create Date: 2026-11-05
 
 from __future__ import annotations
 
-revision = "019493a701bd"  # Part of: NEXT_RELEASE_VERSION
+revision = "019493a701bd"  # Part of: 26.10.0
 down_revision = ("afcdb49cc729", "b7d2a91c4e58")
 branch_labels = None
 depends_on = None

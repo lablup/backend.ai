@@ -17,7 +17,6 @@ from ai.backend.common.data.entity.types import EntityType, RuntimeEntityID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.v2.audit_log.request import SearchAuditLogScopesInput
 from ai.backend.common.dto.manager.v2.audit_log.response import AuditLogNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.audit_log.types.scope_entry import (
     AuditLogScopeEntryConnectionGQL,
     AuditLogScopeEntryEdgeGQL,
@@ -45,8 +44,7 @@ if TYPE_CHECKING:
 
 
 _ENTITY_ID_DEPRECATION = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Use `targetEntityId`, which carries the id as "
-    "a UUID."
+    "Deprecated since 26.10.0. Use `targetEntityId`, which carries the id as a UUID."
 )
 
 
@@ -64,7 +62,7 @@ class AuditLogStatusGQL(StrEnum):
 
 @gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Shape of the action that wrote an audit log entry.",
     ),
     name="AuditLogActionKind",
@@ -98,13 +96,13 @@ class AuditLogV2GQL(PydanticNodeMixin[AuditLogNode]):
     action_id: UUID = gql_field(description="UUID of the action that generated this log.")
     action_name: str = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Name of the action that wrote this log.",
         ),
     )
     action_kind: AuditLogActionKindGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Shape of the action that wrote this log. "
                 "Null for a log written before the action kind was recorded."
@@ -114,14 +112,14 @@ class AuditLogV2GQL(PydanticNodeMixin[AuditLogNode]):
     )
     lookup_kind: str | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=("Kind of natural key a lookup action read. Null for other action kinds."),
         ),
         default=None,
     )
     lookup_key: str | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Natural key a lookup action read. Null for other action kinds.",
         ),
         default=None,
@@ -139,7 +137,7 @@ class AuditLogV2GQL(PydanticNodeMixin[AuditLogNode]):
     )
     target_entity_id: UUID | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="ID of the affected entity, if applicable.",
         ),
         default=None,
@@ -202,7 +200,7 @@ class AuditLogV2GQL(PydanticNodeMixin[AuditLogNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The scopes the logged operation covered. Empty for an action kind that "
                 "records no scope."

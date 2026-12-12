@@ -57,7 +57,6 @@ from ai.backend.common.dto.manager.v2.system_session_environ.types import (
 from ai.backend.common.dto.manager.v2.system_session_environ.types import (
     SystemSessionEnvironScopeInfo as SystemSessionEnvironScopeInfoDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     NullableDateTimeFilter,
@@ -102,7 +101,7 @@ __all__ = (
 
 SystemSessionEnvironScopeTypeGQL = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Whether a system session environ row applies to every session, a domain's or a project's.",
     ),
     SystemSessionEnvironScopeType,
@@ -112,7 +111,7 @@ SystemSessionEnvironScopeTypeGQL = gql_enum(
 
 SystemSessionEnvironOrderFieldGQL = gql_enum(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields available for ordering system session environ rows.",
     ),
     SystemSessionEnvironOrderField,
@@ -122,7 +121,7 @@ SystemSessionEnvironOrderFieldGQL = gql_enum(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="The scope a system session environ row is bound to.",
     ),
     model=SystemSessionEnvironScopeInfoDTO,
@@ -139,7 +138,7 @@ class SystemSessionEnvironScopeInfoGQL(PydanticOutputMixin[SystemSessionEnvironS
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "A system session environ row: binds a value of a starting session to an "
             "environment variable name at the public scope, a domain or a project."
@@ -183,7 +182,7 @@ class SystemSessionEnvironGQL(PydanticNodeMixin[SystemSessionEnvironNodeDTO]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One system session environ row within a connection.",
     ),
     name="SystemSessionEnvironEdge",
@@ -194,7 +193,7 @@ class SystemSessionEnvironEdgeGQL(Edge[SystemSessionEnvironGQL]):
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for system session environ rows.",
     ),
     name="SystemSessionEnvironConnection",
@@ -212,7 +211,7 @@ class SystemSessionEnvironConnectionGQL(Connection[SystemSessionEnvironGQL]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Filter by value source name with equality and membership operators. The names are "
             "the ones systemSessionEnvironValueSources lists."
@@ -235,7 +234,7 @@ class SystemSessionEnvironValueSourceFilterGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the scope type with equality and membership operators.",
     ),
     name="SystemSessionEnvironScopeTypeFilter",
@@ -259,7 +258,7 @@ class SystemSessionEnvironScopeTypeFilterGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for system session environ rows.",
     ),
     name="SystemSessionEnvironFilter",
@@ -299,7 +298,7 @@ class SystemSessionEnvironFilterGQL(PydanticInputMixin[SystemSessionEnvironFilte
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One ordering rule for a system session environ search.",
     ),
     name="SystemSessionEnvironOrderBy",
@@ -313,7 +312,7 @@ class SystemSessionEnvironOrderByGQL(PydanticInputMixin[SystemSessionEnvironOrde
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Scope for the scoped system session environ query. Each list is OR'd internally "
             "and across lists, and every scope named is authorized before the read runs."
@@ -333,7 +332,7 @@ class SystemSessionEnvironScopeGQL(PydanticInputMixin[SystemSessionEnvironScopeD
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for binding a value source to an environment variable name at one scope."
         ),
@@ -358,7 +357,7 @@ class CreateSystemSessionEnvironInputGQL(PydanticInputMixin[CreateSystemSessionE
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a system session environ row create.",
     ),
     model=CreateSystemSessionEnvironPayloadDTO,
@@ -372,7 +371,7 @@ class CreateSystemSessionEnvironPayloadGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for changing a system session environ row's key.",
     ),
     name="UpdateSystemSessionEnvironInput",
@@ -383,7 +382,7 @@ class UpdateSystemSessionEnvironInputGQL(PydanticInputMixin[UpdateSystemSessionE
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a system session environ row update.",
     ),
     model=UpdateSystemSessionEnvironPayloadDTO,
@@ -397,7 +396,7 @@ class UpdateSystemSessionEnvironPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a system session environ row soft delete.",
     ),
     model=DeleteSystemSessionEnvironPayloadDTO,
@@ -411,7 +410,7 @@ class DeleteSystemSessionEnvironPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a system session environ row restore.",
     ),
     model=RestoreSystemSessionEnvironPayloadDTO,
@@ -425,7 +424,7 @@ class RestoreSystemSessionEnvironPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for a system session environ row purge.",
     ),
     model=PurgeSystemSessionEnvironPayloadDTO,

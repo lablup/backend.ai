@@ -719,8 +719,7 @@ class VFolderService:
         )
         allowed_hosts = await self._vfolder_repository.get_allowed_hosts_for_listing(
             user_uuid=action.user_uuid,
-            domain_name=action.domain_name,
-            group_id=action.group_id,
+            project_id=action.project_id,
             resource_policy=action.resource_policy,
             allowed_vfolder_types=list(allowed_vfolder_types),
         )
@@ -1210,11 +1209,6 @@ class VFolderService:
                 )
         return host
 
-    def _check_name_parameter(self, name: str, is_group: bool) -> None:
-        """Dot-prefixed names (except ``.local``) cannot be used for group-owned vfolders."""
-        if name.startswith(".") and name != ".local" and is_group:
-            raise VFolderInvalidParameter("dot-prefixed vfolders cannot be a group folder.")
-
     async def _resolve_project_info(
         self, project_id: uuid.UUID, domain_name: str
     ) -> ProjectResourceInfo:
@@ -1238,6 +1232,7 @@ class VFolderService:
     ) -> CreateUploadSessionV2ActionResult:
         """Create an upload session (v2). Resolves policy internally from user_id."""
         vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Host permission check — resolved from user_id
         await self._vfolder_repository.ensure_host_permission_allowed_by_user(
@@ -1379,6 +1374,7 @@ class VFolderService:
         _user_role, user_domain_name = user_info
 
         source_vfolder_data = await self._vfolder_repository.get_by_id(action.vfolder_uuid)
+        await _check_vfolder_status(source_vfolder_data.status, VFolderStatusSet.UPDATABLE)
 
         # Check if the source vfolder is allowed to be cloned
         if not source_vfolder_data.cloneable:

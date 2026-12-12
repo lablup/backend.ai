@@ -33,7 +33,6 @@ from ai.backend.common.dto.manager.v2.session_options.types import (
     AgentSelectionPolicyEnum,
     FailurePolicyEnum,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
 class HandlerOptionsInput(BaseRequestModel):
@@ -396,7 +395,7 @@ class DefaultSessionOptionsInput(BaseRequestModel):
     interpolation: ServiceArgumentInterpolationInput | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Variable syntax of the service arguments, "
-            "frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`."
+            "Added in 26.10.0. Variable syntax of the service arguments, "
+            "frozen onto new sessions. Omit to use the default `${{ }}`."
         ),
     )

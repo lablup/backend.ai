@@ -6,7 +6,6 @@ from uuid import UUID
 
 from strawberry import Info
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -38,7 +37,7 @@ __all__ = (
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Read one storage volume.",
     )
 )
@@ -51,7 +50,7 @@ async def storage_volume(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Page through every declared storage volume. Admin only.",
     )
 )
@@ -71,7 +70,7 @@ async def admin_storage_volumes(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Retune one storage volume: its name, its usage exposure and its stale threshold."
         ),
@@ -87,7 +86,7 @@ async def update_storage_volume(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Remove one storage volume from the catalog. Refused while a folder sits on it."
         ),
@@ -102,7 +101,7 @@ async def purge_storage_volume(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Soft-delete one storage volume, withholding it from new use. The folders already"
             " on it keep working. A get still answers it; a search lists it only when the"
@@ -119,7 +118,7 @@ async def delete_storage_volume(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore one soft-deleted storage volume back into use.",
     )
 )

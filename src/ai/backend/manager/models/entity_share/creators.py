@@ -20,10 +20,14 @@ from ai.backend.manager.data.entity_share.types import (
 from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.errors.entity_share import (
     DuplicateEntityShareError,
+    EntityShareRecipientNotFound,
     ShareToAPersonalProject,
     ShareToTheOwningScope,
 )
-from ai.backend.manager.errors.repository import UniqueConstraintViolationError
+from ai.backend.manager.errors.repository import (
+    ForeignKeyViolationError,
+    UniqueConstraintViolationError,
+)
 from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.entity_share.searchable_fields import EntityShareSearchableFields
 from ai.backend.manager.models.project.row import ProjectRow
@@ -120,6 +124,11 @@ class EntityShareCreator(GuardedEntityCreator[EntityShareRow, EntityShareData]):
                 violation_type=UniqueConstraintViolationError,
                 constraint_name="uq_entity_shares_live_recipient",
                 error=conflict,
+            ),
+            IntegrityErrorCheck(
+                violation_type=ForeignKeyViolationError,
+                constraint_name="recipient",
+                error=EntityShareRecipientNotFound(f"Recipient {self.recipient} does not exist"),
             ),
         )
 

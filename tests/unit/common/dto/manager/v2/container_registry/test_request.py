@@ -170,6 +170,32 @@ class TestCreateContainerRegistryInputValidationFailures:
         )
         assert req.url == "registry.example.com:5000"
 
+    @pytest.mark.parametrize(
+        "url",
+        ["not a url", "https://registry example.com", "ftp://registry.example.com"],
+        ids=["words-with-spaces", "space-in-host", "ftp-scheme"],
+    )
+    def test_url_with_whitespace_or_non_http_scheme_is_rejected(self, url: str) -> None:
+        with pytest.raises(InvalidContainerRegistryURL):
+            CreateContainerRegistryInput(
+                url=url,
+                registry_name="my-registry",
+                type=ContainerRegistryType.DOCKER,
+            )
+
+    @pytest.mark.parametrize(
+        "url",
+        ["https://cr.backend.ai", "cr.backend.ai", "localhost:5000"],
+        ids=["https-url", "host-only", "host-with-port"],
+    )
+    def test_http_url_or_bare_host_is_accepted(self, url: str) -> None:
+        req = CreateContainerRegistryInput(
+            url=url,
+            registry_name="my-registry",
+            type=ContainerRegistryType.DOCKER,
+        )
+        assert req.url == url
+
     def test_blank_registry_name_raises_validation_error(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
             CreateContainerRegistryInput(
@@ -288,6 +314,24 @@ class TestUpdateContainerRegistryInputValidationFailures:
     def test_url_without_a_scheme_is_accepted_as_given(self) -> None:
         req = UpdateContainerRegistryInput(id=uuid.uuid4(), url="registry.example.com:5000")
         assert req.url == "registry.example.com:5000"
+
+    @pytest.mark.parametrize(
+        "url",
+        ["not a url", "https://registry example.com", "ftp://registry.example.com"],
+        ids=["words-with-spaces", "space-in-host", "ftp-scheme"],
+    )
+    def test_url_with_whitespace_or_non_http_scheme_is_rejected(self, url: str) -> None:
+        with pytest.raises(InvalidContainerRegistryURL):
+            UpdateContainerRegistryInput(id=uuid.uuid4(), url=url)
+
+    @pytest.mark.parametrize(
+        "url",
+        ["https://cr.backend.ai", "cr.backend.ai", "localhost:5000"],
+        ids=["https-url", "host-only", "host-with-port"],
+    )
+    def test_http_url_or_bare_host_is_accepted(self, url: str) -> None:
+        req = UpdateContainerRegistryInput(id=uuid.uuid4(), url=url)
+        assert req.url == url
 
     def test_blank_registry_name_raises_validation_error(self) -> None:
         reg_id = uuid.uuid4()

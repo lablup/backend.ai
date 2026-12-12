@@ -26,7 +26,7 @@ def register_v2_client_ip_masking_routes(
     registry.add(
         "POST", "/partial-bulk-purge", handler.partial_bulk_purge, middlewares=[auth_required]
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/purge", handler.admin_purge, middlewares=[superadmin_required])
 
     return registry

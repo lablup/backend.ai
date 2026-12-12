@@ -74,7 +74,6 @@ from ai.backend.common.dto.manager.v2.resource_slot.types import (
 from ai.backend.common.dto.manager.v2.resource_slot.types import (
     NumberFormatInput as NumberFormatInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DecimalFilter,
     OrderDirection,
@@ -283,9 +282,7 @@ class ResourceSlotTypeFilterGQL(PydanticInputMixin[ResourceSlotTypeFilterDTO]):
     slot_type: StringFilter | None = None
     display_name: StringFilter | None = None
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by resource slot type ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by resource slot type ID."),
         default=None,
     )
 
@@ -436,20 +433,20 @@ class PurgeResourceSlotTypePayloadGQL:
     slot_name: str = gql_field(description="Slot name of the removed resource slot type.")
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged resource slot type.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged resource slot type."
+            added_version="26.10.0", description="UUID of the purged resource slot type."
         ),
     )
 
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several resource slot types, each answered for separately.",
     ),
     name="PartialBulkPurgeResourceSlotTypesInput",
@@ -462,7 +459,7 @@ class PartialBulkPurgeResourceSlotTypesInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk resource slot type operation: the slot types processed "
             "and the ones that failed."
@@ -515,13 +512,13 @@ class AgentResourceSlotGQL(PydanticNodeMixin[AgentResourceNodeDTO]):
     )
     reserved: Decimal = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Amount reserved by scheduling for this slot.",
         ),
     )
     prereserved: Decimal = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Amount reserved in advance by preemption plans.",
         ),
     )
@@ -601,21 +598,15 @@ class AgentResourceSlotFilterGQL(PydanticInputMixin[AgentResourceFilterDTO]):
     slot_name: StringFilter | None = None
     agent_id: StringFilter | None = None
     reserved: DecimalFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by reserved amount."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by reserved amount."),
         default=None,
     )
     prereserved: DecimalFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by pre-reserved amount."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by pre-reserved amount."),
         default=None,
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by agent resource slot ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by agent resource slot ID."),
         default=None,
     )
 
@@ -720,9 +711,7 @@ class KernelResourceAllocationOrderFieldGQL(StrEnum):
 class KernelResourceAllocationFilterGQL(PydanticInputMixin[ResourceAllocationFilterDTO]):
     slot_name: StringFilter | None = None
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by resource allocation ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by resource allocation ID."),
         default=None,
     )
 

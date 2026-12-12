@@ -28,7 +28,6 @@ from ai.backend.common.dto.manager.v2.model_card.response import SearchModelCard
 from ai.backend.common.dto.manager.v2.model_card.types import ModelCardOrderField, ModelCardScope
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 from ai.backend.common.exception import UnreachableError
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.deployment.types.revision_preset import (
@@ -153,7 +152,7 @@ async def scoped_model_cards_v2(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Page through the model cards the current user holds through membership.",
     )
 )
@@ -264,7 +263,7 @@ async def admin_create_model_card_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a model card. Only provided fields will be updated.",
     )
 )
@@ -278,7 +277,7 @@ async def update_model_card_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Purge a model card. The options decide whether its vfolder is moved to the trash."
         ),
@@ -298,7 +297,7 @@ async def purge_model_card_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several model cards, answering for each one.",
     )
 )
@@ -312,7 +311,7 @@ async def partial_bulk_update_model_cards_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several model cards, answering for each one.",
     )
 )
@@ -329,7 +328,7 @@ async def partial_bulk_purge_model_cards_v2(
         added_version="26.4.2",
         description="Update a model card (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateModelCardV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateModelCardV2`.",
 )
 async def admin_update_model_card_v2(
     info: Info[StrawberryGQLContext],
@@ -346,7 +345,7 @@ async def admin_update_model_card_v2(
         added_version="26.4.2",
         description="Delete a model card (admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeModelCardV2`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeModelCardV2`.",
 )
 async def admin_delete_model_card_v2(
     info: Info[StrawberryGQLContext],
@@ -364,9 +363,7 @@ async def admin_delete_model_card_v2(
         added_version="26.4.4",
         description="Bulk-delete model cards (admin only) with per-card partial-failure reporting.",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkPurgeModelCardsV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkPurgeModelCardsV2`."),
 )
 async def admin_bulk_delete_model_cards_v2(
     info: Info[StrawberryGQLContext],

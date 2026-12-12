@@ -10,9 +10,9 @@
   - my_search: 대표 성공 ✓ · 대표 거부 ✓
   - scoped_search: 대표 성공 ✓ · 대표 거부 ✓
 - 직접 구현 (6)
-  - accept: 성공 있음 2 · 거부 있음 2 (scope)
+  - accept: 성공 있음 2 · 거부 있음 3 (scope)
   - cancel: 성공 있음 1 · 거부 있음 1 (single_entity)
-  - create: 성공 있음 1 · 거부 있음 1 (scope)
+  - create: 성공 있음 1 · 거부 있음 2 (scope)
   - leave: 성공 있음 2 · 거부 있음 1 (scope)
   - reject: 성공 있음 2 · 거부 있음 1 (scope)
   - revoke: 성공 있음 1 · 거부 있음 1 (single_entity)
@@ -53,6 +53,7 @@
 | [프로젝트 앞으로 온 제안을 그 프로젝트에서 공유에 답할 수 있는 사용자가 받아들이면 받아들인 공유가 통째로 옵니다](#answering-a-project-answerer-accepts-the-offer-to-the-project) | 성공 |
 | [자기 스코프에서 공유에 답할 수 있는 사용자가 제안을 받아들이면 받아들인 공유가 통째로 옵니다](#answering-the-recipient-accepts-the-offer) | 성공 |
 | [프로젝트 앞으로 온 제안을 그 프로젝트에서 공유를 읽을 수만 있는 사용자가 받아들이면 권한 부족으로 거부됩니다](#answering-a-project-reader-may-not-accept-the-offer-to-the-project) | 거부 |
+| [폴더의 공유를 이미 받아들인 사람이 같은 폴더를 자기 이메일 주소로 보낸 제안을 받아들이면 그 폴더의 공유를 이미 가졌다는 이유로 거부됩니다](#answering-a-recipient-holding-the-share-may-not-accept-the-offer-to-their-address) | 거부 |
 | [아무 권한도 없는 사용자가 제안을 받아들이면 공유를 찾을 수 없다는 이유로 거부됩니다](#answering-a-user-granted-nothing-may-not-accept-the-offer) | 거부 |
 
 **cancel**
@@ -68,6 +69,7 @@
 |---|---|
 | [프로젝트에서 공유 생성 권한을 받은 사용자가 폴더를 다른 사람에게 제안하면 아직 응답하지 않은 공유가 통째로 옵니다](#creating-a-user-granted-on-the-project-offers-the-folder) | 성공 |
 | [아무 권한도 없는 사용자가 폴더를 제안하면 권한 부족으로 거부됩니다](#creating-a-user-granted-nothing-cannot-offer-the-folder) | 거부 |
+| [없는 사용자에게 폴더를 제안하면 받는 쪽이 없다는 오류로 거부됩니다](#creating-an-offer-to-a-user-that-does-not-exist-is-refused) | 거부 |
 
 **leave**
 
@@ -820,6 +822,57 @@ Then
 - 거부됩니다
   - 거부: NotEnoughPermission
 
+<a id="answering-a-recipient-holding-the-share-may-not-accept-the-offer-to-their-address"></a>
+
+#### [a-recipient-holding-the-share-may-not-accept-the-offer-to-their-address](/tests/scenario/bai_scenario/manager/entity_share/test_answering.py): pass
+
+폴더의 공유를 이미 받아들인 사람이 같은 폴더를 자기 이메일 주소로 보낸 제안을 받아들이면 그 폴더의 공유를 이미 가졌다는 이유로 거부됩니다
+
+Given
+
+- 프로젝트 폴더 하나와, 다른 사람에게 빌려준 공유, 그 사람의 이메일 주소로 보낸 같은 폴더의 제안, 그리고 폴더를 빌린 사람
+  - 도메인 home-1
+  - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+  - 프로젝트 team-1
+  - 프로젝트 범위의 공유 권한을 받은 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 share-lender-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-lender-1: entity_share 전체에 CREATE 허용
+    - 역할 share-lender-1: entity_share 전체에 READ 허용
+    - 역할 share-lender-1: entity_share 전체에 SOFT_DELETE 허용
+    - 일반 사용자 user-1: 역할 share-lender-1 보유
+  - 자기 자신을 읽을 수 있고 자기 스코프의 공유 권한을 받은 사용자 준비
+    - 역할 share-recipient-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-recipient-1: user 전체에 READ 허용
+    - 역할 share-recipient-1: entity_share 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 share-recipient-1 보유
+    - 역할 share-recipient-2: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-recipient-2: user 전체에 READ 허용
+    - 역할 share-recipient-2: entity_share 전체에 READ 허용
+    - 역할 share-recipient-2: entity_share 전체에 UPDATE 허용
+    - 역할 share-recipient-2: entity_share 전체에 SOFT_DELETE 허용
+    - 일반 사용자 user-2: 역할 share-recipient-2 보유
+  - 프로젝트 vfolder folder-1: 프로젝트에 놓이고, 사용할 수 있는 상태입니다
+  - 도메인에 속한 사용자 한 명 준비
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+  - vfolder 공유 제안 share-1: 권한 상한 없이 제안되었고, 아직 응답하지 않았습니다
+  - vfolder 공유 제안 share-1: 받는 사람이 받아들임
+  - 이메일 주소로 보낸 vfolder 공유 제안 address-share-1: 받는 사람의 이메일 주소로 제안되었고, 아직 응답하지 않았습니다
+
+When
+
+- EntityShareAdapter.accept: user-2이 폴더 folder-1의 공유 제안을 받아들입니다
+
+Then
+
+- 거부됩니다
+  - 거부: EntityShareUpdateConflict
+
 <a id="answering-a-user-granted-nothing-may-not-accept-the-offer"></a>
 
 #### [a-user-granted-nothing-may-not-accept-the-offer](/tests/scenario/bai_scenario/manager/entity_share/test_answering.py): pass
@@ -1099,6 +1152,54 @@ Then
 
 - 거부됩니다
   - 거부: NotEnoughPermission
+
+<a id="creating-an-offer-to-a-user-that-does-not-exist-is-refused"></a>
+
+#### [an-offer-to-a-user-that-does-not-exist-is-refused](/tests/scenario/bai_scenario/manager/entity_share/test_creating.py): pass
+
+없는 사용자에게 폴더를 제안하면 받는 쪽이 없다는 오류로 거부됩니다
+
+Given
+
+- 프로젝트 폴더 하나와 두 사람, 그리고 폴더를 빌려주는 사람
+  - 도메인 home-1
+  - 프로젝트 자원 정책 default: 사용자를 생성할 때 함께 생성되는 개인 프로젝트가 이 이름으로 조회합니다
+  - 프로젝트 team-1
+  - 프로젝트 범위의 공유 권한을 받은 사용자 준비
+    - 도메인에 속한 사용자 한 명 준비
+      - 사용자 자원 정책 user-policy-1: 사용자 한 명당 vfolder 10개까지
+      - 키페어 정책 keypair-policy-1: 동시 세션 5개까지
+      - 일반 사용자 user-1: 자기 키페어와 개인 프로젝트를 갖습니다
+    - 역할 share-lender-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-lender-1: entity_share 전체에 CREATE 허용
+    - 역할 share-lender-1: entity_share 전체에 READ 허용
+    - 역할 share-lender-1: entity_share 전체에 SOFT_DELETE 허용
+    - 일반 사용자 user-1: 역할 share-lender-1 보유
+  - 자기 자신을 읽을 수 있고 자기 스코프의 공유 권한을 받은 사용자 준비
+    - 역할 share-recipient-1: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-recipient-1: user 전체에 READ 허용
+    - 역할 share-recipient-1: entity_share 전체에 READ 허용
+    - 일반 사용자 user-1: 역할 share-recipient-1 보유
+    - 역할 share-recipient-2: 부여된 스코프 안에서만 적용됩니다
+    - 역할 share-recipient-2: user 전체에 READ 허용
+    - 역할 share-recipient-2: entity_share 전체에 READ 허용
+    - 역할 share-recipient-2: entity_share 전체에 UPDATE 허용
+    - 역할 share-recipient-2: entity_share 전체에 SOFT_DELETE 허용
+    - 일반 사용자 user-2: 역할 share-recipient-2 보유
+  - 프로젝트 vfolder folder-1: 프로젝트에 놓이고, 사용할 수 있는 상태입니다
+  - 도메인에 속한 사용자 한 명 준비
+    - 사용자 자원 정책 user-policy-2: 사용자 한 명당 vfolder 10개까지
+    - 키페어 정책 keypair-policy-2: 동시 세션 5개까지
+    - 일반 사용자 user-2: 자기 키페어와 개인 프로젝트를 갖습니다
+
+When
+
+- EntityShareAdapter.create: user-1이 폴더 folder-1를 없는 사용자에게 빌려주는 제안을 합니다
+
+Then
+
+- 거부됩니다
+  - 거부: EntityShareRecipientNotFound
 
 ### leave
 

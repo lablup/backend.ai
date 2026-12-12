@@ -57,7 +57,7 @@ from bai_scenario.seeds.notification.channel import (
     TestSeedEmailChannel,
     TestSeedWebhookChannel,
 )
-from bai_scenario.seeds.notification.rule import TEMPLATE, TestSeedRuleOf, TestSeedRuleOfNoChannel
+from bai_scenario.seeds.notification.rule import TEMPLATE, TestSeedRuleOf
 
 type LoadedChannels = list[NotificationChannelNode | Exception | None]
 type LoadedRules = list[NotificationRuleNode | Exception | None]
@@ -268,31 +268,6 @@ class ARuleAndSomeone(Given[Any, ARuleAndACaller]):
             channel,
             caller,
         )
-        return ARuleAndACaller(seeding.made(rule), seeding.made(channel), seeding.made(caller))
-
-
-@dataclass(frozen=True)
-class AnOrphanRuleAndSomeone(Given[Any, ARuleAndACaller]):
-    """없는 채널 id를 가리키는 규칙 하나와 사용자 한 명. 채널 자리는 규칙과 무관한 채널 하나로 채운다."""
-
-    role: UserRole = UserRole.USER
-
-    @override
-    def describe(self) -> str:
-        who = role_named(self.role)
-        return Says(
-            f"없는 채널 id 를 가리키는 규칙 하나와, {who} 한 명",
-            english=(
-                f"one rule pointing at an unknown channel id and one "
-                f"{in_language(who, Language.ENGLISH)}"
-            ),
-        )
-
-    @override
-    async def lay(self, seeding: Any) -> ARuleAndACaller:
-        caller = await lay_a_caller(seeding, self.role)
-        channel = await seeding.creating_from(TestSeedWebhookChannel(), caller)
-        rule = await seeding.creating_from(TestSeedRuleOfNoChannel(), caller)
         return ARuleAndACaller(seeding.made(rule), seeding.made(channel), seeding.made(caller))
 
 

@@ -1028,13 +1028,18 @@ type AppConfig
   @join__type(graph: PUBLIC)
   @join__type(graph: STRAWBERRY)
 {
-  """Config name this view is for."""
-  configName: String!
-
   """
   Every fragment visible to the caller, deep-merged in ascending allow-list rank order. Empty when nothing visible contributes, or when everything that did was empty. Read the fragment API for the per-scope values behind it.
   """
-  config: JSON!
+  config(
+    """
+    Added in 26.10.0. Only these top-level keys of the merge are returned; a key no visible fragment holds is left out. All keys when null.
+    """
+    keys: [String!] = null
+  ): JSON!
+
+  """Config name this view is for."""
+  configName: String!
 }
 
 """
@@ -1307,6 +1312,19 @@ type AppConfigFragmentEdge
   node: AppConfigFragment!
 }
 
+"""
+Added in 26.10.0. One top-level key of a fragment document and the value it is set to.
+"""
+input AppConfigFragmentEntry
+  @join__type(graph: STRAWBERRY)
+{
+  """Top-level key; never read as a path."""
+  key: String!
+
+  """The value the key is set to, as a whole."""
+  value: JSON!
+}
+
 """Added in 26.8.0. Filter input for querying app config fragments."""
 input AppConfigFragmentFilter
   @join__type(graph: STRAWBERRY)
@@ -1357,6 +1375,22 @@ enum AppConfigFragmentOrderField
   SCOPE_TYPE @join__enumValue(graph: STRAWBERRY)
   CREATED_AT @join__enumValue(graph: STRAWBERRY)
   UPDATED_AT @join__enumValue(graph: STRAWBERRY)
+}
+
+"""
+Added in 26.10.0. Set and unset top-level keys of one fragment, leaving its other keys as they are. A patch names at least one key; a key appears once across `set` and `unset`.
+"""
+input AppConfigFragmentPatch
+  @join__type(graph: STRAWBERRY)
+{
+  """Registered config name."""
+  configName: String!
+
+  """Keys to set, each replacing its whole value."""
+  set: [AppConfigFragmentEntry!] = null
+
+  """Keys to remove."""
+  unset: [String!] = null
 }
 
 """Added in 26.8.0. Filter input for the fragment scope_type enum field."""
@@ -4484,6 +4518,9 @@ type ContainerRegistryV2 implements Node
 
   """Added in 26.10.0. Domains this container registry is related to."""
   domains(filter: DomainV2Filter = null, orderBy: [DomainV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): DomainV2Connection
+
+  """Added in 26.10.0. Projects this container registry is related to."""
+  projects(filter: ProjectV2Filter = null, orderBy: [ProjectV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ProjectV2Connection
 }
 
 """Added in 26.4.2. Paginated connection for container registries."""
@@ -5420,6 +5457,28 @@ input CreatePermissionInput
   operation: OperationType = null @deprecated(reason: "Deprecated since 26.9.0. Use `permission`; the value is ignored.")
 }
 
+"""
+Added in 26.10.0. Input for creating relations between projects and container registries.
+"""
+input CreateProjectContainerRegistryRelationsInput
+  @join__type(graph: STRAWBERRY)
+{
+  """The project and container registry pairs to relate. At least one."""
+  items: [ProjectContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for creating relations between projects and container registries.
+"""
+type CreateProjectContainerRegistryRelationsPayload
+  @join__type(graph: STRAWBERRY)
+{
+  """
+  The relations this request created. A relation that already exists is left out.
+  """
+  items: [ProjectContainerRegistryRelation!]!
+}
+
 """Added in 26.4.2. Input for creating a new project."""
 input CreateProjectInput
   @join__type(graph: STRAWBERRY)
@@ -6186,7 +6245,7 @@ type CreateUserV2Payload
 }
 
 """
-Added in 26.10.0. Input for auto-mounting a vfolder into every session created in a project or by a user. The vfolder must belong to that project, or be owned by that user.
+Added in 26.10.0. Input for auto-mounting a vfolder into every session created in a project or by a user. The vfolder must belong to that project, or to that user's personal project.
 """
 input CreateVFolderAutoMountInput
   @join__type(graph: STRAWBERRY)
@@ -6520,7 +6579,7 @@ input DefaultSessionOptionsInput
   agentSelectionPolicy: SessionAgentSelectionPolicy = null
 
   """
-  Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`.
+  Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}`.
   """
   interpolation: ServiceArgumentInterpolationInput = null
 }
@@ -7301,8 +7360,8 @@ type DeploymentHandlerOptionsInfo
 input DeploymentHandlerOptionsInput
   @join__type(graph: STRAWBERRY)
 {
-  default: HandlerOptionsInput = null
-  byHandler: [HandlerOptionsEntryInput!] = null
+  default: HandlerOptionsInput
+  byHandler: [HandlerOptionsEntryInput!]
 }
 
 """Added in 26.3.0. Deployment history record."""
@@ -11848,6 +11907,11 @@ type KernelV2 implements Node
   """
   resourceAllocation: ResourceAllocation!
 
+  """
+  Added in 26.10.0. The latest values of the kernel's metrics, read from the metric store. Null when the store has no sample of the kernel.
+  """
+  liveStat: KernelV2LiveStat
+
   """Added in 26.3.0. The session this kernel belongs to."""
   session: SessionV2
 
@@ -11938,6 +12002,50 @@ type KernelV2LifecycleInfo
 
   """Scheduled start time for the kernel, if applicable."""
   startsAt: DateTime
+}
+
+"""
+Added in 26.10.0. The live statistics of a kernel, one entry per metric.
+"""
+type KernelV2LiveStat
+  @join__type(graph: STRAWBERRY)
+{
+  """The metrics of the kernel."""
+  metrics: [KernelV2LiveStatMetric!]!
+}
+
+"""
+Added in 26.10.0. The latest value and the window statistics of one metric of a kernel.
+"""
+type KernelV2LiveStatMetric
+  @join__type(graph: STRAWBERRY)
+{
+  """The metric name (e.g., 'cpu_util', 'mem')."""
+  metricName: String!
+
+  """The latest value."""
+  current: String!
+
+  """The upper bound of the value."""
+  capacity: String
+
+  """The latest value as a percentage of the capacity."""
+  pct: String!
+
+  """The unit of the value (e.g., 'bytes', 'percent')."""
+  unitHint: String!
+
+  """The maximum over the statistics window."""
+  statsMax: String!
+
+  """The average over the statistics window."""
+  statsAvg: String!
+
+  """The rate per second, for the network metrics."""
+  statsRate: String!
+
+  """The change of the value, for the CPU utilization."""
+  statsDiff: String!
 }
 
 """Added in 26.2.0. Network configuration for a kernel."""
@@ -13872,7 +13980,7 @@ type ModelRevision implements Node
 {
   """The Globally Unique ID of this object"""
   id: ID!
-  imageId: ID!
+  imageId: ID
 
   """Added in 26.9.0. UUID of the revision."""
   fieldId: UUID!
@@ -15195,6 +15303,16 @@ type Mutation
   """
   myAtomicBulkUpsertAppConfigFragments(input: MyUpsertAppConfigFragmentsInput!): AtomicBulkUpsertAppConfigFragmentsPayload! @join__field(graph: STRAWBERRY)
 
+  """
+  Added in 26.10.0. Set and unset top-level keys of many app config fragments at one scope, leaving their other keys as they are, all or none. A fragment that does not exist yet is created with the keys set.
+  """
+  scopedAtomicBulkPatchAppConfigFragments(input: ScopedPatchAppConfigFragmentsInput!): AtomicBulkUpsertAppConfigFragmentsPayload! @join__field(graph: STRAWBERRY)
+
+  """
+  Added in 26.10.0. Set and unset top-level keys of many app config fragments at the current user's own user scope, leaving their other keys as they are, all or none.
+  """
+  myAtomicBulkPatchAppConfigFragments(input: MyPatchAppConfigFragmentsInput!): AtomicBulkUpsertAppConfigFragmentsPayload! @join__field(graph: STRAWBERRY)
+
   """Added in 26.10.0. Purge an app config fragment by id."""
   purgeAppConfigFragment(id: UUID!): PurgeAppConfigFragmentPayload! @join__field(graph: STRAWBERRY)
 
@@ -15747,6 +15865,16 @@ type Mutation
   Added in 26.10.0. Purge relations between domains and container registries. A relation that does not exist is skipped.
   """
   purgeDomainContainerRegistryRelations(input: PurgeDomainContainerRegistryRelationsInput!): PurgeDomainContainerRegistryRelationsPayload @join__field(graph: STRAWBERRY)
+
+  """
+  Added in 26.10.0. Create relations between projects and container registries. A relation that already exists is left as it stands.
+  """
+  createProjectContainerRegistryRelations(input: CreateProjectContainerRegistryRelationsInput!): CreateProjectContainerRegistryRelationsPayload @join__field(graph: STRAWBERRY)
+
+  """
+  Added in 26.10.0. Purge relations between projects and container registries. A relation that does not exist is skipped.
+  """
+  purgeProjectContainerRegistryRelations(input: PurgeProjectContainerRegistryRelationsInput!): PurgeProjectContainerRegistryRelationsPayload @join__field(graph: STRAWBERRY)
 
   """
   Added in 26.4.2. Create a new project (admin only). Requires superadmin privileges.
@@ -16676,7 +16804,7 @@ type Mutation
   purgeSessionGroup(input: PurgeSessionGroupInput!): PurgeSessionGroupPayload @join__field(graph: STRAWBERRY)
 
   """
-  Added in 26.10.0. Auto-mount a vfolder into every session created in a project or by a user. The vfolder must belong to the project, or be owned by the user, and the caller needs the auto-mount create permission on that project or user.
+  Added in 26.10.0. Auto-mount a vfolder into every session created in a project or by a user. The vfolder must belong to the project, or to the user's personal project, and the caller needs the auto-mount create permission on that project or user.
   """
   createVfolderAutoMount(input: CreateVFolderAutoMountInput!): CreateVFolderAutoMountPayload @join__field(graph: STRAWBERRY)
 
@@ -16781,6 +16909,16 @@ type MyClientIp
 {
   """The client's IP address as seen by the server."""
   clientIp: String!
+}
+
+"""
+Added in 26.10.0. Patch many fragments at the current user's own user scope.
+"""
+input MyPatchAppConfigFragmentsInput
+  @join__type(graph: STRAWBERRY)
+{
+  """The fragment patches, one per config name."""
+  items: [AppConfigFragmentPatch!]!
 }
 
 """
@@ -19591,6 +19729,32 @@ type ProjectBasicInfo
   integrationName: String
 }
 
+"""
+Added in 26.10.0. A relation between one project and one container registry.
+"""
+type ProjectContainerRegistryRelation
+  @join__type(graph: STRAWBERRY)
+{
+  """ID of the project."""
+  projectId: UUID!
+
+  """ID of the container registry."""
+  containerRegistryId: UUID!
+}
+
+"""
+Added in 26.10.0. One project and one container registry, the two ends of a relation.
+"""
+input ProjectContainerRegistryRelationInput
+  @join__type(graph: STRAWBERRY)
+{
+  """ID of the project."""
+  projectId: UUID!
+
+  """ID of the container registry."""
+  containerRegistryId: UUID!
+}
+
 """Added in 25.19.0. Scope for project-level deployment operations."""
 input ProjectDeploymentScope
   @join__type(graph: STRAWBERRY)
@@ -20004,6 +20168,11 @@ input ProjectScope
 
   """Resource groups whose projects are being read."""
   resourceGroup: [UUIDScope!] = null
+
+  """
+  Added in 26.10.0. Container registries whose related projects are being read.
+  """
+  containerRegistry: [UUIDScope!] = null
 }
 
 """
@@ -20298,6 +20467,9 @@ type ProjectV2 implements Node
   Added in 26.10.0. System session environ rows registered in this project, soft-deleted ones included.
   """
   systemSessionEnvirons(filter: SystemSessionEnvironFilter = null, orderBy: [SystemSessionEnvironOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SystemSessionEnvironConnection
+
+  """Added in 26.10.0. Container registries this project is allowed to use."""
+  containerRegistries(filter: ContainerRegistryV2Filter = null, orderBy: [ContainerRegistryV2OrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): ContainerRegistryV2Connection
 }
 
 """
@@ -20817,6 +20989,30 @@ type PurgePermissionPayload
 
   """UUID of the purged permission."""
   fieldId: UUID!
+}
+
+"""
+Added in 26.10.0. Input for purging relations between projects and container registries.
+"""
+input PurgeProjectContainerRegistryRelationsInput
+  @join__type(graph: STRAWBERRY)
+{
+  """
+  The project and container registry pairs whose relations to purge. At least one.
+  """
+  items: [ProjectContainerRegistryRelationInput!]!
+}
+
+"""
+Added in 26.10.0. Payload for purging relations between projects and container registries.
+"""
+type PurgeProjectContainerRegistryRelationsPayload
+  @join__type(graph: STRAWBERRY)
+{
+  """
+  The relations this request purged. A relation that does not exist is left out.
+  """
+  items: [ProjectContainerRegistryRelation!]!
 }
 
 """Added in 26.4.2. Payload for project permanent deletion mutation."""
@@ -21596,7 +21792,7 @@ type Query
   """
   Added in 26.9.0. Read the acting user's merged config for each of the given names — public, the caller's domain, and the caller's own fragments deep-merged by allow-list rank. One entry per requested name, in request order; a name nothing visible contributes to yields an empty merge.
   """
-  myAppConfigs(configNames: [String!]!): [AppConfig!]! @join__field(graph: STRAWBERRY)
+  myAppConfigs(configNames: [String!]!): [AppConfig!] @join__field(graph: STRAWBERRY)
 
   """
   Added in 25.14.0. Retrieve a specific artifact by its ID. Returns detailed information about the artifact including its metadata, registry information, and availability status.
@@ -22048,6 +22244,11 @@ type Query
   scopedSessionGroups(scope: SessionGroupScope!, filter: SessionGroupFilter = null, orderBy: [SessionGroupOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): SessionGroupConnection @join__field(graph: STRAWBERRY)
 
   """
+  Added in 26.10.0. Page through the vfolder auto-mounts of every project and user (superadmin only). Auto-mounts marked deleted are left out unless the filter names `deletedAt`.
+  """
+  adminVfolderAutoMounts(filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderAutoMountConnection @join__field(graph: STRAWBERRY)
+
+  """
   Added in 26.10.0. Page through the vfolder auto-mounts of the named projects and users, combined with OR. Every project is authorized before the read runs. Auto-mounts marked deleted are left out unless the filter names `deletedAt`.
   """
   scopedVfolderAutoMounts(scope: VFolderAutoMountScope!, filter: VFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, before: String = null, after: String = null, first: Int = null, last: Int = null, limit: Int = null, offset: Int = null): VFolderAutoMountConnection @join__field(graph: STRAWBERRY)
@@ -22153,7 +22354,7 @@ type Query
   prometheusQueryPresets(filter: QueryDefinitionFilter = null, orderBy: [QueryDefinitionOrderBy!] = null, limit: Int = null, offset: Int = null): QueryDefinitionConnection @join__field(graph: STRAWBERRY)
 
   """
-  Added in 26.4.2. Execute a prometheus query preset by ID and return the result. Available to any authenticated user; the underlying preset query is the same regardless of who runs it.
+  Added in 26.4.2. Execute a prometheus query preset by ID and return the result. Requires superadmin or the monitor role, since the query reads the series of every user.
   """
   prometheusQueryPresetResult(id: ID!, timeRange: QueryTimeRangeInput = null, options: ExecuteQueryDefinitionOptionsInput = null, timeWindow: String = null): QueryDefinitionExecuteResult @join__field(graph: STRAWBERRY)
 
@@ -26782,6 +26983,19 @@ enum SchedulingStatus
   TERMINATED @join__enumValue(graph: STRAWBERRY)
   CANCELLED @join__enumValue(graph: STRAWBERRY)
   ERROR @join__enumValue(graph: STRAWBERRY)
+}
+
+"""
+Added in 26.10.0. Patch many fragments at one scope; the scope is named once for all items.
+"""
+input ScopedPatchAppConfigFragmentsInput
+  @join__type(graph: STRAWBERRY)
+{
+  """Scope the fragments are written at."""
+  scope: AppConfigScopeRef!
+
+  """The fragment patches, one per config name."""
+  items: [AppConfigFragmentPatch!]!
 }
 
 """

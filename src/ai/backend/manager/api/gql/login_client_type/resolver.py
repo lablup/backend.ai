@@ -14,7 +14,6 @@ from ai.backend.common.dto.manager.v2.login_client_type.request import (
 from ai.backend.common.dto.manager.v2.login_client_type.response import (
     DeleteLoginClientTypePayload,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -113,7 +112,7 @@ async def admin_create_login_client_type(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a login client type. Only provided fields will be updated.",
     )
 )
@@ -128,7 +127,7 @@ async def update_login_client_type(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a login client type.",
     )
 )
@@ -144,7 +143,7 @@ async def purge_login_client_type(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several login client types, answering for each one.",
     )
 )
@@ -158,7 +157,7 @@ async def partial_bulk_update_login_client_types(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several login client types, answering for each one.",
     )
 )
@@ -175,7 +174,7 @@ async def partial_bulk_purge_login_client_types(
         added_version="26.4.2",
         description="Update a login client type (super admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateLoginClientType`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateLoginClientType`.",
 )
 async def admin_update_login_client_type(
     info: Info[StrawberryGQLContext],
@@ -192,7 +191,7 @@ async def admin_update_login_client_type(
         added_version="26.4.2",
         description="Delete a login client type (super admin only).",
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeLoginClientType`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeLoginClientType`.",
 )
 async def admin_delete_login_client_type(
     info: Info[StrawberryGQLContext],

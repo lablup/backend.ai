@@ -22,7 +22,6 @@ from ai.backend.common.dto.manager.v2.keypair.request import (
 from ai.backend.common.dto.manager.v2.keypair.request import (
     UpdateMyKeypairInput as UpdateMyKeypairInputDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
@@ -107,7 +106,7 @@ class AdminUpdateKeypairInputGQL(PydanticInputMixin[AdminUpdateKeypairInputDTO])
     BackendAIGQLMeta(
         description=(
             "Admin input for registering (overwriting) a user's SSH public key. "
-            f"`sshPrivateKey` was removed in {NEXT_RELEASE_VERSION}."
+            "`sshPrivateKey` was removed in 26.10.0."
         ),
         added_version="26.4.2",
     ),

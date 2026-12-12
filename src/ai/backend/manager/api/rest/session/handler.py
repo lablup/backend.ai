@@ -619,7 +619,8 @@ class SessionHandler:
 
         result = await self._session.create_from_template.run(
             CreateFromTemplateAction(
-                project_id=await self._resolve_project_id(domain_name, str(params.group)),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, str(params.group)),
                 params=CreateFromTemplateActionParams(
                     template_id=params.template_id or UUID(int=0),
                     session_name=(
@@ -643,6 +644,7 @@ class SessionHandler:
                     group_name=(
                         params.group if "group" in _set and params.group is not None else undefined
                     ),
+                    project_id=params.project_id,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -719,13 +721,13 @@ class SessionHandler:
 
         result = await self._session.create_from_params.run(
             CreateFromParamsAction(
-                project_id=await self._resolve_project_id(domain_name, params.group),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, params.group),
                 params=CreateFromParamsActionParams(
                     session_name=params.session_name,
                     image=params.image,
                     architecture=architecture,
                     session_type=params.session_type,
-                    group_name=params.group,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -780,12 +782,12 @@ class SessionHandler:
 
         result = await self._session.create_cluster.run(
             CreateClusterAction(
-                project_id=await self._resolve_project_id(domain_name, params.group),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, params.group),
                 session_name=params.session_name,
                 user_id=request["user"]["uuid"],
                 user_role=request["user"]["role"],
                 domain_name=domain_name,
-                group_name=params.group,
                 requester_access_key=requester_access_key,
                 owner_access_key=owner_access_key,
                 resource_group_name=params.scaling_group or "",
@@ -929,12 +931,7 @@ class SessionHandler:
                 owner_access_key=params.owner_access_key,
             )
         )
-        requester_access_key, owner_access_key = scope.requester_access_key, scope.owner_access_key
-        if requester_access_key != owner_access_key and user_role not in (
-            UserRole.ADMIN,
-            UserRole.SUPERADMIN,
-        ):
-            raise InsufficientPrivilege("You are not allowed to force-terminate others's sessions")
+        owner_access_key = scope.owner_access_key
 
         result = await self._session.destroy_session.run(
             DestroySessionAction(

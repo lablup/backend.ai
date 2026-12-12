@@ -159,6 +159,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -234,6 +235,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -282,6 +284,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -356,6 +359,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -404,6 +408,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -479,6 +484,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -527,6 +533,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -605,6 +612,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -653,6 +661,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -727,6 +736,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -775,6 +785,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -840,6 +851,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -906,6 +918,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -955,6 +968,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1019,6 +1033,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1084,6 +1099,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1133,6 +1149,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1198,6 +1215,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1264,6 +1282,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1313,6 +1332,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1381,6 +1401,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1450,6 +1471,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1499,6 +1521,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1563,6 +1586,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1628,6 +1652,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1677,6 +1702,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1762,6 +1788,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1810,6 +1837,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1898,6 +1926,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -1946,6 +1975,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2030,6 +2060,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2076,6 +2107,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2124,6 +2156,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2209,6 +2242,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2255,6 +2289,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2303,6 +2338,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group
@@ -2387,6 +2423,7 @@ Given
   - Keypair policy keypair-policy-2: up to 5 concurrent sessions
   - regular user user-1: has one more active keypair besides the default one
   - Container registry registry-1: image source
+  - Domain home-1 allows Container registry registry-1
   - Image image-1: x86_64 image
   - Session session-1: waiting to be scheduled
   - Session session-1: has one main kernel group

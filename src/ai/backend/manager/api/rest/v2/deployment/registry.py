@@ -207,7 +207,7 @@ def register_v2_deployment_routes(
         handler.partial_bulk_purge_access_tokens,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/access-tokens/delete",
@@ -266,7 +266,7 @@ def register_v2_deployment_routes(
         handler.partial_bulk_purge_auto_scaling_rules,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "PUT",
         "/auto-scaling-rules/{rule_id}",

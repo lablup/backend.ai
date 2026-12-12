@@ -20,9 +20,8 @@ from dateutil.tz import tzutc
 
 from ai.backend.common.asyncio import IgnoreTaskExceptionHandler
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
-from ai.backend.common.data.entity.domain import DomainName
+from ai.backend.common.contexts.user import triggered_user
 from ai.backend.common.data.entity.image import ImageID
-from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_slot import ResourceSlotName
 from ai.backend.common.data.entity.session import SessionID
@@ -255,6 +254,7 @@ from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller impo
 )
 from ai.backend.manager.types import UserScope
 from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
+from ai.backend.manager.views.sokovan.session import MarkTerminatingResult
 
 log = StructuredLogger(logging.getLogger(__spec__.name))
 
@@ -466,7 +466,6 @@ class SessionService:
         requester_access_key = action.requester_access_key
         owner_access_key = action.owner_access_key
         domain_name = action.domain_name
-        group_name = action.group_name
         resource_group_name = action.resource_group_name
         session_name = action.session_name
         session_type = action.session_type
@@ -486,7 +485,7 @@ class SessionService:
                 domain_name,
                 keypair_resource_policy,
                 domain_name,
-                group_name,
+                action.project_id,
                 query_on_behalf_of=owner_access_key,
             )
         except ValueError as e:
@@ -497,7 +496,7 @@ class SessionService:
                 template,
                 session_name,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -533,7 +532,6 @@ class SessionService:
 
         owner_access_key = action.params.owner_access_key
         domain_name = action.params.domain_name
-        group_name = action.params.group_name
         config = action.params.config
         cluster_size = action.params.cluster_size
         cluster_mode = action.params.cluster_mode
@@ -562,7 +560,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            group_name,
+            action.project_id,
             query_on_behalf_of=owner_access_key,
         )
 
@@ -573,7 +571,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -749,7 +747,7 @@ class SessionService:
             domain_name,
             keypair_resource_policy,
             domain_name,
-            params["group_name"],
+            action.params.project_id or params["group_name"],
             query_on_behalf_of=(None if owner_access_key is undefined else owner_access_key),
         )
 
@@ -760,7 +758,7 @@ class SessionService:
                 session_name,
                 image_data.image_ref,
                 UserScope(
-                    domain_name=domain_name,
+                    domain_name=user_info.session_domain,
                     group_id=user_info.group_id,
                     user_uuid=user_info.owner_uuid,
                     user_role=user_info.owner_role.value,
@@ -805,18 +803,7 @@ class SessionService:
             recursive=recursive,
         )
 
-        # Determine termination reason based on forced flag
-        if forced:
-            reason = KernelLifecycleEventReason.FORCE_TERMINATED
-        else:
-            reason = KernelLifecycleEventReason.USER_REQUESTED
-
-        # Mark sessions for termination
-        mark_result = await self._scheduling_controller.mark_sessions_for_termination(
-            session_ids,
-            reason=reason,
-            forced=forced,
-        )
+        mark_result = await self._mark_sessions_for_termination(session_ids, forced=forced)
 
         # Build stats for response - prioritize cancelled over terminating/force-terminated
         if mark_result.cancelled_sessions:
@@ -834,13 +821,8 @@ class SessionService:
         self, action: TerminateSessionsAction
     ) -> PartialBulkResult[SessionTerminationStatus]:
         """Terminate multiple sessions by their IDs."""
-        reason = (
-            KernelLifecycleEventReason.FORCE_TERMINATED
-            if action.forced
-            else KernelLifecycleEventReason.USER_REQUESTED
-        )
-        mark_result = await self._scheduling_controller.mark_sessions_for_termination(
-            action.session_ids, reason=reason, forced=action.forced
+        mark_result = await self._mark_sessions_for_termination(
+            action.session_ids, forced=action.forced
         )
         # The controller answers in four buckets; the bulk shape answers per session,
         # so the state each one ended in becomes that session's value.
@@ -862,6 +844,53 @@ class SessionService:
                 for entity_id in action.entity_ids()
                 if (state := states.get(entity_id)) is not None
             ]
+        )
+
+    async def _mark_sessions_for_termination(
+        self,
+        session_ids: list[SessionId],
+        *,
+        forced: bool,
+    ) -> MarkTerminatingResult:
+        # The caller decides, not the impersonated user: a session the caller does not own
+        # gets the admin reason.
+        caller = triggered_user()
+        owner_ids = await self._session_repository.batch_get_owner_id_by_session(session_ids)
+        not_owned = {
+            session_id
+            for session_id, owner_id in owner_ids.items()
+            if caller is not None and owner_id != caller.user_id
+        }
+        owner_targets = [sid for sid in session_ids if sid not in not_owned]
+        admin_targets = [sid for sid in session_ids if sid in not_owned]
+
+        # Determine termination reasons based on forced flag
+        if forced:
+            owner_reason = KernelLifecycleEventReason.FORCE_TERMINATED
+            admin_reason = KernelLifecycleEventReason.ADMIN_FORCE_TERMINATED
+        else:
+            owner_reason = KernelLifecycleEventReason.USER_REQUESTED
+            admin_reason = KernelLifecycleEventReason.ADMIN_TERMINATED
+
+        results: list[MarkTerminatingResult] = []
+        for target_ids, reason in (
+            (owner_targets, owner_reason),
+            (admin_targets, admin_reason),
+        ):
+            if target_ids:
+                results.append(
+                    await self._scheduling_controller.mark_sessions_for_termination(
+                        target_ids,
+                        reason=reason,
+                        forced=forced,
+                    )
+                )
+        return MarkTerminatingResult(
+            cancelled_sessions=[sid for r in results for sid in r.cancelled_sessions],
+            terminating_sessions=[sid for r in results for sid in r.terminating_sessions],
+            force_terminated_sessions=[sid for r in results for sid in r.force_terminated_sessions],
+            skipped_sessions=[sid for r in results for sid in r.skipped_sessions],
+            transitions=[t for r in results for t in r.transitions],
         )
 
     async def download_file(self, action: DownloadFileAction) -> DownloadFileActionResult:
@@ -1059,6 +1088,15 @@ class SessionService:
                     result=resp, session_data=compute_session.to_dataclass()
                 )
 
+        kernel = (
+            compute_session.main_kernel
+            if kernel_id is None
+            else compute_session.get_kernel_by_id(kernel_id)
+        )
+        if kernel.container_id is None:
+            raise KernelNotReady(
+                f"Kernel of the session has no container (kernel: {kernel.id}, kernel status: {kernel.status.name})"
+            )
         registry = self._agent_registry
         resp["result"]["logs"] = await registry.get_logs_from_agent(
             session=compute_session, kernel_id=kernel_id
@@ -1496,7 +1534,6 @@ class SessionService:
         """
         user_id = action.user_id
         access_key = action.access_key
-        domain_name = action.domain_name
         if action.owner_id is not None:
             owner = await self._user_repository.get_user_by_uuid(action.owner_id)
             if action.owner_id != action.user_id:
@@ -1526,7 +1563,6 @@ class SessionService:
                 )
             user_id = owner.id
             access_key = owner_access_key
-            domain_name = owner.domain_name
 
         owned_session_group_searcher = action.to_owned_session_group_searcher(UserID(user_id))
         held_session_group_searcher = action.to_held_session_group_searcher(UserID(user_id))
@@ -1575,7 +1611,12 @@ class SessionService:
         dependencies = tuple(SessionID(dep_id) for dep_id in (action.scheduling.dependencies or ()))
         callback_url = yarl.URL(action.callback_url) if action.callback_url else None
 
-        domain_id = await self._scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
+        domain_id, domain_name = await self._scheduler_repository.get_project_domain(
+            action.project_id
+        )
+        await self._scheduler_repository.check_available_image(
+            ImageID(action.image_id), domain_name, UserID(user_id)
+        )
         if action.resource.resource_group_id is not None:
             resource_group_id = action.resource.resource_group_id
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1589,7 +1630,7 @@ class SessionService:
         else:
             resource_group_id = await self._scheduler_repository.pick_default_resource_group(
                 domain_id=domain_id,
-                project_id=ProjectID(action.group_id),
+                project_id=action.project_id,
                 user_id=UserID(user_id),
             )
             resource_group_name = await self._scheduler_repository.get_resource_group_name_by_id(
@@ -1659,8 +1700,8 @@ class SessionService:
             ),
             scope=SessionScopeDraft(
                 domain_id=domain_id,
-                domain_name=DomainName(domain_name),
-                project_id=ProjectID(action.group_id),
+                domain_name=domain_name,
+                project_id=action.project_id,
                 resource_group_id=resource_group_id,
                 resource_group_name=resource_group_name,
                 session_group_id=action.session_group_id,

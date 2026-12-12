@@ -49,7 +49,6 @@ from ai.backend.common.dto.manager.v2.login_client_type.response import (
 from ai.backend.common.dto.manager.v2.login_client_type.response import (
     UpdateLoginClientTypePayload as UpdateLoginClientTypePayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -166,9 +165,7 @@ class LoginClientTypeFilterGQL(PydanticInputMixin[LoginClientTypeFilterDTO]):
         description="Filter by last modification datetime.", default=None
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by login client type ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by login client type ID."),
         default=None,
     )
     AND: list[Self] | None = gql_added_field(
@@ -286,7 +283,7 @@ class DeleteLoginClientTypePayloadGQL(PydanticOutputMixin[DeleteLoginClientTypeP
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for login client type purge.",
     ),
     model=PurgeLoginClientTypePayloadDTO,
@@ -295,24 +292,24 @@ class DeleteLoginClientTypePayloadGQL(PydanticOutputMixin[DeleteLoginClientTypeP
 class PurgeLoginClientTypePayloadGQL(PydanticOutputMixin[PurgeLoginClientTypePayloadDTO]):
     id: UUID = gql_field(
         description="UUID of the purged login client type.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged login client type.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged login client type."
+            added_version="26.10.0", description="UUID of the purged login client type."
         ),
     )
 
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One login client type of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateLoginClientTypeItemInput",
@@ -328,7 +325,7 @@ class PartialBulkUpdateLoginClientTypeItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several login client types, each answered for separately.",
     ),
     name="PartialBulkUpdateLoginClientTypesInput",
@@ -343,7 +340,7 @@ class PartialBulkUpdateLoginClientTypesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several login client types, each answered for separately.",
     ),
     name="PartialBulkPurgeLoginClientTypesInput",
@@ -356,7 +353,7 @@ class PartialBulkPurgeLoginClientTypesInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk login client type operation: the login client types "
             "processed and the ones that failed."

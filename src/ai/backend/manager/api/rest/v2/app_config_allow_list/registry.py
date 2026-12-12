@@ -36,7 +36,7 @@ def register_v2_app_config_allow_list_routes(
         handler.admin_get,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "PATCH",
         "/{app_config_allow_list_id}",

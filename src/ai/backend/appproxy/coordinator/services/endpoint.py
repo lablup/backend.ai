@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import AnyUrl
 
+from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
 from ai.backend.appproxy.coordinator.models import Circuit
 from ai.backend.appproxy.coordinator.repositories.endpoint import (
     EndpointRepository,
@@ -41,14 +42,17 @@ log = StructuredLogger(logging.getLogger(__spec__.name))
 class EndpointService:
     _repository: EndpointRepository
     _circuit_manager: CircuitManager
+    _allowed_targets: AllowedTargetsConfig
 
     def __init__(
         self,
         repository: EndpointRepository,
         circuit_manager: CircuitManager,
+        allowed_targets: AllowedTargetsConfig,
     ) -> None:
         self._repository = repository
         self._circuit_manager = circuit_manager
+        self._allowed_targets = allowed_targets
 
     async def sync_endpoint(
         self,
@@ -89,6 +93,9 @@ class EndpointService:
         """
         if not items:
             return []
+        for item in items:
+            for route in item.routes:
+                self._allowed_targets.ensure_allowed(route.kernel_host, route.kernel_port)
         try:
             results = await self._repository.update_routes(items)
         except Exception as exc:
@@ -151,6 +158,9 @@ class EndpointService:
         """
         if not items:
             return []
+        for item in items:
+            for route in item.routes:
+                self._allowed_targets.ensure_allowed(route.kernel_host, route.kernel_port)
         try:
             results = await self._repository.register_routes(items)
         except Exception as exc:

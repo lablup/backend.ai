@@ -14,8 +14,10 @@ from ai.backend.common.dto.manager.v2.vfolder.request import CloneVFolderInput
 from ai.backend.common.dto.manager.v2.vfolder.response import CloneVFolderPayload
 from ai.backend.common.types import QuotaScopeID, QuotaScopeType
 from ai.backend.manager.api.adapters.vfolder.adapter import VFolderAdapter
+from ai.backend.manager.data.vfolder.types import VFolderOperationStatus
 from ai.backend.manager.errors.common import Forbidden
 from ai.backend.manager.errors.permission import NotEnoughPermission
+from ai.backend.manager.errors.storage import VFolderFilterStatusFailed
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
     Answered,
@@ -221,6 +223,41 @@ class AFolderNotCloneableMayNotBeCloned(
 
 
 @dataclass(frozen=True)
+class AFolderInTheTrashMayNotBeCloned(
+    Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CloneVFolderPayload]
+):
+    @override
+    def summary(self) -> str:
+        return "cloning-a-folder-in-the-trash-is-refused"
+
+    @override
+    def describe(self) -> str:
+        return Says(
+            "휴지통에 있는 vfolder 를 복제하려 하면 상태가 맞지 않는다는 이유로 거부됩니다",
+            english=(
+                "when a user tries to clone a vfolder in the trash, it is rejected as the "
+                "status does not allow it"
+            ),
+        )
+
+    @override
+    def given(self) -> Given[TestSeedingSession, AFolderAndPeople]:
+        return SomeoneWithAFolder(
+            permissions=(Permission.CREATE, Permission.READ),
+            status=VFolderOperationStatus.DELETE_PENDING,
+            cloneable=True,
+        )
+
+    @override
+    def when(self) -> When[AFolderAndPeople, VFolderAdapter, CloneVFolderPayload]:
+        return CloningTheFolder()
+
+    @override
+    def then(self) -> Then[AFolderAndPeople, CloneVFolderPayload]:
+        return TheCallIsRefused(VFolderFilterStatusFailed)
+
+
+@dataclass(frozen=True)
 class AUserGrantedNothingMayNotCloneTheFolder(
     Scenario[TestSeedingSession, AFolderAndPeople, VFolderAdapter, CloneVFolderPayload]
 ):
@@ -254,6 +291,7 @@ class AUserGrantedNothingMayNotCloneTheFolder(
 SCENARIOS: list[CloningStep] = [
     AGrantedUserClonesTheFolder(started=datetime.now(UTC)),
     AFolderNotCloneableMayNotBeCloned(),
+    AFolderInTheTrashMayNotBeCloned(),
     AUserGrantedNothingMayNotCloneTheFolder(),
 ]
 

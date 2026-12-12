@@ -39,7 +39,6 @@ from ai.backend.common.dto.manager.v2.deployment.response import (
 from ai.backend.common.dto.manager.v2.deployment.types import (
     AccessTokenOrderField,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -178,9 +177,7 @@ class DeleteAccessTokenPayload:
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Payload for access token purge."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Payload for access token purge."),
     model=DeleteAccessTokenPayloadDTO,
     name="PurgeAccessTokenPayload",
 )
@@ -191,7 +188,7 @@ class PurgeAccessTokenPayload(PydanticOutputMixin[DeleteAccessTokenPayloadDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently removing several access tokens, each answered for separately."
         ),
@@ -204,7 +201,7 @@ class PartialBulkPurgeAccessTokensInput(PydanticInputMixin[PartialBulkPurgeAcces
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk access token operation: the tokens processed and the ones "
             "that failed."

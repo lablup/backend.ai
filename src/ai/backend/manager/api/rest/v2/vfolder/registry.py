@@ -176,7 +176,7 @@ def register_v2_vfolder_routes(
         handler.bulk_purge,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add(
         "DELETE",
         "/{vfolder_id}",

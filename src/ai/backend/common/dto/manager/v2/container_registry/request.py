@@ -14,7 +14,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.errors.container_registry import InvalidContainerRegistryURL
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import (
     ContainerRegistryOrderField,
@@ -38,17 +37,20 @@ __all__ = (
 
 
 def _validate_registry_url(url: str) -> str:
-    """Strip ``url`` and reject it unless a host can be read from it.
+    """Strip ``url`` and reject it unless it is an http(s) URL with a readable host.
 
     A URL without a scheme is read as ``http://``.
     """
     stripped = url.strip()
-    with_scheme = stripped if stripped.startswith(("http://", "https://")) else f"http://{stripped}"
+    if any(c.isspace() for c in stripped):
+        raise InvalidContainerRegistryURL(f"Invalid URL format: {url}")
+    with_scheme = stripped if "://" in stripped else f"http://{stripped}"
     try:
-        netloc = urlparse(with_scheme).netloc
+        parsed = urlparse(with_scheme)
+        hostname = parsed.hostname
     except ValueError as e:
         raise InvalidContainerRegistryURL(f"Invalid URL format: {url}") from e
-    if not netloc:
+    if parsed.scheme not in ("http", "https") or not hostname:
         raise InvalidContainerRegistryURL(f"Invalid URL format: {url}")
     return stripped
 
@@ -179,7 +181,7 @@ class ContainerRegistryFilter(BaseRequestModel):
     is_global: bool | None = Field(default=None, description="Filter by global accessibility.")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by container registry ID.",
+        description="Added in 26.10.0. Filter by container registry ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

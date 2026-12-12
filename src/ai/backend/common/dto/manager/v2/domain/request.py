@@ -20,7 +20,6 @@ from ai.backend.common.dto.manager.v2.domain.types import (
     DomainUserFilter,
     OrderDirection,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
@@ -83,7 +82,7 @@ class UpdateDomainInput(BaseRequestModel):
     is_active: bool | None | Unset = Field(
         default=UNSET,
         description=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use the domain delete and restore "
+            "Deprecated since 26.10.0. Use the domain delete and restore "
             "operations. false soft-deletes the domain and true restores it, as those "
             "operations do; nothing happens when it is already in that state. Omit to "
             "leave unchanged."
@@ -174,12 +173,12 @@ class DomainFilter(BaseRequestModel):
     name: StringFilter | None = Field(default=None, description="Filter by domain name.")
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by domain ID.",
+        description="Added in 26.10.0. Filter by domain ID.",
     )
     description: StringFilter | None = Field(default=None, description="Filter by description.")
     is_active: bool | None = Field(default=None, description="Filter by active status.")

@@ -6,11 +6,12 @@ Shared between Client SDK and Manager API.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Self
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
+from ai.backend.common.data.entity.project import ProjectID
 
 __all__ = (
     # etcd requests
@@ -75,11 +76,22 @@ class DeleteConfigRequest(BaseRequestModel):
 class ListScalingGroupsRequest(BaseRequestModel):
     """Request for listing available scaling groups for a given user group."""
 
-    group: str | uuid.UUID = Field(
-        ...,
+    group: str | uuid.UUID | None = Field(
+        default=None,
+        deprecated=True,
         validation_alias=AliasChoices("group", "group_id", "group_name"),
-        description="Group identifier (name or UUID) to list scaling groups for.",
+        description="Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id.",
     )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description="Added in 26.10.0. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_exactly_one_project_ref(self) -> Self:
+        if (self.group is None) == (self.project_id is None):
+            raise ValueError("Give exactly one of group and project_id.")
+        return self
 
 
 class GetWSProxyVersionRequest(BaseRequestModel):
@@ -87,9 +99,20 @@ class GetWSProxyVersionRequest(BaseRequestModel):
 
     group: str | uuid.UUID | None = Field(
         default=None,
+        deprecated=True,
         validation_alias=AliasChoices("group", "group_id", "group_name"),
-        description="Group identifier (name or UUID) for access control filtering.",
+        description="Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id, for access control filtering.",
     )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description="Added in 26.10.0. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_at_most_one_project_ref(self) -> Self:
+        if self.group is not None and self.project_id is not None:
+            raise ValueError("Give only one of group and project_id.")
+        return self
 
 
 # --- resource.py requests ---
@@ -112,7 +135,24 @@ class CheckPresetsRequest(BaseRequestModel):
         default=None,
         description="Scaling group name to check presets for.",
     )
-    group: str = Field(description="User group name to check resource limits against.")
+    group: str | None = Field(
+        default=None,
+        deprecated=True,
+        description=(
+            "Deprecated since 26.10.0. Use `project_id`. "
+            "Project name in the caller's domain, or a project id to check resource limits against."
+        ),
+    )
+    project_id: ProjectID | None = Field(
+        default=None,
+        description="Added in 26.10.0. Project ID, in any domain.",
+    )
+
+    @model_validator(mode="after")
+    def _check_exactly_one_project_ref(self) -> Self:
+        if (self.group is None) == (self.project_id is None):
+            raise ValueError("Give exactly one of group and project_id.")
+        return self
 
 
 class UsagePerMonthRequest(BaseRequestModel):

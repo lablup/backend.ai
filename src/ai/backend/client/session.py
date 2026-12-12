@@ -16,10 +16,9 @@ from typing import (
 )
 
 import aiohttp
-from multidict import CIMultiDict
 
 from .config import MIN_API_VERSION, APIConfig, get_config, parse_api_version
-from .exceptions import APIVersionWarning
+from .exceptions import APIVersionWarning, BackendError
 from .types import Sentinel, sentinel
 
 __all__: tuple[str, ...] = (
@@ -36,26 +35,16 @@ from ai.backend.common.types import SSLContextType
 api_session: ContextVar[BaseSession] = ContextVar("api_session")
 
 
-async def _negotiate_api_version(
-    http_session: aiohttp.ClientSession,
-    config: APIConfig,
-) -> tuple[int, str]:
+async def _negotiate_api_version(config: APIConfig) -> tuple[int, str]:
+    from .request import Request
+
     client_version = parse_api_version(config.version)
+    if config.is_anonymous:
+        # Recent managers return the API version only to authenticated callers.
+        return client_version
     try:
-        timeout_config = aiohttp.ClientTimeout(
-            total=None,
-            connect=None,
-            sock_connect=config.connection_timeout,
-            sock_read=config.read_timeout,
-        )
-        headers = CIMultiDict([
-            ("User-Agent", config.user_agent),
-        ])
-        probe_url = (
-            config.endpoint / "func/" if config.endpoint_type == "session" else config.endpoint
-        )
-        async with http_session.get(probe_url, timeout=timeout_config, headers=headers) as resp:
-            resp.raise_for_status()
+        rqst = Request("GET", "/")
+        async with rqst.fetch() as resp:
             server_info = await resp.json()
             server_version = parse_api_version(server_info["version"])
             if server_version > client_version:
@@ -75,7 +64,7 @@ async def _negotiate_api_version(
                     stacklevel=2,
                 )
             return min(server_version, client_version)
-    except (TimeoutError, aiohttp.ClientError):
+    except (TimeoutError, aiohttp.ClientError, BackendError):
         # fallback to the configured API version
         return client_version
 
@@ -452,9 +441,7 @@ class Session(BaseSession):
     def open(self) -> None:
         self._context_token = api_session.set(self)
         if not self._proxy_mode:
-            self.api_version = self.worker_thread.execute(
-                _negotiate_api_version(self.aiohttp_session, self.config)
-            )
+            self.api_version = self.worker_thread.execute(_negotiate_api_version(self.config))
 
     @override
     def close(self) -> None:
@@ -533,7 +520,7 @@ class AsyncSession(BaseSession):
     async def _aopen(self) -> None:
         self._context_token = api_session.set(self)
         if not self._proxy_mode:
-            self.api_version = await _negotiate_api_version(self.aiohttp_session, self.config)
+            self.api_version = await _negotiate_api_version(self.config)
 
     @override
     def open(self) -> Awaitable[None]:

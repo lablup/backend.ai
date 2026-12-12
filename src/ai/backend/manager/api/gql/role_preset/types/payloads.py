@@ -35,7 +35,6 @@ from ai.backend.common.dto.manager.v2.role_preset.response import RolePresetNode
 from ai.backend.common.dto.manager.v2.role_preset.response import (
     UpdateRolePresetPayload as UpdateRolePresetPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -132,7 +131,7 @@ class BulkPurgeRolePresetsPayloadGQL(PydanticOutputMixin[BulkPurgeRolePresetsPay
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after soft-deleting a role preset.",
     ),
     model=DeleteRolePresetPayloadDTO,
@@ -144,7 +143,7 @@ class DeleteRolePresetPayloadGQL(PydanticOutputMixin[DeleteRolePresetPayloadDTO]
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after restoring a role preset.",
     ),
     model=RestoreRolePresetPayloadDTO,
@@ -156,7 +155,7 @@ class RestoreRolePresetPayloadGQL(PydanticOutputMixin[RestoreRolePresetPayloadDT
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after purging a role preset.",
     ),
     model=PurgeRolePresetPayloadDTO,
@@ -165,24 +164,22 @@ class RestoreRolePresetPayloadGQL(PydanticOutputMixin[RestoreRolePresetPayloadDT
 class PurgeRolePresetPayloadGQL(PydanticOutputMixin[PurgeRolePresetPayloadDTO]):
     role_preset: RolePresetGQL = gql_field(
         description="Purged role preset, as it stood.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged role preset.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged role preset."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged role preset."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk role preset operation: the role presets processed and the "
             "ones that failed."

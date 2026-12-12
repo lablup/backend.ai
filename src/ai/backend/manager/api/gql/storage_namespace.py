@@ -149,7 +149,7 @@ async def register_storage_namespace(
     input: RegisterStorageNamespaceInput, info: Info[StrawberryGQLContext]
 ) -> RegisterStorageNamespacePayload | None:
     payload = await info.context.adapters.storage_namespace.register(input.to_pydantic())
-    return RegisterStorageNamespacePayload(id=payload.namespace.storage_id)
+    return RegisterStorageNamespacePayload(id=payload.namespace.id)
 
 
 @gql_mutation(

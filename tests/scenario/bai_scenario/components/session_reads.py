@@ -50,6 +50,7 @@ from bai_scenario.seeds.session.session import TestSeedSession
 
 ENVIRON_KEY = "SCENARIO_SEEDED"
 ENVIRON_VALUE = "yes"
+CONTAINER_ID = "c0ffee0123456789"
 
 
 @dataclass(frozen=True)
@@ -108,13 +109,15 @@ class ASessionWithAKernelAndSomeone(Given[Any, LaidSessionAndCaller]):
     caller when no role is granted. ``permission`` is the session permission the grant
     carries when it sits in the project. ``beside_another_outside`` lays the same shape
     beside it in the same project and again in another project, so a scoped read can tell
-    them apart from what it returns.
+    them apart from what it returns. ``with_a_container`` gives the kernel the container
+    an agent made.
     """
 
     granted: Granted = Granted.THE_PROJECT
     role: UserRole = UserRole.USER
     permission: Permission = Permission.READ
     beside_another_outside: bool = False
+    with_a_container: bool = False
 
     @override
     def describe(self) -> str:
@@ -126,6 +129,14 @@ class ASessionWithAKernelAndSomeone(Given[Any, LaidSessionAndCaller]):
                     "one pending session with a kernel and its kernel group, the same shape "
                     "laid beside it in the same project and again in another project, and one "
                     "user who reads it"
+                ),
+            )
+        if self.with_a_container:
+            return Says(
+                "컨테이너가 있는 커널 하나와 그 커널 그룹을 가진 세션, 그리고 그것을 읽을 사용자 한 명",
+                english=(
+                    "one session with a kernel that has its container and the kernel group, and "
+                    "one user who reads it"
                 ),
             )
         return Says(
@@ -161,6 +172,7 @@ class ASessionWithAKernelAndSomeone(Given[Any, LaidSessionAndCaller]):
                 group=seeding.made(group),
                 image=image,
                 slots=slots,
+                container_id=CONTAINER_ID if self.with_a_container else None,
             ),
             session,
         )

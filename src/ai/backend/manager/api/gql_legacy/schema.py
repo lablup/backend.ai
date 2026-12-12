@@ -32,7 +32,6 @@ from ai.backend.common.exception import (
     ErrorCode,
     PermissionDeniedError,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.metrics.metric import GraphQLMetricObserver
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.config.provider import ManagerConfigProvider
@@ -392,13 +391,13 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
 
     # admin only
     create_keypair = CreateKeyPair.Field(
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `adminCreateKeypairV2` instead."
+        deprecation_reason="Deprecated since 26.10.0. Use `adminCreateKeypairV2` instead."
     )
     modify_keypair = ModifyKeyPair.Field(
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `adminUpdateKeypairV2` instead."
+        deprecation_reason="Deprecated since 26.10.0. Use `adminUpdateKeypairV2` instead."
     )
     delete_keypair = DeleteKeyPair.Field(
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `adminDeleteKeypairV2` instead."
+        deprecation_reason="Deprecated since 26.10.0. Use `adminDeleteKeypairV2` instead."
     )
 
     # admin only
@@ -445,7 +444,7 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
 
     # super-admin only
     modify_service_config = ModifyServiceConfigNode.Field(
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. The manager no longer reads the config it writes to etcd."
+        deprecation_reason="Deprecated since 26.10.0. The manager no longer reads the config it writes to etcd."
     )
 
     # super-admin only

@@ -265,7 +265,6 @@ class ResourceAllocationAdapter(BaseAdapter):
                 access_key=AccessKey(access_key),
                 user_id=UserID(me.user_id),
                 project_id=ProjectID(input.project_id),
-                domain_name=me.domain_name,
                 resource_policy=resource_policy,
                 rg_name=input.resource_group_name,
                 group_resource_visibility=grv,
@@ -288,7 +287,6 @@ class ResourceAllocationAdapter(BaseAdapter):
                 access_key=AccessKey(access_key),
                 user_id=UserID(input.user_id),
                 project_id=ProjectID(input.project_id),
-                domain_name="",  # will be resolved from user_id in the repository
                 resource_policy=resource_policy,
                 rg_name=input.resource_group_name,
                 group_resource_visibility=grv,
@@ -314,7 +312,6 @@ class ResourceAllocationAdapter(BaseAdapter):
                 access_key=AccessKey(access_key),
                 user_id=UserID(me.user_id),
                 project_id=ProjectID(input.project_id),
-                domain_name=me.domain_name,
                 resource_policy=resource_policy,
                 rg_name=input.resource_group_name,
                 group_resource_visibility=grv,

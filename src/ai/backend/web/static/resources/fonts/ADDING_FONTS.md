@@ -61,20 +61,34 @@ This applies to fonts that already include a CSS file (e.g. Google Fonts downloa
    src: url(./woff2/MyCustomFont-Regular.woff2) format('woff2');
    ```
 
-### Example: Pretendard (upstream web package, copied as-is)
+### Example: Pretendard (upstream variable dynamic-subset build)
 
-The Hangul face is the upstream `dist/web/static` folder of
-[Pretendard](https://github.com/orioncactus/pretendard) copied without changes — its entry
-CSS is already named `pretendard.css`, so the auto-loader resolves it once `Pretendard` is
-listed in `fontFamily`. Keep `'Ubuntu', Roboto` **before** it: Latin then stays in Ubuntu and
-only the code points Ubuntu/Roboto lack (Hangul) fall through to Pretendard.
+The Hangul face is the upstream variable `dynamic-subset` build of
+[Pretendard](https://github.com/orioncactus/pretendard) (`pretendard@1.3.9`,
+`dist/web/variable/pretendardvariable-dynamic-subset.css`): one variable font (weight axis
+45–920) split into 92 `unicode-range` slices, so the browser downloads only the slices whose
+characters the page shows, and every weight comes from the same slice. The family is renamed
+from `'Pretendard Variable'` to `'Pretendard'`, the name the theme uses.
+
+The slices cover less than the static fonts do (no Cyrillic, most of Latin Extended,
+Vietnamese, Greek). One more `@font-face` serves the letters (and combining marks) of those
+scripts from the package's full variable font, `woff2/PretendardVariable.woff2`. A page downloads
+it only when it renders such a letter: throughout the `ru`, `mn`, `el`, `vi`, `pl`, `tr` locales,
+and occasionally elsewhere (for example the language names in the Language selector). Its
+`unicode-range` also holds the whole Greek and Cyrillic blocks, punctuation included, since only text
+whose letters load the file uses them. Other symbols and punctuation the slices lack are deliberately
+left out, so they come from the system font and never pull the file in. The range, and the ESLint
+class of icon-like symbols (arrows, technical, geometric, dingbats, … and Pretendard's private-use
+glyphs) that no self-hosted face draws (`.claude/rules/icons-not-font-glyphs.md`), are derived from
+the font files: after changing them, run `uvx --python 3.13 --from fonttools --with brotli python scripts/pretendard-ranges.py --write`. Keep `'Ubuntu', Roboto` **before** Pretendard
+in `fontFamily`: Latin then stays in Ubuntu, and only what Ubuntu/Roboto lack falls through.
 
 ```
 resources/fonts/pretendard/
-├── pretendard.css            ← entry CSS (loads woff2/ + woff/)
-├── pretendard-subset.css     ← same faces, Korean-subset files (not loaded by default)
-├── woff2/ · woff/            ← 9 weights each
-└── woff2-subset/ · woff-subset/
+├── pretendard.css            ← entry CSS (fallback face + one @font-face per slice, each with unicode-range)
+├── woff2-dynamic-subset/     ← PretendardVariable.subset.{0..91}.woff2
+├── woff2/PretendardVariable.woff2  ← full font, for letters and marks the slices lack (plus Greek/Cyrillic punctuation)
+└── LICENSE.txt               ← SIL Open Font License 1.1
 ```
 
 ### Example: Roboto (distributed with woff2/woff)
@@ -246,4 +260,4 @@ After placing font files and CSS, add the font name to `fontFamily` in `resource
 |-----------------|----------------------|--------------------------------|
 | `roboto/`       | `roboto.css`         | woff2/woff, CSS included       |
 | `ubuntu/`       | `ubuntu.css`         | woff2/woff, CSS included       |
-| `pretendard/`   | `pretendard.css`     | upstream `dist/web/static` as-is (woff2/woff + `-subset` variants); Hangul face after Ubuntu/Roboto |
+| `pretendard/`   | `pretendard.css`     | upstream variable dynamic-subset build plus a full-font fallback face; after Ubuntu/Roboto |

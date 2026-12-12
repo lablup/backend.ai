@@ -131,7 +131,6 @@ from ai.backend.common.dto.manager.v2.notification.types import (
     SMTPConnectionInfo,
     WebhookSpecInfo,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -361,7 +360,7 @@ class NotificationChannelFilter(PydanticInputMixin[NotificationChannelFilterDTO]
     channel_type: NotificationChannelTypeFilterGQL | None = None
     enabled: bool | None = None
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by channel ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by channel ID."),
         default=None,
     )
 
@@ -423,7 +422,7 @@ class NotificationRuleFilter(PydanticInputMixin[NotificationRuleFilterDTO]):
     rule_type: NotificationRuleTypeFilterGQL | None = None
     enabled: bool | None = None
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by rule ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by rule ID."),
         default=None,
     )
 
@@ -643,7 +642,7 @@ class DeleteNotificationRulePayload(PydanticOutputMixin[DeleteNotificationRulePa
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Payload for notification channel purge."
+        added_version="26.10.0", description="Payload for notification channel purge."
     ),
     model=PurgeNotificationChannelPayloadDTO,
     name="PurgeNotificationChannelPayload",
@@ -651,43 +650,41 @@ class DeleteNotificationRulePayload(PydanticOutputMixin[DeleteNotificationRulePa
 class PurgeNotificationChannelPayloadGQL(PydanticOutputMixin[PurgeNotificationChannelPayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged notification channel.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged notification channel.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="UUID of the purged notification channel.",
         ),
     )
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Payload for notification rule purge."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Payload for notification rule purge."),
     model=PurgeNotificationRulePayloadDTO,
     name="PurgeNotificationRulePayload",
 )
 class PurgeNotificationRulePayloadGQL(PydanticOutputMixin[PurgeNotificationRulePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged notification rule.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged notification rule.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged notification rule."
+            added_version="26.10.0", description="UUID of the purged notification rule."
         ),
     )
 
@@ -697,7 +694,7 @@ class PurgeNotificationRulePayloadGQL(PydanticOutputMixin[PurgeNotificationRuleP
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "One notification channel of a partial bulk update and the fields to update on it."
         ),
@@ -721,7 +718,7 @@ class PartialBulkUpdateNotificationChannelItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for updating several notification channels, each answered for separately."
         ),
@@ -738,7 +735,7 @@ class PartialBulkUpdateNotificationChannelsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for purging several notification channels, each answered for separately."
         ),
@@ -753,7 +750,7 @@ class PartialBulkPurgeNotificationChannelsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk notification channel operation: the channels processed "
             "and the ones that failed."
@@ -775,7 +772,7 @@ class PartialBulkNotificationChannelsPayloadGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One notification rule of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateNotificationRuleItemInput",
@@ -797,7 +794,7 @@ class PartialBulkUpdateNotificationRuleItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several notification rules, each answered for separately.",
     ),
     name="PartialBulkUpdateNotificationRulesInput",
@@ -812,7 +809,7 @@ class PartialBulkUpdateNotificationRulesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several notification rules, each answered for separately.",
     ),
     name="PartialBulkPurgeNotificationRulesInput",
@@ -825,7 +822,7 @@ class PartialBulkPurgeNotificationRulesInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk notification rule operation: the rules processed and the "
             "ones that failed."

@@ -69,7 +69,7 @@ def register_v2_resource_policy_routes(
         handler.partial_bulk_purge_keypair_resource_policies,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add(
         "PATCH",
         "/keypair/{name}",
@@ -132,7 +132,7 @@ def register_v2_resource_policy_routes(
         handler.partial_bulk_purge_user_resource_policies,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add(
         "PATCH",
         "/user/{name}",
@@ -195,7 +195,7 @@ def register_v2_resource_policy_routes(
         handler.partial_bulk_purge_project_resource_policies,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add(
         "PATCH",
         "/project/{name}",

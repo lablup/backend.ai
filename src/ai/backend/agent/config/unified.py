@@ -48,12 +48,7 @@ from ai.backend.common.configs.redis import RedisConfig
 from ai.backend.common.configs.storage_status_report import StorageStatusReportConfig
 from ai.backend.common.configs.volume_status_check import VolumeStatusCheckConfig
 from ai.backend.common.configs.wheelhouse import WheelhouseConfig
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     GroupID,
@@ -149,7 +144,7 @@ class SocketRelayHealthCheckConfig(BaseConfigSchema):
                 "when the agent socket file in the container is missing or not a socket. "
                 "The healthcheck only reports the status and does not restart the container."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="true", prod="true"),
         ),
     ]
@@ -158,7 +153,7 @@ class SocketRelayHealthCheckConfig(BaseConfigSchema):
         Field(default=30.0, ge=0.001),
         BackendAIConfigMeta(
             description="Seconds between healthcheck runs.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30.0", prod="30.0"),
         ),
     ]
@@ -167,7 +162,7 @@ class SocketRelayHealthCheckConfig(BaseConfigSchema):
         Field(default=30.0, ge=0.001),
         BackendAIConfigMeta(
             description="Seconds a healthcheck run may take before it counts as a failure.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30.0", prod="30.0"),
         ),
     ]
@@ -179,7 +174,7 @@ class SocketRelayHealthCheckConfig(BaseConfigSchema):
                 "Number of consecutive failed healthcheck runs before the container is "
                 "reported unhealthy."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="3", prod="3"),
         ),
     ]
@@ -319,7 +314,7 @@ class SocketRelayConfig(BaseConfigSchema):
                 "relay container is created, so remove the backendai-socket-relay.<agent id> "
                 "container before restarting the agent after changing them."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -937,7 +932,7 @@ class CommonAgentConfig(BaseConfigSchema):
                 "Path to the manager's public key file for authenticating RPC messages. "
                 "Used with ZeroMQ CURVE authentication to verify messages from the manager. "
                 "Part of the RPC security mechanism for preventing unauthorized access. "
-                f"Required since {NEXT_RELEASE_VERSION}."
+                "Required since 26.10.0."
             ),
             added_version="25.12.0",
             secret=True,
@@ -957,7 +952,7 @@ class CommonAgentConfig(BaseConfigSchema):
                 "Path to the agent's keypair file for RPC authentication. "
                 "Contains both public and private keys used for ZeroMQ CURVE authentication. "
                 "The private key must be kept secure as it proves the agent's identity. "
-                f"Required since {NEXT_RELEASE_VERSION}."
+                "Required since 26.10.0."
             ),
             added_version="25.12.0",
             secret=True,
@@ -1690,7 +1685,7 @@ class OverridableContainerConfig(BaseConfigSchema):
                 "Agent-wide: it does not follow the per-user container_uid, "
                 "so the two can conflict."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod="0:0"),
         ),
     ]
@@ -2401,7 +2396,7 @@ class AgentGlobalConfig(BaseConfigSchema):
                 "Plugin wheels loaded when the agent starts. Wheels run without "
                 "verification, so keep the path writable only by trusted operators."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -2544,7 +2539,7 @@ class AgentGlobalConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Configuration for the periodic status checks of the volumes.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]
@@ -2557,7 +2552,7 @@ class AgentGlobalConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Configuration for the periodic storage status report to the manager.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

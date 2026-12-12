@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Self, cast, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 import strawberry
@@ -10,6 +10,9 @@ from strawberry.relay import Connection, Edge, NodeID
 
 from ai.backend.common.data.entity.vfs_storage import VFSStorageID
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
+from ai.backend.common.dto.manager.v2.vfs_storage.request import (
+    AdminSearchVFSStoragesInput,
+)
 from ai.backend.common.dto.manager.v2.vfs_storage.request import (
     CreateVFSStorageInput as CreateVFSStorageInputDTO,
 )
@@ -40,7 +43,6 @@ from ai.backend.common.dto.manager.v2.vfs_storage.response import (
 from ai.backend.common.dto.manager.v2.vfs_storage.response import (
     VFSStorageNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -52,7 +54,6 @@ from ai.backend.manager.api.gql.decorators import (
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
-    gql_resolver,
     gql_root_field,
 )
 from ai.backend.manager.api.gql.pydantic_compat import (
@@ -107,9 +108,11 @@ VFSStorageEdge = Edge[VFSStorage]
     ),
 )
 class VFSStorageConnection(Connection[VFSStorage]):
-    @gql_resolver(description="The count of this entity.")
-    def count(self) -> int:
-        return len(self.edges)
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
 
 
 @gql_root_field(BackendAIGQLMeta(added_version="25.16.0", description="Get a VFS storage by ID"))
@@ -128,18 +131,31 @@ async def vfs_storages(
     limit: int | None = None,
     offset: int | None = None,
 ) -> VFSStorageConnection | None:
-    items = await info.context.adapters.vfs_storage.list_all()
+    has_next_page = False
+    has_previous_page = False
+    if limit is None and offset is None:
+        items = await info.context.adapters.vfs_storage.list_all()
+        total_count = len(items)
+    else:
+        payload = await info.context.adapters.vfs_storage.search(
+            AdminSearchVFSStoragesInput(limit=limit, offset=offset)
+        )
+        items = payload.items
+        total_count = payload.total_count
+        has_next_page = payload.has_next_page
+        has_previous_page = payload.has_previous_page
     nodes = [VFSStorage.from_pydantic(item) for item in items]
     edges = [VFSStorageEdge(node=node, cursor=encode_cursor(node.id)) for node in nodes]
 
     return VFSStorageConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=has_next_page,
+            has_previous_page=has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=total_count,
     )
 
 
@@ -171,7 +187,7 @@ class DeleteVFSStorageInput(PydanticInputMixin[DeleteVFSStorageInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several VFS storages, each answered for separately.",
     ),
     name="PartialBulkUpdateVFSStoragesInput",
@@ -186,7 +202,7 @@ class PartialBulkUpdateVFSStoragesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently purging several VFS storages, each answered for separately."
         ),
@@ -235,7 +251,7 @@ class DeleteVFSStoragePayload(PydanticOutputMixin[DeleteVFSStoragePayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for VFS storage permanent purge.",
     ),
     model=PurgeVFSStoragePayloadDTO,
@@ -244,24 +260,22 @@ class DeleteVFSStoragePayload(PydanticOutputMixin[DeleteVFSStoragePayloadDTO]):
 class PurgeVFSStoragePayloadGQL(PydanticOutputMixin[PurgeVFSStoragePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged VFS storage.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged VFS storage.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged VFS storage."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged VFS storage."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk VFS storage operation: the VFS storages processed and the "
             "ones that failed."
@@ -305,7 +319,7 @@ async def update_vfs_storage(
 @gql_mutation(
     BackendAIGQLMeta(added_version="25.16.0", description="Delete a VFS storage"),
     name="deleteVFSStorage",
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeVFSStorage`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeVFSStorage`.",
 )
 async def delete_vfs_storage(
     input: DeleteVFSStorageInput, info: Info[StrawberryGQLContext]
@@ -318,9 +332,7 @@ async def delete_vfs_storage(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove a VFS storage."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a VFS storage."),
     name="purgeVFSStorage",
 )
 async def purge_vfs_storage(
@@ -334,7 +346,7 @@ async def purge_vfs_storage(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several VFS storages, answering for each one.",
     ),
     name="partialBulkUpdateVFSStorages",
@@ -348,7 +360,7 @@ async def partial_bulk_update_vfs_storages(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several VFS storages, answering for each one.",
     ),
     name="partialBulkPurgeVFSStorages",

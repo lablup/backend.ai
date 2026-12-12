@@ -22,20 +22,22 @@ from ai.backend.common.dto.manager.v2.group.types import (
     ProjectTypeFilter,
     ProjectUserFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 __all__ = (
     "AdminSearchProjectsInput",
     "AssignUsersToProjectInput",
+    "CreateProjectContainerRegistryRelationsInput",
     "CreateProjectInput",
     "DeleteProjectInput",
     "PartialBulkDeleteProjectsInput",
     "PartialBulkRestoreProjectsInput",
     "PartialBulkUpdateProjectItemInput",
     "PartialBulkUpdateProjectsInput",
+    "ProjectContainerRegistryRelationInput",
     "ProjectFilter",
     "ProjectOrder",
+    "PurgeProjectContainerRegistryRelationsInput",
     "PurgeProjectInput",
     "RestoreProjectInput",
     "ScopedSearchProjectsInput",
@@ -88,7 +90,7 @@ class UpdateProjectInput(BaseRequestModel):
     is_active: bool | None | Unset = Field(
         default=UNSET,
         description=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use the project delete and restore "
+            "Deprecated since 26.10.0. Use the project delete and restore "
             "operations. false soft-deletes the project and true restores it, as those "
             "operations do; nothing happens when it is already in that state. Omit to "
             "leave unchanged."
@@ -155,12 +157,12 @@ class ProjectFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by project ID.",
+        description="Added in 26.10.0. Filter by project ID.",
     )
     name: StringFilter | None = Field(default=None, description="Filter by group name.")
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name.")
@@ -270,3 +272,26 @@ class UnassignUsersFromProjectInput(BaseRequestModel):
     """Input for unassigning users from a project."""
 
     user_ids: list[UUID] = Field(description="List of user UUIDs to unassign from the project.")
+
+
+class ProjectContainerRegistryRelationInput(BaseRequestModel):
+    """One project and one container registry, the two ends of a relation."""
+
+    project_id: UUID = Field(description="ID of the project.")
+    container_registry_id: UUID = Field(description="ID of the container registry.")
+
+
+class CreateProjectContainerRegistryRelationsInput(BaseRequestModel):
+    """Input for creating relations between projects and container registries."""
+
+    items: NonEmptyList[ProjectContainerRegistryRelationInput] = Field(
+        description="The project and container registry pairs to relate. At least one."
+    )
+
+
+class PurgeProjectContainerRegistryRelationsInput(BaseRequestModel):
+    """Input for purging relations between projects and container registries."""
+
+    items: NonEmptyList[ProjectContainerRegistryRelationInput] = Field(
+        description="The project and container registry pairs whose relations to purge. At least one."
+    )

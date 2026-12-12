@@ -13,7 +13,6 @@ from ai.backend.common.dto.manager.v2.rbac.request import (
     SearchRoleAssignmentsInput,
     SearchRolesInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -368,7 +367,7 @@ async def admin_create_role(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Update an existing role (admin only)."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateRole`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRole`.",
 )
 async def admin_update_role(
     info: Info[StrawberryGQLContext],
@@ -383,7 +382,7 @@ async def admin_update_role(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Soft-delete a role (admin only)."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `deleteRole`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `deleteRole`.",
 )
 async def admin_delete_role(
     info: Info[StrawberryGQLContext],
@@ -396,7 +395,7 @@ async def admin_delete_role(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Permanently remove a role (admin only)."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeRole`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRole`.",
 )
 async def admin_purge_role(
     info: Info[StrawberryGQLContext],
@@ -411,7 +410,7 @@ async def admin_purge_role(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Assign a role to a user (admin only)."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `assignRole`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `assignRole`.",
 )
 async def admin_assign_role(
     info: Info[StrawberryGQLContext],
@@ -424,7 +423,7 @@ async def admin_assign_role(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.3.0", description="Revoke a role from a user (admin only)."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `revokeRole`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `revokeRole`.",
 )
 async def admin_revoke_role(
     info: Info[StrawberryGQLContext],
@@ -439,7 +438,7 @@ async def admin_revoke_role(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Bulk assign a role to multiple users (admin only)."
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkAssignRoles`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `partialBulkAssignRoles`.",
 )
 async def admin_bulk_assign_role(
     info: Info[StrawberryGQLContext],
@@ -454,7 +453,7 @@ async def admin_bulk_assign_role(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Bulk revoke a role from multiple users (admin only)."
     ),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkRevokeRoles`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `partialBulkRevokeRoles`.",
 )
 async def admin_bulk_revoke_role(
     info: Info[StrawberryGQLContext],
@@ -467,7 +466,7 @@ async def admin_bulk_revoke_role(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a role. Only provided fields will be updated.",
     )
 )
@@ -480,9 +479,7 @@ async def update_role(
     return RoleGQL.from_pydantic(payload.role)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Soft-delete a role.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete a role."))
 async def delete_role(
     info: Info[StrawberryGQLContext],
     id: uuid.UUID,
@@ -491,9 +488,7 @@ async def delete_role(
     return DeleteRolePayload.from_pydantic(result)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Restore a soft-deleted role.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted role."))
 async def restore_role(
     info: Info[StrawberryGQLContext],
     id: uuid.UUID,
@@ -502,9 +497,7 @@ async def restore_role(
     return RestoreRolePayload.from_pydantic(result)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Permanently remove a role.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a role."))
 async def purge_role(
     info: Info[StrawberryGQLContext],
     id: uuid.UUID,
@@ -517,7 +510,7 @@ async def purge_role(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several roles, answering for each one.",
     )
 )
@@ -531,7 +524,7 @@ async def partial_bulk_update_roles(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Soft-delete several roles, answering for each one.",
     )
 )
@@ -545,7 +538,7 @@ async def partial_bulk_delete_roles(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Restore several soft-deleted roles, answering for each one.",
     )
 )
@@ -559,7 +552,7 @@ async def partial_bulk_restore_roles(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several roles, answering for each one.",
     )
 )
@@ -571,9 +564,7 @@ async def partial_bulk_purge_roles(
     return PartialBulkRolesPayloadGQL.from_pydantic(payload)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Assign a role to a user.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Assign a role to a user."))
 async def assign_role(
     info: Info[StrawberryGQLContext],
     input: AssignRoleInput,
@@ -582,9 +573,7 @@ async def assign_role(
     return RoleAssignmentGQL.from_pydantic(result)
 
 
-@gql_mutation(
-    BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Revoke a role from a user.")
-)
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Revoke a role from a user."))
 async def revoke_role(
     info: Info[StrawberryGQLContext],
     input: RevokeRoleInput,
@@ -595,7 +584,7 @@ async def revoke_role(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Assign a role to several users, answering for each one.",
     )
 )
@@ -609,7 +598,7 @@ async def partial_bulk_assign_roles(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Revoke a role from several users, answering for each one.",
     )
 )

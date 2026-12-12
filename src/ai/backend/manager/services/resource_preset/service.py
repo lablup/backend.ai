@@ -111,9 +111,9 @@ class ResourcePresetService:
     ) -> CheckResourcePresetsActionResult:
         result = await self._resource_preset_repository.check_presets(
             user_id=action.user_id,
-            group_name=action.group,
-            domain_name=action.domain_name,
+            project_id=action.project_id,
             resource_group=action.resource_group,
+            is_superadmin=action.is_superadmin,
         )
 
         known_slot_types = await self._resource_preset_repository.known_slot_types()

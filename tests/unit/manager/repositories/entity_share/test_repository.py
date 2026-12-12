@@ -35,6 +35,7 @@ from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.errors.base.entity import EntityNotFoundError
 from ai.backend.manager.errors.entity_share import (
     EntityShareNotFound,
+    EntityShareRecipientNotFound,
     ShareToAPersonalProject,
     ShareToTheOwningScope,
 )
@@ -668,8 +669,16 @@ class TestWhatCannotBeNamed:
         repository: EntityShareRepository,
     ) -> None:
         stranger = ProjectID(uuid4())
-        with pytest.raises(BackendAIError):
+        with pytest.raises(EntityShareRecipientNotFound):
             await repository.create(_creator_to(stranger))
+
+    async def test_a_user_that_does_not_exist_cannot_receive(
+        self,
+        ops: OpsRepository[EntityShareData],
+        repository: EntityShareRepository,
+    ) -> None:
+        with pytest.raises(EntityShareRecipientNotFound):
+            await repository.create(_creator_to(UserID(uuid4())))
 
 
 class TestWhatIsRefused:

@@ -220,7 +220,7 @@ class PrometheusQueryPresetAdapter(BaseAdapter):
             if time_range is not None
             else None
         )
-        action_result = await self._prometheus_query_preset.execute_preset.run(
+        action_result = await self._prometheus_query_preset.global_execute_preset.run(
             ExecutePresetAction(
                 preset_id=PrometheusQueryPresetID(preset_id),
                 options=execute_options,

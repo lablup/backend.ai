@@ -99,7 +99,6 @@ from ai.backend.common.dto.manager.v2.rbac.response import (
 from ai.backend.common.dto.manager.v2.rbac.types import (
     PermissionBitFilter as PermissionBitFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -352,9 +351,7 @@ class PermissionFilter(PydanticInputMixin[PermissionFilterDTO], GQLFilter):
         description="Scope ID.", default=None, deprecation_reason=_IGNORED_SCOPE_REASON
     )
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by permission ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by permission ID."),
         default=None,
     )
     AND: list[Self] | None = None
@@ -503,7 +500,7 @@ class DeletePermissionPayload(PydanticOutputMixin[DeletePermissionPayloadDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for permission purge.",
     ),
     model=DeletePermissionPayloadDTO,

@@ -405,25 +405,10 @@ def _kernel_with_service(
 
 
 class TestServiceStartUsesTheSessionInterpolation:
-    """The interpolation fixed on the session fills a start that does not name its own."""
+    """Only a model service takes the interpolation fixed on the session."""
 
-    async def test_start_service_takes_the_session_interpolation(self) -> None:
+    async def test_start_service_sends_options_as_given(self) -> None:
         kernel, runner = _kernel_with_service(_SESSION_INTERPOLATION)
-        await kernel.start_service("jupyter", {})
-        sent = runner.feed_start_service.await_args.args[0]
-        assert sent["options"]["interpolation"] == _SESSION_INTERPOLATION
-
-    async def test_start_service_keeps_its_own_interpolation(self) -> None:
-        own = {"delimiters": [{"start": "{{", "end": "}}"}]}
-        kernel, runner = _kernel_with_service(_SESSION_INTERPOLATION)
-        await kernel.start_service("jupyter", {"interpolation": own})
-        sent = runner.feed_start_service.await_args.args[0]
-        assert sent["options"]["interpolation"] == own
-
-    async def test_start_service_without_session_interpolation_sends_options_as_given(
-        self,
-    ) -> None:
-        kernel, runner = _kernel_with_service(None)
         await kernel.start_service("jupyter", {"arguments": {}})
         sent = runner.feed_start_service.await_args.args[0]
         assert sent["options"] == {"arguments": {}}

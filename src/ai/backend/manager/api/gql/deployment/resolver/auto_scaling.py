@@ -6,7 +6,6 @@ from uuid import UUID
 
 from strawberry import ID, Info
 
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -50,7 +49,7 @@ async def update_auto_scaling_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="25.16.0", description="Delete auto scaling rule."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeAutoScalingRule`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeAutoScalingRule`.",
 )
 async def delete_auto_scaling_rule(
     input: DeleteAutoScalingRuleInput, info: Info[StrawberryGQLContext]
@@ -62,7 +61,7 @@ async def delete_auto_scaling_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove an auto-scaling rule."
+        added_version="26.10.0", description="Permanently remove an auto-scaling rule."
     )
 )
 async def purge_auto_scaling_rule(
@@ -76,7 +75,7 @@ async def purge_auto_scaling_rule(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several auto-scaling rules, answering for each one.",
     )
 )
@@ -89,7 +88,7 @@ async def partial_bulk_update_auto_scaling_rules(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several auto-scaling rules, answering for each one.",
     )
 )

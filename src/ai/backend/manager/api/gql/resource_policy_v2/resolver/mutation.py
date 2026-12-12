@@ -11,7 +11,6 @@ from ai.backend.common.data.entity.resource_policy import (
     ProjectResourcePolicyUUID,
     UserResourcePolicyUUID,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -76,7 +75,7 @@ async def admin_create_keypair_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a keypair resource policy. Only provided fields will be updated.",
     )
 )
@@ -93,7 +92,7 @@ async def update_keypair_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a keypair resource policy.",
     )
 )
@@ -111,7 +110,7 @@ async def purge_keypair_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several keypair resource policies, answering for each one.",
     )
 )
@@ -126,7 +125,7 @@ async def partial_bulk_update_keypair_resource_policies_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several keypair resource policies, answering for each one.",
     )
 )
@@ -144,9 +143,7 @@ async def partial_bulk_purge_keypair_resource_policies_v2(
         added_version="26.4.2",
         description="Update a keypair resource policy (admin only). Only provided fields will be updated.",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateKeypairResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateKeypairResourcePolicyV2`."),
 )
 async def admin_update_keypair_resource_policy_v2(
     info: Info[StrawberryGQLContext],
@@ -166,9 +163,7 @@ async def admin_update_keypair_resource_policy_v2(
         added_version="26.4.2",
         description="Delete a keypair resource policy (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeKeypairResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeKeypairResourcePolicyV2`."),
 )
 async def admin_delete_keypair_resource_policy_v2(
     info: Info[StrawberryGQLContext],
@@ -204,7 +199,7 @@ async def admin_create_user_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a user resource policy. Only provided fields will be updated.",
     )
 )
@@ -221,7 +216,7 @@ async def update_user_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a user resource policy.",
     )
 )
@@ -239,7 +234,7 @@ async def purge_user_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several user resource policies, answering for each one.",
     )
 )
@@ -254,7 +249,7 @@ async def partial_bulk_update_user_resource_policies_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several user resource policies, answering for each one.",
     )
 )
@@ -272,9 +267,7 @@ async def partial_bulk_purge_user_resource_policies_v2(
         added_version="26.4.2",
         description="Update a user resource policy (admin only). Only provided fields will be updated.",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateUserResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateUserResourcePolicyV2`."),
 )
 async def admin_update_user_resource_policy_v2(
     info: Info[StrawberryGQLContext],
@@ -294,9 +287,7 @@ async def admin_update_user_resource_policy_v2(
         added_version="26.4.2",
         description="Delete a user resource policy (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeUserResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeUserResourcePolicyV2`."),
 )
 async def admin_delete_user_resource_policy_v2(
     info: Info[StrawberryGQLContext],
@@ -332,7 +323,7 @@ async def admin_create_project_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update a project resource policy. Only provided fields will be updated.",
     )
 )
@@ -349,7 +340,7 @@ async def update_project_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove a project resource policy.",
     )
 )
@@ -367,7 +358,7 @@ async def purge_project_resource_policy_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several project resource policies, answering for each one.",
     )
 )
@@ -382,7 +373,7 @@ async def partial_bulk_update_project_resource_policies_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several project resource policies, answering for each one.",
     )
 )
@@ -400,9 +391,7 @@ async def partial_bulk_purge_project_resource_policies_v2(
         added_version="26.4.2",
         description="Update a project resource policy (admin only). Only provided fields will be updated.",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `updateProjectResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `updateProjectResourcePolicyV2`."),
 )
 async def admin_update_project_resource_policy_v2(
     info: Info[StrawberryGQLContext],
@@ -422,9 +411,7 @@ async def admin_update_project_resource_policy_v2(
         added_version="26.4.2",
         description="Delete a project resource policy (admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeProjectResourcePolicyV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeProjectResourcePolicyV2`."),
 )
 async def admin_delete_project_resource_policy_v2(
     info: Info[StrawberryGQLContext],

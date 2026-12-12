@@ -67,6 +67,7 @@ from ai.backend.common.dto.manager.v2.user.response import (
     BulkUpdateUserV2Error,
     CreateUserPayload,
     DeleteUserPayload,
+    DeleteUsersPayload,
     EntityTimestamps,
     PurgeUserPayload,
     RestoreUserPayload,
@@ -142,7 +143,10 @@ from ai.backend.manager.services.user.actions.create_user import (
     BulkCreateUserAction,
     CreateUserAction,
 )
-from ai.backend.manager.services.user.actions.delete_user import DeleteUserAction
+from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    DeleteUserAction,
+)
 from ai.backend.manager.services.user.actions.get_user import GetUserAction
 from ai.backend.manager.services.user.actions.keypair_ops import (
     AdminCreateKeypairAction,
@@ -710,6 +714,11 @@ class UserAdapter(BaseAdapter):
         """Soft-delete a user by UUID."""
         result = await self._user.delete_user.run(DeleteUserAction(user_id=UserID(input.user_id)))
         return DeleteUserPayload(success=True, user=await self._user_node(result.user))
+
+    async def bulk_delete_users(self, user_ids: list[UUID]) -> DeleteUsersPayload:
+        """Soft-delete users in one transaction; a missing user fails the whole request."""
+        result = await self._user.bulk_delete_users.run(BulkDeleteUserAction(user_ids=user_ids))
+        return DeleteUsersPayload(deleted_count=len(result.users))
 
     async def restore_user_by_id(self, input: RestoreUserInput) -> RestoreUserPayload:
         """Restore a soft-deleted user by UUID."""

@@ -43,7 +43,6 @@ from ai.backend.common.dto.manager.v2.role_permission_preset.response import (
 from ai.backend.common.dto.manager.v2.role_permission_preset.response import (
     RolePermissionPresetNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
@@ -175,7 +174,7 @@ class RolePermissionPresetFilterGQL(PydanticInputMixin[RolePermissionPresetFilte
     )
     field_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Filter by role permission preset ID.",
         ),
         default=None,
@@ -310,7 +309,7 @@ class BulkRemoveRolePermissionPresetsPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload returned after adding permission entries to a role preset, all or none.",
     ),
     model=AtomicBulkAddRolePresetPermissionsPayloadDTO,
@@ -326,7 +325,7 @@ class AtomicBulkAddRolePresetPermissionsPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk role preset permission operation: the entries processed "
             "and the ones that failed."

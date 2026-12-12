@@ -7,7 +7,6 @@ from ai.backend.common.dto.manager.v2.idle_checker_assignment.request import (
     ScopedSearchIdleCheckerAssignmentsInput,
     SearchIdleCheckerAssignmentsInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -186,7 +185,7 @@ async def purge_idle_checker_assignment(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Updates several idle checker assignments' enabled state, answering for each one. "
             "Each item requires permission on its assignment's scope (subject to RBAC)."
@@ -205,7 +204,7 @@ async def partial_bulk_update_idle_checker_assignments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Permanently removes several idle checker assignments, answering for each one. "
             "Each item requires permission on its assignment's scope (subject to RBAC)."

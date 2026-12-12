@@ -9,7 +9,7 @@ Create Date: 2026-10-06
 import sqlalchemy as sa
 from alembic import op
 
-# Part of: NEXT_RELEASE_VERSION
+# Part of: 26.10.0
 
 # revision identifiers, used by Alembic.
 revision = "e8b41c6d2f73"

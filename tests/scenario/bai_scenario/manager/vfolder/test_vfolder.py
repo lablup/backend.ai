@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import override
-from uuid import UUID
 
 import pytest
 
@@ -23,27 +22,19 @@ from ai.backend.manager.api.adapters.vfolder.adapter import VFolderAdapter
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.scenario_steps import (
-    Answered,
     Given,
-    Held,
-    Refused,
-    Same,
-    SameAs,
     Says,
     Scenario,
-    Skipped,
     Then,
-    Verdict,
     When,
 )
 from bai_scenario.components.answers import TheCallIsRefused
-from bai_scenario.components.domain import WrittenByThisRun
 from bai_scenario.components.nothing_is_found import NothingIsFound
 from bai_scenario.components.vfolder import (
-    STORAGE_HOST,
     AFolderMakerAndTheirDomain,
     SomeoneWhoMayMakeFolders,
     SomeoneWithNoGrant,
+    TheFolderBelongsToTheMaker,
 )
 from bai_scenario.runner.acting import ActingAs
 from bai_scenario.runner.planting import TestSeedingSession
@@ -105,92 +96,6 @@ class ListingMyFolders(When[AFolderMakerAndTheirDomain, VFolderAdapter, Answer])
 
 
 @dataclass(frozen=True)
-class TheFolderBelongsToTheMaker(Then[AFolderMakerAndTheirDomain, Answer]):
-    """만든 폴더가 통째로 오고, 그 소유는 만든 사람에게 있다."""
-
-    started: datetime
-
-    @override
-    def says(self) -> str:
-        return Says(
-            "만든 vfolder 전체가 응답으로 오고, 그 소유는 만든 사람에게 있습니다",
-            english=(
-                "the whole vfolder just created comes back and its ownership belongs to the creator"
-            ),
-        )
-
-    @override
-    def look(self, laid: AFolderMakerAndTheirDomain, answered: Answered[Answer]) -> list[Verdict]:
-        node = answered.response
-        if not isinstance(node, VFolderNode):
-            return [Refused(NotEnoughPermission, answered.raised)]
-        return [
-            Same("host", node.host, STORAGE_HOST),
-            Same("metadata.name", node.metadata.name, MADE),
-            Same("metadata.cloneable", node.metadata.cloneable, False),
-            Same("metadata.last_used", node.metadata.last_used, None),
-            Same("access_control.ownership_type", node.access_control.ownership_type, "user"),
-            Held(
-                "ownership.user_id",
-                node.ownership.user_id,
-                SameAs[UUID | None](laid.caller.id, Says("만든 사람", english="the creator")),
-            ),
-            Skipped(
-                "ownership.project_id",
-                Says(
-                    "개인 vfolder 는 그 사용자의 개인 프로젝트에 붙습니다. 그 id 는 사용자를 "
-                    "생성할 때 생깁니다",
-                    english=(
-                        "a personal vfolder belongs to the user's personal project. That id is "
-                        "made when the user is created"
-                    ),
-                ),
-            ),
-            Held(
-                "ownership.creator_id",
-                node.ownership.creator_id,
-                SameAs[UUID | None](laid.caller.id, Says("만든 사람", english="the creator")),
-            ),
-            Same("ownership.creator_email", node.ownership.creator_email, laid.caller.email),
-            Same("unmanaged_path", node.unmanaged_path, None),
-            Skipped(
-                "id",
-                Says("데이터베이스가 생성합니다", english="the database generates it"),
-            ),
-            Skipped(
-                "status",
-                Says(
-                    "vfolder 가 생성되는 동안 오가는 값입니다",
-                    english="a value that moves while the vfolder is being created",
-                ),
-            ),
-            Skipped(
-                "metadata.usage_mode",
-                Says("타입이 이미 값을 고정합니다", english="the type already fixes the value"),
-            ),
-            Skipped(
-                "metadata.quota_scope_id",
-                Says("저장소가 정합니다", english="the storage decides it"),
-            ),
-            Skipped(
-                "access_control.permission",
-                Says(
-                    "만든 사람에게는 확인할 것이 없습니다",
-                    english="there is nothing to check for the creator",
-                ),
-            ),
-            Skipped(
-                "quota",
-                Says(
-                    "저장소가 응답하는 값이라 여기서 말할 수 없습니다",
-                    english="the storage answers it, so it cannot be stated here",
-                ),
-            ),
-            Held("metadata.created_at", node.metadata.created_at, WrittenByThisRun(self.started)),
-        ]
-
-
-@dataclass(frozen=True)
 class AGrantedUserMakesAFolderOfTheirOwn(
     Scenario[TestSeedingSession, AFolderMakerAndTheirDomain, VFolderAdapter, Answer]
 ):
@@ -221,7 +126,7 @@ class AGrantedUserMakesAFolderOfTheirOwn(
 
     @override
     def then(self) -> Then[AFolderMakerAndTheirDomain, Answer]:
-        return TheFolderBelongsToTheMaker(started=self.started)
+        return TheFolderBelongsToTheMaker(started=self.started, named=MADE)
 
 
 @dataclass(frozen=True)

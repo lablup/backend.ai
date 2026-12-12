@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Self, cast, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 import strawberry
@@ -56,7 +56,6 @@ from ai.backend.common.dto.manager.v2.object_storage.response import (
 from ai.backend.common.dto.manager.v2.object_storage.response import (
     UpdateObjectStoragePayload as UpdateObjectStoragePayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -155,9 +154,11 @@ ObjectStorageEdge = Edge[ObjectStorage]
     ),
 )
 class ObjectStorageConnection(Connection[ObjectStorage]):
-    @gql_resolver(description="The count of this entity.")
-    def count(self) -> int:
-        return len(self.edges)
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
 
 
 @gql_root_field(
@@ -197,11 +198,12 @@ async def object_storages(
     return ObjectStorageConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=payload.total_count,
     )
 
 
@@ -239,7 +241,7 @@ class DeleteObjectStorageInput(PydanticInputMixin[DeleteObjectStorageInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several object storages, each answered for separately.",
     ),
     name="PartialBulkUpdateObjectStoragesInput",
@@ -254,7 +256,7 @@ class PartialBulkUpdateObjectStoragesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently purging several object storages, each answered for separately."
         ),
@@ -320,7 +322,7 @@ class DeleteObjectStoragePayload(PydanticOutputMixin[DeleteObjectStoragePayloadD
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for object storage permanent purge.",
     ),
     model=PurgeObjectStoragePayloadDTO,
@@ -329,24 +331,22 @@ class DeleteObjectStoragePayload(PydanticOutputMixin[DeleteObjectStoragePayloadD
 class PurgeObjectStoragePayloadGQL(PydanticOutputMixin[PurgeObjectStoragePayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged object storage.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged object storage.",
         ),
     )
     entity_id: UUID = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged object storage."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="UUID of the purged object storage."),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk object storage operation: the object storages processed "
             "and the ones that failed."
@@ -434,7 +434,7 @@ async def update_object_storage(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="25.14.0", description="Delete an object storage."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeObjectStorage`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeObjectStorage`.",
 )
 async def delete_object_storage(
     input: DeleteObjectStorageInput, info: Info[StrawberryGQLContext]
@@ -447,9 +447,7 @@ async def delete_object_storage(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Permanently remove an object storage."
-    )
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove an object storage.")
 )
 async def purge_object_storage(
     id: UUID, info: Info[StrawberryGQLContext]
@@ -462,7 +460,7 @@ async def purge_object_storage(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several object storages, answering for each one.",
     )
 )
@@ -475,7 +473,7 @@ async def partial_bulk_update_object_storages(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently remove several object storages, answering for each one.",
     )
 )

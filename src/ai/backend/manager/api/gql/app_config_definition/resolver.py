@@ -11,7 +11,6 @@ from ai.backend.common.data.entity.app_config_definition import AppConfigDefinit
 from ai.backend.common.dto.manager.v2.app_config_definition.request import (
     SearchAppConfigDefinitionsInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -122,7 +121,7 @@ async def admin_create_app_config_definition(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Purge an app config definition by id, with the allow-list entries and fragments "
             "under it."
@@ -141,7 +140,7 @@ async def purge_app_config_definition(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Purge several app config definitions, answering for each one.",
     )
 )
@@ -160,9 +159,7 @@ async def partial_bulk_purge_app_config_definitions(
         added_version="26.7.0",
         description="Purge an app config definition by id (super admin only).",
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeAppConfigDefinition`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `purgeAppConfigDefinition`."),
 )
 async def admin_purge_app_config_definition(
     info: Info[StrawberryGQLContext],

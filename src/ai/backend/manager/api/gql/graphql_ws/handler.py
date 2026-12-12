@@ -77,8 +77,10 @@ class GraphQLTransportWSHandler:
                         await subs.start(message)
                     case ClientCompleteMessage():
                         subs.cancel(message)
-                    case PingMessage() | PongMessage():
+                    case PingMessage():
                         await sender.send_pong()
+                    case PongMessage():
+                        pass
         except Exception:
             log.exception("graphql-ws connection failed")
         finally:

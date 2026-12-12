@@ -5,17 +5,23 @@
 # `[]` when nothing is to be backported.
 #
 #   decide-backport-targets.sh --event <name> --pr <number> [options]
+#   decide-backport-targets.sh --event push --merge-commit <sha> [options]
 #
-#     --event <name>            pull_request_target or pull_request, a pull
-#                               request whose metadata the rules below decide
-#                               from, or issue_comment, a `/backport <version>
-#                               ...` comment naming the targets outright
-#     --pr <number>             the pull request to back port
+#     --event <name>            push, a commit pushed to main whose pull request
+#                               is looked up and decided from; pull_request, a
+#                               pull request whose metadata the rules below
+#                               decide from; or issue_comment, a `/backport
+#                               <version> ...` comment naming the targets
+#                               outright
+#     --pr <number>             the pull request to back port (not for push)
 #     --title <t>               its title, which the `fix:` rule reads
 #     --body <b>                its body, which carries the `Backport:` trailer
 #     --labels <csv>            its labels, carried onto the backport
 #     --base <ref>              the branch it was merged into
-#     --merge-commit <sha>      the commit to cherry-pick
+#     --merge-commit <sha>      the commit to cherry-pick; for push, the full
+#                               SHA of the pushed commit
+#     --retry-delay <seconds>   wait between the lookups of --event push
+#                               (default: 5; 4 tries)
 #     --comment-body <b>        the `/backport` comment, for --event issue_comment
 #     --author-association <a>  who wrote that comment, e.g. MEMBER
 #     --pr-author <login>       who the backport is assigned to
@@ -33,9 +39,14 @@
 # human reads goes to stderr, so stdout holds the matrix and nothing else. Run
 # it against your own checkout to reproduce a decision:
 #
-#   .github/scripts/decide-backport-targets.sh --event pull_request_target \
-#     --pr 13346 --base main --title 'fix(BA-1234): ...' \
-#     --merge-commit <sha> --dry-run
+#   .github/scripts/decide-backport-targets.sh --event push \
+#     --merge-commit <40-hex sha> --dry-run
+#
+# With --event push the pull request is the one whose merge commit is the pushed
+# commit; its title, body, labels, base and author are read with `gh pr view`,
+# as for issue_comment. No pull request found: a commit title ending in
+# `(#<number>)` fails the run (comment `/backport <version>`), any other
+# commit has nothing to back port.
 #
 # `gh` takes its credentials from GH_TOKEN under CI and from `gh auth login`
 # elsewhere. `bash -e` matches how GitHub runs a `run:` block. `pipefail` is
@@ -46,13 +57,15 @@ set -e
 
 usage() {
   echo "Usage: $0 --event <name> --pr <number> [options]"
-  echo "  --event <name>            pull_request_target or issue_comment"
-  echo "  --pr <number>             the pull request to back port"
+  echo "       $0 --event push --merge-commit <sha> [options]"
+  echo "  --event <name>            push, pull_request or issue_comment"
+  echo "  --pr <number>             the pull request to back port (not for push)"
   echo "  --title <t>               its title"
   echo "  --body <b>                its body, carrying the 'Backport:' trailer"
   echo "  --labels <csv>            its labels"
   echo "  --base <ref>              the branch it was merged into"
-  echo "  --merge-commit <sha>      the commit to cherry-pick"
+  echo "  --merge-commit <sha>      the commit to cherry-pick (push: the full pushed SHA)"
+  echo "  --retry-delay <seconds>   wait between the lookups of push (default: 5)"
   echo "  --comment-body <b>        the '/backport' comment"
   echo "  --author-association <a>  who wrote that comment"
   echo "  --pr-author <login>       who the backport is assigned to"
@@ -75,6 +88,8 @@ pr_author_login=""
 registry=".github/maintained-versions.yml"
 targets_only=0
 dry_run=0
+retry_delay=5
+lookup_attempts=4
 
 while [ "$#" -gt 0 ]; do
   # Every flag-shaped option aside, each one takes a value; catching a missing
@@ -94,6 +109,7 @@ while [ "$#" -gt 0 ]; do
     --comment-body) comment_body="$2"; shift ;;
     --author-association) author_association="$2"; shift ;;
     --pr-author) pr_author_login="$2"; shift ;;
+    --retry-delay) retry_delay="$2"; shift ;;
     --registry) registry="$2"; shift ;;
     --targets-only) targets_only=1 ;;
     --dry-run) dry_run=1 ;;
@@ -103,8 +119,19 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-if [ -z "$event_name" ] || [ -z "$pr_number" ]; then
-  echo "Error: --event and --pr are required" >&2
+if [ -z "$event_name" ]; then
+  echo "Error: --event is required" >&2
+  usage >&2
+  exit 2
+fi
+if [ "$event_name" = "push" ]; then
+  if ! [[ "$merge_commit" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Error: --event push requires --merge-commit with a full SHA" >&2
+    usage >&2
+    exit 2
+  fi
+elif [ -z "$pr_number" ]; then
+  echo "Error: --pr is required" >&2
   usage >&2
   exit 2
 fi
@@ -162,6 +189,71 @@ is_maintained() {
   return 1
 }
 
+# Read the pull request values from GitHub, for the events that carry only its
+# number: issue_comment and push. The merge commit is not one of them: push has
+# its own, issue_comment reads it from `$pr`.
+load_pr() {
+  pr=$(gh pr view "$pr_number" --json title,body,mergedAt,mergeCommit,baseRefName,labels,author)
+  pr_title=$(jq -r '.title' <<< "$pr")
+  pr_body=$(jq -r '.body // ""' <<< "$pr")
+  pr_base=$(jq -r '.baseRefName' <<< "$pr")
+  pr_labels=$(jq -r '[.labels[].name] | join(",")' <<< "$pr")
+  pr_author_login=$(jq -r '.author.login' <<< "$pr")
+}
+
+# A pushed commit has no pull request number; find it. The title lookup retries.
+# The pull request lookup retries only for a title ending in `(#<number>)`, and
+# fails when that title finds no pull request.
+if [ "$event_name" = "push" ]; then
+  commit_title=""
+  attempt=1
+  until commit_title=$(gh api "repos/{owner}/{repo}/commits/$merge_commit" --jq '.commit.message | split("\n")[0]'); do
+    if [ "$attempt" -ge "$lookup_attempts" ]; then
+      echo "Could not read the title of $merge_commit from the GitHub API." >&2
+      exit 1
+    fi
+    echo "Reading the title failed (try $attempt of $lookup_attempts); retrying in ${retry_delay}s" >&2
+    sleep "$retry_delay"
+    attempt=$((attempt + 1))
+  done
+
+  max_attempts=1
+  if [[ "$commit_title" =~ \(#[0-9]+\)$ ]]; then
+    max_attempts="$lookup_attempts"
+  fi
+
+  attempt=1
+  while :; do
+    api_failed=0
+    pr_number=""
+    if pulls=$(gh api "repos/{owner}/{repo}/commits/$merge_commit/pulls"); then
+      pr_number=$(jq -r --arg sha "$merge_commit" \
+        '[.[] | select(.base.ref == "main" and .merge_commit_sha == $sha)] | .[0].number // empty' <<< "$pulls")
+    else
+      api_failed=1
+    fi
+    if [ -n "$pr_number" ] || [ "$attempt" -ge "$max_attempts" ]; then
+      break
+    fi
+    echo "The pull request lookup came back empty or failed (try $attempt of $max_attempts); retrying in ${retry_delay}s" >&2
+    sleep "$retry_delay"
+    attempt=$((attempt + 1))
+  done
+
+  if [ -z "$pr_number" ]; then
+    if [ "$api_failed" -eq 1 ]; then
+      echo "The pull request of $merge_commit could not be looked up: the GitHub API failed." >&2
+      exit 1
+    fi
+    if [ "$max_attempts" -gt 1 ]; then
+      echo "'$commit_title' ends in a pull request number, but no merged pull request of main was found for $merge_commit. Nothing was backported -- comment '/backport <version>' on the pull request." >&2
+      exit 1
+    fi
+    skip_and_exit "$merge_commit ('$commit_title') has no pull request; nothing to backport."
+  fi
+  load_pr
+fi
+
 # A `/backport` comment carries its own targets; a merged pull request does not.
 if [ "$event_name" = "issue_comment" ]; then
   case "$author_association" in
@@ -173,11 +265,8 @@ if [ "$event_name" = "issue_comment" ]; then
       ;;
   esac
 
-  pr=$(gh pr view "$pr_number" --json mergedAt,mergeCommit,baseRefName,labels,author)
+  load_pr
   merge_commit=$(jq -r '.mergeCommit.oid // ""' <<< "$pr")
-  pr_base=$(jq -r '.baseRefName' <<< "$pr")
-  pr_labels=$(jq -r '[.labels[].name] | join(",")' <<< "$pr")
-  pr_author_login=$(jq -r '.author.login' <<< "$pr")
   if [ -z "$(jq -r '.mergedAt // ""' <<< "$pr")" ] || [ -z "$merge_commit" ]; then
     reply_and_exit "\`/backport\` works on merged pull requests only."
   fi

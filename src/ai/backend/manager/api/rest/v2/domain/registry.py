@@ -53,7 +53,7 @@ def register_v2_domain_routes(
         handler.purge_container_registry_relations,
         middlewares=[auth_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     reg.add("PATCH", "/{domain_name}", handler.admin_update, middlewares=[superadmin_required])
     reg.add("POST", "/delete", handler.admin_delete, middlewares=[superadmin_required])
     reg.add("POST", "/restore", handler.admin_restore, middlewares=[superadmin_required])

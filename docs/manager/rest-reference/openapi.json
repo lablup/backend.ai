@@ -3,7 +3,7 @@
   "info": {
     "title": "Backend.AI Manager API",
     "description": "Backend.AI Manager REST API specification",
-    "version": "26.10.0a11",
+    "version": "26.10.0",
     "contact": {
       "name": "Lablup Inc.",
       "url": "https://docs.backend.ai",
@@ -1478,6 +1478,119 @@
           "items"
         ],
         "title": "MyUpsertAppConfigFragmentsInput",
+        "type": "object"
+      },
+      "AppConfigFragmentEntry": {
+        "description": "One top-level key of a fragment document and the value it is set to.",
+        "properties": {
+          "key": {
+            "description": "Added in 26.10.0. Top-level key; never read as a path.",
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "Added in 26.10.0. The value the key is set to, as a whole. Never null; remove a key with `unset`.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "AppConfigFragmentEntry",
+        "type": "object"
+      },
+      "AppConfigFragmentPatch": {
+        "description": "Set and unset top-level keys of one fragment, leaving its other keys as they are.",
+        "properties": {
+          "config_name": {
+            "description": "Added in 26.10.0. Registered config name.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Config Name",
+            "type": "string"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AppConfigFragmentEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Keys to set, each replacing its whole value.",
+            "title": "Set"
+          },
+          "unset": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Keys to remove.",
+            "title": "Unset"
+          }
+        },
+        "required": [
+          "config_name"
+        ],
+        "title": "AppConfigFragmentPatch",
+        "type": "object"
+      },
+      "ScopedPatchAppConfigFragmentsInput": {
+        "description": "Patch many fragments at one scope; the scope is named once for all items.",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/AppConfigScopeRef",
+            "description": "Scope the fragments are written at."
+          },
+          "items": {
+            "description": "The fragment patches, one per config name.",
+            "items": {
+              "$ref": "#/components/schemas/AppConfigFragmentPatch"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scope",
+          "items"
+        ],
+        "title": "ScopedPatchAppConfigFragmentsInput",
+        "type": "object"
+      },
+      "MyPatchAppConfigFragmentsInput": {
+        "description": "Patch many fragments at the current user's own user scope.",
+        "properties": {
+          "items": {
+            "description": "The fragment patches, one per config name.",
+            "items": {
+              "$ref": "#/components/schemas/AppConfigFragmentPatch"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MyPatchAppConfigFragmentsInput",
         "type": "object"
       },
       "BulkPurgeAppConfigFragmentInput": {
@@ -4822,21 +4935,41 @@
         "type": "object"
       },
       "ContainerRegistryScope": {
-        "description": "Scope for the scoped container registry query. The domains are OR'd.",
+        "description": "Scope for the scoped container registry query. Every item of every list is OR'd.",
         "properties": {
           "domain": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UUIDScope"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Domains whose related container registries are being read",
-            "items": {
-              "$ref": "#/components/schemas/UUIDScope"
-            },
-            "minItems": 1,
-            "title": "Domain",
-            "type": "array"
+            "title": "Domain"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UUIDScope"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Projects whose related container registries are being read",
+            "title": "Project"
           }
         },
-        "required": [
-          "domain"
-        ],
         "title": "ContainerRegistryScope",
         "type": "object"
       },
@@ -20574,6 +20707,22 @@
             "default": null,
             "description": "Resource groups whose projects are being read",
             "title": "Resource Group"
+          },
+          "container_registry": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UUIDScope"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Container registries whose related projects are being read",
+            "title": "Container Registry"
           }
         },
         "title": "ProjectScope",
@@ -20970,6 +21119,64 @@
           "user_ids"
         ],
         "title": "UnassignUsersFromProjectInput",
+        "type": "object"
+      },
+      "NonEmptyList_ProjectContainerRegistryRelationInput_": {
+        "items": {
+          "$ref": "#/components/schemas/ProjectContainerRegistryRelationInput"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "ProjectContainerRegistryRelationInput": {
+        "description": "One project and one container registry, the two ends of a relation.",
+        "properties": {
+          "project_id": {
+            "description": "ID of the project.",
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "container_registry_id": {
+            "description": "ID of the container registry.",
+            "format": "uuid",
+            "title": "Container Registry Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "container_registry_id"
+        ],
+        "title": "ProjectContainerRegistryRelationInput",
+        "type": "object"
+      },
+      "CreateProjectContainerRegistryRelationsInput": {
+        "description": "Input for creating relations between projects and container registries.",
+        "properties": {
+          "items": {
+            "$ref": "#/components/schemas/NonEmptyList_ProjectContainerRegistryRelationInput_",
+            "description": "The project and container registry pairs to relate. At least one."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CreateProjectContainerRegistryRelationsInput",
+        "type": "object"
+      },
+      "PurgeProjectContainerRegistryRelationsInput": {
+        "description": "Input for purging relations between projects and container registries.",
+        "properties": {
+          "items": {
+            "$ref": "#/components/schemas/NonEmptyList_ProjectContainerRegistryRelationInput_",
+            "description": "The project and container registry pairs whose relations to purge. At least one."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PurgeProjectContainerRegistryRelationsInput",
         "type": "object"
       },
       "DeleteProjectInput": {
@@ -23034,20 +23241,36 @@
         "description": "Execution options for a prometheus query definition.",
         "properties": {
           "filter_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MetricLabelEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Filter labels as key-value pairs",
-            "items": {
-              "$ref": "#/components/schemas/MetricLabelEntry"
-            },
-            "title": "Filter Labels",
-            "type": "array"
+            "title": "Filter Labels"
           },
           "group_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Group-by labels",
-            "items": {
-              "type": "string"
-            },
-            "title": "Group Labels",
-            "type": "array"
+            "title": "Group Labels"
           }
         },
         "title": "ExecuteQueryDefinitionOptionsInput",
@@ -27154,7 +27377,7 @@
               }
             ],
             "default": null,
-            "description": "Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}` and `{ }`."
+            "description": "Added in 26.10.0. Variable syntax of the service arguments, frozen onto new sessions. Omit to use the default `${{ }}`."
           }
         },
         "title": "DefaultSessionOptionsInput",
@@ -42679,7 +42902,7 @@
         "type": "object"
       },
       "CreateVFolderAutoMountInput": {
-        "description": "Input for auto-mounting a vfolder into every session created in a project or by a user.\n\nThe vfolder must belong to that project, or be owned by that user.",
+        "description": "Input for auto-mounting a vfolder into every session created in a project or by a user.\n\nThe vfolder must belong to that project, or to that user's personal project.",
         "properties": {
           "scope": {
             "$ref": "#/components/schemas/VFolderAutoMountScopeRef",
@@ -42746,6 +42969,123 @@
         ],
         "title": "VFolderAutoMountOrderField",
         "type": "string"
+      },
+      "AdminSearchVFolderAutoMountsInput": {
+        "description": "Input for searching every vfolder auto-mount (superadmin).",
+        "properties": {
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VFolderAutoMountFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter conditions."
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VFolderAutoMountOrder"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Order specifications.",
+            "title": "Order"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor pagination: number of items.",
+            "title": "First"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor pagination: after cursor.",
+            "title": "After"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor pagination: last N items.",
+            "title": "Last"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cursor pagination: before cursor.",
+            "title": "Before"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offset pagination: maximum items.",
+            "title": "Limit"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offset pagination: number to skip.",
+            "title": "Offset"
+          }
+        },
+        "title": "AdminSearchVFolderAutoMountsInput",
+        "type": "object"
       },
       "VFolderAutoMountScope": {
         "description": "Scope for the scoped vfolder auto-mount query; the items are OR'd.",
@@ -49207,10 +49547,31 @@
             "title": "Group",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
-            "default": "default",
-            "title": "Domain",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Domain"
           },
           "cluster_size": {
             "default": 1,
@@ -49450,6 +49811,20 @@
             "default": null,
             "title": "Group"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
             "anyOf": [
               {
@@ -49635,10 +50010,31 @@
             "title": "Group",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
+          },
           "domain": {
-            "default": "default",
-            "title": "Domain",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Domain"
           },
           "scaling_group": {
             "anyOf": [
@@ -49990,14 +50386,34 @@
             "title": "Scaling Group"
           },
           "group": {
-            "description": "User group name",
-            "title": "Group",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "deprecated": true,
+            "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain",
+            "title": "Group"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Added in 26.10.0. Project ID, in any domain.",
+            "title": "Project Id"
           }
         },
-        "required": [
-          "group"
-        ],
         "title": "CheckPresetsRequest",
         "type": "object"
       },
@@ -53807,6 +54223,64 @@
         },
         "parameters": [],
         "description": "Upsert many fragments at the caller's own user scope, all or none (auth).\n\n**Preconditions:**\n* User privilege required.\n"
+      }
+    },
+    "/v2/app-config-fragments/scoped/atomic-bulk-patch": {
+      "post": {
+        "operationId": "v2/app-config-fragments.scoped_atomic_bulk_patch",
+        "tags": [
+          "v2/app-config-fragments"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopedPatchAppConfigFragmentsInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Set and unset top-level keys of many fragments at one scope, all or none (auth, RBAC).\n\n**Preconditions:**\n* User privilege required.\n"
+      }
+    },
+    "/v2/app-config-fragments/my/atomic-bulk-patch": {
+      "post": {
+        "operationId": "v2/app-config-fragments.my_atomic_bulk_patch",
+        "tags": [
+          "v2/app-config-fragments"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyPatchAppConfigFragmentsInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Patch many fragments at the caller's own user scope, all or none (auth).\n\n**Preconditions:**\n* User privilege required.\n"
       }
     },
     "/v2/app-config-fragments/{fragment_id}": {
@@ -61339,6 +61813,64 @@
           }
         ],
         "description": "Unassign users from a project.\n\n**Preconditions:**\n* User privilege required.\n"
+      }
+    },
+    "/v2/projects/container-registry-relations/create": {
+      "post": {
+        "operationId": "v2/projects.create_container_registry_relations",
+        "tags": [
+          "v2/projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectContainerRegistryRelationsInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Create relations between projects and container registries.\n\n**Preconditions:**\n* User privilege required.\n"
+      }
+    },
+    "/v2/projects/container-registry-relations/purge": {
+      "post": {
+        "operationId": "v2/projects.purge_container_registry_relations",
+        "tags": [
+          "v2/projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeProjectContainerRegistryRelationsInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Purge relations between projects and container registries.\n\n**Preconditions:**\n* User privilege required.\n"
       }
     },
     "/v2/projects/delete": {
@@ -70140,6 +70672,35 @@
         "description": "Auto-mount a vfolder of a project or a user into every session created in that\nproject or by that user.\n\n**Preconditions:**\n* User privilege required.\n"
       }
     },
+    "/v2/vfolder-auto-mounts/search": {
+      "post": {
+        "operationId": "v2/vfolder-auto-mounts.admin_search",
+        "tags": [
+          "v2/vfolder-auto-mounts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSearchVFolderAutoMountsInput"
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "description": "Search the auto-mounts of every project and user (superadmin only).\n\n**Preconditions:**\n* Superadmin privilege required.\n"
+      }
+    },
     "/v2/vfolder-auto-mounts/scoped/search": {
       "post": {
         "operationId": "v2/vfolder-auto-mounts.scoped_search",
@@ -73091,11 +73652,39 @@
           {
             "name": "group",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "description": "Group ID or name",
-              "title": "Group",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "deprecated": true,
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
+              "title": "Group"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Project Id"
             }
           }
         ],
@@ -73141,8 +73730,28 @@
                 }
               ],
               "default": null,
-              "description": "Group ID or name",
+              "deprecated": true,
+              "description": "Deprecated since 26.10.0. Use `project_id`. Project name in the caller's domain, or a project id",
               "title": "Group"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Project Id"
             }
           }
         ],
@@ -74284,6 +74893,25 @@
               "default": "*",
               "title": "Groupname",
               "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Added in 26.10.0. Project ID, in any domain.",
+              "title": "Projectid"
             }
           },
           {

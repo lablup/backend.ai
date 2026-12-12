@@ -46,7 +46,6 @@ from ai.backend.common.dto.manager.v2.resource_preset.response import (
 from ai.backend.common.dto.manager.v2.resource_preset.response import (
     UpdateResourcePresetPayload as UpdateResourcePresetPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.common_types import (
     BinarySizeInfoGQL,
@@ -177,9 +176,7 @@ class ResourcePresetFilterGQL(PydanticInputMixin[ResourcePresetFilterDTO]):
     name: StringFilter | None = None
     resource_group_name: StringFilter | None = None
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by resource preset ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by resource preset ID."),
         default=None,
     )
 
@@ -286,7 +283,7 @@ class DeleteResourcePresetPayloadGQL(PydanticOutputMixin[DeleteResourcePresetPay
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for resource preset purge.",
     ),
     model=DeleteResourcePresetPayloadDTO,
@@ -299,7 +296,7 @@ class PurgeResourcePresetPayloadGQL(PydanticOutputMixin[DeleteResourcePresetPayl
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One resource preset of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateResourcePresetItemInput",
@@ -320,7 +317,7 @@ class PartialBulkUpdateResourcePresetItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several resource presets, each answered for separately.",
     ),
     name="PartialBulkUpdateResourcePresetsInput",
@@ -335,7 +332,7 @@ class PartialBulkUpdateResourcePresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently deleting several resource presets, each answered for separately."
         ),
@@ -350,7 +347,7 @@ class PartialBulkPurgeResourcePresetsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk resource preset operation: the resource presets "
             "processed and the ones that failed."

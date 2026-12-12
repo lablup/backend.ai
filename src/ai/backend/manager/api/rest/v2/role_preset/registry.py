@@ -57,7 +57,7 @@ def register_v2_role_preset_routes(
         handler.add_permissions,
         middlewares=[superadmin_required],
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/bulk-delete", handler.bulk_delete, middlewares=[superadmin_required])
     registry.add("POST", "/bulk-restore", handler.bulk_restore, middlewares=[superadmin_required])
     registry.add("POST", "/bulk-purge", handler.bulk_purge, middlewares=[superadmin_required])

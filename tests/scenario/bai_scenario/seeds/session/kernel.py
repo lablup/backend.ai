@@ -24,6 +24,7 @@ from ai.backend.manager.data.session.options import (
 from ai.backend.manager.data.session.spec import KernelSpec
 from ai.backend.manager.data.session.types import SessionEntityData
 from ai.backend.manager.models.kernel.creators import KernelCreator
+from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.kernel_group.creators import KernelGroupCreator
 from ai.backend.manager.models.resource_slot.creators import KernelResourceAllocationCreator
 from ai.backend.testutils.scenario_steps import Says
@@ -75,6 +76,21 @@ class TestSeedMainKernelGroupOf(TestSeedFieldCreator[SessionEntityData, KernelGr
 
 
 @dataclass(frozen=True)
+class _SeedKernelCreator(KernelCreator):
+    """A kernel as enqueued, or with its container when ``container_id`` is set. The manager
+    records the container through the scheduler repository when the agent reports it, not a
+    write spec."""
+
+    container_id: str | None = None
+
+    @override
+    def build_row(self, owner_id: SessionID) -> KernelRow:
+        row = super().build_row(owner_id)
+        row.container_id = self.container_id
+        return row
+
+
+@dataclass(frozen=True)
 class TestSeedKernelOf(TestSeedFieldWithNestedRows[SessionEntityData, KernelInfo]):
     """The main kernel of the session, with what it asked for in each slot written under it.
 
@@ -86,10 +102,16 @@ class TestSeedKernelOf(TestSeedFieldWithNestedRows[SessionEntityData, KernelInfo
     group: KernelGroupData
     image: ImageData
     slots: tuple[tuple[str, Decimal], ...]
+    container_id: str | None = None
 
     @override
     def kind(self) -> str:
         asked = ", ".join(f"{name} {amount}" for name, amount in self.slots)
+        if self.container_id is not None:
+            return Says(
+                f"요구량이 {asked}이고 컨테이너가 있는 커널 하나를 갖습니다",
+                english=f"has one kernel asking for {asked}, with its container",
+            )
         return Says(
             f"요구량이 {asked}인 커널 하나를 갖습니다",
             english=f"has one kernel asking for {asked}",
@@ -114,7 +136,7 @@ class TestSeedKernelOf(TestSeedFieldWithNestedRows[SessionEntityData, KernelInfo
             local_rank=0,
             execution_spec=_execution_spec(self.image, self.slots),
         )
-        return KernelCreator(
+        return _SeedKernelCreator(
             spec=session_spec(
                 session_id=SessionID(self.session.id),
                 name=self.session.name,
@@ -138,6 +160,7 @@ class TestSeedKernelOf(TestSeedFieldWithNestedRows[SessionEntityData, KernelInfo
             ),
             enqueue_time=datetime.now(UTC),
             kernel_group_id=self.group.id,
+            container_id=self.container_id,
         )
 
     @override

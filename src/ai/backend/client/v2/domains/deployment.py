@@ -30,12 +30,9 @@ from ai.backend.common.dto.manager.deployment import (
     UpsertDeploymentPolicyRequest,
     UpsertDeploymentPolicyResponse,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 
-@deprecated(
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Use `V2DeploymentClient` (`V2ClientRegistry.deployment`)."
-)
+@deprecated("Deprecated since 26.10.0. Use `V2DeploymentClient` (`V2ClientRegistry.deployment`).")
 class DeploymentClient(BaseDomainClient):
     API_PREFIX = "/deployments"
 

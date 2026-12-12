@@ -22,6 +22,7 @@ from ai.backend.client.v2.auth import AuthStrategy
 from ai.backend.client.v2.base_client import BackendAIAuthClient
 from ai.backend.client.v2.config import ClientConfig
 from ai.backend.client.v2.domains.infra import InfraClient
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.infra import GetWSProxyVersionRequest
 
 
@@ -86,19 +87,19 @@ async def test_get_wsproxy_version_sends_group_as_query_param_not_body(
     assert kwargs["params"] == {"group": "research"}
 
 
-async def test_get_wsproxy_version_serializes_uuid_group_to_query_string(
+async def test_get_wsproxy_version_serializes_project_id_to_query_string(
     infra_client: InfraClient,
     captured_session: aiohttp.ClientSession,
 ) -> None:
-    group_id = UUID("22222222-2222-2222-2222-222222222222")
+    project_id = ProjectID(UUID("22222222-2222-2222-2222-222222222222"))
     await infra_client.get_wsproxy_version(
         "default",
-        GetWSProxyVersionRequest(group=group_id),
+        GetWSProxyVersionRequest(project_id=project_id),
     )
 
     _, kwargs = captured_session.request.call_args
     assert kwargs["json"] is None
-    assert kwargs["params"] == {"group": str(group_id)}
+    assert kwargs["params"] == {"project_id": str(project_id)}
 
 
 async def test_get_wsproxy_version_without_request_sends_no_params(

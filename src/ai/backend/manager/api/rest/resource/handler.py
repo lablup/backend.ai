@@ -13,6 +13,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 
 from ai.backend.common.api_handlers import APIResponse, BodyParam, QueryParam
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.resource.request import (
@@ -51,6 +52,7 @@ from ai.backend.manager.services.agent.actions.watcher_agent_stop import Watcher
 from ai.backend.manager.services.container_registry.actions.get_container_registries import (
     GetContainerRegistriesAction,
 )
+from ai.backend.manager.services.project.actions.lookup import LookupProjectAction
 from ai.backend.manager.services.project.actions.usage_per_month import UsagePerMonthAction
 from ai.backend.manager.services.project.actions.usage_per_period import UsagePerPeriodAction
 from ai.backend.manager.services.resource_group.actions.lookup import LookupResourceGroupAction
@@ -138,12 +140,20 @@ class ResourceHandler:
         ctx: UserContext,
     ) -> APIResponse:
         params = body.parsed
+        project_id = params.project_id
+        if project_id is None:
+            found = await self._project.lookup.run(
+                LookupProjectAction(
+                    domain_name=DomainName(ctx.user_domain), project_name=str(params.group)
+                )
+            )
+            project_id = found.entity_id()
         result = await self._resource_preset.check_presets.run(
             CheckResourcePresetsAction(
                 targets=await self._preset_targets(params.scaling_group),
-                domain_name=ctx.user_domain,
                 user_id=ctx.user_uuid,
-                group=params.group,
+                project_id=project_id,
+                is_superadmin=ctx.is_superadmin,
                 resource_group=params.scaling_group,
             )
         )

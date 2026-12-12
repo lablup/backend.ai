@@ -97,10 +97,11 @@ from ai.backend.agent.resources import (
     known_slot_types,
 )
 from ai.backend.agent.scratch import create_loop_filesystem, destroy_loop_filesystem
-from ai.backend.agent.scratch.utils import RestartStateStore
+from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
 from ai.backend.agent.types import (
     AgentEventData,
     Container,
+    EnumerateContainersResult,
     KernelOwnershipData,
     LifecycleEvent,
     MountInfo,
@@ -401,12 +402,12 @@ async def _clean_scratch(
         if sys.platform.startswith("linux") and scratch_type == "memory":
             await destroy_scratch_filesystem(scratch_dir)
             await destroy_scratch_filesystem(tmp_dir)
-            await run_in_executor_with_context(None, shutil.rmtree, scratch_dir)
-            await run_in_executor_with_context(None, shutil.rmtree, tmp_dir)
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
+            await run_in_executor_with_context(None, force_rmtree, tmp_dir)
         elif sys.platform.startswith("linux") and scratch_type == "hostfile":
             await destroy_loop_filesystem(scratch_root, kernel_id)
         else:
-            await run_in_executor_with_context(None, shutil.rmtree, scratch_dir)
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
     except CalledProcessError:
         pass
     except FileNotFoundError:
@@ -1897,14 +1898,20 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
     async def enumerate_containers(
         self,
         status_filter: frozenset[ContainerStatus] = ACTIVE_STATUS_SET,
-    ) -> Sequence[tuple[KernelId, Container]]:
+    ) -> EnumerateContainersResult:
         result = []
+        failed_kernel_ids: set[KernelId] = set()
         fetch_tasks = []
         async with closing_async(Docker()) as docker:
             for container in await docker.containers.list():
 
                 async def _fetch_container_info(container: DockerContainer) -> None:
                     kernel_id_str: str = "(unknown)"
+                    # An inspection replaces the listed fields.
+                    listed_kernel_id = await get_kernel_id_from_container(
+                        # Docker adds more names only for container links, which kernels do not use.
+                        container._container["Names"][0]
+                    )
                     try:
                         kernel_id = await get_kernel_id_from_container(container)
                         if kernel_id is None:
@@ -1930,10 +1937,19 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                                 kernel_id=kernel_id_str,
                             )
                             return
+                        if listed_kernel_id is not None:
+                            failed_kernel_ids.add(listed_kernel_id)
+                        log.exception(
+                            "container info fetch failed",
+                            container_id=container._id,
+                            kernel_id=kernel_id_str,
+                        )
                         raise
                     except asyncio.CancelledError:
                         pass
                     except Exception:
+                        if listed_kernel_id is not None:
+                            failed_kernel_ids.add(listed_kernel_id)
                         log.exception(
                             "container info fetch failed",
                             container_id=container._id,
@@ -1943,7 +1959,10 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                 fetch_tasks.append(_fetch_container_info(container))
 
             await asyncio.gather(*fetch_tasks, return_exceptions=True)
-        return result
+        return EnumerateContainersResult(
+            containers=result,
+            failed_kernel_ids=frozenset(failed_kernel_ids),
+        )
 
     @override
     async def resolve_image_distro(self, image: ImageConfig) -> str:

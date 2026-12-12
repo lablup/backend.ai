@@ -122,7 +122,6 @@ from ai.backend.common.dto.manager.v2.deployment.types import (
     ResourceConfigInfoDTO,
     RuntimeVariantPresetValueInfoDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import MountPermission as CommonMountPermission
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
@@ -436,7 +435,7 @@ class ModelHealthCheckGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A pair of delimiters that marks a variable in the service arguments.",
     ),
     model=ServiceArgumentInterpolationDelimiterInfoDTO,
@@ -449,7 +448,7 @@ class ServiceArgumentInterpolationDelimiterGQL:
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Variable syntax of the service arguments, fixed per session.",
     ),
     model=ServiceArgumentInterpolationInfoDTO,
@@ -569,7 +568,7 @@ class ModelDefinitionGQL:
     )
 )
 class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
-    image_id: ID
+    image_id: ID | None
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
@@ -639,6 +638,8 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     async def image(self, info: Info[StrawberryGQLContext]) -> Image | None:
         # Federated ImageNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
+        if self.image_id is None:
+            return None
         return Image(id=ID(str(UUID(str(self.image_id)))))
 
     @gql_added_resolver(
@@ -658,6 +659,8 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     ):
         from ai.backend.common.types import ImageID
 
+        if self.image_id is None:
+            return None
         return await info.context.data_loaders.image_loader.load(ImageID(UUID(str(self.image_id))))
 
     @gql_added_resolver(
@@ -1076,7 +1079,7 @@ class ModelHealthCheckInputGQL(PydanticInputMixin[ModelHealthCheckInputDTO]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="A pair of delimiters that marks a variable in the service arguments.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="ServiceArgumentInterpolationDelimiterInput",
 )
@@ -1090,7 +1093,7 @@ class ServiceArgumentInterpolationDelimiterInputGQL(
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Variable syntax of the service arguments, fixed per session.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
     ),
     name="ServiceArgumentInterpolationInput",
 )

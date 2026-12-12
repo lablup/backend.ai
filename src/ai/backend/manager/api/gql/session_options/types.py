@@ -39,7 +39,6 @@ from ai.backend.common.dto.manager.v2.session_options import (
     SessionHandlerOptionsInfo,
     SessionHandlerOptionsInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.common_types import (
     BinarySizeInputGQL,
@@ -249,7 +248,7 @@ class DefaultSessionKernelExecutionSpecInfoGQL:
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="The container image of this execution spec.",
         )
     )
@@ -330,10 +329,10 @@ class DefaultSessionOptionsInputGQL(PydanticInputMixin[DefaultSessionOptionsInpu
     agent_selection_policy: AgentSelectionPolicyGQL | None = None
     interpolation: ServiceArgumentInterpolationInputGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Variable syntax of the service arguments, frozen onto new sessions. "
-                "Omit to use the default `${{ }}` and `{ }`."
+                "Omit to use the default `${{ }}`."
             ),
         ),
         default=None,
@@ -358,7 +357,7 @@ class DefaultSessionOptionsInfoGQL:
     agent_selection_policy: AgentSelectionPolicyGQL
     interpolation: ServiceArgumentInterpolationGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Default variable syntax of the service arguments, frozen onto new sessions.",
         ),
     )

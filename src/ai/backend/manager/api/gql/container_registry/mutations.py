@@ -32,7 +32,6 @@ from ai.backend.common.dto.manager.v2.container_registry.response import (
 from ai.backend.common.dto.manager.v2.container_registry.response import (
     UpdateContainerRegistryPayload as UpdateContainerRegistryPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.container_registry.types import (
     ContainerRegistryGQL,
@@ -91,7 +90,7 @@ class UpdateContainerRegistryInputGQL(PydanticInputMixin[UpdateContainerRegistry
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several container registries, each answered for separately.",
     ),
     name="PartialBulkPurgeContainerRegistriesInput",
@@ -143,7 +142,7 @@ class DeleteContainerRegistryPayloadGQL(PydanticOutputMixin[DeleteContainerRegis
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for container registry purge.",
     ),
     model=PurgeContainerRegistryPayloadDTO,
@@ -152,24 +151,24 @@ class DeleteContainerRegistryPayloadGQL(PydanticOutputMixin[DeleteContainerRegis
 class PurgeContainerRegistryPayloadGQL(PydanticOutputMixin[PurgeContainerRegistryPayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged registry.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged container registry.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged container registry."
+            added_version="26.10.0", description="UUID of the purged container registry."
         ),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk container registry operation: the registries processed "
             "and the ones that failed."

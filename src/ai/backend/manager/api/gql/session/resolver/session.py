@@ -16,7 +16,6 @@ from ai.backend.common.dto.manager.v2.session.request import (
 )
 from ai.backend.common.dto.manager.v2.session.types import SessionScope
 from ai.backend.common.exception import UnreachableError
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import SessionId
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
@@ -182,7 +181,7 @@ async def scoped_sessions_v2(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Page through the sessions the current user owns.",
     )
 )
@@ -315,7 +314,6 @@ async def enqueue_session(
         user_role=str(user_data.role),
         access_key="",
         domain_name=user_data.domain_name,
-        group_id=pydantic_input.project_id,
     )
     return EnqueueSessionPayloadGQL(
         session=SessionV2GQL.from_pydantic(payload.session),
@@ -324,7 +322,7 @@ async def enqueue_session(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Terminate several sessions, answering for each one.",
     )
 )
@@ -344,9 +342,7 @@ async def partial_bulk_terminate_sessions_v2(
             "by the bulk validator; any denial fails the whole request."
         ),
     ),
-    deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `partialBulkTerminateSessionsV2`."
-    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkTerminateSessionsV2`."),
 )
 async def terminate_sessions_v2(
     info: Info[StrawberryGQLContext],

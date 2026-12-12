@@ -26,12 +26,7 @@ from ai.backend.common.configs.jwt import SharedJWTConfig
 from ai.backend.common.configs.redis import RedisConfig
 from ai.backend.common.endpoint_pool.strategy import EndpointSelectionPolicy
 from ai.backend.common.exception import InvalidIpAddressValue
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     CommaSeparatedStrList,
@@ -117,7 +112,7 @@ class ServiceConfig(BaseConfigSchema):
                 "If empty (default), the first X-Forwarded-For entry is taken as the client IP, "
                 "as the manager does, which is deprecated."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="", prod='["10.0.0.0/8", "172.16.0.0/12"]'),
         ),
     ]
@@ -902,7 +897,7 @@ class SecurityConfig(BaseConfigSchema):
                 "SameSite attribute of session cookies: Strict, Lax, or None. "
                 "None requires cookie-secure to be true."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="Lax", prod="Lax"),
         ),
     ]
@@ -952,7 +947,7 @@ class SecurityConfig(BaseConfigSchema):
                 'without a default port or a trailing slash. Wildcards and "null" are rejected. '
                 "When empty, no origin receives CORS response headers."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(
                 local='["http://localhost:9081"]', prod='["https://console.example.com"]'
             ),
@@ -972,7 +967,7 @@ class SecurityConfig(BaseConfigSchema):
                 "run. Do not enable it in production: any site can then send credentialed "
                 "requests to the web server."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="true", prod="false"),
         ),
     ]
@@ -1752,23 +1747,19 @@ class RedisHelperConfig(BaseConfigSchema):
     ]
 
 
-class WebServerRedisConfig(BaseConfigSchema):
-    """Redis database configuration for the web server.
-
-    Specifies which Redis database number to use for web server data.
-    """
+class WebServerRedisConfig(RedisConfig):
+    """Redis configuration for the web server, with the database it stores the sessions in."""
 
     db: Annotated[
         int,
-        Field(default=0),
+        Field(default=0, ge=0),
         BackendAIConfigMeta(
             description=(
-                "Redis database number (0-15) to use for web server data. Different database "
-                "numbers provide logical separation of data within the same Redis instance. "
-                "Ensure this doesn't conflict with other Backend.AI components."
+                "Redis database number to store the sessions in. The manager reads and writes "
+                "the same keys, so this must equal its `auth.login-session-db`."
             ),
             added_version="25.12.0",
-            example=ConfigExample(local="0", prod="5"),
+            example=ConfigExample(local="0", prod="0"),
         ),
     ]
 
@@ -1780,8 +1771,8 @@ class SessionConfig(BaseConfigSchema):
     """
 
     redis: Annotated[
-        RedisConfig,
-        Field(default_factory=RedisConfig),
+        WebServerRedisConfig,
+        Field(default_factory=WebServerRedisConfig),
         BackendAIConfigMeta(
             description=(
                 "Redis configuration for session storage. Sessions are stored in Redis for "

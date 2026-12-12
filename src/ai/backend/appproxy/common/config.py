@@ -14,12 +14,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.types import BackendAISchema
 
 from .errors import (
@@ -322,7 +317,7 @@ class ContentEncodingConfig(BaseSchema):
                 "Content codings that make a request be answered with 415 instead of being "
                 "forwarded to session apps when its Content-Encoding contains any of them."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="[]", prod='["br"]'),
         ),
     ]

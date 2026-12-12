@@ -9,7 +9,6 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import ClientIPMaskingMode, ClientIPMaskingPolicyOrderField, ClientIPMaskingTarget
 
@@ -30,7 +29,7 @@ class ClientIPMaskingPolicyFilter(BaseRequestModel):
     mode: ClientIPMaskingMode | None = Field(default=None, description="Filter by masking mode.")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by client IP masking policy ID.",
+        description="Added in 26.10.0. Filter by client IP masking policy ID.",
     )
 
 

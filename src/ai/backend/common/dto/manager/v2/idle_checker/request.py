@@ -17,7 +17,6 @@ from ai.backend.common.dto.manager.v2.idle_checker.types import (
     IdleCheckerOrderField,
 )
 from ai.backend.common.dto.manager.v2.prometheus_query_preset.request import MetricLabelEntry
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 from ai.backend.common.types import SessionTypes
 
@@ -127,7 +126,7 @@ class IdleCheckerFilter(BaseRequestModel):
     updated_at: DateTimeFilter | None = Field(default=None)
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by idle checker ID.",
+        description="Added in 26.10.0. Filter by idle checker ID.",
     )
     AND: list[Self] | None = Field(default=None)
     OR: list[Self] | None = Field(default=None)

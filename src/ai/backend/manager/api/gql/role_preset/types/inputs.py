@@ -57,7 +57,6 @@ from ai.backend.common.dto.manager.v2.role_preset.types import (
 from ai.backend.common.dto.manager.v2.role_preset.types import (
     RolePresetUsedBy as RolePresetUsedByDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
@@ -106,7 +105,7 @@ class CreateRolePresetInputGQL(PydanticInputMixin[CreateRolePresetInputDTO]):
     )
     auto_assign_to_owner: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Whether a personal project's "
                 "owner is mapped to the role made from this preset. Allowed only on a project "
@@ -139,7 +138,7 @@ class UpdateRolePresetInputGQL(PydanticInputMixin[UpdateRolePresetInputDTO]):
     )
     auto_assign_to_owner: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Updated value for whether a personal project's "
                 "owner is mapped to the role made from this preset. Allowed only on a project "
@@ -152,7 +151,7 @@ class UpdateRolePresetInputGQL(PydanticInputMixin[UpdateRolePresetInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Fields to update on a role preset. Permission entries are managed via the "
             "dedicated add/remove mutations; the `deleted` flag via delete/restore mutations."
@@ -168,7 +167,7 @@ class UpdateRolePresetBodyInputGQL(PydanticInputMixin[UpdateRolePresetBodyDTO]):
     )
     auto_assign_to_owner: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "Updated value for whether a personal project's "
                 "owner is mapped to the role made from this preset. Allowed only on a project "
@@ -181,7 +180,7 @@ class UpdateRolePresetBodyInputGQL(PydanticInputMixin[UpdateRolePresetBodyDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One role preset of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateRolePresetItemInput",
@@ -197,7 +196,7 @@ class PartialBulkUpdateRolePresetItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several role presets, each answered for separately.",
     ),
     name="PartialBulkUpdateRolePresetsInput",
@@ -212,7 +211,7 @@ class PartialBulkUpdateRolePresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for soft-deleting several role presets, each answered for separately.",
     ),
     name="PartialBulkDeleteRolePresetsInput",
@@ -225,7 +224,7 @@ class PartialBulkDeleteRolePresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for restoring several soft-deleted role presets, each answered for separately."
         ),
@@ -240,7 +239,7 @@ class PartialBulkRestoreRolePresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several role presets, each answered for separately.",
     ),
     name="PartialBulkPurgeRolePresetsInput",
@@ -313,7 +312,7 @@ class BulkRemoveRolePermissionPresetsInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for removing several role preset permission entries, each answered for "
             "separately."

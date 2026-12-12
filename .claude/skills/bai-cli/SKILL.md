@@ -41,7 +41,7 @@ Check options with `--help`.
 
 - **domain**: user(get, create-container-registry-relations, purge-container-registry-relations) | admin(search, create, update, delete, purge)
 - **user**: user(get, create, update, delete, search) | admin(create, delete, search)
-- **project**: user(get, assign-users, unassign-users | sub role: search) | admin(search, create, update, delete, purge)
+- **project**: user(get, assign-users, unassign-users, create-container-registry-relations, purge-container-registry-relations | sub role: search) | admin(search, create, update, delete, purge)
 - **agent**: user(empty group) | admin(search, total-resources, update-resource-group)
 - **image**: user(empty group) | admin(search, forget, purge, update | sub alias: create, remove, search)
 - **entity-label**: user(upsert, purge, search)
@@ -107,7 +107,7 @@ Check options with `--help`.
 - **fair-share**: sub domain / project / user, each (get, search)
 - **idle-checker-assignment**: user(scoped-search, update, purge) | admin(create, search)
 - **notification**: sub channel(get, search, delete), rule(get, search, delete)
-- **prometheus-query-definition**: user(get, search, execute) | admin(create, update, delete, preview)
+- **prometheus-query-definition**: user(get, search, execute) | admin(create, update, delete, preview). `execute` sits in the user group but the server allows only superadmin and the monitor role
 - **prometheus-query-definition-category**: user(get, search) | admin(create, delete)
 - **app-config**: my(get) | public(get), the merged view. `public` is an app-config-only group for the pre-login read, needing no credentials
 - **app-config-definition**: admin(create, get, search, purge)

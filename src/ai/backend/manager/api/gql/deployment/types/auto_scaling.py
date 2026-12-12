@@ -56,7 +56,6 @@ from ai.backend.common.dto.manager.v2.deployment.response import (
 from ai.backend.common.dto.manager.v2.deployment.types import (
     AutoScalingRuleOrderField,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     DecimalFilter,
@@ -355,9 +354,7 @@ class DeleteAutoScalingRulePayload:
 
 
 @gql_pydantic_type(
-    BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION, description="Payload for auto-scaling rule purge."
-    ),
+    BackendAIGQLMeta(added_version="26.10.0", description="Payload for auto-scaling rule purge."),
     model=DeleteAutoScalingRulePayloadDTO,
     name="PurgeAutoScalingRulePayload",
 )
@@ -368,7 +365,7 @@ class PurgeAutoScalingRulePayload(PydanticOutputMixin[DeleteAutoScalingRulePaylo
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several auto-scaling rules, each answered for separately.",
     ),
     name="PartialBulkUpdateAutoScalingRulesInput",
@@ -383,7 +380,7 @@ class PartialBulkUpdateAutoScalingRulesInput(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for permanently removing several auto-scaling rules, each answered for "
             "separately."
@@ -399,7 +396,7 @@ class PartialBulkPurgeAutoScalingRulesInput(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk auto-scaling rule operation: the rules processed and the "
             "ones that failed."

@@ -4,10 +4,9 @@ Request DTOs for vfolder DTO v2.
 
 from __future__ import annotations
 
-from typing import Self
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
@@ -19,7 +18,6 @@ from ai.backend.common.dto.manager.v2.vfolder.types import VFolderScope, VFolder
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
     VFolderAutoMountNestedFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 from ai.backend.common.typed_validators import VFolderName, VFolderRelativePath
 
@@ -99,15 +97,6 @@ class CreateVFolderInput(BaseRequestModel):
             return stripped
         return v
 
-    @model_validator(mode="after")
-    def _reject_dot_prefixed_project_folder(self) -> Self:
-        """A dot-prefixed name is how a folder is mounted automatically, which only
-        makes sense for a folder of one's own. ``.local`` is the exception the mount
-        path gives a per-user subdirectory of."""
-        if self.project_id is not None and self.name.startswith(".") and self.name != ".local":
-            raise ValueError("dot-prefixed vfolders cannot be a project folder.")
-        return self
-
 
 class CreateVFolderInScopeInput(BaseRequestModel):
     """Scope-agnostic body for vfolder creation under a specific scope.
@@ -139,15 +128,6 @@ class CreateVFolderInScopeInput(BaseRequestModel):
                 raise ValueError("name must not be blank or whitespace-only")
             return stripped
         return v
-
-    @model_validator(mode="after")
-    def _reject_dot_prefixed_name(self) -> Self:
-        """The scope this lands in is a project, and a dot-prefixed name is for a folder
-        of one's own. ``.local`` is the exception the mount path gives a per-user
-        subdirectory of."""
-        if self.name.startswith(".") and self.name != ".local":
-            raise ValueError("dot-prefixed vfolders cannot be a project folder.")
-        return self
 
 
 class UpdateVFolderInput(BaseRequestModel):
@@ -436,13 +416,11 @@ class VFolderFilter(BaseRequestModel):
     )
     auto_mounts: VFolderAutoMountNestedFilter | None = Field(
         default=None,
-        description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Filter by the auto-mounts set on the vfolder."
-        ),
+        description=("Added in 26.10.0. Filter by the auto-mounts set on the vfolder."),
     )
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by vfolder ID.",
+        description="Added in 26.10.0. Filter by vfolder ID.",
     )
     AND: list[VFolderFilter] | None = Field(default=None, description="AND logical combinator.")
     OR: list[VFolderFilter] | None = Field(default=None, description="OR logical combinator.")

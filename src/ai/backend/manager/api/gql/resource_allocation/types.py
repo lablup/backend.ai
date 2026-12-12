@@ -49,7 +49,6 @@ from ai.backend.common.dto.manager.v2.resource_allocation.response import (
 from ai.backend.common.dto.manager.v2.resource_allocation.response import (
     UserResourceAllocationPayload as UserResourceAllocationPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.common_types import (
     BinarySizeInfoGQL,
     ResourceLimitEntryGQL,
@@ -228,7 +227,7 @@ class KeypairResourceAllocationPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for user resource allocation query.",
     ),
     model=UserResourceAllocationPayloadDTO,
@@ -292,7 +291,7 @@ class ResourceGroupResourceAllocationPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Number of sessions a user is running.",
     ),
     model=UserConcurrencyPayloadDTO,

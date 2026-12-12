@@ -45,7 +45,7 @@ def register_v2_runtime_variant_routes(
     registry.add(
         "POST", "/partial-bulk-purge", handler.partial_bulk_purge, middlewares=[auth_required]
     )
-    # Deprecated since NEXT_RELEASE_VERSION.
+    # Deprecated since 26.10.0.
     registry.add("POST", "/delete", handler.bulk_delete, middlewares=[superadmin_required])
 
     return registry

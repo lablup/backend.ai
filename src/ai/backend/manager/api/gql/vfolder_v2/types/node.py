@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 from strawberry import Info
@@ -19,7 +19,6 @@ from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
     ScopedSearchVFolderAutoMountsInput,
 )
 from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import VFolderAutoMountScope
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.common_types import BinarySizeInfoGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -252,7 +251,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The level the current user mounts this vfolder at: NONE without read access, "
                 "READ_WRITE on a personal folder they own, otherwise their own mount policy "
@@ -273,7 +272,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
 
     @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description=(
                 "The auto-mounts set on this vfolder, in every project or user they are set on."
             ),
@@ -311,14 +310,14 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
     async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
-        info: None = None,
-        node_ids: Iterable[str] | None = None,
+        info: Info[StrawberryGQLContext],
+        node_ids: Iterable[str],
         required: bool = False,
-    ) -> Iterable[VFolderGQL | None]:
-        # Stub: returns None for each requested ID until a data loader is wired in.
-        if node_ids is None:
-            return []
-        return [None for _ in node_ids]
+    ) -> Iterable[Self | None]:
+        results = await info.context.data_loaders.vfolder_loader.load_many([
+            VFolderUUID(UUID(nid)) for nid in node_ids
+        ])
+        return cast(list[Self | None], results)
 
 
 VFolderEdge = Edge[VFolderGQL]

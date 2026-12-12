@@ -201,12 +201,7 @@ from ai.backend.common.configs.wheelhouse import WheelhouseConfig
 from ai.backend.common.data.storage.types import ArtifactStorageImportStep, NamedStorageTarget
 from ai.backend.common.defs import DEFAULT_FILE_IO_TIMEOUT
 from ai.backend.common.lock import EtcdLock, FileLock, RedisLock
-from ai.backend.common.meta import (
-    NEXT_RELEASE_VERSION,
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
 from ai.backend.common.typed_validators import (
     AutoDirectoryPath,
     CommaSeparatedStrList,
@@ -461,7 +456,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "Together with tcp-keepalive-interval and tcp-keepalive-count, "
                 "it detects a database member that stopped responding while a query is running."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="10", prod="10"),
         ),
     ]
@@ -475,7 +470,7 @@ class DatabaseConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description=("Seconds between TCP keepalive probes of a database connection."),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="5", prod="5"),
         ),
     ]
@@ -492,7 +487,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "Number of unanswered TCP keepalive probes after which "
                 "a database connection is closed."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="3", prod="3"),
         ),
     ]
@@ -512,7 +507,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "as the connection is closed by this value instead of the keepalive count. "
                 "0 uses the system default. Applied on Linux only."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="25", prod="25"),
         ),
     ]
@@ -530,7 +525,7 @@ class DatabaseConfig(BaseConfigSchema):
                 "When it expires, the connection is terminated and the pool connects again. "
                 "Applies when pool-pre-ping is enabled."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="5", prod="5"),
         ),
     ]
@@ -669,6 +664,24 @@ class AuthConfig(BaseConfigSchema):
             example=ConfigExample(local="604800", prod="604800"),
         ),
     ]
+    login_session_db: Annotated[
+        int,
+        Field(
+            default=0,
+            ge=0,
+            validation_alias=AliasChoices("login-session-db", "login_session_db"),
+            serialization_alias="login-session-db",
+        ),
+        BackendAIConfigMeta(
+            description=(
+                "Redis database number to store the login sessions and the login failures in. "
+                "The web server reads and writes the same keys, so this must equal its "
+                "`session.redis.db`."
+            ),
+            added_version="26.10.0",
+            example=ConfigExample(local="0", prod="0"),
+        ),
+    ]
 
 
 class ConfigKeyProviderConfig(BaseConfigSchema):
@@ -800,7 +813,7 @@ class ManagerConfig(BaseConfigSchema):
                 "before closing the listeners. "
                 "Set it to about three times the health check interval of the clients' endpoint pool."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="30.0", prod="30.0"),
         ),
     ]
@@ -2513,27 +2526,33 @@ class VolumeTypeConfig(BaseConfigSchema):
 # Same as aiohttp default timeout settings
 _DEFAULT_TIMEOUT = HttpTimeoutConfig()  # type: ignore[call-arg]
 
+# Listing volumes answers a user's request, so an unreachable proxy must give up before
+# the browser does instead of holding the response for the aiohttp default.
+_GET_VOLUMES_TIMEOUT = HttpTimeoutConfig.model_validate({"total": 10.0, "sock-connect": 5.0})
+
 
 class StorageProxyClientTimeoutConfig(BaseConfigSchema):
     """
     Per-method timeout configuration for StorageProxyManagerFacingClient.
     Each field corresponds to a method in the client class.
-    If not specified, the default timeout (total=300s, sock_connect=30s) is used.
+    If not specified, the default timeout (total=300s, sock_connect=30s) is used,
+    except for get_volumes.
     """
 
     # Volume operations
     get_volumes: Annotated[
         HttpTimeoutConfig,
         Field(
-            default_factory=lambda: _DEFAULT_TIMEOUT,
+            default_factory=lambda: _GET_VOLUMES_TIMEOUT,
             validation_alias=AliasChoices("get-volumes", "get_volumes"),
             serialization_alias="get-volumes",
         ),
         BackendAIConfigMeta(
             description=(
                 "Timeout for the get_volumes storage proxy operation. This operation lists all "
-                "available storage volumes from the proxy. Default timeout is sufficient for most "
-                "deployments, but may need adjustment for proxies with many volumes."
+                "available storage volumes from the proxy. The default is shorter than the other "
+                "operations, because an unreachable proxy otherwise holds the volume list until "
+                "it times out."
             ),
             added_version="25.8.0",
             composite=CompositeType.FIELD,
@@ -3203,7 +3222,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "HTTP path probed on each manager-facing storage proxy endpoint. "
                 "Must return 2xx when ready and be accessible without token authentication."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="/readyz", prod="/readyz"),
         ),
     ]
@@ -3217,7 +3236,7 @@ class VolumeProxyConfig(BaseConfigSchema):
         ),
         BackendAIConfigMeta(
             description="Seconds between readiness probe rounds for this storage proxy.",
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="10.0", prod="10.0"),
         ),
     ]
@@ -3237,7 +3256,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "A successful probe or request resets the count; a successful probe restores "
                 "an excluded endpoint."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="3", prod="3"),
         ),
     ]
@@ -3256,7 +3275,7 @@ class VolumeProxyConfig(BaseConfigSchema):
                 "Recovery timeout in seconds, reserved for future endpoint eviction policies. "
                 "Currently unused by the pool; endpoints recover on the next successful probe."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="60.0", prod="60.0"),
         ),
     ]
@@ -3274,7 +3293,7 @@ class VolumeProxyConfig(BaseConfigSchema):
             description=(
                 "Timeout in seconds for each readiness probe, independent of operation timeouts."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             example=ConfigExample(local="2.0", prod="2.0"),
         ),
     ]
@@ -3882,7 +3901,7 @@ class ManagerUnifiedConfig(BaseConfigSchema):
                 "config file: etcd values are ignored. Wheels provided here run without "
                 "verification, so keep the path writable only by trusted operators."
             ),
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             composite=CompositeType.FIELD,
         ),
     ]

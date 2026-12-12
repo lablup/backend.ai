@@ -14,20 +14,20 @@ Scenario: incomplete 5 / 30
   - batch_load_permissions: success present 1 · rejection present 1 (partial_bulk)
   - bulk_delete: success absent · rejection absent (partial_bulk): SCENARIO-GAP
   - bulk_purge: success absent · rejection absent (single_entity): SCENARIO-GAP
-  - clone: success present 1 · rejection present 2 (single_entity)
-  - create: success present 1 · rejection present 1 (scope)
-  - create_download_session: success present 1 · rejection present 1 (single_entity)
+  - clone: success present 1 · rejection present 3 (single_entity)
+  - create: success present 2 · rejection present 2 (scope)
+  - create_download_session: success present 1 · rejection present 2 (single_entity)
   - create_in_project: success present 1 · rejection present 1 (scope)
-  - create_upload_session: success present 1 · rejection present 1 (single_entity)
+  - create_upload_session: success present 1 · rejection present 2 (single_entity)
   - delete: success present 1 · rejection present 1 (single_entity)
-  - delete_files: success present 1 · rejection present 1 (single_entity)
+  - delete_files: success present 1 · rejection present 2 (single_entity)
   - deploy: success present 1 · rejection present 2 (scope, single_entity)
   - get: success present 2 · rejection present 2 (single_entity)
   - get_folder_usage: success present 2 · rejection present 1 (single_entity)
-  - list_files: success present 1 · rejection present 1 (single_entity)
+  - list_files: success present 1 · rejection present 2 (single_entity)
   - list_mount_policies: success present 1 · rejection present 1 (single_entity)
-  - mkdir: success present 1 · rejection present 1 (single_entity)
-  - move_file: success present 1 · rejection present 1 (single_entity)
+  - mkdir: success present 1 · rejection present 2 (single_entity)
+  - move_file: success present 1 · rejection present 2 (single_entity)
   - partial_bulk_delete: success present 2 · rejection absent (partial_bulk): SCENARIO-GAP
   - partial_bulk_restore: success present 3 · rejection absent (partial_bulk): SCENARIO-GAP
   - partial_bulk_update: success present 2 · rejection absent (partial_bulk): SCENARIO-GAP
@@ -91,14 +91,17 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted clone on a cloneable vfolder of their own clones it under a new name, the cloned vfolder comes back](#cloning-a-user-granted-clone-copies-a-cloneable-folder) | answered |
 | [when a user granted nothing tries to clone their own vfolder, it is rejected for lack of permission](#cloning-a-user-granted-nothing-may-not-clone-their-folder) | rejected |
+| [when a user tries to clone a vfolder in the trash, it is rejected as the status does not allow it](#cloning-cloning-a-folder-in-the-trash-is-refused) | rejected |
 | [when a user tries to clone a vfolder not marked cloneable, it is rejected](#cloning-cloning-a-folder-not-marked-cloneable-is-refused) | rejected |
 
 **create**
 
 | scenario | verdict |
 |---|---|
+| [a user can create their own vfolder on a host that a project they belong to allows, even when neither the domain nor the keypair policy allows it](#storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows) | answered |
 | [when a user granted vfolder create in their own scope creates a vfolder, its ownership belongs to that user](#vfolder-a-user-granted-folder-create-makes-one-of-their-own) | answered |
 | [when a user granted nothing tries to create a vfolder, it is rejected for lack of permission](#vfolder-a-user-granted-nothing-may-not-make-a-folder) | rejected |
+| [when a user tries to create their own vfolder on a host that none of the domain, the keypair policy and the projects they belong to allows, it is rejected](#storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host) | rejected |
 
 **create_download_session**
 
@@ -106,6 +109,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder read opens a download session for the folder, the token and address to download from come back](#files-a-user-granted-folder-read-opens-a-download-session) | answered |
 | [when a user granted nothing tries to open a download session for a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-open-a-download-session) | rejected |
+| [when a user tries to open a download session for a vfolder being purged, it is rejected as the status does not allow it](#files-opening-a-download-session-for-a-folder-being-purged-is-refused) | rejected |
 
 **create_in_project**
 
@@ -120,6 +124,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder update opens an upload session for the folder, the token and address to upload to come back](#files-a-user-granted-folder-update-opens-an-upload-session) | answered |
 | [when a user granted nothing tries to open an upload session for a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-open-an-upload-session) | rejected |
+| [when a user tries to open an upload session for a vfolder in the trash, it is rejected as the status does not allow it](#files-opening-an-upload-session-for-a-folder-in-the-trash-is-refused) | rejected |
 
 **delete**
 
@@ -134,6 +139,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder update deletes files inside the folder, the id of the background task doing it comes back](#files-a-user-granted-folder-update-deletes-files) | answered |
 | [when a user granted nothing tries to delete files inside a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-delete-files) | rejected |
+| [when a user tries to delete files inside a vfolder in the trash, it is rejected as the status does not allow it](#files-deleting-files-in-a-folder-in-the-trash-is-refused) | rejected |
 
 **deploy**
 
@@ -166,6 +172,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder read lists the files of the folder, the list the storage answered comes back](#files-a-user-granted-folder-read-lists-the-files) | answered |
 | [when a user granted nothing tries to list the files of a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-list-the-files) | rejected |
+| [when a user tries to list the files of a vfolder being purged, it is rejected as the status does not allow it](#files-listing-the-files-of-a-folder-being-purged-is-refused) | rejected |
 
 **list_mount_policies**
 
@@ -180,6 +187,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder update makes directories inside the folder, the paths made come back](#files-a-user-granted-folder-update-makes-directories) | answered |
 | [when a user granted nothing tries to make directories inside a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-make-directories) | rejected |
+| [when a user tries to make directories inside a vfolder in the trash, it is rejected as the status does not allow it](#files-making-directories-in-a-folder-in-the-trash-is-refused) | rejected |
 
 **move_file**
 
@@ -187,6 +195,7 @@ Scenario: incomplete 5 / 30
 |---|---|
 | [when a user granted vfolder update moves a file inside the folder, where it came from and went to comes back](#files-a-user-granted-folder-update-moves-a-file) | answered |
 | [when a user granted nothing tries to move a file inside a folder, it is rejected for lack of permission](#files-a-user-granted-nothing-may-not-move-a-file) | rejected |
+| [when a user tries to move a file inside a vfolder in the trash, it is rejected as the status does not allow it](#files-moving-a-file-in-a-folder-in-the-trash-is-refused) | rejected |
 
 **partial_bulk_delete**
 
@@ -1045,6 +1054,37 @@ Then
 - the call is rejected
   - rejected: NotEnoughPermission
 
+<a id="cloning-cloning-a-folder-in-the-trash-is-refused"></a>
+
+#### [cloning-a-folder-in-the-trash-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_cloning.py): pass
+
+when a user tries to clone a vfolder in the trash, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-pending personal vfolder, granted the CREATE, READ permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-pending, may be cloned
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: CREATE allowed on every vfolder
+    - Role folder-writer-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.clone: user-1 clones the folder-1 vfolder under the name copy
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
+
 <a id="cloning-cloning-a-folder-not-marked-cloneable-is-refused"></a>
 
 #### [cloning-a-folder-not-marked-cloneable-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_cloning.py): pass
@@ -1077,6 +1117,54 @@ Then
   - rejected: Forbidden
 
 ### create
+
+<a id="storage_hosts-a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows"></a>
+
+#### [a-project-member-makes-their-own-folder-on-a-host-only-the-project-allows](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+a user can create their own vfolder on a host that a project they belong to allows, even when neither the domain nor the keypair policy allows it
+
+Given
+
+- neither the domain nor the keypair policy allows local:volume1, only one project does, and one user who can create their own vfolders is a member of that project
+  - Domain home-1
+  - Prepare a user who can create vfolders
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role folder-owner-1: applies only within the scope it is granted in
+    - Role folder-owner-1: CREATE allowed on every vfolder
+    - Role folder-owner-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-owner-1
+  - Project team-1: vfolders of this project can be placed on local:volume1
+  - regular user user-1: added to the member list of Project team-1
+
+When
+
+- VFolderAdapter.create: user-1 creates a vfolder named team-work on local:volume1
+
+Then
+
+- the whole vfolder just created comes back and its ownership belongs to the creator
+  - host = 'local:volume1'
+  - metadata.name = 'team-work'
+  - metadata.cloneable = False
+  - metadata.last_used = None
+  - access_control.ownership_type = 'user'
+  - ownership.user_id: same as the creator
+  - ownership.project_id: skipped: a personal vfolder belongs to the user's personal project. That id is made when the user is created
+  - ownership.creator_id: same as the creator
+  - ownership.creator_email = 'user-1@scenario.local'
+  - unmanaged_path = None
+  - id: skipped: the database generates it
+  - status: skipped: a value that moves while the vfolder is being created
+  - metadata.usage_mode: skipped: the type already fixes the value
+  - metadata.quota_scope_id: skipped: the storage decides it
+  - access_control.permission: skipped: there is nothing to check for the creator
+  - quota: skipped: the storage answers it, so it cannot be stated here
+  - metadata.created_at: the time this run wrote
 
 <a id="vfolder-a-user-granted-folder-create-makes-one-of-their-own"></a>
 
@@ -1149,6 +1237,37 @@ Then
 - the call is rejected
   - rejected: NotEnoughPermission
 
+<a id="storage_hosts-a-user-outside-the-project-may-not-make-their-own-folder-on-its-host"></a>
+
+#### [a-user-outside-the-project-may-not-make-their-own-folder-on-its-host](/tests/scenario/bai_scenario/manager/vfolder/test_storage_hosts.py): pass
+
+when a user tries to create their own vfolder on a host that none of the domain, the keypair policy and the projects they belong to allows, it is rejected
+
+Given
+
+- neither the domain nor the keypair policy allows local:volume1, only one project does, and one user who can create their own vfolders is not a member of that project
+  - Domain home-1
+  - Prepare a user who can create vfolders
+    - Prepare one user in the domain
+      - Project resource policy default: the personal project created along with a user looks it up by this name
+      - User resource policy user-policy-1: up to 10 folders per user
+      - Keypair policy keypair-policy-1: up to 5 concurrent sessions
+      - regular user user-1: has their own keypair and personal project
+    - Role folder-owner-1: applies only within the scope it is granted in
+    - Role folder-owner-1: CREATE allowed on every vfolder
+    - Role folder-owner-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-owner-1
+  - Project team-1: vfolders of this project can be placed on local:volume1
+
+When
+
+- VFolderAdapter.create: user-1 creates a vfolder named team-work on local:volume1
+
+Then
+
+- the call is rejected
+  - rejected: InsufficientStoragePermission
+
 ### create_download_session
 
 <a id="files-a-user-granted-folder-read-opens-a-download-session"></a>
@@ -1207,6 +1326,36 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="files-opening-a-download-session-for-a-folder-being-purged-is-refused"></a>
+
+#### [opening-a-download-session-for-a-folder-being-purged-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to open a download session for a vfolder being purged, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-ongoing personal vfolder, granted the READ permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-ongoing
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.create_download_session: user-1 opens a download session for the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
 
 ### create_in_project
 
@@ -1340,6 +1489,36 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="files-opening-an-upload-session-for-a-folder-in-the-trash-is-refused"></a>
+
+#### [opening-an-upload-session-for-a-folder-in-the-trash-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to open an upload session for a vfolder in the trash, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-pending personal vfolder, granted the UPDATE permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-pending
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: UPDATE allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.create_upload_session: user-1 opens an upload session for the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
 
 ### delete
 
@@ -1475,6 +1654,36 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="files-deleting-files-in-a-folder-in-the-trash-is-refused"></a>
+
+#### [deleting-files-in-a-folder-in-the-trash-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to delete files inside a vfolder in the trash, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-pending personal vfolder, granted the UPDATE permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-pending
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: UPDATE allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.delete_files: user-1 deletes one file inside the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
 
 ### deploy
 
@@ -1916,6 +2125,36 @@ Then
 - the call is rejected
   - rejected: NotEnoughPermission
 
+<a id="files-listing-the-files-of-a-folder-being-purged-is-refused"></a>
+
+#### [listing-the-files-of-a-folder-being-purged-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to list the files of a vfolder being purged, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-ongoing personal vfolder, granted the READ permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-ongoing
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: READ allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.list_files: user-1 lists the files of the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
+
 ### list_mount_policies
 
 <a id="mount_policies-a-user-granted-folder-read-lists-the-mount-levels"></a>
@@ -2050,6 +2289,36 @@ Then
 - the call is rejected
   - rejected: NotEnoughPermission
 
+<a id="files-making-directories-in-a-folder-in-the-trash-is-refused"></a>
+
+#### [making-directories-in-a-folder-in-the-trash-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to make directories inside a vfolder in the trash, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-pending personal vfolder, granted the UPDATE permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-pending
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: UPDATE allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.mkdir: user-1 makes two directories inside the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
+
 ### move_file
 
 <a id="files-a-user-granted-folder-update-moves-a-file"></a>
@@ -2108,6 +2377,36 @@ Then
 
 - the call is rejected
   - rejected: NotEnoughPermission
+
+<a id="files-moving-a-file-in-a-folder-in-the-trash-is-refused"></a>
+
+#### [moving-a-file-in-a-folder-in-the-trash-is-refused](/tests/scenario/bai_scenario/manager/vfolder/test_files.py): pass
+
+when a user tries to move a file inside a vfolder in the trash, it is rejected as the status does not allow it
+
+Given
+
+- one user with one delete-pending personal vfolder, granted the UPDATE permission on their personal folder
+  - Domain home-1: vfolders of this domain can be placed on local:volume1
+  - Prepare one user in the domain
+    - Project resource policy default: the personal project created along with a user looks it up by this name
+    - User resource policy user-policy-1: up to 10 folders per user
+    - Keypair policy keypair-policy-1: up to 5 concurrent sessions, folders can be placed on local:volume1
+    - regular user user-1: has their own keypair and personal project
+  - Personal vfolder folder-1: is placed in that person's personal project, is delete-pending
+  - Grant vfolder permissions
+    - Role folder-writer-1: applies only within the scope it is granted in
+    - Role folder-writer-1: UPDATE allowed on every vfolder
+    - regular user user-1: holds Role folder-writer-1
+
+When
+
+- VFolderAdapter.move_file: user-1 moves one file inside the folder-1 vfolder
+
+Then
+
+- the call is rejected
+  - rejected: VFolderFilterStatusFailed
 
 ### partial_bulk_delete
 

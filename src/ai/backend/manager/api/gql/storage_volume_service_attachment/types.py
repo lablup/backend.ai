@@ -23,7 +23,6 @@ from ai.backend.common.dto.manager.v2.storage_volume.response import (
 from ai.backend.common.dto.manager.v2.storage_volume.types import (
     StorageVolumeServiceAttachmentOrderField as StorageVolumeServiceAttachmentOrderFieldDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import NullableDateTimeFilter, OrderDirection
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -58,7 +57,7 @@ __all__ = (
 StorageVolumeServiceAttachmentOrderFieldGQL: type[StorageVolumeServiceAttachmentOrderFieldDTO] = (
     gql_enum(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Fields available for ordering the storage volume service attachments.",
         ),
         StorageVolumeServiceAttachmentOrderFieldDTO,
@@ -69,7 +68,7 @@ StorageVolumeServiceAttachmentOrderFieldGQL: type[StorageVolumeServiceAttachment
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Specifies ordering for the storage volume service attachments.",
     ),
     name="StorageVolumeServiceAttachmentOrderBy",
@@ -85,7 +84,7 @@ class StorageVolumeServiceAttachmentOrderByGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Filter for the storage volume service attachments.",
     ),
     name="StorageVolumeServiceAttachmentFilter",
@@ -120,7 +119,7 @@ class StorageVolumeServiceAttachmentFilterGQL(
 
 @gql_node_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="A storage volume as one service has it attached.",
     ),
     name="StorageVolumeServiceAttachment",
@@ -169,7 +168,7 @@ class StorageVolumeServiceAttachmentGQL(PydanticNodeMixin[StorageVolumeServiceAt
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One storage volume service attachment within a connection.",
     ),
     name="StorageVolumeServiceAttachmentEdge",
@@ -180,7 +179,7 @@ class StorageVolumeServiceAttachmentEdgeGQL(Edge[StorageVolumeServiceAttachmentG
 
 @gql_connection_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Paginated connection for storage volume service attachments.",
     ),
     name="StorageVolumeServiceAttachmentConnection",

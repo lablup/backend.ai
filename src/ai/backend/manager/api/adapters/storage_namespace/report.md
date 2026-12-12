@@ -43,7 +43,7 @@ Scenario: complete
 
 | scenario | verdict |
 |---|---|
-| [when a user granted permission to read and purge storage namespaces unregisters a namespace, the id of the object storage it was on comes back](#unregistering-a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage) | answered |
+| [when a user granted permission to read and purge storage namespaces unregisters a namespace, the id of that namespace comes back](#unregistering-a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage) | answered |
 | [when a user granted nothing tries to unregister a namespace, it is rejected. This call reads the namespace first, so a target the caller cannot read does not reveal whether it exists](#unregistering-a-user-granted-nothing-may-not-unregister-a-namespace) | rejected |
 | [when the superadmin unregisters a namespace that was never registered, it is rejected because the target cannot be found](#unregistering-unregistering-a-namespace-nothing-answers-to-is-not-found) | rejected |
 
@@ -320,7 +320,7 @@ Then
 
 #### [a-user-granted-read-and-delete-unregisters-a-namespace-from-an-object-storage](/tests/scenario/bai_scenario/manager/storage_namespace/test_unregistering.py): pass
 
-when a user granted permission to read and purge storage namespaces unregisters a namespace, the id of the object storage it was on comes back
+when a user granted permission to read and purge storage namespaces unregisters a namespace, the id of that namespace comes back
 
 Given
 
@@ -345,8 +345,8 @@ When
 
 Then
 
-- the id of the object storage the namespace left comes back
-  - id: same as the object storage seeded in advance
+- the id of the unregistered namespace comes back
+  - id: same as the namespace seeded in advance
 
 <a id="unregistering-a-user-granted-nothing-may-not-unregister-a-namespace"></a>
 

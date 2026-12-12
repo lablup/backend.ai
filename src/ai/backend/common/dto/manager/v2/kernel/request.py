@@ -6,7 +6,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import UUIDFilter
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import KernelOrderField, KernelStatusFilter, OrderDirection
 
@@ -22,11 +21,11 @@ class KernelFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `field_id`.",
+        description="Deprecated since 26.10.0. Use `field_id`.",
         deprecated=True,
     )
     field_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by kernel ID."
+        default=None, description="Added in 26.10.0. Filter by kernel ID."
     )
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
     status: KernelStatusFilter | None = Field(default=None, description="Filter by status")

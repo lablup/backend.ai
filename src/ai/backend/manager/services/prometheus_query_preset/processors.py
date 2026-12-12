@@ -63,7 +63,7 @@ class PrometheusQueryPresetProcessors:
         PartialBulkPurgePresetsAction, PrometheusQueryPresetData
     ]
     global_preview_preset: GlobalActionProcessor[PreviewPresetAction, PreviewPresetActionResult]
-    execute_preset: SingleEntityActionProcessor[ExecutePresetAction, ExecutePresetActionResult]
+    global_execute_preset: GlobalActionProcessor[ExecutePresetAction, ExecutePresetActionResult]
 
     def __init__(
         self,
@@ -83,4 +83,4 @@ class PrometheusQueryPresetProcessors:
             PartialBulkPurgePresetsAction
         )
         self.global_preview_preset = group.global_scope(PreviewPresetAction, service.preview_preset)
-        self.execute_preset = group.single_entity(ExecutePresetAction, service.execute_preset)
+        self.global_execute_preset = group.global_scope(ExecutePresetAction, service.execute_preset)

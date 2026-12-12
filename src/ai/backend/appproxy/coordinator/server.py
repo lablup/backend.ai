@@ -713,6 +713,7 @@ async def endpoint_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
     root_ctx.endpoint_service = EndpointService(
         repository=EndpointRepository(root_ctx.db),
         circuit_manager=root_ctx.circuit_manager,
+        allowed_targets=root_ctx.local_config.proxy_coordinator.allowed_targets,
     )
     yield
 
@@ -724,6 +725,7 @@ async def ingress_service_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
         root_ctx.worker_client_pool,
         root_ctx.local_config.secrets,
         root_ctx.traefik_worker_client,
+        root_ctx.local_config.proxy_coordinator.allowed_targets,
     )
     yield
 

@@ -14,7 +14,6 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.clients.prometheus.defs import PROMETHEUS_DURATION_PATTERN
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import OrderDirection, QueryDefinitionOrderField
@@ -193,7 +192,7 @@ class QueryDefinitionFilter(BaseRequestModel):
     category_id: UUIDFilter | None = Field(default=None, description="Filter by category ID")
     entity_id: UUIDFilter | None = Field(
         default=None,
-        description=f"Added in {NEXT_RELEASE_VERSION}. Filter by query definition ID",
+        description="Added in 26.10.0. Filter by query definition ID",
     )
     AND: list[QueryDefinitionFilter] | None = Field(
         default=None, description="AND logical combinator."
@@ -248,12 +247,12 @@ class MetricLabelEntry(BaseRequestModel):
 class ExecuteQueryDefinitionOptionsInput(BaseRequestModel):
     """Execution options for a prometheus query definition."""
 
-    filter_labels: list[MetricLabelEntry] = Field(
-        default_factory=list,
+    filter_labels: list[MetricLabelEntry] | None = Field(
+        default=None,
         description="Filter labels as key-value pairs",
     )
-    group_labels: list[str] = Field(
-        default_factory=list,
+    group_labels: list[str] | None = Field(
+        default=None,
         description="Group-by labels",
     )
 

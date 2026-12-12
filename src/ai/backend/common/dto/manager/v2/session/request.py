@@ -48,7 +48,6 @@ from ai.backend.common.dto.manager.v2.session.types import (
     SessionUsage,
 )
 from ai.backend.common.dto.manager.v2.session_options.types import AgentSelectionPolicyEnum
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 __all__ = (
     "AdminSearchSessionsInput",
@@ -112,11 +111,11 @@ class SessionFilter(BaseRequestModel):
 
     id: UUIDFilter | None = Field(
         default=None,
-        description=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `entity_id`.",
+        description="Deprecated since 26.10.0. Use `entity_id`.",
         deprecated=True,
     )
     entity_id: UUIDFilter | None = Field(
-        default=None, description=f"Added in {NEXT_RELEASE_VERSION}. Filter by session ID."
+        default=None, description="Added in 26.10.0. Filter by session ID."
     )
     status: SessionStatusFilter | None = None
     name: StringFilter | None = None
@@ -156,7 +155,7 @@ class SessionFilter(BaseRequestModel):
     access_key: StringFilter | None = Field(
         default=None,
         deprecated=True,
-        description=f"Filter by the access key the session was created with. Deprecated since {NEXT_RELEASE_VERSION}. Use `user_uuid`",
+        description="Filter by the access key the session was created with. Deprecated since 26.10.0. Use `user_uuid`",
     )
     tag: StringFilter | None = Field(default=None, description="Filter by the user-supplied tag")
     use_host_network: bool | None = Field(
@@ -501,7 +500,7 @@ class EnqueueSessionInput(BaseRequestModel):
     interpolation: ServiceArgumentInterpolationInput | None = Field(
         default=None,
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Variable syntax of the service arguments, fixed "
+            "Added in 26.10.0. Variable syntax of the service arguments, fixed "
             "for the session. Omit to use the resource group's `default_session_options`."
         ),
     )

@@ -108,7 +108,6 @@ from ai.backend.common.dto.manager.v2.artifact.response import (
     UpdateArtifactGQLPayload,
 )
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     ByteSize,
     IntFilter,
@@ -267,7 +266,7 @@ class ArtifactFilter(PydanticInputMixin[ArtifactGQLFilterInputDTO]):
     source: StringFilter | None = None
     availability: list[ArtifactAvailability] | None = None
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by artifact ID."),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by artifact ID."),
         default=None,
     )
 
@@ -355,9 +354,7 @@ class ArtifactRevisionFilter(PydanticInputMixin[ArtifactRevisionGQLFilterInputDT
     artifact_id: UUIDFilter | None = gql_field(description="The artifact id field.", default=None)
     size: IntFilter | None = None
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by artifact revision ID."
-        ),
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by artifact revision ID."),
         default=None,
     )
 
@@ -585,7 +582,7 @@ class RestoreArtifactsInput(PydanticInputMixin[RestoreArtifactsInputDTO]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several artifacts, each answered for separately.",
     ),
     name="PartialBulkUpdateArtifactsInput",
@@ -598,7 +595,7 @@ class PartialBulkUpdateArtifactsInputGQL(PydanticInputMixin[PartialBulkUpdateArt
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for soft-deleting several artifacts, each answered for separately.",
     ),
     name="PartialBulkDeleteArtifactsInput",
@@ -609,7 +606,7 @@ class PartialBulkDeleteArtifactsInputGQL(PydanticInputMixin[PartialBulkDeleteArt
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Input for restoring several soft-deleted artifacts, each answered for separately."
         ),
@@ -1135,7 +1132,7 @@ class RestoreArtifactsPayload(PydanticOutputMixin[RestoreArtifactsGQLPayload]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for artifact soft-delete. Returns the soft-deleted artifact.",
     ),
     model=DeleteArtifactPayload,
@@ -1147,7 +1144,7 @@ class DeleteArtifactPayloadGQL(PydanticOutputMixin[DeleteArtifactPayload]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for artifact restore. Returns the restored artifact.",
     ),
     model=RestoreArtifactPayload,
@@ -1159,7 +1156,7 @@ class RestoreArtifactPayloadGQL(PydanticOutputMixin[RestoreArtifactPayload]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk artifact operation: the artifacts processed and the ones "
             "that failed."

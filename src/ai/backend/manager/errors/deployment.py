@@ -6,7 +6,9 @@ from ai.backend.common.data.entity.deployment import DeploymentEntityType
 from ai.backend.common.data.entity.deployment_policy import DeploymentPolicyFieldType
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionFieldType
 from ai.backend.common.data.entity.keypair import KeyPairFieldType
+from ai.backend.common.data.entity.replica_group import ReplicaGroupFieldType
 from ai.backend.common.data.entity.session import SessionEntityType
+from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.exception import (
@@ -183,19 +185,36 @@ class IncompleteRevisionData(FieldError, web.HTTPInternalServerError):
 
 
 class DesignatedAgentOutsideResourceGroup(EntityError, web.HTTPBadRequest):
-    """Raised when a deployment designates an agent outside its resource group."""
+    """Raised when a deployment or a session designates an agent outside its resource group."""
 
     error_type = "https://api.backend.ai/probs/designated-agent-outside-resource-group"
-    error_title = "A designated agent does not belong to the deployment's resource group."
+    error_title = "A designated agent does not belong to the resource group."
 
+    _entity_type: EntityType
     _operation: ActionOperationType
 
-    def __init__(self, extra_msg: str | None = None, *, operation: ActionOperationType) -> None:
+    def __init__(
+        self,
+        extra_msg: str | None = None,
+        *,
+        entity_type: EntityType,
+        operation: ActionOperationType,
+    ) -> None:
+        self._entity_type = entity_type
         self._operation = operation
         super().__init__(extra_msg)
 
     @override
     def entity_error_code(self) -> EntityErrorCode:
-        return EntityErrorCode(
-            DeploymentEntityType(), self._operation, ErrorDetail.INVALID_PARAMETERS
+        return EntityErrorCode(self._entity_type, self._operation, ErrorDetail.INVALID_PARAMETERS)
+
+
+class ReplicaGroupLifecycleChanged(FieldError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/replica-group-lifecycle-changed"
+    error_title = "Replica group lifecycle changed since it was read."
+
+    @override
+    def field_error_code(self) -> FieldErrorCode:
+        return FieldErrorCode(
+            ReplicaGroupFieldType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
         )

@@ -945,6 +945,7 @@ class BaseRunner(metaclass=ABCMeta):
                             *map(str, cmdargs),
                             env=service_env,
                             cwd=_cwd,
+                            start_new_session=True,
                         )
                         self.services_running[service_info["name"]] = proc
                         wait_task = asyncio.create_task(
@@ -1066,6 +1067,7 @@ class BaseRunner(metaclass=ABCMeta):
                 proc = await exec_func(
                     env=env,
                     stdin=None,
+                    start_new_session=True,
                     **pipe_opts,
                 )
                 self.subproc = proc

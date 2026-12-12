@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Sequence
-from typing import Self, cast, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 import strawberry
@@ -44,7 +44,6 @@ from ai.backend.common.dto.manager.v2.reservoir_registry.response import Reservo
 from ai.backend.common.dto.manager.v2.reservoir_registry.response import (
     UpdateReservoirRegistryPayload as UpdateReservoirRegistryPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.artifact_registry_meta import ArtifactRegistryMetaConnection
 from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
@@ -128,9 +127,11 @@ ReservoirRegistryEdge = Edge[ReservoirRegistry]
     ),
 )
 class ReservoirRegistryConnection(Connection[ReservoirRegistry]):
-    @gql_resolver(description="The count of this entity.")
-    def count(self) -> int:
-        return len(self.edges)
+    count: int = gql_field(description="The count of this entity.")
+
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.count = count
 
 
 @gql_root_field(
@@ -169,11 +170,12 @@ async def reservoir_registries(
     return ReservoirRegistryConnection(
         edges=edges,
         page_info=strawberry.relay.PageInfo(
-            has_next_page=False,
-            has_previous_page=False,
+            has_next_page=payload.has_next_page,
+            has_previous_page=payload.has_previous_page,
             start_cursor=edges[0].cursor if edges else None,
             end_cursor=edges[-1].cursor if edges else None,
         ),
+        count=payload.total_count,
     )
 
 
@@ -262,7 +264,7 @@ async def update_reservoir_registry(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="25.14.0", description="Delete reservoir registry."),
-    deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgeReservoirRegistry`.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeReservoirRegistry`.",
 )
 async def delete_reservoir_registry(
     input: DeleteReservoirRegistryInput, info: Info[StrawberryGQLContext]
@@ -273,7 +275,7 @@ async def delete_reservoir_registry(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Fields to update on a Reservoir registry.",
     ),
     name="UpdateReservoirRegistryBodyInput",
@@ -288,7 +290,7 @@ class UpdateReservoirRegistryBodyInputGQL(PydanticInputMixin[UpdateReservoirRegi
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="One Reservoir registry of a partial bulk update and the fields to update on it.",
     ),
     name="PartialBulkUpdateReservoirRegistryItemInput",
@@ -304,7 +306,7 @@ class PartialBulkUpdateReservoirRegistryItemInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for updating several Reservoir registries, each answered for separately.",
     ),
     name="PartialBulkUpdateReservoirRegistriesInput",
@@ -319,7 +321,7 @@ class PartialBulkUpdateReservoirRegistriesInputGQL(
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Input for purging several Reservoir registries, each answered for separately.",
     ),
     name="PartialBulkPurgeReservoirRegistriesInput",
@@ -332,7 +334,7 @@ class PartialBulkPurgeReservoirRegistriesInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Payload for purging a Reservoir registry.",
     ),
     model=PurgeReservoirRegistryPayloadDTO,
@@ -341,24 +343,24 @@ class PartialBulkPurgeReservoirRegistriesInputGQL(
 class PurgeReservoirRegistryPayloadGQL(PydanticOutputMixin[PurgeReservoirRegistryPayloadDTO]):
     id: UUID = gql_field(
         description="ID of the purged Reservoir registry.",
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use `purgedId` or `entityId`.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
     )
     purged_id: strawberry.ID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.10.0",
             description="Global ID of the purged Reservoir registry.",
         ),
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="UUID of the purged Reservoir registry."
+            added_version="26.10.0", description="UUID of the purged Reservoir registry."
         ),
     )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk Reservoir registry update: the registries updated and "
             "the ones that failed."
@@ -380,7 +382,7 @@ class PartialBulkUpdateReservoirRegistriesPayloadGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description=(
             "Result of a partial bulk Reservoir registry purge: the registries purged and "
             "the ones that failed."
@@ -402,7 +404,7 @@ class PartialBulkPurgeReservoirRegistriesPayloadGQL(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently delete a Reservoir registry.",
     )
 )
@@ -418,7 +420,7 @@ async def purge_reservoir_registry(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Update several Reservoir registries, answering for each one.",
     )
 )
@@ -434,7 +436,7 @@ async def partial_bulk_update_reservoir_registries(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
         description="Permanently delete several Reservoir registries, answering for each one.",
     )
 )
