@@ -17,10 +17,10 @@ The worker's store packages are under `reconcile/` and implement the interfaces 
 |---|---|---|
 | `reconcile/lease` | `reconcile.LeaseStore` | `leases` |
 | `reconcile/retry` | `reconcile.RetryStore` | `reconcile_retries` |
-| `reconcile/<entity>` | the `Reconciler` or the `purge.Spec` of an entity | the entity tables |
+| `reconcile/<entity>` | the `reconcile.Machine` of an entity (`Apply` runs one transition in one transaction) | the entity tables |
 
-- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the purge transaction of the target deletes its row.
-- `RecordFailure`, `Clear` and a purge write with the lease term in the condition.
+- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the transaction of the `Removes` transition of the target deletes its row.
+- `RecordFailure`, `Clear` and `Apply` write with the lease term in the condition.
 
 ## Read targets
 

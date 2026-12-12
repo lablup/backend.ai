@@ -35,6 +35,34 @@ type Reconciler interface {
 	Reconcile(ctx context.Context, l worker.Lease, id entity.RuntimeID) (Result, error)
 }
 
+// Machine is the store of one entity type that has a state and a desired state. It
+// declares the transitions and applies one of them in one transaction.
+type Machine[S, D ~string] interface {
+	Type() entity.Type
+	Transitions() []worker.Transition[S, D]
+	Candidates(ctx context.Context, l worker.Lease, limit int) ([]entity.RuntimeID, error)
+	// Current reads the row; false means there is no row.
+	Current(ctx context.Context, id entity.RuntimeID) (worker.Row[S, D], bool, error)
+	Apply(ctx context.Context, l worker.Lease, s Step[S, D]) (Result, error)
+}
+
+// Step is one transition applied to the row Current returned.
+type Step[S, D ~string] struct {
+	Row        worker.Row[S, D]
+	Transition worker.Transition[S, D]
+}
+
+// Action starts the external work of a state. It does not wait for the work to finish.
+type Action[S, D ~string] interface {
+	Start(ctx context.Context, l worker.Lease, row worker.Row[S, D]) (Result, error)
+}
+
+// StateAction is the Action of one state.
+type StateAction[S, D ~string] struct {
+	State  S
+	Action Action[S, D]
+}
+
 // LeaseStore keeps the leases.
 type LeaseStore interface {
 	// TryAcquire takes the lease name when it is free or expired; false means another holder has it.

@@ -1,11 +1,11 @@
 // Package reconcile holds the contract of the worker's reconcile layer: the interfaces
 // the loop calls and the types they exchange. It defines no loop, no store and no
 // reconciler; the implementations live in the packages below it and in `store/postgres`.
+// A Korean version of this contract is in KNOWLEDGE.ko.md.
 //
 // Import rules: reconcile imports `domain` and the standard library. It does not import
 // a store, a runtime implementation, the DB driver or `database/sql` (`depguard`). Its
-// subpackages (`reconcile/purge`, `reconcile/<entity>`) do not import each other
-// (`siblingimport`).
+// subpackages (`reconcile/<entity>`) do not import each other (`siblingimport`).
 //
 // Contract:
 //
@@ -29,7 +29,29 @@
 //   - Listener.Listen returns a channel of Notification on a direct connection apart from
 //     the pool. After it connects again it sends a Notification with Reconnected set.
 //
-// The constructor is added with the loop:
+// Machine and Action: an entity with a state and a desired state declares its transitions
+// (worker.Transition) and implements Machine in its store. `New` makes the Reconciler of
+// a Machine. Reconcile of that Reconciler runs four steps for one target:
+//
+//  1. Current. When there is no row or Desired is empty, the result is Done.
+//  2. When a transition matches the row (State is From and Desired is Desired), Apply it.
+//     On Done, go back to step 1, at most as many times as there are transitions. Stale
+//     and Retry are returned as they are.
+//  3. When no transition matches and the state has an Action, the result of its Start is
+//     returned.
+//  4. Otherwise the result is Done.
+//
+// Rules:
+//
+//   - Apply checks the condition and runs the effect, the update (or the delete) on
+//     `state = From` and the lease term, and the history row in one transaction.
+//   - An Action starts the external work and does not wait for it to finish.
+//   - `New` returns an error when two transitions have the same (From, Desired) or when two
+//     Actions have the same state.
+//
+// The constructors are added with the implementations (the loop, and the Machine
+// reconciler):
 //
 //	NewWorker(cfg Config, deps Deps, reconcilers ...Registered)
+//	New[S, D ~string](m Machine[S, D], actions ...StateAction[S, D]) (Reconciler, error)
 package reconcile

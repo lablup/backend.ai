@@ -1,15 +1,14 @@
 // Package worker holds the types the worker shares between the reconcile layer and the
 // stores: the lease, the wake-up notification, the failure and the retry record, and the
-// purge state.
+// row and the transition a state machine declares.
 //
-// It imports only entity, lifecycle and the standard library.
+// It imports only entity and the standard library.
 package worker
 
 import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 )
 
 // Lease is the right of one holder to run the reconcilers of a lease name. Term grows
@@ -44,8 +43,21 @@ type RetryRecord struct {
 	NextAttemptAt time.Time
 }
 
-// PurgeState is the state and the desired state of the row a purge reads.
-type PurgeState struct {
-	State   lifecycle.State
-	Desired lifecycle.DesiredState
+// Row is the state and the desired state of one target. An empty Desired means no request
+// to handle.
+type Row[S, D ~string] struct {
+	ID      entity.RuntimeID
+	State   S
+	Desired D
+}
+
+// Transition is one declared transition. It moves a row whose state is From and whose
+// desired_state is Desired to To. When Removes is true it deletes the row instead, the
+// to_state of its history row is Desired, and To is not used.
+type Transition[S, D ~string] struct {
+	Phase   string
+	From    S
+	Desired D
+	To      S
+	Removes bool
 }
