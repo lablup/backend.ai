@@ -18,6 +18,25 @@
 - `internal/store/postgres/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
+## Implementation settings
+
+An entity row that selects an implementation by name (BEP-1096, `internal/domain/implementation/AGENTS.md`) takes these columns:
+
+```sql
+<implementation name column> varchar NOT NULL,
+settings jsonb NOT NULL DEFAULT '{}',
+secret text NULL,  -- only on an entity that has an implementation taking secrets
+CONSTRAINT ck_<table>_settings_object CHECK (jsonb_typeof(settings) = 'object'),
+CONSTRAINT ck_<table>_settings_size CHECK (octet_length(settings::text) <= 8192)
+
+CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_path_ops);
+```
+
+- The implementation name column keeps the name of the entity (`type`, `driver`). The DB checks neither the name nor the shape of `settings`.
+- The size limit is `implementation.MaxSettingsSize`, counted in the jsonb text form. Do not write another number.
+- One GIN index serves every query key. Add no index per key. A key that needs a range, a sort or a uniqueness is a normal column.
+- Several implementation slots in one row use `<slot>` and `<slot>_settings` and a CHECK and an index per slot.
+
 ## Seed rows
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.

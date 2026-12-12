@@ -191,6 +191,7 @@ linters:
             - "!${base-path}/internal/domain/errcode/**"
             - "!${base-path}/internal/domain/rbac/**"
             - "!${base-path}/internal/domain/lifecycle/**"
+            - "!${base-path}/internal/domain/implementation/**"
             - "!$test"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
@@ -205,9 +206,11 @@ linters:
             - github.com/lablup/backend.ai/internal/domain/rbac/
             - github.com/lablup/backend.ai/internal/domain/lifecycle$
             - github.com/lablup/backend.ai/internal/domain/lifecycle/
+            - github.com/lablup/backend.ai/internal/domain/implementation$
+            - github.com/lablup/backend.ai/internal/domain/implementation/
           deny:
             - pkg: github.com/lablup/backend.ai/internal/domain
-              desc: an entity package imports only entity, query, patch, errcode, rbac and lifecycle of domain
+              desc: an entity package imports only entity, query, patch, errcode, rbac, lifecycle and implementation of domain
         api:
           list-mode: lax
           files:
