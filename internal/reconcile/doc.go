@@ -36,9 +36,9 @@
 //  1. Current. When there is no row or Desired is empty, the result is Done.
 //  2. When a transition matches the row (State is From and Desired is Desired), Apply it.
 //     On Done, go back to step 1, at most as many times as there are transitions. Stale
-//     and Retry are returned as they are.
-//  3. When no transition matches and the state has an Action, the result of its Start is
-//     returned.
+//     is returned. On Retry, go to step 3 when the current state has an Action, otherwise
+//     return the Retry.
+//  3. When the current state has an Action, the result of its Start is returned.
 //  4. Otherwise the result is Done.
 //
 // Rules:
@@ -46,6 +46,9 @@
 //   - Apply checks the condition and runs the effect, the update (or the delete) on
 //     `state = From` and the lease term, and the history row in one transaction.
 //   - An Action starts the external work and does not wait for it to finish.
+//   - The loop owns the retry time: it records Result.Failure and schedules the next attempt
+//     with backoff. An Action returns Retry to schedule the next check. Start runs again on
+//     every check, so the external work must be idempotent.
 //   - `New` returns an error when two transitions have the same (From, Desired) or when two
 //     Actions have the same state.
 //

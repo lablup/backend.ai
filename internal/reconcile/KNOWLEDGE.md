@@ -43,7 +43,7 @@ See the package documentation in `internal/reconcile/doc.go` (Contract: the leas
 
 ## A Reconciler with a Machine handles one target in four steps
 
-See the package documentation in `internal/reconcile/doc.go` (Machine and Action: the four steps and the rules).
+See the package documentation in `internal/reconcile/doc.go` (Machine and Action: the four steps, the retry time and the rules).
 
 ## Attached entities
 

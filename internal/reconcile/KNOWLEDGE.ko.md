@@ -39,8 +39,8 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 엔티티는 전이 표를 선언하고 store 에서 `Machine` 을 구현한다. `New` 가 `Machine` 으로 `Reconciler` 를 만든다. `Reconcile` 은 한 대상에 다음을 한다.
 
 1. `Current` 를 읽는다. row 가 없거나 `Desired` 가 빈 값이면 `Done` 이다.
-2. 맞는 전이(state 가 `From`, desired_state 가 `Desired`)가 있으면 `Apply` 한다. `Done` 이면 1 로 돌아가되 전이 수만큼까지만 반복한다. `Stale` 과 `Retry` 는 그대로 반환한다.
-3. 맞는 전이가 없고 그 상태에 `Action` 이 있으면 `Start` 의 결과를 반환한다.
+2. 맞는 전이(state 가 `From`, desired_state 가 `Desired`)가 있으면 `Apply` 한다. `Done` 이면 1 로 돌아가되 전이 수만큼까지만 반복한다. `Stale` 은 반환한다. `Retry` 는 현재 상태에 `Action` 이 있으면 3 으로 가고, 없으면 `Retry` 를 반환한다.
+3. 현재 상태에 `Action` 이 있으면 `Start` 의 결과를 반환한다.
 4. 그 밖에는 `Done` 이다.
 
 | 역할 | 맡은 곳 |
@@ -50,6 +50,8 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 | 후보 찾기, 이어서 처리 | 루프와 `Reconcile` 의 단계 |
 | 외부 작업 시작 | `Action`. 시작만 하고 완료를 기다리지 않는다 |
 
+- 재시도 시각은 루프가 정한다. 루프가 `Result.Failure` 를 기록하고 backoff 로 다음 시도를 예약한다. `Action` 은 `Retry` 를 돌려주어 다음 확인을 예약한다.
+- `Start` 는 확인할 때마다 다시 실행되므로 외부 작업은 멱등이어야 한다.
 - `Transition.Removes` 인 전이는 row 를 삭제하고 history 의 `to_state` 는 `Desired` 이다. 이때 `To` 는 쓰지 않는다.
 - `New` 는 같은 `(From, Desired)` 전이가 둘이거나 같은 상태의 `Action` 이 둘이면 에러를 돌려준다.
 - `lifecycle.Transitions` 는 `begin_purge`(`deleted`, `purged` → `purging`)와 `purge`(`purging`, `purged` → row 삭제)를 선언한다.
