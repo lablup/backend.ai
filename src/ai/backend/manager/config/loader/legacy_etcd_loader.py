@@ -160,7 +160,8 @@ class LegacyEtcdLoader(AbstractConfigLoader):
     ) -> None:
         """Drops the name from each storage proxy's SFTP resource groups.
 
-        Replaces against the value just read, and reads again when another writer got in first.
+        Replaces or deletes against the value just read, and reads again
+        when another writer got in first.
         """
         for proxy_name in proxy_names:
             key = self._sftp_resource_groups_key(proxy_name)
@@ -170,10 +171,11 @@ class LegacyEtcdLoader(AbstractConfigLoader):
                 if value is None or resource_group_name not in names:
                     break
                 remaining = [name for name in names if name != resource_group_name]
-                if not remaining:
-                    await self._etcd.delete(key)
-                    break
-                if await self._etcd.replace(key, value, ",".join(remaining)):
+                if remaining:
+                    written = await self._etcd.replace(key, value, ",".join(remaining))
+                else:
+                    written = await self._etcd.delete_if_value(key, value)
+                if written:
                     break
 
     @aiotools.lru_cache(maxsize=1, expire_after=5.0)

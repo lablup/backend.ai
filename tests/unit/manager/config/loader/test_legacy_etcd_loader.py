@@ -73,13 +73,16 @@ class TestSftpResourceGroups:
             store[key] = new_val
             return True
 
-        async def delete(key: str, **_: Any) -> None:
-            store.pop(key, None)
+        async def delete_if_value(key: str, expected: str, **_: Any) -> bool:
+            if store.get(key) != expected:
+                return False
+            del store[key]
+            return True
 
         etcd = MagicMock(spec=AsyncEtcd)
         etcd.get = AsyncMock(side_effect=get)
         etcd.replace = AsyncMock(side_effect=replace)
-        etcd.delete = AsyncMock(side_effect=delete)
+        etcd.delete_if_value = AsyncMock(side_effect=delete_if_value)
         return etcd
 
     @pytest.fixture
@@ -145,3 +148,20 @@ class TestSftpResourceGroups:
         await loader.remove_sftp_resource_group("rg-b", ["local"])
 
         assert store[self.key] == "rg-a,rg-c"
+
+    async def test_remove_keeps_a_name_added_before_the_last_name_goes(
+        self, loader: LegacyEtcdLoader, etcd: MagicMock, store: dict[str, str]
+    ) -> None:
+        store[self.key] = "rg-a"
+        delete_if_value = etcd.delete_if_value.side_effect
+
+        async def delete_after_conflict(*args: Any, **kwargs: Any) -> bool:
+            store[self.key] = "rg-a,rg-b"
+            etcd.delete_if_value.side_effect = delete_if_value
+            return False
+
+        etcd.delete_if_value.side_effect = delete_after_conflict
+
+        await loader.remove_sftp_resource_group("rg-a", ["local"])
+
+        assert store[self.key] == "rg-b"
