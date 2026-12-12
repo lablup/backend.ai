@@ -108,3 +108,4 @@ class TestQueryRangeTimestampFormats:
         assert isinstance(result, PrometheusResponse)
         assert result.status == "success"
         assert result.data.result_type == "matrix"
+# Temporary: make the PR CI run this test.

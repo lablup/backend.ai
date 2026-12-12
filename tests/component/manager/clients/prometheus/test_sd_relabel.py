@@ -225,3 +225,4 @@ class TestLoopbackRelabelScrape:
         )
         metric = result.data.result[0]
         assert metric.values[-1][1] == "1"
+# Temporary: make the PR CI run this test.
