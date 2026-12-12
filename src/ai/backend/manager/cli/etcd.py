@@ -311,7 +311,7 @@ def unquote(_cli_ctx: CLIContext, value: str) -> None:
 
 @cli.command("set-storage-sftp-resource-group")
 @click.argument("proxy")
-@click.argument("scaling_groups")
+@click.argument("resource_groups")
 @click.option(
     "-s",
     "--scope",

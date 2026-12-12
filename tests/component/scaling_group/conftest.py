@@ -40,7 +40,7 @@ def resource_group_processors(
     database_engine: ExtendedAsyncSAEngine, processor_registry: ProcessorRegistry[Any]
 ) -> ResourceGroupProcessors:
     repo = ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine))
-    service = ResourceGroupService(repo)
+    service = ResourceGroupService(repo, AsyncMock())
     return ResourceGroupProcessors(
         processor_registry.group(GroupMeta(ResourceGroupEntityType())), service
     )

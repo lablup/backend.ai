@@ -63,6 +63,7 @@ def mock_config_provider() -> MagicMock:
     provider = MagicMock()
     provider.legacy_etcd_config_loader.get_vfolder_types = AsyncMock(return_value=["user", "group"])
     provider.legacy_etcd_config_loader.get_raw = AsyncMock(return_value="/mnt")
+    provider.legacy_etcd_config_loader.get_sftp_resource_groups = AsyncMock(return_value=[])
     provider.config.volumes.default_host = "proxy1:volume1"
     provider.config.watcher.token = "test-token"
     return provider
@@ -102,7 +103,6 @@ def mock_storage_manager() -> MagicMock:
             ),
         ]
     )
-    manager.get_sftp_resource_groups = AsyncMock(return_value=[])
     return manager
 
 
