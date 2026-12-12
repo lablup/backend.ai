@@ -9,6 +9,7 @@ from dateutil.tz import gettz, tzutc
 
 from ai.backend.common import msgpack
 from ai.backend.common.docker import ImageRef
+from ai.backend.common.typed_validators import GroupID, UserID
 from ai.backend.common.types import BinarySize, ResourceSlot, SlotName, SlotTypes
 
 
@@ -179,3 +180,9 @@ def test_msgpack_resource_slot() -> None:
     packed = msgpack.packb(resource_slot)
     unpacked = msgpack.unpackb(packed)
     assert unpacked == resource_slot
+
+
+def test_msgpack_user_and_group_ids() -> None:
+    packed = msgpack.packb({"uid": UserID(0), "gid": GroupID(1000)})
+    unpacked = msgpack.unpackb(packed)
+    assert unpacked == {"uid": 0, "gid": 1000}
