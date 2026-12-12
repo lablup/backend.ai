@@ -27,6 +27,7 @@ from ai.backend.manager.actions.registry.types import (
 )
 from ai.backend.manager.actions.v2.validators import ActionValidators as V2ActionValidators
 from ai.backend.manager.api.adapters.resource_usage.adapter import ResourceUsageAdapter
+from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.resource_usage_history.types import (
     DomainUsageBucketData,
     ProjectUsageBucketData,
@@ -38,6 +39,7 @@ from ai.backend.manager.repositories.resource_group.repository import ResourceGr
 from ai.backend.manager.services.resource_group.processors import ResourceGroupProcessors
 from ai.backend.manager.services.resource_group.service import ResourceGroupService
 from ai.backend.manager.services.resource_usage.processors import ResourceUsageProcessors
+from bai_scenario.runner.unwired import unwired
 
 
 @pytest.fixture
@@ -69,6 +71,9 @@ async def adapter(
         ),
         ResourceGroupProcessors(
             groups.group(GroupMeta(ResourceGroupEntityType())),
-            ResourceGroupService(ResourceGroupRepository(engine, provider)),
+            ResourceGroupService(
+                ResourceGroupRepository(engine, provider),
+                unwired(ManagerConfigProvider, "only a purge reads the config"),
+            ),
         ),
     )

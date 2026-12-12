@@ -15,6 +15,7 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 import sqlalchemy as sa
@@ -215,7 +216,8 @@ def resource_group_repository(database_engine: ExtendedAsyncSAEngine) -> Resourc
 @pytest.fixture
 def resource_group_service(database_engine: ExtendedAsyncSAEngine) -> ResourceGroupService:
     return ResourceGroupService(
-        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine))
+        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine)),
+        AsyncMock(),
     )
 
 

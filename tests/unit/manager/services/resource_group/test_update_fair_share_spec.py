@@ -50,7 +50,7 @@ def mock_repository() -> MagicMock:
 
 @pytest.fixture
 def service(mock_repository: MagicMock) -> ResourceGroupService:
-    return ResourceGroupService(repository=mock_repository)
+    return ResourceGroupService(repository=mock_repository, config_provider=AsyncMock())
 
 
 def _create_scaling_group(

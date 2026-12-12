@@ -131,7 +131,7 @@ def resource_group_processors(
     """The handler resolves the named resource group's name to its id, so this runs
     against the DB."""
     repo = ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine))
-    service = ResourceGroupService(repo, appproxy_client_pool=AsyncMock())
+    service = ResourceGroupService(repo, AsyncMock(), appproxy_client_pool=AsyncMock())
     return ResourceGroupProcessors(
         processor_registry.group(GroupMeta(ResourceGroupEntityType())), service
     )

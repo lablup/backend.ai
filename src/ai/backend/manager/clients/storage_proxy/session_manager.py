@@ -56,7 +56,6 @@ class VolumeInfo(TypedDict):
 class StorageProxyInfo:
     session: aiohttp.ClientSession
     endpoint_pool: HealthyEndpointPool
-    sftp_resource_groups: list[str]
 
 
 class StorageSessionManager:
@@ -89,7 +88,6 @@ class StorageSessionManager:
                         self._create_probe_session, ssl_verify=proxy_config.ssl_verify
                     ),
                 ),
-                sftp_resource_groups=proxy_config.sftp_resource_groups or [],
             )
         self._manager_facing_clients = self._setup_manager_facing_clients(storage_config)
         self._client_facing_clients = self._setup_client_facing_clients(storage_config)
@@ -215,8 +213,3 @@ class StorageSessionManager:
         results = [*itertools.chain(*await asyncio.gather(*fetch_aws))]
         _ctx_volumes_cache.set(results)
         return results
-
-    async def get_sftp_resource_groups(self, proxy_name: str) -> list[str]:
-        if proxy_name not in self._proxies:
-            raise IndexError(f"proxy {proxy_name} does not exist")
-        return self._proxies[proxy_name].sftp_resource_groups or []

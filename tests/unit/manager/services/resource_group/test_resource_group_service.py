@@ -43,6 +43,9 @@ from ai.backend.manager.services.resource_group.actions.create import CreateReso
 from ai.backend.manager.services.resource_group.actions.get_wsproxy_version import (
     GetWsproxyVersionAction,
 )
+from ai.backend.manager.services.resource_group.actions.purge_resource_group import (
+    PurgeResourceGroupAction,
+)
 from ai.backend.manager.services.resource_group.actions.update import (
     UpdateResourceGroupAction,
 )
@@ -64,7 +67,7 @@ class TestScalingGroupService:
     @pytest.fixture
     def resource_group_service(self, mock_repository: MagicMock) -> ResourceGroupService:
         """Create ResourceGroupService instance with mocked repository"""
-        return ResourceGroupService(repository=mock_repository)
+        return ResourceGroupService(repository=mock_repository, config_provider=AsyncMock())
 
     @pytest.fixture
     def sample_scaling_group(self) -> ResourceGroupData:
@@ -286,6 +289,7 @@ class TestGetWsproxyVersion:
     ) -> ResourceGroupService:
         return ResourceGroupService(
             repository=mock_repository,
+            config_provider=AsyncMock(),
             appproxy_client_pool=mock_appproxy_client_pool,
         )
 
@@ -411,7 +415,9 @@ class TestGetWsproxyVersion:
         mock_repository: MagicMock,
     ) -> None:
         """AppProxy client pool not available raises ObjectNotFound."""
-        service = ResourceGroupService(repository=mock_repository, appproxy_client_pool=None)
+        service = ResourceGroupService(
+            repository=mock_repository, config_provider=AsyncMock(), appproxy_client_pool=None
+        )
 
         action = GetWsproxyVersionAction(
             resource_group_name="gpu-group",
@@ -420,3 +426,55 @@ class TestGetWsproxyVersion:
 
         with pytest.raises(ObjectNotFound):
             await service.get_wsproxy_version(action)
+
+
+class TestPurgeResourceGroup:
+    @pytest.fixture
+    def mock_repository(self) -> MagicMock:
+        return MagicMock(spec=ResourceGroupRepository)
+
+    @pytest.fixture
+    def mock_config_provider(self) -> MagicMock:
+        provider = MagicMock()
+        provider.legacy_etcd_config_loader.remove_sftp_resource_group = AsyncMock()
+        provider.config.volumes.proxies = {"local": MagicMock(), "nas": MagicMock()}
+        return provider
+
+    @pytest.fixture
+    def service(
+        self, mock_repository: MagicMock, mock_config_provider: MagicMock
+    ) -> ResourceGroupService:
+        return ResourceGroupService(mock_repository, mock_config_provider)
+
+    async def test_drops_the_name_from_the_sftp_lists_of_every_proxy(
+        self,
+        service: ResourceGroupService,
+        mock_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        resource_group = MagicMock(spec=ResourceGroupData)
+        resource_group.name = "gpu-group"
+        mock_repository.purge_resource_group = AsyncMock(return_value=resource_group)
+
+        await service.purge_resource_group(
+            PurgeResourceGroupAction(resource_group_id=ResourceGroupID(uuid.uuid4()))
+        )
+
+        remove = mock_config_provider.legacy_etcd_config_loader.remove_sftp_resource_group
+        remove.assert_awaited_once_with("gpu-group", mock_config_provider.config.volumes.proxies)
+
+    async def test_keeps_the_sftp_lists_when_the_purge_fails(
+        self,
+        service: ResourceGroupService,
+        mock_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        mock_repository.purge_resource_group = AsyncMock(side_effect=ResourceGroupNotFound())
+
+        with pytest.raises(ResourceGroupNotFound):
+            await service.purge_resource_group(
+                PurgeResourceGroupAction(resource_group_id=ResourceGroupID(uuid.uuid4()))
+            )
+
+        remove = mock_config_provider.legacy_etcd_config_loader.remove_sftp_resource_group
+        remove.assert_not_awaited()
