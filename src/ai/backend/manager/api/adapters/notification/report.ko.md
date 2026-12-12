@@ -252,7 +252,8 @@ Then
   - items[0].description = None
   - items[0].channel_type = 'webhook'
   - items[0].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - items[0].spec.url = 'https://hooks.example.test/notify'
+  - items[0].spec.email = None
+  - items[0].spec.webhook.url = 'https://hooks.example.test/notify'
   - items[0].enabled = True
   - items[0].created_by: 만든 사람와 같다
   - items[0].created_at: 이 실행이 쓴 시각
@@ -263,7 +264,8 @@ Then
   - items[1].description = None
   - items[1].channel_type = 'webhook'
   - items[1].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - items[1].spec.url = 'https://hooks.example.test/notify'
+  - items[1].spec.email = None
+  - items[1].spec.webhook.url = 'https://hooks.example.test/notify'
   - items[1].enabled = True
   - items[1].created_by: 만든 사람와 같다
   - items[1].created_at: 이 실행이 쓴 시각
@@ -441,7 +443,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = False
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -476,7 +479,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -511,15 +515,16 @@ Then
   - description = None
   - channel_type = 'email'
   - spec.channel_type = <NotificationChannelTypeDTO.EMAIL: 'email'>
-  - spec.smtp.host = 'smtp.example.test'
-  - spec.smtp.port = 587
-  - spec.smtp.use_tls = True
-  - spec.smtp.timeout = 30
-  - spec.message.from_email = 'noreply@example.test'
-  - spec.message.to_emails = ['ops@example.test']
-  - spec.message.subject_template = None
-  - spec.auth.username = 'mailer'
-  - spec.auth.password: 건너뜀: 응답 타입에 그 자리가 없습니다
+  - spec.webhook = None
+  - spec.email.smtp.host = 'smtp.example.test'
+  - spec.email.smtp.port = 587
+  - spec.email.smtp.use_tls = True
+  - spec.email.smtp.timeout = 30
+  - spec.email.message.from_email = 'noreply@example.test'
+  - spec.email.message.to_emails = ['ops@example.test']
+  - spec.email.message.subject_template = None
+  - spec.email.auth.username = 'mailer'
+  - spec.email.auth.password: 건너뜀: 응답 타입에 그 자리가 없습니다
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -809,7 +814,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -1078,7 +1084,8 @@ Then
   - successes[0].description = None
   - successes[0].channel_type = 'webhook'
   - successes[0].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - successes[0].spec.url = 'https://hooks.example.test/notify'
+  - successes[0].spec.email = None
+  - successes[0].spec.webhook.url = 'https://hooks.example.test/notify'
   - successes[0].enabled = True
   - successes[0].created_by: 만든 사람와 같다
   - successes[0].created_at: 이 실행이 쓴 시각
@@ -1089,7 +1096,8 @@ Then
   - successes[1].description = None
   - successes[1].channel_type = 'webhook'
   - successes[1].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - successes[1].spec.url = 'https://hooks.example.test/notify'
+  - successes[1].spec.email = None
+  - successes[1].spec.webhook.url = 'https://hooks.example.test/notify'
   - successes[1].enabled = True
   - successes[1].created_by: 만든 사람와 같다
   - successes[1].created_at: 이 실행이 쓴 시각
@@ -1252,7 +1260,8 @@ Then
   - successes[0].description = '한 번에 변경한 설명'
   - successes[0].channel_type = 'webhook'
   - successes[0].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - successes[0].spec.url = 'https://hooks.example.test/notify'
+  - successes[0].spec.email = None
+  - successes[0].spec.webhook.url = 'https://hooks.example.test/notify'
   - successes[0].enabled = True
   - successes[0].created_by: 만든 사람와 같다
   - successes[0].created_at: 이 실행이 쓴 시각
@@ -1263,7 +1272,8 @@ Then
   - successes[1].description = '한 번에 변경한 설명'
   - successes[1].channel_type = 'webhook'
   - successes[1].spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - successes[1].spec.url = 'https://hooks.example.test/notify'
+  - successes[1].spec.email = None
+  - successes[1].spec.webhook.url = 'https://hooks.example.test/notify'
   - successes[1].enabled = True
   - successes[1].created_by: 만든 사람와 같다
   - successes[1].created_at: 이 실행이 쓴 시각
@@ -2001,7 +2011,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -2037,7 +2048,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/elsewhere'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/elsewhere'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -2073,7 +2085,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -2109,7 +2122,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = False
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
@@ -2145,7 +2159,8 @@ Then
   - description = None
   - channel_type = 'webhook'
   - spec.channel_type = <NotificationChannelTypeDTO.WEBHOOK: 'webhook'>
-  - spec.url = 'https://hooks.example.test/notify'
+  - spec.email = None
+  - spec.webhook.url = 'https://hooks.example.test/notify'
   - enabled = True
   - created_by: 만든 사람와 같다
   - created_at: 이 실행이 쓴 시각
