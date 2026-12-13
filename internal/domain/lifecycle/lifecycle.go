@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/worker"
 )
 
 // State is the current state of an entity in the deletion lifecycle. The API changes it
@@ -26,6 +27,15 @@ const (
 	NoRequest     DesiredState = ""
 	DesiredPurged DesiredState = "purged"
 )
+
+// Transitions returns the transitions of the deletion lifecycle that the worker applies:
+// the purge request of a deleted entity begins the purge, and the purge removes the row.
+func Transitions() []worker.Transition[State, DesiredState] {
+	return []worker.Transition[State, DesiredState]{
+		{Phase: "begin_purge", From: StateDeleted, Desired: DesiredPurged, To: StatePurging},
+		{Phase: "purge", From: StatePurging, Desired: DesiredPurged, Removes: true},
+	}
+}
 
 // Conflicts builds the conflicts a request answers on an entity whose purge is requested
 // or whose state does not accept it.

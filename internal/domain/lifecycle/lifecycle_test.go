@@ -30,3 +30,17 @@ func TestConflicts(t *testing.T) {
 		})
 	}
 }
+
+func TestTransitionsDeclareThePurge(t *testing.T) {
+	got := lifecycle.Transitions()
+	if len(got) != 2 {
+		t.Fatalf("transitions = %d, want 2", len(got))
+	}
+	begin, purge := got[0], got[1]
+	if begin.From != lifecycle.StateDeleted || begin.Desired != lifecycle.DesiredPurged || begin.To != lifecycle.StatePurging || begin.Removes {
+		t.Fatalf("begin_purge = %+v", begin)
+	}
+	if purge.From != lifecycle.StatePurging || purge.Desired != lifecycle.DesiredPurged || !purge.Removes {
+		t.Fatalf("purge = %+v", purge)
+	}
+}

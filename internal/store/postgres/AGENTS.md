@@ -10,6 +10,19 @@ The layer and import rules of the store are in `internal/AGENTS.md`. The rules o
 | `writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
 | `wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |
 
+## Reconcile stores
+
+The worker's store packages are under `reconcile/` and implement the interfaces of `internal/reconcile`.
+
+| Package | Implements | Table |
+|---|---|---|
+| `reconcile/lease` | `reconcile.LeaseStore` | `leases` |
+| `reconcile/retry` | `reconcile.RetryStore` | `reconcile_retries` |
+| `reconcile/<entity>` | the `reconcile.Machine` of an entity (`Apply` runs one transition in one transaction) | the entity tables |
+
+- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the transaction of the `Removes` transition of the target deletes its row.
+- `RecordFailure`, `Clear` and `Apply` write with the lease term in the condition.
+
 ## Read targets
 
 BEP-1094. `Options.StandbyURL` is optional: without it `OpenPools` returns the primary pool alone and every read runs on it. The manager opens `Pools` and runs `Pools.Watch` in its routine group; the worker uses `Open` and never reads a standby.

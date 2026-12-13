@@ -49,7 +49,7 @@ fi
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   echo "Merge commit; skipping the document check."
-elif ! git diff --cached --quiet -- '*.md' 'glossary/registry/' 'doclint.yaml'; then
+else
   echo "✓ Checking documents..."
   if ! go run ./tools/doclint check --staged; then
     echo "❌ Document check failed"
