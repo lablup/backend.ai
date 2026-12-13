@@ -8,10 +8,10 @@ sources:
   - migrations/0001_initial_schema.sql
   - migrations/0003_domain_drop_legacy_columns.sql
   - internal/domain/rbac
-  - internal/store/postgres/service/operate
-  - internal/store/postgres/rbac/gate.go
-  - internal/store/postgres/ops/write.go
-  - internal/store/postgres/service/domain/relations.go
+  - internal/store/api/pipeline
+  - internal/store/api/rbac/gate.go
+  - internal/store/common/row/write.go
+  - internal/store/api/domain/relations.go
   - internal/domain/domain/registry.go
   - internal/api/compat/relay.go
   - internal/api/graphql/resolver/node.go
@@ -30,9 +30,9 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Decision | Where it is fixed |
 |---|---|
 | A polymorphic owner is the composite FK `(entity_type, entity_id)` to `virtual_entities` | `migrations/0001_initial_schema.sql` (`fk_*_entity_type_virtual_entities`) |
-| The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.md` |
-| monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/postgres/rbac/gate.go` (`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
-| A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/postgres/ops/write.go` (`Recorder`), `internal/store/postgres/service/AGENTS.md` |
+| The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.md` |
+| monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/api/rbac/gate.go` (`passesAll`), `internal/store/api/rbac/AGENTS.md` |
+| A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/common/row/write.go` (`Recorder`), `internal/store/api/AGENTS.md` |
 
 ## Relation operations have fixed names and permissions
 
@@ -41,7 +41,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The operations are named link, unlink, enable and disable, and bulk takes the `partialBulk` prefix. A business verb such as assign or revoke is not used | `proposals/BEP-1086/scoped-writes.md` |
 | The permission is required on both ends. link is CREATE, unlink is SOFT_DELETE, and enable and disable are SOFT_DELETE (the restore and the soft delete of a relation) | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.md` |
 | A value change of a relation is `update<Relation>` and requires UPDATE on both ends. Only the rule exists and there is no implementation | `proposals/BEP-1086/scoped-writes.md` |
-| link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/postgres/service/domain/relations.go` |
+| link of an already joined pair is a conflict (409) for a single request and for partialBulk | `internal/store/api/domain/relations.go` |
 | The Node id of a relation is a composite key of both end ids (`compat.EncodePairID`). `node` returns it only when READ on both ends exists and the pair is joined, otherwise null | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | The default registry is the `is_default` of the relation between a project and a registry (`association_container_registries_groups`), as in main. A change is `update<Relation>`, implemented when the project moves to v2 | `migrations/0001_initial_schema.sql` (`uq_project_default_registry`) |
 | The relation between a domain and a registry has only the two id columns. It has no enable, disable or update | `migrations/0001_initial_schema.sql` (`domain_container_registry_relations`) |

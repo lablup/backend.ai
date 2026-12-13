@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 // searchOps keeps the input of every domain search.

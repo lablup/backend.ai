@@ -8,9 +8,10 @@ import (
 )
 
 // SiblingImport rejects an import of the package of another entity. The packages under
-// `internal/store/postgres/service/`, under `internal/store/postgres/reconcile/`, under
+// `internal/store/api/`, under `internal/store/worker/`, under
 // `internal/reconcile/` (the entities) and under `internal/domain/` (the shared
-// `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle` and `worker` excepted) are siblings. `internal/store/postgres/service/operate` is shared too.
+// `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle` and `worker` excepted) are siblings.
+// The shared packages of `internal/store/api` (`pipeline`, `search`, `rbac`, `audit`, `writepos`) are not.
 func SiblingImport() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "siblingimport",
@@ -39,7 +40,7 @@ func SiblingImport() *analysis.Analyzer {
 
 // siblingGroups lists the directories whose subdirectories are the packages of one entity each.
 func siblingGroups() []string {
-	return []string{"internal/store/postgres/service", "internal/store/postgres/reconcile", "internal/reconcile", "internal/domain"}
+	return []string{"internal/store/api", "internal/store/worker", "internal/reconcile", "internal/domain"}
 }
 
 // sharedDomain lists the subdirectories of internal/domain every entity may import.
@@ -47,9 +48,9 @@ func sharedDomain() []string {
 	return []string{"entity", "query", "patch", "errcode", "rbac", "lifecycle", "worker"}
 }
 
-// sharedService lists the subdirectories of internal/store/postgres/service every entity may import.
-func sharedService() []string {
-	return []string{"operate"}
+// sharedAPIStore lists the subdirectories of internal/store/api every entity may import.
+func sharedAPIStore() []string {
+	return []string{"pipeline", "search", "rbac", "audit", "writepos"}
 }
 
 // entityRef names the entity package a path is in: the group directory and the entity name.
@@ -67,7 +68,7 @@ func entityOf(p string) (entityRef, bool) {
 		if g == "internal/domain" && slices.Contains(sharedDomain(), name) {
 			return entityRef{}, false
 		}
-		if g == "internal/store/postgres/service" && slices.Contains(sharedService(), name) {
+		if g == "internal/store/api" && slices.Contains(sharedAPIStore(), name) {
 			return entityRef{}, false
 		}
 		return entityRef{g, name}, name != ""

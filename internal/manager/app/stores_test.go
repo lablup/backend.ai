@@ -18,8 +18,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 func TestStartAssemblesTheDomainStore(t *testing.T) {
@@ -139,7 +139,7 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres: postgres.Options{
+		Postgres: db.Options{
 			URL:                    dbtest.URL(t, pool),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",

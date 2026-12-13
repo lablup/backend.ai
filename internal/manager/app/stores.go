@@ -9,15 +9,15 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/audit"
-	"github.com/lablup/backend.ai/internal/store/postgres/graph"
-	"github.com/lablup/backend.ai/internal/store/postgres/history"
-	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
-	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
-	historystore "github.com/lablup/backend.ai/internal/store/postgres/service/history"
-	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
-	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 )
 
 // stores are the stores of the entities that moved, built once at Start and shared by the
@@ -41,7 +41,7 @@ func (st stores) check() error {
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
 // recorder, the permission graph writer, the history writer, the write position recorder and the wake-up notifier.
-func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.Recorder, wake *wakeup.Notifier) (stores, error) {
+func newStores(pools *db.Pools, gate *rbacstore.Gate, positions *writepos.Recorder, wake *wakeup.Notifier) (stores, error) {
 	domain, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
 		Gate:      gate,
@@ -64,7 +64,7 @@ func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.
 // newPositionReader returns the reader of the write positions for the middleware, or nil
 // when no standby is configured: every read then runs on the primary, and the middleware
 // would only add a query to each request.
-func newPositionReader(pools *postgres.Pools, recorder *writepos.Recorder) middleware.PositionReader {
+func newPositionReader(pools *db.Pools, recorder *writepos.Recorder) middleware.PositionReader {
 	if !pools.HasStandby() {
 		return nil
 	}

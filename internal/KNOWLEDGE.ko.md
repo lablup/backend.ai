@@ -7,9 +7,9 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 결정 | 고정된 위치 |
 |---|---|
 | 다형 소유자(polymorphic owner)는 `virtual_entities` 의 복합 FK `(entity_type, entity_id)` 로 둔다 | `migrations/0001_initial_schema.sql`(`fk_*_entity_type_virtual_entities`) |
-| main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/postgres/service/operate`, `proposals/BEP-1085/db-api.ko.md` |
-| monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/postgres/rbac/gate.go`(`passesAll`), `internal/store/postgres/rbac/AGENTS.md` |
-| 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/postgres/ops/write.go`(`Recorder`), `internal/store/postgres/service/AGENTS.md` |
+| main 의 RBAC 와 ops 패턴을 v2 에서 변경하지 않고 그대로 둔다 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.ko.md` |
+| monitor 는 READ 연산에서만 superadmin 과 같이 통과한다. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation`, `Gate.Global` 이 같은 판정을 쓴다 | `internal/store/api/rbac/gate.go`(`passesAll`), `internal/store/api/rbac/AGENTS.md` |
+| 생성은 쓰기 → 권한 graph → history 순서다. 첫 상태 기록은 spec 의 `Record` 가 graph 를 쓴 뒤에 한다 | `internal/store/common/row/write.go`(`Recorder`), `internal/store/api/AGENTS.md` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
 
@@ -18,7 +18,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 동작 이름은 link, unlink, enable, disable 이고 bulk 는 `partialBulk` 접두사를 붙인다. assign, revoke 같은 업무 동사는 쓰지 않는다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 권한은 양 끝 모두에 요구한다. link 는 CREATE, unlink 는 SOFT_DELETE, enable 과 disable 은 SOFT_DELETE(relation 의 restore 와 soft delete)다 | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.ko.md` |
 | relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
-| 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/postgres/service/domain/relations.go` |
+| 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/api/domain/relations.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |
 | 기본 registry 는 main 처럼 project 와 registry relation(`association_container_registries_groups`)의 `is_default` 다. 변경은 `update<관계>` 이고 project 를 v2 로 옮길 때 구현한다 | `migrations/0001_initial_schema.sql`(`uq_project_default_registry`) |
 | domain 과 registry relation 은 id column 둘뿐이다. enable, disable, update 를 두지 않는다 | `migrations/0001_initial_schema.sql`(`domain_container_registry_relations`) |

@@ -48,6 +48,8 @@ The store is split by the server that uses it. A package only the Manager api us
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
 | `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
+| `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
+| `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
 - `row`, `graph`, `history` and `wakeup` run in the transaction of the caller. They do not open a transaction.
 - `row` calls `graph`. The other common packages import only `db` and `schema`.

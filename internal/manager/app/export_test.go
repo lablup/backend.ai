@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
+	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 )
 
 // Run is run for the tests.

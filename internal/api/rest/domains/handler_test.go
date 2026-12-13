@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/store/postgres/service/domain/domainstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 type api struct {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // unreachableURL is a valid URL no server answers: the pool opens lazily, so the
@@ -33,7 +33,7 @@ func completedAt(t *testing.T, url string) app.Completed {
 	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres:   postgres.Options{URL: url},
+		Postgres:   db.Options{URL: url},
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func completedAt(t *testing.T, url string) app.Completed {
 }
 
 func TestOptionsCompleteErrors(t *testing.T) {
-	pg := postgres.Options{URL: unreachableURL}
+	pg := db.Options{URL: unreachableURL}
 	tests := []struct {
 		name string
 		opts app.Options
@@ -64,7 +64,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 }
 
 func TestOptionsCompleteDefaults(t *testing.T) {
-	if _, err := (app.Options{Postgres: postgres.Options{URL: unreachableURL}}).Complete(); err != nil {
+	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}}).Complete(); err != nil {
 		t.Errorf("Complete() with the url only: %v", err)
 	}
 }
@@ -108,7 +108,7 @@ func TestServerStartsWithAnUnreachableStandby(t *testing.T) {
 	ctx := t.Context()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres: postgres.Options{
+		Postgres: db.Options{
 			URL:                    databaseURL(t),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",
@@ -202,7 +202,7 @@ func TestServerStartListenError(t *testing.T) {
 
 	c, err := app.Options{
 		ListenAddr: first.Addr().String(),
-		Postgres:   postgres.Options{URL: url},
+		Postgres:   db.Options{URL: url},
 	}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -298,7 +298,7 @@ func TestNodeWait(t *testing.T) {
 	if got := app.NodeWait(s); got != 2*time.Millisecond {
 		t.Errorf("default node wait = %s, want 2ms", got)
 	}
-	c, err = app.Options{Postgres: postgres.Options{URL: unreachableURL}, NodeWait: 7 * time.Millisecond}.Complete()
+	c, err = app.Options{Postgres: db.Options{URL: unreachableURL}, NodeWait: 7 * time.Millisecond}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}

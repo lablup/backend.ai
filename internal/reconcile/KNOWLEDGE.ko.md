@@ -6,10 +6,10 @@ worker 의 루프는 store 와 runtime 구현을 알지 않고 이 패키지의 
 
 | 인터페이스 | 구현하는 곳 |
 |---|---|
-| `LeaseStore`, `RetryStore` | `store/postgres/reconcile/lease`, `store/postgres/reconcile/retry` |
-| `Listener` | `store/postgres/reconcile` 의 LISTEN 직접 연결 |
+| `LeaseStore`, `RetryStore` | `store/worker/lease`, `store/worker/retry` |
+| `Listener` | `store/worker` 의 LISTEN 직접 연결 |
 | 루프(`NewWorker`), `Machine` 의 `Reconciler`(`New`) | `reconcile` |
-| `Machine` | `store/postgres/reconcile/<엔티티>` |
+| `Machine` | `store/worker/<엔티티>` |
 
 - `internal/reconcile` 에는 인터페이스와 타입만 있고 루프, store, `New`, `NewWorker` 는 없다.
 - `reconcile` 은 `domain` 과 표준 라이브러리만 import 한다. store, runtime 구현, DB driver, `database/sql` 은 `depguard` 가 거부한다.

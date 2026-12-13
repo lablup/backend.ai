@@ -12,16 +12,16 @@ import (
 // anyBoundaries lists the directories (slash-separated, relative to the root, exact match,
 // no subdirectory) of non-test code that may use `any` where an external API requires it.
 //
-//   - internal/store/postgres/search: the arguments and the scan targets of pgx.
+//   - internal/store/api/search: the arguments and the scan targets of pgx.
 //   - internal/api/graphql/resolver: the extensions map of a gqlgen error and its recover function.
 //   - internal/api/validate: validator takes the input as `any`, and the strict server middleware
 //     of oapi-codegen and the field middleware of gqlgen pass the request and the arguments as `any`.
 //
-// No directory of `internal/domain`, `store/postgres/service/<entity>`,
-// `store/postgres/reconcile/<entity>` or an entity api package is listed.
+// No directory of `internal/domain`, `store/api/<entity>`,
+// `store/worker/<entity>` or an entity api package is listed.
 func anyBoundaries() []string {
 	return []string{
-		"internal/store/postgres/search",
+		"internal/store/api/search",
 		"internal/api/graphql/resolver",
 		"internal/api/validate",
 	}

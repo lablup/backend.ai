@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/store/postgres/migrate"
+	"github.com/lablup/backend.ai/internal/store/common/migrate"
 	"github.com/lablup/backend.ai/migrations"
 )
 

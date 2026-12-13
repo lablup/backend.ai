@@ -15,7 +15,7 @@
 - goose splits a file into statements at a line-ending `;`. Wrap a statement that holds a `;` inside its body (a function with `$$`) in `-- +goose StatementBegin` and `-- +goose StatementEnd`.
 - Qualify every name with its schema (`public.`). `0001_initial_schema.sql` sets an empty `search_path` on the session.
 - `migrations.go` binds the files into `migrations.Files` (`embed.FS`) with `//go:embed *.sql`. Do not put a migration file outside this directory.
-- `internal/store/postgres/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
+- `internal/store/common/migrate` applies `migrations.Files` with goose: `Up` applies the pending files, `Status` lists them. The applied versions are in `public.goose_db_version`.
 - `internal/dbtest` builds the template database with `migrate.Up`, so a test and production apply the same files. The file names and contents set the template name, so the template is built again when a file changes.
 
 ## Seed rows

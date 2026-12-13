@@ -31,6 +31,19 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | It writes the conditional update or delete and the transition record in one transaction | tests |
 | A repeated failure raises `attempts` instead of adding a row, and the retry count is read from it | tests |
 
+### Worker store packages
+
+The worker's store packages are under `store/worker/` and implement the interfaces of `internal/reconcile`.
+
+| Package | Implements | Table |
+|---|---|---|
+| `worker/lease` | `reconcile.LeaseStore` | `leases` |
+| `worker/retry` | `reconcile.RetryStore` | `reconcile_retries` |
+| `store/worker/<entity>` | the `reconcile.Machine` of an entity (`Apply` runs one transition in one transaction) | the entity tables |
+
+- `reconcile_retries` is an internal table with one row per target and no foreign key. The API does not return it, and the transaction of the `Removes` transition of the target deletes its row.
+- `RecordFailure`, `Clear` and `Apply` write with the lease term in the condition.
+
 ## common
 
 | Rule | Check |
@@ -42,3 +55,15 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 - A read transaction is `REPEATABLE READ READ ONLY`; a write transaction is `READ COMMITTED` with row locks. The tx step of `pipeline` sets them, and no other code sets an isolation level.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
+
+## Package guides
+
+| Package | Content |
+|---|---|
+| `api/AGENTS.md` | The API server store: the steps of one operation, and `rbac`, `audit`, `graph`, `history` that only this store calls |
+| `common/db/AGENTS.md` | Pools, transactions and the read targets (BEP-1094) |
+| `common/sql/AGENTS.md` | Store generation, query rules, typed columns and SQL checks |
+| `common/row/AGENTS.md` | The spec families an entity declares and the write functions that run them (create, update, purge, relation) |
+| `api/search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
+| `api/writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
+| `common/wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |

@@ -48,6 +48,8 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
 | `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
 | `migrate` | migration 적용과 상태. 지금 호출하는 곳은 `dbtest` 뿐 | 없음 | 없음 |
+| `sql` | 모든 store 의 `queries.sql` 생성 줄과 sqlc 검사 테스트 | 없음 | 없음 |
+| `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
 - `row`, `graph`, `history`, `wakeup` 은 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다.
 - `row` 는 `graph` 를 호출합니다. 그 밖의 common 패키지는 `db`, `schema` 만 import 합니다.

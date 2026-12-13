@@ -17,8 +17,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
-	"github.com/lablup/backend.ai/internal/store/postgres/graph"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // bearerAuth authenticates a request that carries a bearer token: "admin" is a superadmin,
@@ -48,7 +48,7 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	c, err := app.Options{
 		ListenAddr: "127.0.0.1:0",
-		Postgres: postgres.Options{
+		Postgres: db.Options{
 			URL:                    dbtest.URL(t, pool),
 			StandbyURL:             unreachableURL,
 			StandbyApplicationName: "standby-1",

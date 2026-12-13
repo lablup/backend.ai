@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/worker/app"
 )
 
@@ -18,7 +18,7 @@ const unreachableURL = "postgres://u:p@127.0.0.1:1/db"
 
 func completed(t *testing.T) app.Completed {
 	t.Helper()
-	c, err := app.Options{Postgres: postgres.Options{URL: unreachableURL}}.Complete()
+	c, err := app.Options{Postgres: db.Options{URL: unreachableURL}}.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 	}{
 		{name: "missing postgres url", opts: app.Options{}},
 		{name: "negative shutdown timeout", opts: app.Options{
-			Postgres:        postgres.Options{URL: unreachableURL},
+			Postgres:        db.Options{URL: unreachableURL},
 			ShutdownTimeout: -time.Second,
 		}},
 	}
@@ -46,7 +46,7 @@ func TestOptionsCompleteErrors(t *testing.T) {
 }
 
 func TestOptionsCompleteDefaults(t *testing.T) {
-	if _, err := (app.Options{Postgres: postgres.Options{URL: unreachableURL}}).Complete(); err != nil {
+	if _, err := (app.Options{Postgres: db.Options{URL: unreachableURL}}).Complete(); err != nil {
 		t.Errorf("Complete() with the url only: %v", err)
 	}
 }

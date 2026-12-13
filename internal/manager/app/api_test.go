@@ -20,7 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
-	"github.com/lablup/backend.ai/internal/store/postgres"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
 // frameIDs are the ids of the five test frames, in order.
@@ -260,7 +260,7 @@ func TestServerServesTheFrame(t *testing.T) {
 	ctx := t.Context()
 	c, err := app.Options{
 		ListenAddr:    "127.0.0.1:0",
-		Postgres:      postgres.Options{URL: databaseURL(t)},
+		Postgres:      db.Options{URL: databaseURL(t)},
 		Authenticator: testAuth{},
 	}.Complete()
 	if err != nil {
