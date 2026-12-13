@@ -11,24 +11,43 @@ import (
 
 // Precondition refuses a create: Violated reports true when the create must not run, and
 // Err is the error to return.
-type Precondition struct {
-	Violated func(ctx context.Context, tx pgx.Tx) (bool, error)
-	Err      error
+type Precondition interface {
+	Violated(ctx context.Context, tx pgx.Tx) (bool, error)
+	Err() error
 }
 
 // Guard refuses an update or a purge that touched no row. Passes reports whether the
 // guard holds for the row, and holds when the row does not exist. Err is the error to
 // return.
-type Guard struct {
-	Passes func(ctx context.Context, tx pgx.Tx) (bool, error)
-	Err    error
+type Guard interface {
+	Passes(ctx context.Context, tx pgx.Tx) (bool, error)
+	Err() error
 }
 
 // Conflict refuses a purge: Exists reports true when something still depends on the
 // row, and Err is the error to return.
-type Conflict struct {
-	Exists func(ctx context.Context, tx pgx.Tx) (bool, error)
-	Err    error
+type Conflict interface {
+	Exists(ctx context.Context, tx pgx.Tx) (bool, error)
+	Err() error
+}
+
+// Change is what an update did to its row.
+type Change int
+
+const (
+	// Missing: no row has the id.
+	Missing Change = iota
+	// Unchanged: the row already holds the asked value, and nothing was written.
+	Unchanged
+	// Changed: the statement changed the row.
+	Changed
+)
+
+// Updated is the result of an update: the row after it and what the update did. Value is
+// the zero value when Change is Missing.
+type Updated[T any] struct {
+	Value  T
+	Change Change
 }
 
 // Pair is the two ends of a relation row.
@@ -85,10 +104,10 @@ type RelationCreator interface {
 	Preconditions() []Precondition
 }
 
-// Updater declares the update of one row. Update reports whether a row changed. The
-// guards ride on the statement of Update and are evaluated again when no row changed.
+// Updater declares the update of one row. Update returns Missing when no row matched its
+// statement. The guards ride on the statement and are evaluated again for Missing.
 type Updater[T any] interface {
-	Update(ctx context.Context, tx pgx.Tx) (T, bool, error)
+	Update(ctx context.Context, tx pgx.Tx) (Updated[T], error)
 	Guards() []Guard
 }
 

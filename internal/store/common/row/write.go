@@ -80,24 +80,23 @@ func CreateDangling[T any](ctx context.Context, tx pgx.Tx, spec DanglingFieldCre
 	return spec.InsertDangling(ctx, tx)
 }
 
-// Update runs the update. When no row changed it evaluates the guards one by one and
-// returns the error of the first that fails. When all pass the row does not exist and the
-// result is false with no error.
-func Update[T any](ctx context.Context, tx pgx.Tx, spec Updater[T]) (T, bool, error) {
-	var zero T
-	v, ok, err := spec.Update(ctx, tx)
+// Update runs the update. When the spec returns Missing it evaluates the guards one by one
+// and returns the error of the first that fails. When all pass the row does not exist and
+// the result is Missing with no error.
+func Update[T any](ctx context.Context, tx pgx.Tx, spec Updater[T]) (Updated[T], error) {
+	u, err := spec.Update(ctx, tx)
 	if err != nil {
-		return zero, false, err
+		return Updated[T]{}, err
 	}
-	if ok {
-		return v, true, nil
+	if u.Change != Missing {
+		return u, nil
 	}
-	return zero, false, firstFailedGuard(ctx, tx, spec.Guards())
+	return Updated[T]{}, firstFailedGuard(ctx, tx, spec.Guards())
 }
 
 // RequestPurge writes the update that asks for a purge. It is Update for a spec that writes
 // desired_state; the history record is the caller's.
-func RequestPurge[T any](ctx context.Context, tx pgx.Tx, spec PurgeRequester[T]) (T, bool, error) {
+func RequestPurge[T any](ctx context.Context, tx pgx.Tx, spec PurgeRequester[T]) (Updated[T], error) {
 	return Update(ctx, tx, Updater[T](spec))
 }
 
@@ -173,7 +172,7 @@ func checkPreconditions(ctx context.Context, tx pgx.Tx, checks []Precondition) e
 			return err
 		}
 		if violated {
-			return c.Err
+			return c.Err()
 		}
 	}
 	return nil
@@ -186,7 +185,7 @@ func checkConflicts(ctx context.Context, tx pgx.Tx, checks []Conflict) error {
 			return err
 		}
 		if exists {
-			return c.Err
+			return c.Err()
 		}
 	}
 	return nil
@@ -199,7 +198,7 @@ func firstFailedGuard(ctx context.Context, tx pgx.Tx, guards []Guard) error {
 			return err
 		}
 		if !passes {
-			return gd.Err
+			return gd.Err()
 		}
 	}
 	return nil

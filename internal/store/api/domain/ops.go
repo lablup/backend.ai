@@ -108,26 +108,28 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in do
 		}
 		return cur, domain.CheckUpdatable(cur.State, cur.DesiredState)
 	}
-	d, found, err := row.Update(ctx, tx, updateSpec{q: s.q, id: id, in: in})
+	u, err := row.Update(ctx, tx, updateSpec{q: s.q, id: id, in: in})
 	if err != nil {
 		return domain.Domain{}, err
 	}
-	if !found {
+	if u.Change == row.Missing {
 		return domain.Domain{}, errcode.NewEntity(domain.Type(), errcode.Update, errcode.NotFound)
 	}
-	return d, nil
+	return u.Value, nil
 }
 
 // SoftDelete changes state to deleted. A deleted domain stays as it is; a domain whose
 // purge is requested is a conflict.
 func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveSoftDelete})
+	u, err := pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveSoftDelete})
+	return u.Value, err
 }
 
 // Restore changes state to ready. A ready domain stays as it is; a domain whose purge is
 // requested is a conflict.
 func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveRestore})
+	u, err := pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveRestore})
+	return u.Value, err
 }
 
 // Purge requests the permanent deletion: desired_state becomes purged. The request accepts
@@ -136,15 +138,14 @@ func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain,
 // commit of a request that changed desired_state, it tells the wake-up that the domain
 // reconciler has work; a repeated request does not.
 func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	w := lifetimeWrite{s: s, id: id, move: movePurge, purge: s.purgeRequestSpec(id)}
-	d, err := pipeline.Write(ctx, s.env, w)
+	u, err := pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: movePurge})
 	if err != nil {
 		return domain.Domain{}, err
 	}
-	if w.purge.changed {
+	if u.Change == row.Changed {
 		s.wakeup.Notify(domain.Type())
 	}
-	return d, nil
+	return u.Value, nil
 }
 
 // move is a change of the lifetime of a domain.
@@ -156,13 +157,11 @@ const (
 	movePurge
 )
 
-// lifetimeWrite is the write of SoftDelete, Restore and Purge. purge is the spec of a
-// purge request, which tells the caller whether the request changed desired_state.
+// lifetimeWrite is the write of SoftDelete, Restore and Purge.
 type lifetimeWrite struct {
-	s     *Store
-	id    entity.DomainID
-	move  move
-	purge *lifetimeSpec
+	s    *Store
+	id   entity.DomainID
+	move move
 }
 
 func (w lifetimeWrite) Requirement() rbac.Requirement {
@@ -195,69 +194,43 @@ func (m move) bulkOperation() rbac.BulkOp {
 	return domain.PartialBulkSoftDeleteOperation()
 }
 
-func (w lifetimeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.Domain, error) {
-	return w.s.applyMove(ctx, tx, lifetimeChange{id: w.id, move: w.move, purge: w.purge})
+func (w lifetimeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (row.Updated[domain.Domain], error) {
+	return w.s.applyMove(ctx, tx, w.id, w.move)
 }
 
-// lifetimeChange is one move of the lifetime of one domain. purge is the spec of a purge
-// request.
-type lifetimeChange struct {
-	id    entity.DomainID
-	move  move
-	purge *lifetimeSpec
-}
-
-// applyMove runs one move of the lifetime of a domain in the transaction.
-func (s *Store) applyMove(ctx context.Context, tx pgx.Tx, c lifetimeChange) (domain.Domain, error) {
-	switch c.move {
+// applyMove runs one move of the lifetime of a domain in the transaction: the update of its
+// spec, NotFound for a row that does not exist, and the history row of a change that
+// happened. A request that finds the domain as asked writes nothing and records nothing.
+func (s *Store) applyMove(ctx context.Context, tx pgx.Tx, id entity.DomainID, m move) (row.Updated[domain.Domain], error) {
+	var (
+		spec *lifetimeSpec
+		u    row.Updated[domain.Domain]
+		err  error
+	)
+	switch m {
 	case moveSoftDelete:
-		return s.softDelete(ctx, tx, c.id)
+		spec = s.softDeleteSpec(id)
+		u, err = row.Update(ctx, tx, row.Updater[domain.Domain](spec))
 	case moveRestore:
-		return s.restore(ctx, tx, c.id)
+		spec = s.restoreSpec(id)
+		u, err = row.Update(ctx, tx, row.Updater[domain.Domain](spec))
 	case movePurge:
-		return s.purgeRequest(ctx, tx, c.purge)
+		spec = s.purgeRequestSpec(id)
+		u, err = row.RequestPurge(ctx, tx, row.PurgeRequester[domain.Domain](spec))
 	}
-	return domain.Domain{}, errcode.NewEntity(domain.Type(), errcode.Update, errcode.Internal).WithMsg("unknown lifetime move")
-}
-
-func (s *Store) softDelete(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-	spec := s.softDeleteSpec(id)
-	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
-		return row.Update(ctx, tx, row.Updater[domain.Domain](spec))
-	})
-}
-
-func (s *Store) restore(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-	spec := s.restoreSpec(id)
-	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
-		return row.Update(ctx, tx, row.Updater[domain.Domain](spec))
-	})
-}
-
-func (s *Store) purgeRequest(ctx context.Context, tx pgx.Tx, spec *lifetimeSpec) (domain.Domain, error) {
-	return s.settle(ctx, tx, spec, func(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
-		return row.RequestPurge(ctx, tx, row.PurgeRequester[domain.Domain](spec))
-	})
-}
-
-// settle runs the update of a lifetime spec and turns the result into the answer: the
-// error, NotFound for a row that does not exist, or the domain after the history row of a
-// change that happened. A request that finds the domain as asked writes nothing and
-// records nothing.
-func (s *Store) settle(ctx context.Context, tx pgx.Tx, spec *lifetimeSpec, run func(context.Context, pgx.Tx) (domain.Domain, bool, error)) (domain.Domain, error) {
-	d, found, err := run(ctx, tx)
 	if err != nil {
-		return domain.Domain{}, err
+		return row.Updated[domain.Domain]{}, err
 	}
-	if !found {
-		return domain.Domain{}, errcode.NewEntity(domain.Type(), spec.op, errcode.NotFound)
-	}
-	if spec.changed {
+	switch u.Change {
+	case row.Missing:
+		return row.Updated[domain.Domain]{}, errcode.NewEntity(domain.Type(), m.operation().CodeOperation, errcode.NotFound)
+	case row.Changed:
 		if err := spec.record(ctx, tx); err != nil {
-			return domain.Domain{}, err
+			return row.Updated[domain.Domain]{}, err
 		}
+	case row.Unchanged:
 	}
-	return d, nil
+	return u, nil
 }
 
 func text(s *string) pgtype.Text {

@@ -33,6 +33,7 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The RBAC and ops patterns of main stay as they are in v2 | `internal/domain/rbac`, `internal/store/api/pipeline`, `proposals/BEP-1085/db-api.md` |
 | monitor passes like superadmin on a READ operation only. `Gate.Single`, `Gate.Bulk`, `Gate.Unrestricted`, `Gate.Scope`, `Gate.Relation` and `Gate.Global` use the same decision | `internal/store/api/rbac/gate.go` (`passesAll`), `internal/store/api/rbac/AGENTS.md` |
 | A create writes in the order write → permission graph → history. The first state record is made by the `Record` of the spec after it writes the graph | `internal/store/common/row/write.go` (`Recorder`), `internal/store/api/AGENTS.md` |
+| A repeated request on an entity that already holds the asked value writes and records nothing. The update returns `Unchanged`, and history records only `Changed` | `internal/store/common/row/write.go` (`Updated`), `internal/store/api/domain/ops.go` (`applyMove`) |
 
 ## Relation operations have fixed names and permissions
 

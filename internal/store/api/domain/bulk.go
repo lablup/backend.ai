@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
 // PartialBulkUpdate updates each domain of items. An item that fails is in Failed and
@@ -56,57 +57,64 @@ func (w bulkUpdate) Write(ctx context.Context, tx pgx.Tx, id entity.DomainID) (d
 
 // PartialBulkSoftDelete requests the soft delete of each domain of ids.
 func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveSoftDelete})
+	res, err := s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveSoftDelete})
+	return values(res), err
 }
 
 // PartialBulkRestore requests the restore of each domain of ids.
 func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveRestore})
+	res, err := s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveRestore})
+	return values(res), err
 }
 
 // PartialBulkPurge requests the permanent deletion of each domain of ids. After the commit,
 // it tells the wake-up once when a succeeded item changed desired_state; items that repeat
 // a request, are refused or fail do not count.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	w := bulkLifetime{domainIDs: ids, s: s, move: movePurge, specs: make(map[entity.DomainID]*lifetimeSpec, len(ids))}
-	res, err := s.bulkMove(ctx, w)
+	res, err := s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: movePurge})
 	if err != nil {
-		return res, err
+		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
-	for _, d := range res.Successes {
-		if spec := w.specs[d.ID]; spec != nil && spec.changed {
+	for _, u := range res.Successes {
+		if u.Change == row.Changed {
 			s.wakeup.Notify(domain.Type())
 			break
 		}
 	}
-	return res, nil
+	return values(res), nil
 }
 
-func (s *Store) bulkMove(ctx context.Context, w bulkLifetime) (query.Partial[entity.DomainID, domain.Domain], error) {
+func (s *Store) bulkMove(ctx context.Context, w bulkLifetime) (query.Partial[entity.DomainID, row.Updated[domain.Domain]], error) {
 	if err := domain.ValidateBulkIDs(w.move.bulkOperation().CodeOperation, w.domainIDs); err != nil {
-		return query.Partial[entity.DomainID, domain.Domain]{}, err
+		return query.Partial[entity.DomainID, row.Updated[domain.Domain]]{}, err
 	}
 	return pipeline.WriteBulk(ctx, s.env, w)
 }
 
+// values is the domains of the successes of a bulk move.
+func values(res query.Partial[entity.DomainID, row.Updated[domain.Domain]]) query.Partial[entity.DomainID, domain.Domain] {
+	out := query.Partial[entity.DomainID, domain.Domain]{Failed: res.Failed}
+	if len(res.Successes) > 0 {
+		out.Successes = make([]domain.Domain, len(res.Successes))
+		for i, u := range res.Successes {
+			out.Successes[i] = u.Value
+		}
+	}
+	return out
+}
+
 // bulkLifetime is the write of PartialBulkSoftDelete, PartialBulkRestore and
-// PartialBulkPurge. specs keeps the spec of each purge request.
+// PartialBulkPurge.
 type bulkLifetime struct {
 	domainIDs
-	s     *Store
-	move  move
-	specs map[entity.DomainID]*lifetimeSpec
+	s    *Store
+	move move
 }
 
 func (w bulkLifetime) Requirement() rbac.BulkRequirement {
 	return rbac.BulkRequirement{Op: w.move.bulkOperation(), Kind: rbac.BulkEntities}
 }
 
-func (w bulkLifetime) Write(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-	var spec *lifetimeSpec
-	if w.move == movePurge {
-		spec = w.s.purgeRequestSpec(id)
-		w.specs[id] = spec
-	}
-	return w.s.applyMove(ctx, tx, lifetimeChange{id: id, move: w.move, purge: spec})
+func (w bulkLifetime) Write(ctx context.Context, tx pgx.Tx, id entity.DomainID) (row.Updated[domain.Domain], error) {
+	return w.s.applyMove(ctx, tx, id, w.move)
 }

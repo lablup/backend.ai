@@ -141,7 +141,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 ```
 
 - entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다.
-- standard 는 `Updated[T]` 의 `Change` 가 changed 이면 전이 기록을 쓰고, purge 요청이면 트랜잭션 안에서 깨우기를 보냅니다. missing 은 NotFound 입니다.
+- `row.Update` 는 `Updated[T]{Value, Change}` 를 돌려주고, `Change` 는 `Changed`, `Unchanged`, `Missing` 중 하나입니다.
+- standard 는 `Change` 가 `Changed` 이면 전이 기록을 쓰고, purge 요청이면 트랜잭션 안에서 깨우기를 보냅니다. `Missing` 은 NotFound 입니다.
 - entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
 - store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
 

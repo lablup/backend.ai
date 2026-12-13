@@ -64,7 +64,7 @@ type updateSpec struct {
 	in domain.UpdateInput
 }
 
-func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[domain.Domain], error) {
 	p := sqlgen.UpdateDomainParams{ID: u.id}
 	if name, ok := u.in.Name.Get(); ok {
 		p.Name = pgtype.Text{String: string(name), Valid: true}
@@ -73,38 +73,58 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bool,
 		p.Description = pgtype.Text{String: desc, Valid: true}
 	}
 	p.ClearDescription = u.in.Description.IsNull()
-	row, found, err := db.Optional(u.q.UpdateDomain(ctx, tx, p))
+	r, found, err := db.Optional(u.q.UpdateDomain(ctx, tx, p))
 	if err != nil {
-		return domain.Domain{}, false, db.TranslateError(err, domain.Type(), errcode.Update)
+		return row.Updated[domain.Domain]{}, db.TranslateError(err, domain.Type(), errcode.Update)
 	}
 	if !found {
-		return domain.Domain{}, false, nil
+		return row.Updated[domain.Domain]{}, nil
 	}
-	return toDomain(sqlgen.GetDomainRow(row)), true, nil
+	return row.Updated[domain.Domain]{Value: toDomain(sqlgen.GetDomainRow(r)), Change: row.Changed}, nil
 }
 
 func (u updateSpec) Guards() []row.Guard {
-	return []row.Guard{notPurged(u.q, u.id, errcode.Update, domain.Conflicts().Update())}
+	return []row.Guard{notPurged{q: u.q, id: u.id, op: errcode.Update, conflict: domain.Conflicts().Update()}}
 }
 
 // notPurged holds for a domain whose purge is neither requested nor under way, and for a
 // row that does not exist.
-func notPurged(q *sqlgen.Queries, id entity.DomainID, op errcode.Operation, conflict error) row.Guard {
-	return row.Guard{
-		Passes: func(ctx context.Context, tx pgx.Tx) (bool, error) {
-			cur, found, err := db.Optional(q.GetDomain(ctx, tx, id))
-			if err != nil {
-				return false, db.TranslateError(err, domain.Type(), op)
-			}
-			return !found || (cur.DesiredState.String == "" && lifecycle.State(cur.State) != lifecycle.StatePurging), nil
-		},
-		Err: conflict,
-	}
+type notPurged struct {
+	q        *sqlgen.Queries
+	id       entity.DomainID
+	op       errcode.Operation
+	conflict error
 }
+
+func (g notPurged) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
+	cur, found, err := db.Optional(g.q.GetDomain(ctx, tx, g.id))
+	if err != nil {
+		return false, db.TranslateError(err, domain.Type(), g.op)
+	}
+	return !found || (cur.DesiredState.String == "" && lifecycle.State(cur.State) != lifecycle.StatePurging), nil
+}
+
+func (g notPurged) Err() error { return g.conflict }
+
+// purgeAccepted holds for a soft deleted domain, and for a row that does not exist.
+type purgeAccepted struct {
+	q  *sqlgen.Queries
+	id entity.DomainID
+}
+
+func (g purgeAccepted) Passes(ctx context.Context, tx pgx.Tx) (bool, error) {
+	cur, found, err := db.Optional(g.q.GetDomain(ctx, tx, g.id))
+	if err != nil {
+		return false, db.TranslateError(err, domain.Type(), errcode.Purge)
+	}
+	return !found || lifecycle.State(cur.State) == lifecycle.StateDeleted, nil
+}
+
+func (purgeAccepted) Err() error { return domain.Conflicts().Purge() }
 
 // lifetimeSpec is the row.Updater of a soft delete, a restore or a purge request: one
 // guarded statement that changes the state or the request. A domain that already holds the
-// asked value is returned as it is with changed false.
+// asked value is returned as it is, Unchanged.
 type lifetimeSpec struct {
 	q       *sqlgen.Queries
 	id      entity.DomainID
@@ -113,33 +133,31 @@ type lifetimeSpec struct {
 	already func(cur domain.Domain) bool
 	guard   row.Guard
 	record  func(ctx context.Context, tx pgx.Tx) error
-	changed bool
 }
 
-func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (domain.Domain, bool, error) {
+func (l *lifetimeSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[domain.Domain], error) {
 	// The row lock serializes the lifetime requests of one domain: the statement and the
 	// decision below see the state the request that held the lock left.
 	cur, found, err := db.Optional(l.q.LockDomain(ctx, tx, l.id))
 	if err != nil {
-		return domain.Domain{}, false, db.TranslateError(err, domain.Type(), l.op)
+		return row.Updated[domain.Domain]{}, db.TranslateError(err, domain.Type(), l.op)
 	}
 	if !found {
-		return domain.Domain{}, false, nil
+		return row.Updated[domain.Domain]{}, nil
 	}
 	if d := toDomain(sqlgen.GetDomainRow(cur)); l.already(d) {
-		return d, true, nil
+		return row.Updated[domain.Domain]{Value: d, Change: row.Unchanged}, nil
 	}
-	row, found, err := db.Optional(l.change(ctx, tx, l.id))
+	r, found, err := db.Optional(l.change(ctx, tx, l.id))
 	if err != nil {
-		return domain.Domain{}, false, db.TranslateError(err, domain.Type(), l.op)
+		return row.Updated[domain.Domain]{}, db.TranslateError(err, domain.Type(), l.op)
 	}
 	if found {
-		l.changed = true
-		return toDomain(row), true, nil
+		return row.Updated[domain.Domain]{Value: toDomain(r), Change: row.Changed}, nil
 	}
 	// The row exists in a state the statement does not accept: the conflict of the guard,
 	// not a miss.
-	return domain.Domain{}, false, l.guard.Err
+	return row.Updated[domain.Domain]{}, l.guard.Err()
 }
 
 func (l *lifetimeSpec) Guards() []row.Guard { return []row.Guard{l.guard} }
@@ -156,7 +174,7 @@ func (s *Store) softDeleteSpec(id entity.DomainID) *lifetimeSpec {
 		already: func(cur domain.Domain) bool {
 			return cur.State == lifecycle.StateDeleted && cur.DesiredState == lifecycle.NoRequest
 		},
-		guard: notPurged(s.q, id, errcode.SoftDelete, domain.Conflicts().SoftDelete()),
+		guard: notPurged{q: s.q, id: id, op: errcode.SoftDelete, conflict: domain.Conflicts().SoftDelete()},
 		record: func(ctx context.Context, tx pgx.Tx) error {
 			return s.history.RecordState(ctx, tx, history.StateChange{Target: id.Runtime(), From: lifecycle.StateReady, To: lifecycle.StateDeleted})
 		},
@@ -173,7 +191,7 @@ func (s *Store) restoreSpec(id entity.DomainID) *lifetimeSpec {
 		already: func(cur domain.Domain) bool {
 			return cur.State == lifecycle.StateReady
 		},
-		guard: notPurged(s.q, id, errcode.Restore, domain.Conflicts().Restore()),
+		guard: notPurged{q: s.q, id: id, op: errcode.Restore, conflict: domain.Conflicts().Restore()},
 		record: func(ctx context.Context, tx pgx.Tx) error {
 			return s.history.RecordState(ctx, tx, history.StateChange{Target: id.Runtime(), From: lifecycle.StateDeleted, To: lifecycle.StateReady})
 		},
@@ -190,16 +208,7 @@ func (s *Store) purgeRequestSpec(id entity.DomainID) *lifetimeSpec {
 		already: func(cur domain.Domain) bool {
 			return cur.DesiredState == lifecycle.DesiredPurged
 		},
-		guard: row.Guard{
-			Passes: func(ctx context.Context, tx pgx.Tx) (bool, error) {
-				cur, found, err := db.Optional(s.q.GetDomain(ctx, tx, id))
-				if err != nil {
-					return false, db.TranslateError(err, domain.Type(), errcode.Purge)
-				}
-				return !found || lifecycle.State(cur.State) == lifecycle.StateDeleted, nil
-			},
-			Err: domain.Conflicts().Purge(),
-		},
+		guard: purgeAccepted{q: s.q, id: id},
 		record: func(ctx context.Context, tx pgx.Tx) error {
 			return s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: id.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 		},

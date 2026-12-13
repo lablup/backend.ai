@@ -186,14 +186,32 @@ func (c *calls) want(t *testing.T, want ...string) {
 }
 
 func (c *calls) precondition(name string, violated bool, err error) row.Precondition {
-	return row.Precondition{
-		Violated: func(context.Context, pgx.Tx) (bool, error) {
+	return check{
+		fn: func(context.Context, pgx.Tx) (bool, error) {
 			c.add(name)
 			return violated, nil
 		},
-		Err: err,
+		err: err,
 	}
 }
+
+func (c *calls) guard(name string) row.Guard {
+	return check{fn: func(context.Context, pgx.Tx) (bool, error) {
+		c.add(name)
+		return true, nil
+	}}
+}
+
+// check is a Precondition, a Guard and a Conflict that runs fn and refuses with err.
+type check struct {
+	fn  func(context.Context, pgx.Tx) (bool, error)
+	err error
+}
+
+func (c check) Violated(ctx context.Context, tx pgx.Tx) (bool, error) { return c.fn(ctx, tx) }
+func (c check) Passes(ctx context.Context, tx pgx.Tx) (bool, error)   { return c.fn(ctx, tx) }
+func (c check) Exists(ctx context.Context, tx pgx.Tx) (bool, error)   { return c.fn(ctx, tx) }
+func (c check) Err() error                                            { return c.err }
 
 // itemCreator is the spec of a row of ops_item that is an entity.
 type itemCreator struct {
@@ -394,21 +412,24 @@ type renameSpec struct {
 	errState, errName error
 }
 
-func (s renameSpec) Update(ctx context.Context, tx pgx.Tx) (item, bool, error) {
+func (s renameSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[item], error) {
 	var v item
 	err := tx.QueryRow(ctx,
 		`UPDATE ops_item SET name = $2 WHERE id = $1 AND state = 'ready' AND name <> 'locked' RETURNING id, name`,
 		s.id, s.name).Scan(&v.ID, &v.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return item{}, false, nil
+		return row.Updated[item]{}, nil
 	}
-	return v, err == nil, err
+	if err != nil {
+		return row.Updated[item]{}, err
+	}
+	return row.Updated[item]{Value: v, Change: row.Changed}, nil
 }
 
 func (s renameSpec) Guards() []row.Guard {
 	return []row.Guard{
-		{Passes: s.passes(`state <> 'ready'`), Err: s.errState},
-		{Passes: s.passes(`name = 'locked'`), Err: s.errName},
+		check{fn: s.passes(`state <> 'ready'`), err: s.errState},
+		check{fn: s.passes(`name = 'locked'`), err: s.errName},
 	}
 }
 
@@ -427,8 +448,8 @@ func update(t *testing.T, pool *pgxpool.Pool, spec renameSpec) (item, bool, erro
 		found bool
 	)
 	err := inTx(t, pool, func(tx pgx.Tx) error {
-		var err error
-		v, found, err = row.Update[item](t.Context(), tx, spec)
+		u, err := row.Update[item](t.Context(), tx, spec)
+		v, found = u.Value, u.Change == row.Changed
 		return err
 	})
 	return v, found, err
@@ -485,15 +506,18 @@ type purgeRequest struct {
 	errState error
 }
 
-func (s purgeRequest) Update(ctx context.Context, tx pgx.Tx) (item, bool, error) {
+func (s purgeRequest) Update(ctx context.Context, tx pgx.Tx) (row.Updated[item], error) {
 	var v item
 	err := tx.QueryRow(ctx,
 		`UPDATE ops_item SET state = 'purge_requested' WHERE id = $1 AND state = 'deleted' RETURNING id, name`,
 		s.id).Scan(&v.ID, &v.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return item{}, false, nil
+		return row.Updated[item]{}, nil
 	}
-	return v, err == nil, err
+	if err != nil {
+		return row.Updated[item]{}, err
+	}
+	return row.Updated[item]{Value: v, Change: row.Changed}, nil
 }
 
 func (s purgeRequest) Guards() []row.Guard {
@@ -502,7 +526,7 @@ func (s purgeRequest) Guards() []row.Guard {
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ops_item WHERE id = $1 AND state <> 'deleted')`, s.id).Scan(&failed)
 		return !failed, err
 	}
-	return []row.Guard{{Passes: passes, Err: s.errState}}
+	return []row.Guard{check{fn: passes, err: s.errState}}
 }
 
 func TestRequestPurgeWritesStateOrAnswersGuard(t *testing.T) {
@@ -513,8 +537,8 @@ func TestRequestPurgeWritesStateOrAnswersGuard(t *testing.T) {
 	run := func(id uuid.UUID) (bool, error) {
 		var found bool
 		err := inTx(t, pool, func(tx pgx.Tx) error {
-			var err error
-			_, found, err = row.RequestPurge[item](t.Context(), tx, purgeRequest{id: id, errState: errState})
+			u, err := row.RequestPurge[item](t.Context(), tx, purgeRequest{id: id, errState: errState})
+			found = u.Change == row.Changed
 			return err
 		})
 		return found, err
@@ -558,7 +582,7 @@ func (s itemPurger) Guards() []row.Guard {
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ops_item WHERE id = $1 AND state = 'busy')`, s.id).Scan(&busy)
 		return !busy, err
 	}
-	return []row.Guard{{Passes: passes, Err: s.errBusy}}
+	return []row.Guard{check{fn: passes, err: s.errBusy}}
 }
 
 func (s itemPurger) Conflicts() []row.Conflict {
@@ -568,7 +592,7 @@ func (s itemPurger) Conflicts() []row.Conflict {
 		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ops_child WHERE item_id = $1)`, s.id).Scan(&has)
 		return has, err
 	}
-	return []row.Conflict{{Exists: exists, Err: s.errParent}}
+	return []row.Conflict{check{fn: exists, err: s.errParent}}
 }
 
 // createItem makes an item with a preset role and an owning scope through the ops.
@@ -758,7 +782,7 @@ func (s linkSpec) Conflicts() []row.Conflict {
 		s.log.add("conflict")
 		return s.busy, nil
 	}
-	return []row.Conflict{{Exists: exists, Err: s.errBusy}}
+	return []row.Conflict{check{fn: exists, err: s.errBusy}}
 }
 
 func newLink(t *testing.T, pool *pgxpool.Pool) (project, group entity.RuntimeID) {
@@ -950,4 +974,33 @@ func TestFamiliesDoNotMix(t *testing.T) {
 			}
 		}
 	}
+}
+
+// unchangedSpec is an Updater whose row already holds the asked value.
+type unchangedSpec struct{ log *calls }
+
+func (s unchangedSpec) Update(context.Context, pgx.Tx) (row.Updated[item], error) {
+	return row.Updated[item]{Value: item{Name: "same"}, Change: row.Unchanged}, nil
+}
+
+func (s unchangedSpec) Guards() []row.Guard {
+	return []row.Guard{s.log.guard("g1")}
+}
+
+func TestUpdateReturnsUnchangedWithoutTheGuards(t *testing.T) {
+	pool := newPool(t)
+	log := &calls{}
+	var u row.Updated[item]
+	err := inTx(t, pool, func(tx pgx.Tx) error {
+		var err error
+		u, err = row.Update[item](t.Context(), tx, unchangedSpec{log: log})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Change != row.Unchanged || u.Value.Name != "same" {
+		t.Errorf("got %+v, want the row as it is, Unchanged", u)
+	}
+	log.want(t)
 }

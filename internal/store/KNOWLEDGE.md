@@ -141,7 +141,8 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 ```
 
 - A public method of an entity store is one line that calls standard.
-- standard writes the transition record when `Change` of `Updated[T]` is changed, and sends the wakeup in the transaction for a purge request. Missing is NotFound.
+- `row.Update` returns `Updated[T]{Value, Change}`, and `Change` is one of `Changed`, `Unchanged` and `Missing`.
+- standard writes the transition record when `Change` is `Changed`, and sends the wakeup in the transaction for a purge request. `Missing` is NotFound.
 - Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
 - A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
 
