@@ -62,16 +62,16 @@ func New(t *testing.T, pool *pgxpool.Pool) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Env{Pool: pool, Store: store, Admin: Principal(rbac.Superadmin), User: Principal(rbac.User)}
+	return &Env{Pool: pool, Store: store, Admin: UserContext(rbac.Superadmin), User: UserContext(rbac.User)}
 }
 
-// Principal returns a context of a new principal with the system role.
-func Principal(role rbac.SystemRole) context.Context {
+// UserContext returns a context of a request by a new user with the system role.
+func UserContext(role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role})
+	u := requestctx.ActorUser{ID: user, Role: role}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
 // Create makes a domain as the superadmin.

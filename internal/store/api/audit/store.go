@@ -44,7 +44,8 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 		startedAt:   pgtype.Timestamptz{Time: e.StartedAt, Valid: true},
 		actionID:    e.ActionID,
 		requestID:   e.RequestID,
-		actor:       e.Actor.UUID(),
+		requester:   e.Requester.UUID(),
+		actedAs:     e.ActedAs.UUID(),
 		description: e.Description,
 		micros:      e.Duration.Microseconds(),
 		clientIP:    e.ClientIP.String(),
@@ -77,7 +78,8 @@ type common struct {
 	startedAt   pgtype.Timestamptz
 	actionID    uuid.UUID
 	requestID   string
-	actor       uuid.UUID
+	requester   uuid.UUID
+	actedAs     uuid.UUID
 	description string
 	micros      int64
 	clientIP    string
@@ -94,8 +96,8 @@ func (s *Store) insert(ctx context.Context, tx pgx.Tx, e Entry, c common) ([]uui
 			CreatedAt:      c.startedAt,
 			ActionID:       c.actionID,
 			RequestID:      c.requestID,
-			TriggeredBy:    c.actor.String(),
-			ActedAs:        c.actor,
+			TriggeredBy:    c.requester.String(),
+			ActedAs:        c.actedAs,
 			Description:    c.description,
 			DurationMicros: c.micros,
 			ClientIp:       c.clientIP,
@@ -110,8 +112,8 @@ func (s *Store) insert(ctx context.Context, tx pgx.Tx, e Entry, c common) ([]uui
 		CreatedAt:      c.startedAt,
 		ActionID:       c.actionID,
 		RequestID:      c.requestID,
-		TriggeredBy:    c.actor.String(),
-		ActedAs:        c.actor,
+		TriggeredBy:    c.requester.String(),
+		ActedAs:        c.actedAs,
 		Description:    c.description,
 		DurationMicros: c.micros,
 		ClientIp:       c.clientIP,
@@ -130,8 +132,8 @@ func check(e Entry) error {
 		return errors.New("the audit entry has no action kind")
 	case e.ActionID == uuid.Nil:
 		return errors.New("the audit entry has no action id")
-	case e.Actor.IsZero():
-		return errors.New("the audit entry has no actor")
+	case e.Requester.IsZero() || e.ActedAs.IsZero():
+		return errors.New("the audit entry has no requester or acting user")
 	case e.RequestID == "":
 		return errors.New("the audit entry has no request id")
 	case !e.ClientIP.IsValid():

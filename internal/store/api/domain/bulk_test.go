@@ -272,7 +272,7 @@ func TestPartialBulkRefusedByTheGate(t *testing.T) {
 	}
 }
 
-func TestPartialBulkWithoutAPrincipalIsAnError(t *testing.T) {
+func TestPartialBulkWithoutAnActorIsAnError(t *testing.T) {
 	e := newEnv(t)
 	a := e.create(t, "a")
 	_, err := e.store.PartialBulkSoftDelete(context.Background(), []entity.DomainID{a.ID})

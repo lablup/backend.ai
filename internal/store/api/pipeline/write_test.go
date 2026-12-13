@@ -132,7 +132,7 @@ func TestWriteShapes(t *testing.T) {
 			wantRow(t, rows[0], shape.kind, "error")
 			wantDescription(t, rows[0], "*errors.errorString")
 		})
-		t.Run(shape.name+"/no principal", func(t *testing.T) {
+		t.Run(shape.name+"/no actor", func(t *testing.T) {
 			h, id := newHarness(t), newID()
 			_, err := shape.run(h, requestOnly(), write("x", false), id)
 			wantCode(t, err, "domain_update_unauthorized")
@@ -142,7 +142,7 @@ func TestWriteShapes(t *testing.T) {
 		})
 		t.Run(shape.name+"/no request id", func(t *testing.T) {
 			h, id := newHarness(t), newID()
-			ctx := rbac.WithPrincipal(context.Background(), rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
+			ctx := withUser(context.Background(), requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
 			_, err := shape.run(h, ctx, write("x", false), id)
 			wantCode(t, err, "audit_create_internal")
 			wantWrites(t, h)
@@ -161,7 +161,7 @@ func TestWriteShapes(t *testing.T) {
 	}
 }
 
-// requestOnly is the context of a request that carries no principal.
+// requestOnly is the context of a request that carries no actor.
 func requestOnly() context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), testRequestID)
 	return requestctx.WithClientIP(ctx, netip.MustParseAddr(testClientIP))

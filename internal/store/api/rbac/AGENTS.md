@@ -9,7 +9,7 @@
 | `Public` | `(ctx, op)` |
 
 - `NewGate(reader, globalID)`: `globalID` comes from `LoadGlobalID`, which reads the `global` row of `global_entities` that has a node and fails when there is none (`app.Server.Start` calls it, so the manager does not start without it). Every decision reads in the transaction of the operation, `Global` included.
-- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without a principal is Unauthorized. A refusal is errcode Forbidden.
+- A superadmin passes every method without the reader, as the validators of the Python manager do: an id with no node reaches the operation and comes back as the miss it is. A monitor passes `Single`, `Bulk`, `Unrestricted`, `Scope`, `Relation` and `Global` the same way when `op.Permission` is `PermissionRead`; for any other permission it is decided like the other roles. A context without an acting user (`requestctx.ActingUser`) is Unauthorized: no actor, the worker, or no role. The gate decides for the user the request runs as, not the requester. A refusal is errcode Forbidden.
 - The other roles are decided by the bits the `PermissionReader` reads, in the transaction of the operation:
 
 | Method | Decision |
@@ -30,5 +30,5 @@
 - The query follows `entity <- own - node <- govern - scope <- role <- user`. A path gives the bits of the role (active, every-field permission rows of the subject type), clipped by the `permission_cap` of the govern edge of the owning node. The paths OR together.
 - An own edge from a share (`capped`) counts only with a cap row of the bit on every field, only when the entity has the subject type, and only through the owning node's govern edge onto itself.
 - The subject type is the type of the entity in `Owned` and `ScopeQuery.Type` in `Governed`.
-- A superadmin principal holds every bit on an id that has a node and none on one that has not. The role comes from `Principal.Role`, not from the users table.
+- A superadmin holds every bit on an id that has a node and none on one that has not. The role comes from `ActorUser.Role`, not from the users table.
 - Same rules as `PermissionReadOps.owned_permissions` and `governed_permissions` of the Python manager. Field-path rows wait for the field check.

@@ -43,8 +43,8 @@ type Granted struct {
 	Scopes []entity.RuntimeID
 }
 
-// Readable is the entities on the other side of the rows that the principal may read: all of
-// them for a principal that passes every decision, else the ones in IDs.
+// Readable is the entities on the other side of the rows that the acting user may read: all
+// of them for a user that passes every decision, else the ones in IDs.
 type Readable struct {
 	All bool
 	IDs []entity.RuntimeID
@@ -96,7 +96,7 @@ type NestedReader[I ID, T any] interface {
 	// Parents are the parents in request order.
 	Parents() []I
 	// Targets returns the entities on the other side of the rows under parents. It is not
-	// called for no allowed parent or for a principal that passes every decision.
+	// called for no allowed parent or for an acting user that passes every decision.
 	Targets(ctx context.Context, tx pgx.Tx, parents []I) ([]entity.RuntimeID, error)
 	// Read returns one answer per parent of parents, in order, from the rows whose end is
 	// readable.

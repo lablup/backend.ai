@@ -85,7 +85,7 @@ func TestAdminOffsetSearch(t *testing.T) {
 
 func TestScopedOffsetSearch(t *testing.T) {
 	e := newEnv(t)
-	owner := principalCtx(rbac.User)
+	owner := userCtx(rbac.User)
 	mine, _ := e.target(t, userOf(owner))
 	other := domainTarget()
 	first := e.insert(t, row{target: mine, at: ago(2 * time.Hour)})

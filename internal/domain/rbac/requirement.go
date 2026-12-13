@@ -36,7 +36,7 @@ type RelationRequirement struct {
 }
 
 // FieldRequirement reads the dangling field rows of the owners: rows that outlive their
-// owner. It passes when the principal may read every owner, or else when it passes Global,
+// owner. It passes when the acting user may read every owner, or else when it passes Global,
 // the read of the field rows as a whole. No owner is invalid input.
 type FieldRequirement struct {
 	Owners []SingleRequirement

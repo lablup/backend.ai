@@ -165,9 +165,9 @@ func actorOf(ctx context.Context, target entity.RuntimeID) (actorColumns, error)
 	}
 	kind := pgtype.Text{String: string(a.Kind), Valid: true}
 	switch a.Kind {
-	case requestctx.ActorUser:
-		return actorColumns{kind: kind, id: uuid.NullUUID{UUID: a.Requester.UUID(), Valid: true}}, nil
-	case requestctx.ActorWorker:
+	case requestctx.ActorKindUser:
+		return actorColumns{kind: kind, id: uuid.NullUUID{UUID: a.Requester.ID.UUID(), Valid: true}}, nil
+	case requestctx.ActorKindWorker:
 		return actorColumns{kind: kind}, nil
 	}
 	return actorColumns{}, errcode.NewEntity(target.Type, errcode.Update, errcode.Internal).WithMsg("unknown actor kind " + string(a.Kind))

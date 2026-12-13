@@ -36,7 +36,7 @@
 | `NestedRequirement` (read only) | `Bulk`: each parent, then each of `Targets` of the rows under the allowed parents (skipped for a superadmin, and for a monitor on a READ). The body runs once with the readable ends | none |
 
 - A write runs the gate and the body in a savepoint and records the audit entry outside it, in the same transaction. A refusal or a failure of the step commits its entry and returns the error after the commit. A failure to record rolls back everything and is returned.
-- A context without a principal is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
+- A context without an acting user (`requestctx.ActingUser`) is `Unauthorized` before the gate and leaves no entry. A request id or a client address missing from the context (`internal/domain/requestctx`) is an error and nothing runs.
 - Only `Forbidden` from the gate is a refusal (`denied`). Any other error of the gate or the body is a failure (`error`).
 - A bulk write with no item returns an empty result and records nothing; a bulk read with no item is `InvalidInput`. An item named twice is `InvalidInput` before the gate and records nothing.
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`graph/AGENTS.md`).

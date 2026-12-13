@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// BulkGet reads each domain of ids, whatever its desired state is. A domain the principal
+// BulkGet reads each domain of ids, whatever its desired state is. A domain the acting user
 // cannot read or that does not exist is in Failed and does not undo the others. It reads
 // from the primary (BEP-1094: `nodes` reads the primary) and records no audit entry.
 func (s *Store) BulkGet(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {

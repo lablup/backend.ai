@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 )
 
@@ -20,27 +21,27 @@ type mapReader struct {
 	owned, governed map[entity.RuntimeID]rbac.Permission
 }
 
-func (r mapReader) Owned(context.Context, pgx.Tx, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r mapReader) Owned(context.Context, pgx.Tx, requestctx.ActorUser, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	return r.owned, nil
 }
 
-func (r mapReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r mapReader) Governed(context.Context, pgx.Tx, requestctx.ActorUser, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return r.governed, nil
 }
 
 // noReader fails when the Gate reads: a decision that must not read passes through it.
 type noReader struct{}
 
-func (noReader) Owned(context.Context, pgx.Tx, rbac.Principal, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (noReader) Owned(context.Context, pgx.Tx, requestctx.ActorUser, []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, errors.New("the reader must not be called")
 }
 
-func (noReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (noReader) Governed(context.Context, pgx.Tx, requestctx.ActorUser, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, errors.New("the reader must not be called")
 }
 
 func ctxOf(role rbac.SystemRole) context.Context {
-	return rbac.WithPrincipal(context.Background(), rbac.Principal{Role: role})
+	return withUser(context.Background(), requestctx.ActorUser{Role: role})
 }
 
 func newID() entity.RuntimeID {
@@ -85,12 +86,17 @@ func TestSuperadminPassesEveryShapeWithoutReading(t *testing.T) {
 	}
 }
 
-func TestNoPrincipalIsUnauthorized(t *testing.T) {
+func TestNoActingUserIsUnauthorized(t *testing.T) {
 	g := rbacstore.NewGate(noReader{}, entity.RuntimeID{})
 	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionRead, CodeOperation: errcode.Read}
 	for name, call := range shapesOf(g, op, newID()) {
-		t.Run(name+"/no principal", func(t *testing.T) {
+		t.Run(name+"/no actor", func(t *testing.T) {
 			if err := call(context.Background()); !errors.Is(err, errcode.Unauthorized) {
+				t.Fatalf("got %v, want Unauthorized", err)
+			}
+		})
+		t.Run(name+"/the worker", func(t *testing.T) {
+			if err := call(requestctx.WithActor(context.Background(), requestctx.WorkerActor())); !errors.Is(err, errcode.Unauthorized) {
 				t.Fatalf("got %v, want Unauthorized", err)
 			}
 		})
@@ -285,5 +291,26 @@ func TestMonitorPassesScopeAndRelationOnlyForARead(t *testing.T) {
 				t.Errorf("%s %v: monitor passed a write without the reader", name, perm)
 			}
 		}
+	}
+}
+
+// withUser returns a context with a user actor that requested and runs as u.
+func withUser(ctx context.Context, u requestctx.ActorUser) context.Context {
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// The gate decides for the user the request runs as, not for the requester.
+func TestGateDecidesForTheActingUser(t *testing.T) {
+	g := rbacstore.NewGate(mapReader{}, entity.RuntimeID{})
+	op := rbac.Operation{EntityType: "domain", Permission: rbac.PermissionUpdate, CodeOperation: errcode.Update}
+	admin := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	user := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.User}
+	asUser := requestctx.WithActor(context.Background(), requestctx.UserActor(admin, user))
+	if err := g.Single(asUser, nil, rbac.SingleOp{Operation: op}, newID()); !errors.Is(err, errcode.Forbidden) {
+		t.Fatalf("a superadmin acting as a user: got %v, want Forbidden", err)
+	}
+	asAdmin := requestctx.WithActor(context.Background(), requestctx.UserActor(user, admin))
+	if err := g.Single(asAdmin, nil, rbac.SingleOp{Operation: op}, newID()); err != nil {
+		t.Fatalf("a user acting as a superadmin: got %v, want a pass", err)
 	}
 }

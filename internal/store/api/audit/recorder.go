@@ -44,8 +44,10 @@ type Entry struct {
 	ActionID  uuid.UUID
 	StartedAt time.Time
 	Duration  time.Duration
-	// Actor is the user who made the request.
-	Actor     entity.UserID
+	// Requester is the user who sent the request (triggered_by) and ActedAs the user it ran
+	// as (acted_as).
+	Requester entity.UserID
+	ActedAs   entity.UserID
 	RequestID string
 	ClientIP  netip.Addr
 	// Targets are the entities the operation named or reached: one record each.

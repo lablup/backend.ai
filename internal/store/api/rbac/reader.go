@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/rbac/internal/sqlgen"
 )
 
@@ -30,15 +31,15 @@ type Reader struct {
 // NewReader returns a Reader.
 func NewReader() *Reader { return &Reader{q: sqlgen.New()} }
 
-// Owned returns the bits the principal holds on each entity of ids that has a node and
+// Owned returns the bits the user holds on each entity of ids that has a node and
 // grants a bit. An entity absent from the map holds none.
-func (r *Reader) Owned(ctx context.Context, tx pgx.Tx, p rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r *Reader) Owned(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	return r.granted(ctx, tx, p, grantQuery{ids: ids})
 }
 
-// Governed returns the bits the principal holds on entities of q.Type within each scope
+// Governed returns the bits the user holds on entities of q.Type within each scope
 // of q.Scopes that has a node and grants a bit. A scope absent from the map holds none.
-func (r *Reader) Governed(ctx context.Context, tx pgx.Tx, p rbac.Principal, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r *Reader) Governed(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return r.granted(ctx, tx, p, grantQuery{ids: q.Scopes, subject: pgtype.Text{String: string(q.Type), Valid: true}})
 }
 
@@ -48,7 +49,7 @@ type grantQuery struct {
 	subject pgtype.Text
 }
 
-func (r *Reader) granted(ctx context.Context, tx pgx.Tx, p rbac.Principal, gq grantQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r *Reader) granted(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, gq grantQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	ids := gq.ids
 	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
 	if len(ids) == 0 {
@@ -65,7 +66,7 @@ func (r *Reader) granted(ctx context.Context, tx pgx.Tx, p rbac.Principal, gq gr
 		EntityTypes: types,
 		EntityIds:   uuids,
 		Superadmin:  p.Role == rbac.Superadmin,
-		UserID:      p.UserID,
+		UserID:      p.ID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the granted bits: %w", err)

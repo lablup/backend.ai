@@ -9,25 +9,27 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
-// ScopeQuery names the scopes a principal may govern entities of a type in.
+// ScopeQuery names the scopes a user may govern entities of a type in.
 type ScopeQuery struct {
 	Type   entity.Type
 	Scopes []entity.RuntimeID
 }
 
-// PermissionReader reads the permission bits a principal holds, in the transaction of
+// PermissionReader reads the permission bits a user holds, in the transaction of
 // the operation. It runs the own check and the govern check SQL.
 type PermissionReader interface {
-	// Owned returns, for each entity the principal reaches through own, the bits it holds.
-	Owned(ctx context.Context, tx pgx.Tx, p rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error)
-	// Governed returns, for each scope the principal reaches through govern, the bits it
+	// Owned returns, for each entity the user reaches through own, the bits it holds.
+	Owned(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error)
+	// Governed returns, for each scope the user reaches through govern, the bits it
 	// holds on entities of the type within it.
-	Governed(ctx context.Context, tx pgx.Tx, p rbac.Principal, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error)
+	Governed(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, q ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error)
 }
 
-// Gate decides whether the principal of a context may run an operation. It has one
+// Gate decides whether the acting user of the actor of a context (requestctx.ActingUser)
+// may run an operation. It has one
 // method per operation shape; an entity store method calls it first, in its transaction.
 //
 // A superadmin passes every shape, as the validators of the Python manager do. A monitor
@@ -41,7 +43,7 @@ type PermissionReader interface {
 //	Global                  govern on the global singleton; a monitor passes a read
 //	Public                  every authenticated user
 //
-// A refusal is errcode Forbidden, and a context without a principal is errcode Unauthorized.
+// A refusal is errcode Forbidden, and a context without an acting user is errcode Unauthorized.
 type Gate struct {
 	reader   PermissionReader
 	globalID entity.RuntimeID
@@ -58,7 +60,7 @@ func (g *Gate) GlobalID() entity.RuntimeID { return g.globalID }
 
 // Single decides an operation on one entity.
 func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entity.RuntimeID) error {
-	p, err := g.principal(ctx, op.Operation)
+	p, err := g.actingUser(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
@@ -74,9 +76,9 @@ func (g *Gate) Single(ctx context.Context, tx pgx.Tx, op rbac.SingleOp, id entit
 
 // Bulk decides an operation on each of the entities. A refusal is not an error: the
 // entities are split into Allowed and Denied, each in input order. A repeated id keeps
-// every position and gets the same decision. A context without a principal is an error.
+// every position and gets the same decision. A context without an acting user is an error.
 func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity.RuntimeID) (rbac.BulkDecision, error) {
-	p, err := g.principal(ctx, op.Operation)
+	p, err := g.actingUser(ctx, op.Operation)
 	if err != nil {
 		return rbac.BulkDecision{}, err
 	}
@@ -96,20 +98,20 @@ func (g *Gate) Bulk(ctx context.Context, tx pgx.Tx, op rbac.BulkOp, ids []entity
 	return partition(ids, allowed), nil
 }
 
-// Unrestricted reports whether the principal passes every Bulk decision of op without a read
+// Unrestricted reports whether the acting user passes every Bulk decision of op without a read
 // of the permission graph: a superadmin does, and a monitor does for a READ. A read that filters rows by the permission of
 // their ends uses it to skip the filter.
 func (g *Gate) Unrestricted(ctx context.Context, op rbac.Operation) (bool, error) {
-	p, err := g.principal(ctx, op)
+	p, err := g.actingUser(ctx, op)
 	if err != nil {
 		return false, err
 	}
 	return passesAll(p, op), nil
 }
 
-// passesAll reports whether the principal passes op on every entity without the permission
+// passesAll reports whether the user passes op on every entity without the permission
 // graph: a superadmin always, a monitor for a READ.
-func passesAll(p rbac.Principal, op rbac.Operation) bool {
+func passesAll(p requestctx.ActorUser, op rbac.Operation) bool {
 	return p.Role == rbac.Superadmin || (p.Role == rbac.Monitor && op.Permission == rbac.PermissionRead)
 }
 
@@ -129,7 +131,7 @@ func partition(ids []entity.RuntimeID, allowed map[entity.RuntimeID]struct{}) rb
 // Scope decides an operation within the scopes. One refused scope refuses all. A
 // superadmin passes, and a monitor passes a read.
 func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []entity.RuntimeID) error {
-	p, err := g.principal(ctx, op.Operation)
+	p, err := g.actingUser(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
@@ -142,7 +144,7 @@ func (g *Gate) Scope(ctx context.Context, tx pgx.Tx, op rbac.ScopeOp, scopes []e
 // Relation decides an operation that relates entities: every end must hold the bit, and
 // one refused end refuses all. A superadmin passes, and a monitor passes a read.
 func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, ends []entity.RuntimeID) error {
-	p, err := g.principal(ctx, op.Operation)
+	p, err := g.actingUser(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
@@ -165,7 +167,7 @@ func (g *Gate) Relation(ctx context.Context, tx pgx.Tx, op rbac.RelationOp, ends
 // monitor passes a read, and any other role needs the bit on the global singleton for
 // the entity type.
 func (g *Gate) Global(ctx context.Context, tx pgx.Tx, op rbac.GlobalOp) error {
-	p, err := g.principal(ctx, op.Operation)
+	p, err := g.actingUser(ctx, op.Operation)
 	if err != nil {
 		return err
 	}
@@ -177,7 +179,7 @@ func (g *Gate) Global(ctx context.Context, tx pgx.Tx, op rbac.GlobalOp) error {
 
 // Public decides an operation open to every authenticated user.
 func (g *Gate) Public(ctx context.Context, op rbac.PublicOp) error {
-	_, err := g.principal(ctx, op.Operation)
+	_, err := g.actingUser(ctx, op.Operation)
 	return err
 }
 
@@ -188,7 +190,7 @@ type governCheck struct {
 }
 
 // governs requires the bit of the operation on its entity type in each scope.
-func (g *Gate) governs(ctx context.Context, tx pgx.Tx, p rbac.Principal, c governCheck) error {
+func (g *Gate) governs(ctx context.Context, tx pgx.Tx, p requestctx.ActorUser, c governCheck) error {
 	governed, err := g.reader.Governed(ctx, tx, p, ScopeQuery{Type: c.op.EntityType, Scopes: c.scopes})
 	if err != nil {
 		return err
@@ -201,13 +203,14 @@ func (g *Gate) governs(ctx context.Context, tx pgx.Tx, p rbac.Principal, c gover
 	return nil
 }
 
-// principal returns the principal of ctx, or the Unauthorized error when there is none.
-func (g *Gate) principal(ctx context.Context, op rbac.Operation) (rbac.Principal, error) {
-	p, ok := rbac.PrincipalFrom(ctx)
-	if !ok || p.Role == rbac.RoleUnknown {
-		return rbac.Principal{}, errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Unauthorized)
+// actingUser returns the user the request of ctx runs as, or the Unauthorized error when
+// there is none (no actor, the worker, or no role).
+func (g *Gate) actingUser(ctx context.Context, op rbac.Operation) (requestctx.ActorUser, error) {
+	u, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return requestctx.ActorUser{}, errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Unauthorized)
 	}
-	return p, nil
+	return u, nil
 }
 
 func forbidden(op rbac.Operation) error {

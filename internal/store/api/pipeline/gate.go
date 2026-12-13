@@ -31,9 +31,9 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 	return Granted{}, unknownRequirement(req)
 }
 
-// decideField passes when the principal may read every owner, or else passes the global
+// decideField passes when the acting user may read every owner, or else passes the global
 // read of the field rows, so the rows of a purged owner, which has no node left, are read
-// through the global read only. A principal that passes neither gets the same InvalidInput
+// through the global read only. A user that passes neither gets the same InvalidInput
 // whether the owner exists or not.
 func (c *call) decideField(ctx context.Context, r rbac.FieldRequirement) error {
 	var refused error
@@ -58,11 +58,11 @@ func (c *call) decideField(ctx context.Context, r rbac.FieldRequirement) error {
 	case !errors.Is(gerr, errcode.Forbidden):
 		return gerr
 	}
-	p, err := principal(ctx, refusedOp)
+	a, err := userActor(ctx, refusedOp)
 	if err != nil {
 		return err
 	}
-	return unresolvable(p, refusedOp, refused)
+	return unresolvable(a.ActedAs, refusedOp, refused)
 }
 
 // validate rejects a requirement that names nothing, before the transaction.

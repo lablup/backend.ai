@@ -37,7 +37,7 @@
 //     ends, a pair with a refused end or that is not related is in Failed, and no audit entry.
 //   - AdminSearchRegistries is a pipeline.Read (rbac.GlobalRequirement) search of the relation rows (a superadmin or a monitor).
 //   - ListRegistries is a pipeline.ReadNested: one page of the relations under each domain in one
-//     statement. READ on the domain, and a relation whose registry the principal cannot read is
+//     statement. READ on the domain, and a relation whose registry the acting user cannot read is
 //     left out before the page is cut. The relation filter of the domain search (some, every,
 //     none, exists) is an Exists on the relation table.
 //   - The PartialBulk methods run one item at a time in a savepoint, decide each item

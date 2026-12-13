@@ -46,7 +46,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(user, user))
+	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(requestctx.ActorUser{ID: user}, requestctx.ActorUser{ID: user}))
 
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
@@ -69,7 +69,7 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(user, user))
+	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(requestctx.ActorUser{ID: user}, requestctx.ActorUser{ID: user}))
 
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		return history.New().RecordState(ctx, tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})

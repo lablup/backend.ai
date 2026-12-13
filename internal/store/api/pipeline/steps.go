@@ -49,8 +49,8 @@ func (ch chain) run(ctx context.Context, c *call) error {
 	return ch[0].around(ctx, c, ch[1:])
 }
 
-// writeCaller reads the principal, the request id, the client address and makes the action
-// id. A context without a principal is Unauthorized and leaves no entry.
+// writeCaller reads the actor, the request id, the client address and makes the action id.
+// A context without an acting user is Unauthorized and leaves no entry.
 type writeCaller struct{}
 
 func (writeCaller) around(ctx context.Context, c *call, next chain) error {
@@ -62,11 +62,11 @@ func (writeCaller) around(ctx context.Context, c *call, next chain) error {
 	return next.run(ctx, c)
 }
 
-// readCaller reads the principal.
+// readCaller requires an acting user.
 type readCaller struct{}
 
 func (readCaller) around(ctx context.Context, c *call, next chain) error {
-	if _, err := principal(ctx, c.op); err != nil {
+	if _, err := userActor(ctx, c.op); err != nil {
 		return err
 	}
 	return next.run(ctx, c)
@@ -89,7 +89,7 @@ func (s guard) around(ctx context.Context, c *call, next chain) error {
 	return next.run(ctx, c)
 }
 
-// position records the write position of the actor after the commit, and the permission
+// position records the write position of the acting user after the commit, and the permission
 // position when a body changed the permission graph.
 type position struct{}
 
@@ -97,7 +97,7 @@ func (position) around(ctx context.Context, c *call, next chain) error {
 	if err := next.run(ctx, c); err != nil {
 		return err
 	}
-	c.env.Positions.Record(ctx, c.env.Pools.Primary(), writepos.Written{User: c.run.actor, Permission: c.changed})
+	c.env.Positions.Record(ctx, c.env.Pools.Primary(), writepos.Written{User: c.run.actor.ActedAs.ID, Permission: c.changed})
 	return nil
 }
 

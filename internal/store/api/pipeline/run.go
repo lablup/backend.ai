@@ -28,16 +28,16 @@ type run struct {
 	op        rbac.Operation
 	kind      audit.ActionKind
 	actionID  uuid.UUID
-	actor     entity.UserID
+	actor     requestctx.Actor
 	requestID string
 	clientIP  netip.Addr
 }
 
-// begin starts a run. A context without a principal is Unauthorized and leaves no record.
+// begin starts a run. A context without an acting user is Unauthorized and leaves no record.
 // A context that carries no request id or client address (the middleware did not run) is
 // an error, so no write goes unrecorded.
 func begin(ctx context.Context, op rbac.Operation, kind audit.ActionKind) (run, error) {
-	p, err := principal(ctx, op)
+	a, err := userActor(ctx, op)
 	if err != nil {
 		return run{}, err
 	}
@@ -53,16 +53,17 @@ func begin(ctx context.Context, op rbac.Operation, kind audit.ActionKind) (run, 
 	if err != nil {
 		return run{}, fmt.Errorf("make the action id: %w", err)
 	}
-	return run{op: op, kind: kind, actionID: actionID, actor: p.UserID, requestID: requestID, clientIP: clientIP}, nil
+	return run{op: op, kind: kind, actionID: actionID, actor: a, requestID: requestID, clientIP: clientIP}, nil
 }
 
-// principal returns the principal of ctx, or the Unauthorized error when there is none.
-func principal(ctx context.Context, op rbac.Operation) (rbac.Principal, error) {
-	p, ok := rbac.PrincipalFrom(ctx)
-	if !ok || p.Role == rbac.RoleUnknown {
-		return rbac.Principal{}, errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Unauthorized)
+// userActor returns the actor of ctx, or the Unauthorized error when it has no acting user
+// (no actor, the worker, or no role).
+func userActor(ctx context.Context, op rbac.Operation) (requestctx.Actor, error) {
+	a, ok := requestctx.ActorFrom(ctx)
+	if _, acting := requestctx.ActingUser(ctx); !ok || !acting {
+		return requestctx.Actor{}, errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.Unauthorized)
 	}
-	return p, nil
+	return a, nil
 }
 
 func auditError(msg string) error {
@@ -85,7 +86,8 @@ func (r run) entry(o outcome, targets, scopes []entity.RuntimeID) audit.Entry {
 		ActionID:    r.actionID,
 		StartedAt:   o.started,
 		Duration:    o.took,
-		Actor:       r.actor,
+		Requester:   r.actor.Requester.ID,
+		ActedAs:     r.actor.ActedAs.ID,
 		RequestID:   r.requestID,
 		ClientIP:    r.clientIP,
 		Targets:     targets,
@@ -132,8 +134,8 @@ func invalidInput(op rbac.Operation, msg string) error {
 // unresolvable maps the refusal of a read and the miss of its entity to one error, so the
 // answer does not tell whether the entity exists. A superadmin gets every error as it is.
 // Another error is returned as it is as well.
-func unresolvable(p rbac.Principal, op rbac.Operation, err error) error {
-	if p.Role == rbac.Superadmin {
+func unresolvable(u requestctx.ActorUser, op rbac.Operation, err error) error {
+	if u.Role == rbac.Superadmin {
 		return err
 	}
 	if errors.Is(err, errcode.NotFound) || errors.Is(err, errcode.Forbidden) {

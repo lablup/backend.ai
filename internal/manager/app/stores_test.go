@@ -43,8 +43,8 @@ func TestStartAssemblesTheDomainStore(t *testing.T) {
 	ctx := requestctx.WithRequestID(t.Context(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	ctx = rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: rbac.Superadmin})
+	u := requestctx.ActorUser{ID: user, Role: rbac.Superadmin}
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 	d, err := store.Create(ctx, domain.CreateInput{Name: "assembled"})
 	if err != nil {
 		t.Fatal(err)
@@ -64,8 +64,8 @@ func TestStartAssemblesTheDomainStore(t *testing.T) {
 // positionsAuth authenticates every request as one user.
 type positionsAuth struct{ user entity.UserID }
 
-func (a positionsAuth) Authenticate(*http.Request) (rbac.Principal, error) {
-	return rbac.Principal{UserID: a.user, Role: rbac.User}, nil
+func (a positionsAuth) Authenticate(*http.Request) (requestctx.ActorUser, error) {
+	return requestctx.ActorUser{ID: a.user, Role: rbac.User}, nil
 }
 
 type positionsFromPool struct {
@@ -77,7 +77,7 @@ func (p positionsFromPool) ReadPositions(ctx context.Context, user entity.UserID
 	return p.rec.Read(ctx, p.pool, user)
 }
 
-func TestAPIPutsTheWritePositionsOfThePrincipalInTheContext(t *testing.T) {
+func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := t.Context()
 	var domainID uuid.UUID

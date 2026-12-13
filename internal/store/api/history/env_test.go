@@ -33,17 +33,17 @@ type env struct {
 	admin, monitor, user context.Context
 }
 
-func principalCtx(role rbac.SystemRole) context.Context {
+func userCtx(role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role})
+	u := requestctx.ActorUser{ID: user, Role: role}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
 func userOf(ctx context.Context) uuid.UUID {
-	p, _ := rbac.PrincipalFrom(ctx)
-	return p.UserID.UUID()
+	p, _ := requestctx.ActingUser(ctx)
+	return p.ID.UUID()
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, nil, historystore.Options{}) }
@@ -80,7 +80,7 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool, opts historystore.Options) 
 	}
 	return &env{
 		pool: pool, store: store, deps: deps,
-		admin: principalCtx(rbac.Superadmin), monitor: principalCtx(rbac.Monitor), user: principalCtx(rbac.User),
+		admin: userCtx(rbac.Superadmin), monitor: userCtx(rbac.Monitor), user: userCtx(rbac.User),
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -134,11 +135,11 @@ func (f *graphFixture) insertRole(spec roleSpec, bits []rbac.Permission) {
 	f.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, f.user.UUID(), role)
 }
 
-func (f *graphFixture) principal(role rbac.SystemRole) rbac.Principal {
+func (f *graphFixture) actorUser(role rbac.SystemRole) requestctx.ActorUser {
 	if role == rbac.RoleUnknown {
 		role = rbac.User
 	}
-	return rbac.Principal{UserID: f.user, Role: role}
+	return requestctx.ActorUser{ID: f.user, Role: role}
 }
 
 // governorNode returns the node of an entity added with node.
@@ -362,7 +363,7 @@ func TestReaderOwned(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, pool)
 			ids, want := c.build(f)
-			p := f.principal(c.role)
+			p := f.actorUser(c.role)
 			got := readWith(t, pool, func(tx pgx.Tx) (bits, error) {
 				return rbacstore.NewReader().Owned(t.Context(), tx, p, ids)
 			})
@@ -478,7 +479,7 @@ func TestReaderGoverned(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, pool)
 			q, want := c.build(f)
-			p := f.principal(c.role)
+			p := f.actorUser(c.role)
 			got := readWith(t, pool, func(tx pgx.Tx) (bits, error) {
 				return rbacstore.NewReader().Governed(t.Context(), tx, p, q)
 			})

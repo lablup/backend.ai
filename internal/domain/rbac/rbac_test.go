@@ -1,37 +1,18 @@
 package rbac_test
 
 import (
-	"context"
 	"testing"
 
-	"github.com/google/uuid"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-func TestPrincipalContext(t *testing.T) {
-	if _, ok := rbac.PrincipalFrom(context.Background()); ok {
-		t.Fatal("expected no principal")
-	}
-	want := rbac.Principal{
-		UserID:   entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		Role:     rbac.Monitor,
-		DomainID: entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())),
-	}
-	got, ok := rbac.PrincipalFrom(rbac.WithPrincipal(context.Background(), want))
-	if !ok || got != want {
-		t.Fatalf("got %+v, %v", got, ok)
-	}
-}
-
 func TestZeroRoleIsNoRole(t *testing.T) {
-	var p rbac.Principal
-	if p.Role != rbac.RoleUnknown {
-		t.Fatalf("zero role = %d", p.Role)
+	var role rbac.SystemRole
+	if role != rbac.RoleUnknown {
+		t.Fatalf("zero role = %d", role)
 	}
 	for _, r := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor, rbac.User} {
-		if p.Role == r {
+		if role == r {
 			t.Fatalf("zero role equals %d", r)
 		}
 	}

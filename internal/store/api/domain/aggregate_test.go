@@ -204,7 +204,7 @@ func TestAdminAggregateOrder(t *testing.T) {
 func TestAdminAggregateGate(t *testing.T) {
 	e := newEnv(t)
 	seedSearch(t, e)
-	if res, err := e.store.AdminAggregate(principalCtx(rbac.Monitor), domain.AggregateInput{}); err != nil || res.Total.Count != 3 {
+	if res, err := e.store.AdminAggregate(userCtx(rbac.Monitor), domain.AggregateInput{}); err != nil || res.Total.Count != 3 {
 		t.Errorf("monitor = %+v, %v", res, err)
 	}
 	_, err := e.store.AdminAggregate(e.user, domain.AggregateInput{})

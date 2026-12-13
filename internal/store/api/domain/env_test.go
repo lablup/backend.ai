@@ -68,12 +68,12 @@ type env struct {
 	user  context.Context
 }
 
-func principalCtx(role rbac.SystemRole) context.Context {
+func userCtx(role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
-	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role})
+	u := requestctx.ActorUser{ID: user, Role: role}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
@@ -89,7 +89,7 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool) *env {
 // no entity anything else, so a test sets the bits of one end of a relation.
 type fixedReader map[entity.RuntimeID]rbac.Permission
 
-func (r fixedReader) Owned(_ context.Context, _ pgx.Tx, _ rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (r fixedReader) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	out := make(map[entity.RuntimeID]rbac.Permission, len(ids))
 	for _, id := range ids {
 		out[id] = r[id]
@@ -97,7 +97,7 @@ func (r fixedReader) Owned(_ context.Context, _ pgx.Tx, _ rbac.Principal, ids []
 	return out, nil
 }
 
-func (fixedReader) Governed(context.Context, pgx.Tx, rbac.Principal, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (fixedReader) Governed(context.Context, pgx.Tx, requestctx.ActorUser, rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	return nil, nil
 }
 
@@ -137,7 +137,7 @@ func newEnvWithReader(t *testing.T, standby *pgxpool.Pool, reader rbacstore.Perm
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{pool: pool, store: store, rec: rec, wake: wake, admin: principalCtx(rbac.Superadmin), user: principalCtx(rbac.User)}
+	return &env{pool: pool, store: store, rec: rec, wake: wake, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 }
 
 // addPreset adds a role preset of the domain entity type.

@@ -281,7 +281,7 @@ func TestTheEntriesOfARunShareTheActionIDAndTheActor(t *testing.T) {
 	if first.ActionID != second.ActionID || first.ActionID == uuid.Nil || first.ActionID.Version() != 7 {
 		t.Fatalf("action ids = %s, %s", first.ActionID, second.ActionID)
 	}
-	if first.Actor != second.Actor || first.RequestID != testRequestID || first.Result != audit.Succeeded {
+	if first.Requester != second.Requester || first.ActedAs != second.ActedAs || first.RequestID != testRequestID || first.Result != audit.Succeeded {
 		t.Fatalf("entries = %+v, %+v", first, second)
 	}
 	other := newHarness(t)

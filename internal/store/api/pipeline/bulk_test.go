@@ -136,7 +136,7 @@ func TestBulk(t *testing.T) {
 		wantWrites(t, h)
 		wantLogCount(t, h, 0)
 	})
-	t.Run("no principal fails the whole call with no entry", func(t *testing.T) {
+	t.Run("no actor fails the whole call with no entry", func(t *testing.T) {
 		h := newHarness(t)
 		res, err := bulkRun(requestOnly(), h, []entity.DomainID{newID()})
 		wantCode(t, err, "domain_update_unauthorized")

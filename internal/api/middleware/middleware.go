@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
@@ -119,19 +118,19 @@ func Recover(next http.Handler) http.Handler {
 
 // Authenticator identifies the caller of a request.
 type Authenticator interface {
-	// Authenticate returns the principal of r. An error that is not an
-	// errcode.Error answers 401.
-	Authenticate(r *http.Request) (rbac.Principal, error)
+	// Authenticate returns the user of r. An error that is not an errcode.Error
+	// answers 401.
+	Authenticate(r *http.Request) (requestctx.ActorUser, error)
 }
 
-// Authenticate puts the principal and the actor of the request in its context, or answers
-// with the error of the authenticator: an errcode.Error as it is, any other error as a 401.
-// The actor is the authenticated user, who is both the requester and the user the request
-// runs as.
+// Authenticate puts the actor of the request in its context, or answers with the error of
+// the authenticator: an errcode.Error as it is, any other error as a 401. The authenticated
+// user is both the requester and the user the request runs as (an act-as header is not
+// implemented).
 func Authenticate(a Authenticator) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, err := a.Authenticate(r)
+			u, err := a.Authenticate(r)
 			if err != nil {
 				if _, ok := errcode.KindOf(err); !ok {
 					err = errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).Wrap(err)
@@ -139,9 +138,7 @@ func Authenticate(a Authenticator) Middleware {
 				problem.Write(w, r, err)
 				return
 			}
-			ctx := rbac.WithPrincipal(r.Context(), p)
-			ctx = requestctx.WithActor(ctx, requestctx.UserActor(p.UserID, p.UserID))
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next.ServeHTTP(w, r.WithContext(requestctx.WithActor(r.Context(), requestctx.UserActor(u, u))))
 		})
 	}
 }
@@ -151,17 +148,17 @@ type PositionReader interface {
 	ReadPositions(ctx context.Context, user entity.UserID) (requestctx.WritePositions, error)
 }
 
-// WritePositions puts the write positions of the principal in the context
+// WritePositions puts the write positions of the acting user in the context
 // (requestctx), so a read can choose a standby that replayed them (BEP-1094). It runs
-// after Authenticate. A request without a principal passes on as it is. When the positions
+// after Authenticate. A request without an acting user passes on as it is. When the positions
 // cannot be read it logs the failure and passes on without them: the reads of the request
 // then run on the primary.
 func WritePositions(r PositionReader) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			ctx := req.Context()
-			if p, ok := rbac.PrincipalFrom(ctx); ok {
-				pos, err := r.ReadPositions(ctx, p.UserID)
+			if u, ok := requestctx.ActingUser(ctx); ok {
+				pos, err := r.ReadPositions(ctx, u.ID)
 				if err != nil {
 					slog.WarnContext(ctx, "read the write positions failed; reads go to the primary", "error", err)
 				} else {

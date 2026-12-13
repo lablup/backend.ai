@@ -64,9 +64,9 @@ func TestAdminSearchReadsEveryTargetNewestFirst(t *testing.T) {
 func TestAdminSearchDecision(t *testing.T) {
 	e := newEnv(t)
 	e.insert(t, row{target: domainTarget()})
-	withGlobal := principalCtx(rbac.User)
+	withGlobal := userCtx(rbac.User)
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
-	withOtherGlobal := principalCtx(rbac.User)
+	withOtherGlobal := userCtx(rbac.User)
 	e.grantGlobal(t, userOf(withOtherGlobal), typeDomain)
 
 	cases := []struct {
@@ -79,7 +79,7 @@ func TestAdminSearchDecision(t *testing.T) {
 		{"global read of the history records", withGlobal, true},
 		{"global read of another type", withOtherGlobal, false},
 		{"no role", e.user, false},
-		{"no principal", t.Context(), false},
+		{"no actor", t.Context(), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -400,12 +400,12 @@ func TestTheActorColumnsOfARowAgree(t *testing.T) {
 
 func TestScopedSearchDecision(t *testing.T) {
 	e := newEnv(t)
-	owner := principalCtx(rbac.User)
+	owner := userCtx(rbac.User)
 	mine, _ := e.target(t, userOf(owner))
 	someoneElse := domainTarget()
 	mineRecord := e.insert(t, row{target: mine})
 	otherRecord := e.insert(t, row{target: someoneElse, at: ago(30 * time.Minute)})
-	withGlobal := principalCtx(rbac.User)
+	withGlobal := userCtx(rbac.User)
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context, target history.Target) ([]uuid.UUID, error) {
@@ -485,10 +485,10 @@ func TestScopedSearchDecision(t *testing.T) {
 
 func TestTheRecordsOfAPurgedTargetStayVisible(t *testing.T) {
 	e := newEnv(t)
-	owner := principalCtx(rbac.User)
+	owner := userCtx(rbac.User)
 	target, node := e.target(t, userOf(owner))
 	record := e.insert(t, row{target: target, category: "desired_state", to: "purged"})
-	withGlobal := principalCtx(rbac.User)
+	withGlobal := userCtx(rbac.User)
 	e.grantGlobal(t, userOf(withGlobal), history.TypeOfRecord())
 
 	read := func(ctx context.Context) ([]uuid.UUID, error) {

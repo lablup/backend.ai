@@ -18,7 +18,7 @@ import (
 	framerest "github.com/lablup/backend.ai/internal/api/frametest/rest"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -28,10 +28,12 @@ func frameID(n int) frametest.FrameID {
 	return entity.NewID[frametest.FrameKind](uuid.MustParse(fmt.Sprintf("0192a000-0000-7000-8000-00000000000%d", n)))
 }
 
-// testAuth is the test authenticator: every request is the same principal.
+// testAuth is the test authenticator: every request is the same user.
 type testAuth struct{}
 
-func (testAuth) Authenticate(*http.Request) (rbac.Principal, error) { return rbac.Principal{}, nil }
+func (testAuth) Authenticate(*http.Request) (requestctx.ActorUser, error) {
+	return requestctx.ActorUser{}, nil
+}
 
 // frameAPI returns the /api handler with the frame tag and the frame GraphQL schema
 // registered the way routes.go registers a moved entity.

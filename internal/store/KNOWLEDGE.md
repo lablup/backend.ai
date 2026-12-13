@@ -62,7 +62,7 @@ The store is split by the server that uses it. A package only the Manager api us
 
 | Step | write | read |
 |---|---|---|
-| caller | Principal, request id, client IP, action id | Principal |
+| caller | Actor, request id, client IP, action id | Actor |
 | guard | Rejects an empty or repeated input before the transaction | Same |
 | position | Records the write position after the commit, and the permission position when the permission graph changed | None |
 | tx | Primary, READ COMMITTED | Pool chosen by the write positions, REPEATABLE READ READ ONLY |

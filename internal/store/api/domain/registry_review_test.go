@@ -16,7 +16,7 @@ import (
 func TestAdminSearchRegistriesTakesAMonitor(t *testing.T) {
 	e := newEnv(t)
 	seedRelations(t, e)
-	res, err := e.store.AdminSearchRegistries(principalCtx(rbac.Monitor), domain.RegistrySearchInput{})
+	res, err := e.store.AdminSearchRegistries(userCtx(rbac.Monitor), domain.RegistrySearchInput{})
 	if err != nil || res.Total != 5 {
 		t.Fatalf("monitor search = %+v, %v, want the 5 relations like the domain search", res, err)
 	}
@@ -27,7 +27,7 @@ func TestAdminSearchRegistriesTakesAMonitor(t *testing.T) {
 func TestMonitorListsTheRegistriesOfTheDomains(t *testing.T) {
 	e := newEnv(t)
 	f := seedRelations(t, e)
-	res, err := e.store.ListRegistries(principalCtx(rbac.Monitor), domain.RegistryListInput{
+	res, err := e.store.ListRegistries(userCtx(rbac.Monitor), domain.RegistryListInput{
 		Domains: []entity.DomainID{f.d1.ID, f.d2.ID, f.d3.ID},
 	})
 	if err != nil || len(res.Failed) != 0 || len(res.Successes) != 3 {

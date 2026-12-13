@@ -23,7 +23,8 @@ func entry(op errcode.Operation, kind audit.ActionKind) audit.Entry {
 		ActionID:  uuid.Must(uuid.NewV7()),
 		StartedAt: time.Date(2026, 12, 8, 1, 2, 3, 456000000, time.UTC),
 		Duration:  1500 * time.Microsecond,
-		Actor:     entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+		Requester: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
+		ActedAs:   entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
 		RequestID: "request-1",
 		ClientIP:  netip.MustParseAddr("2001:db8::7"),
 		Result:    audit.Succeeded,
@@ -41,6 +42,7 @@ type row struct {
 	entityID                                                          *uuid.UUID
 	createdAt                                                         time.Time
 	micros                                                            int64
+	triggeredBy                                                       string
 	actedAs                                                           uuid.UUID
 	scopes                                                            []string
 }
@@ -49,7 +51,7 @@ func rows(t *testing.T, pool *pgxpool.Pool) []row {
 	t.Helper()
 	r, err := pool.Query(t.Context(), `
 		SELECT l.action_kind, l.operation, l.action_name, l.status, l.description, l.request_id, host(l.client_ip),
-		       l.entity_type, l.entity_id, l.created_at, (extract(epoch FROM l.duration) * 1000000)::bigint, l.acted_as,
+		       l.entity_type, l.entity_id, l.created_at, (extract(epoch FROM l.duration) * 1000000)::bigint, l.triggered_by, l.acted_as,
 		       COALESCE((SELECT array_agg(s.scope_type || ':' || s.scope_id ORDER BY s.scope_type, s.scope_id)
 		                 FROM audit_log_scopes s WHERE s.audit_log_id = l.id), '{}')
 		FROM audit_logs l ORDER BY l.entity_id NULLS FIRST`)
@@ -59,7 +61,7 @@ func rows(t *testing.T, pool *pgxpool.Pool) []row {
 	out, err := pgx.CollectRows(r, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		err := r.Scan(&x.kind, &x.operation, &x.action, &x.status, &x.description, &x.requestID, &x.clientIP,
-			&x.entityType, &x.entityID, &x.createdAt, &x.micros, &x.actedAs, &x.scopes)
+			&x.entityType, &x.entityID, &x.createdAt, &x.micros, &x.triggeredBy, &x.actedAs, &x.scopes)
 		return x, err
 	})
 	if err != nil {
@@ -89,7 +91,7 @@ func TestRecordWritesTheColumnsOfEveryRow(t *testing.T) {
 		}
 		if r.kind != "bulk" || r.operation != "delete" || r.action != "update_domain" || r.status != "denied" ||
 			r.description != e.Description || r.requestID != "request-1" || r.clientIP != "2001:db8::7" ||
-			!r.createdAt.Equal(e.StartedAt) || r.micros != 1500 || r.actedAs != e.Actor.UUID() || len(r.scopes) != 0 {
+			!r.createdAt.Equal(e.StartedAt) || r.micros != 1500 || r.triggeredBy != e.Requester.String() || r.actedAs != e.ActedAs.UUID() || len(r.scopes) != 0 {
 			t.Fatalf("row = %+v", r)
 		}
 	}
@@ -189,7 +191,8 @@ func TestRecordRejectsAnIncompleteEntry(t *testing.T) {
 	cases := map[string]func(*audit.Entry){
 		"no kind":           func(e *audit.Entry) { e.Kind = "" },
 		"no action id":      func(e *audit.Entry) { e.ActionID = uuid.Nil },
-		"no actor":          func(e *audit.Entry) { e.Actor = entity.UserID{} },
+		"no requester":      func(e *audit.Entry) { e.Requester = entity.UserID{} },
+		"no acting user":    func(e *audit.Entry) { e.ActedAs = entity.UserID{} },
 		"no request id":     func(e *audit.Entry) { e.RequestID = "" },
 		"no client address": func(e *audit.Entry) { e.ClientIP = netip.Addr{} },
 		"unknown operation": func(e *audit.Entry) { e.Operation.CodeOperation = "upsert" },

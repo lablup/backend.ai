@@ -62,7 +62,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 
 | 단계 | write | read |
 |---|---|---|
-| caller | principal, request id, client IP, action id | principal |
+| caller | actor, request id, client IP, action id | actor |
 | guard | 빈 입력, 중복을 트랜잭션 전에 거절 | 같음 |
 | position | commit 뒤 write position 기록. 권한 graph 를 변경했으면 permission position 도 | 없음 |
 | tx | primary, READ COMMITTED | write position 으로 pool 선택, REPEATABLE READ READ ONLY |

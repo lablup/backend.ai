@@ -63,7 +63,7 @@ func TestReadShapes(t *testing.T) {
 			}
 			wantLogCount(t, h, 0)
 		})
-		t.Run(shape.name+"/no principal", func(t *testing.T) {
+		t.Run(shape.name+"/no actor", func(t *testing.T) {
 			h := newHarness(t)
 			_, err := shape.run(h, requestOnly(), func(context.Context, pgx.Tx) (string, error) { return "", nil })
 			wantCode(t, err, "domain_update_unauthorized")

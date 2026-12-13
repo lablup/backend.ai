@@ -373,7 +373,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, pool)
 			run := c.build(f, globalID)
-			ctx := rbac.WithPrincipal(t.Context(), f.principal(c.role))
+			ctx := withUser(t.Context(), f.actorUser(c.role))
 			err := inTx(t, pool, func(tx pgx.Tx) error { return run(g, ctx, tx) })
 			if c.allowed && err != nil {
 				t.Fatalf("refused: %v", err)

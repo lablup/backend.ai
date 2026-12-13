@@ -34,7 +34,7 @@ type grants struct {
 	failWith error
 }
 
-func (g *grants) Owned(_ context.Context, _ pgx.Tx, _ rbac.Principal, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
+func (g *grants) Owned(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, ids []entity.RuntimeID) (map[entity.RuntimeID]rbac.Permission, error) {
 	if g.failWith != nil {
 		return nil, g.failWith
 	}
@@ -45,7 +45,7 @@ func (g *grants) Owned(_ context.Context, _ pgx.Tx, _ rbac.Principal, ids []enti
 	return out, nil
 }
 
-func (g *grants) Governed(_ context.Context, _ pgx.Tx, _ rbac.Principal, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
+func (g *grants) Governed(_ context.Context, _ pgx.Tx, _ requestctx.ActorUser, q rbacstore.ScopeQuery) (map[entity.RuntimeID]rbac.Permission, error) {
 	if g.failWith != nil {
 		return nil, g.failWith
 	}
@@ -140,7 +140,7 @@ func ctxOf(role rbac.SystemRole) context.Context {
 func ctxOfUser(role rbac.SystemRole, user entity.UserID) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), testRequestID)
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr(testClientIP))
-	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role})
+	return withUser(ctx, requestctx.ActorUser{ID: user, Role: role})
 }
 
 func newID() entity.DomainID { return entity.NewID[entity.DomainKind](uuid.Must(uuid.NewV7())) }
@@ -194,3 +194,8 @@ func domainRuntime(v string) entity.RuntimeID {
 }
 
 func newV7String() string { return uuid.Must(uuid.NewV7()).String() }
+
+// withUser returns a context with a user actor that requested and runs as u.
+func withUser(ctx context.Context, u requestctx.ActorUser) context.Context {
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}

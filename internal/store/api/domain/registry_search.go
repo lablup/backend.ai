@@ -19,7 +19,7 @@ import (
 )
 
 // RegistryLists is the answer of the list of the relations under several domains: one page
-// for each domain the principal may read, and the domains it may not in Failed.
+// for each domain the acting user may read, and the domains it may not in Failed.
 type RegistryLists = query.Partial[entity.DomainID, domain.RegistryList]
 
 // AdminSearchRegistries searches the relations of domains and container registries of the
@@ -50,8 +50,8 @@ func (r registrySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Gran
 
 // ListRegistries reads one page of the relations under each domain of in.Domains in one
 // statement: the filter, the page and the skip apply to each domain on its own. The
-// permission is asked of each domain (READ), and a domain the principal may not read is in
-// Failed with Forbidden. A relation whose registry the principal may not read is left out, as
+// permission is asked of each domain (READ), and a domain the acting user may not read is in
+// Failed with Forbidden. A relation whose registry the acting user may not read is left out, as
 // if it did not exist, before the page is cut. A domain with no relation has an empty page.
 // The order is the registry id. It reads from the standby when the standby replayed the write
 // positions of the request and records no audit entry.
@@ -117,7 +117,7 @@ func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.
 }
 
 // listCond is the filter of the list and the condition that keeps the relations whose
-// registry the principal may read.
+// registry the acting user may read.
 func (s *Store) listCond(f domain.RegistryFilter, readable pipeline.Readable) (search.Cond, error) {
 	where := registryFilterCond(f)
 	if readable.All {

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 )
 
@@ -118,8 +119,8 @@ func TestRequestChangesTheLifetimeOnly(t *testing.T) {
 				t.Fatalf("history rows = %d, want %d", len(hist), histBefore+1)
 			}
 			h := hist[len(hist)-1]
-			if p, _ := rbac.PrincipalFrom(e.admin); h.actorID == nil || *h.actorID != p.UserID.UUID() {
-				t.Errorf("history actor = %v, want the user of the request %s", h.actorID, p.UserID)
+			if p, _ := requestctx.ActingUser(e.admin); h.actorID == nil || *h.actorID != p.ID.UUID() {
+				t.Errorf("history actor = %v, want the user of the request %s", h.actorID, p.ID)
 			}
 			wantFrom, wantTo := string(r.from), string(r.to)
 			if r.to == lifePurged {
@@ -274,7 +275,7 @@ func TestRequestErrors(t *testing.T) {
 	}
 }
 
-func TestRequestWithoutAPrincipal(t *testing.T) {
+func TestRequestWithoutAnActor(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "target")
 	_, err := e.store.SoftDelete(context.Background(), d.ID)
@@ -329,10 +330,10 @@ func TestLifetimeHistory(t *testing.T) {
 func TestMonitorReadsAndIsRefusedAWrite(t *testing.T) {
 	e := newEnv(t)
 	d := e.create(t, "target")
-	if _, err := e.store.Get(principalCtx(rbac.Monitor), d.ID); err != nil {
+	if _, err := e.store.Get(userCtx(rbac.Monitor), d.ID); err != nil {
 		t.Fatalf("monitor read refused: %v", err)
 	}
-	_, err := e.store.SoftDelete(principalCtx(rbac.Monitor), d.ID)
+	_, err := e.store.SoftDelete(userCtx(rbac.Monitor), d.ID)
 	wantCode(t, err, "domain_soft-delete_forbidden")
 }
 

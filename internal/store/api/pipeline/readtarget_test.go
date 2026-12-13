@@ -199,7 +199,7 @@ func TestReadBulk(t *testing.T) {
 		_, err := read(h, ctxOf(rbac.Superadmin), []entity.DomainID{a, a})
 		wantCode(t, err, "domain_update_bad-request")
 	})
-	t.Run("no principal is unauthorized", func(t *testing.T) {
+	t.Run("no actor is unauthorized", func(t *testing.T) {
 		h := newHarness(t)
 		_, err := read(h, requestOnly(), []entity.DomainID{newID()})
 		wantCode(t, err, "domain_update_unauthorized")
