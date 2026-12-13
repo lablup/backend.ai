@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="788" font-family="sans-serif" font-size="12">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="1420" height="788" fill="#fff"/>
+<text x="20" y="30" fill="#222" font-size="17" text-anchor="start" font-weight="bold">Interfaces and implementations</text>
+<text x="20" y="52" fill="#555" font-size="11.5" text-anchor="start">Green is an interface, orange an implementation. &lt;entity&gt; is one package per entity, and implementations live only there.</text>
+<text x="32" y="92" fill="#444" font-size="13" text-anchor="start" font-weight="bold">domain/capability: the bundles the API requires of a store (the public methods of an entity store implement the bundles it provides)</text>
+<rect x="32" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="101.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Getter</text>
+<text x="101.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Get, BulkGet</text>
+<path d="M40,148 L40,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,176 L48,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="109.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="183" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="252.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Creator</text>
+<text x="252.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Create</text>
+<path d="M191,148 L191,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M191,176 L199,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="199" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="260.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="334" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="403.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Updater</text>
+<text x="403.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">single, Partial</text>
+<path d="M342,148 L342,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M342,176 L350,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="350" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="411.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="485" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="554.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">SoftDeleter</text>
+<text x="554.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">soft delete, restore</text>
+<path d="M493,148 L493,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M493,176 L501,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="501" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="562.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="636" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="705.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Purger</text>
+<text x="705.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">purge request</text>
+<path d="M644,148 L644,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M644,176 L652,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="652" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="713.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="787" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="856.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Linker</text>
+<text x="856.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">relation link, unlink</text>
+<path d="M795,148 L795,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M795,176 L803,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="803" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="864.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="938" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1007.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">OffsetSearcher</text>
+<text x="1007.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<path d="M946,148 L946,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M946,176 L954,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="954" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1015.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="1089" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1158.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">CursorSearcher</text>
+<text x="1158.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<path d="M1097,148 L1097,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1097,176 L1105,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1105" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1166.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="1240" y="104" width="138" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1309.0" y="123.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Aggregator</text>
+<text x="1309.0" y="139.0" fill="#555" font-size="11" text-anchor="middle">Global, Scoped</text>
+<path d="M1248,148 L1248,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1248,176 L1256,176" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1256" y="162" width="122" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1317.0" y="180.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="20" y="72" width="1380" height="134" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="32" y="244" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/api/standard: the row interfaces an entity implements (the common operations of standard call them)</text>
+<rect x="32" y="256" width="300" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="182.0" y="275.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Rows</text>
+<text x="182.0" y="291.0" fill="#555" font-size="11" text-anchor="middle">read rows by id</text>
+<path d="M40,300 L40,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,328 L48,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="314" width="284" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="190.0" y="332.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="346" y="256" width="300" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="496.0" y="275.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Lifetime</text>
+<text x="496.0" y="291.0" fill="#555" font-size="11" text-anchor="middle">soft delete, restore, purge request</text>
+<path d="M354,300 L354,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M354,328 L362,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="362" y="314" width="284" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="504.0" y="332.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="660" y="256" width="300" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="810.0" y="275.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Edit</text>
+<text x="810.0" y="291.0" fill="#555" font-size="11" text-anchor="middle">update input, query</text>
+<path d="M668,300 L668,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M668,328 L676,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="676" y="314" width="284" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="818.0" y="332.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="974" y="256" width="300" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1124.0" y="275.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Searchable</text>
+<text x="1124.0" y="291.0" fill="#555" font-size="11" text-anchor="middle">search spec, input → condition</text>
+<path d="M982,300 L982,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M982,328 L990,328" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="990" y="314" width="284" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1132.0" y="332.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="20" y="224" width="1380" height="134" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="32" y="396" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/common/row: create and purge statements (entities of both servers implement them, with the graph)</text>
+<rect x="32" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="111.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">EntityCreator</text>
+<text x="111.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">row + graph node</text>
+<path d="M40,452 L40,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,480 L48,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="119.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<path d="M40,452 L40,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,516 L48,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="502" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="119.0" y="520.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="202" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="281.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">EntityWithRolesCreator</text>
+<text x="281.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">+ preset roles</text>
+<path d="M210,452 L210,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M210,480 L218,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="218" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="289.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<path d="M210,452 L210,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M210,516 L218,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="218" y="502" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="289.0" y="520.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="372" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="451.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">FieldCreator</text>
+<text x="451.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">field row</text>
+<path d="M380,452 L380,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M380,480 L388,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="388" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="459.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<path d="M380,452 L380,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M380,516 L388,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="388" y="502" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="459.0" y="520.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="542" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="621.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">DanglingFieldCreator</text>
+<text x="621.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">dangling field row</text>
+<path d="M550,452 L550,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M550,480 L558,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="558" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="629.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<path d="M550,452 L550,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M550,516 L558,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="558" y="502" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="629.0" y="520.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="712" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="791.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">RelationCreator</text>
+<text x="791.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">relation row + graph</text>
+<path d="M720,452 L720,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M720,480 L728,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="728" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="799.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="882" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="961.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">RelationPurger</text>
+<text x="961.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">relation row delete</text>
+<path d="M890,452 L890,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M890,480 L898,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="898" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="969.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<rect x="1052" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1131.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Purger</text>
+<text x="1131.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">row delete + teardown</text>
+<path d="M1060,452 L1060,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1060,480 L1068,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1068" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1139.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="1222" y="408" width="158" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1301.0" y="427.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Guard</text>
+<text x="1301.0" y="443.0" fill="#555" font-size="11" text-anchor="middle">+ Precondition, Conflict</text>
+<path d="M1230,452 L1230,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1230,480 L1238,480" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1238" y="466" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1309.0" y="484.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<path d="M1230,452 L1230,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1230,516 L1238,516" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1238" y="502" width="142" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1309.0" y="520.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<rect x="20" y="376" width="1380" height="170" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="32" y="584" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/api/pipeline, store/api/rbac, store/common</text>
+<rect x="32" y="596" width="320" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="192.0" y="615.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">pipeline.Writer, Reader</text>
+<text x="192.0" y="631.0" fill="#555" font-size="11" text-anchor="middle">Permission + body</text>
+<path d="M40,640 L40,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,668 L48,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="654" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="200.0" y="672.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">common operations of standard</text>
+<path d="M40,640 L40,704" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M40,704 L48,704" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="48" y="690" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="200.0" y="708.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">non-standard operations of an entity</text>
+<rect x="366" y="596" width="320" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="526.0" y="615.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">pipeline.BulkWriter, BulkReader</text>
+<text x="526.0" y="631.0" fill="#555" font-size="11" text-anchor="middle">body per key</text>
+<path d="M374,640 L374,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M374,668 L382,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="382" y="654" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="534.0" y="672.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Partial operations of standard</text>
+<rect x="700" y="596" width="320" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="860.0" y="615.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">rbac.Permission</text>
+<text x="860.0" y="631.0" fill="#555" font-size="11" text-anchor="middle">gate target shape</text>
+<path d="M708,640 L708,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M708,668 L716,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="716" y="654" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="868.0" y="672.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">SingleTarget, GlobalTarget</text>
+<path d="M708,640 L708,704" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M708,704 L716,704" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="716" y="690" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="868.0" y="708.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">ScopeTarget, RelationTarget</text>
+<path d="M708,640 L708,740" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M708,740 L716,740" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="716" y="726" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="868.0" y="744.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">NestedTarget</text>
+<rect x="1034" y="596" width="320" height="44" rx="5" fill="#f0faf0" stroke="#2f8a3a" stroke-width="1.3"/>
+<text x="1194.0" y="615.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">standard.Waker</text>
+<text x="1194.0" y="631.0" fill="#555" font-size="11" text-anchor="middle">wakeup in the transaction</text>
+<path d="M1042,640 L1042,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<path d="M1042,668 L1050,668" stroke="#c98a1a" stroke-width="1.2" fill="none"/>
+<rect x="1050" y="654" width="304" height="28" rx="5" fill="#fff6e8" stroke="#c98a1a" stroke-width="1.3"/>
+<text x="1202.0" y="672.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">wakeup.Notifier</text>
+<rect x="20" y="564" width="1380" height="206" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+</svg>

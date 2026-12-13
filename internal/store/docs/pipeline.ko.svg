@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="710" font-family="sans-serif" font-size="12">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="1340" height="710" fill="#fff"/>
+<text x="20" y="30" fill="#222" font-size="17" text-anchor="start" font-weight="bold">store/api/pipeline: 단계 순서</text>
+<text x="20" y="52" fill="#555" font-size="11.5" text-anchor="start">위 줄은 본문에 들어갈 때, 아래 줄은 본문이 끝나고 나올 때 각 단계가 하는 일입니다. 빨간 단계는 write 에만 있습니다.</text>
+<text x="20" y="90" fill="#b03030" font-size="14" text-anchor="start" font-weight="bold">Write, WriteBulk</text>
+<text x="20" y="118" fill="#222" font-size="1" text-anchor="start"></text>
+<rect x="20" y="98" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="115.0" y="114" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">caller</text>
+<rect x="20" y="124" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="115.0" y="152.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">principal, request id,</text>
+<text x="115.0" y="168.0" fill="#555" font-size="11" text-anchor="middle">client IP 확인, action id</text>
+<rect x="20" y="244" width="190" height="46" rx="5" fill="#fff" stroke="#bbb" stroke-width="1.3"/>
+<text x="115.0" y="271.0" fill="#999" font-size="12" text-anchor="middle">없음</text>
+<path d="M210,155 L232,155" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M232,267 L210,267" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="232" y="98" width="190" height="22" rx="4" fill="#b03030"/>
+<text x="327.0" y="114" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">position</text>
+<rect x="232" y="124" width="190" height="62" rx="5" fill="#fdeeee" stroke="#b03030" stroke-width="1.3"/>
+<text x="327.0" y="159.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">change mark 넣기</text>
+<rect x="232" y="244" width="190" height="46" rx="5" fill="#fdeeee" stroke="#b03030" stroke-width="1.3"/>
+<text x="327.0" y="264.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">write position 기록</text>
+<text x="327.0" y="280.0" fill="#555" font-size="11" text-anchor="middle">graph 변경이면 전역도</text>
+<path d="M422,155 L444,155" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M444,267 L422,267" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="444" y="98" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="539.0" y="114" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">tx</text>
+<rect x="444" y="124" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="539.0" y="152.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">primary 트랜잭션</text>
+<text x="539.0" y="168.0" fill="#555" font-size="11" text-anchor="middle">READ COMMITTED</text>
+<rect x="444" y="244" width="190" height="46" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="539.0" y="264.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">commit</text>
+<text x="539.0" y="280.0" fill="#555" font-size="11" text-anchor="middle">에러면 rollback</text>
+<path d="M634,155 L656,155" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M656,267 L634,267" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="656" y="98" width="190" height="22" rx="4" fill="#b03030"/>
+<text x="751.0" y="114" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">audit</text>
+<rect x="656" y="124" width="190" height="62" rx="5" fill="#fdeeee" stroke="#b03030" stroke-width="1.3"/>
+<text x="751.0" y="159.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">savepoint 열기</text>
+<rect x="656" y="244" width="190" height="46" rx="5" fill="#fdeeee" stroke="#b03030" stroke-width="1.3"/>
+<text x="751.0" y="264.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">audit 행 기록</text>
+<text x="751.0" y="280.0" fill="#555" font-size="11" text-anchor="middle">실패면 savepoint 만 되돌림</text>
+<path d="M846,155 L868,155" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M868,267 L846,267" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="868" y="98" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="963.0" y="114" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">gate</text>
+<rect x="868" y="124" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="963.0" y="152.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Permission 판단</text>
+<text x="963.0" y="168.0" fill="#555" font-size="11" text-anchor="middle">rbac.Gate</text>
+<rect x="868" y="244" width="190" height="46" rx="5" fill="#fff" stroke="#bbb" stroke-width="1.3"/>
+<text x="963.0" y="271.0" fill="#999" font-size="12" text-anchor="middle">없음</text>
+<rect x="1080" y="124" width="230" height="166" rx="5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="1195.0" y="204.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">본문</text>
+<text x="1195.0" y="220.0" fill="#555" font-size="11" text-anchor="middle">common/row, entity sqlc</text>
+<path d="M1058,155 L1080,155" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M1080,267 L1058,267" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="20" y="350" fill="#3a6fb0" font-size="14" text-anchor="start" font-weight="bold">Read, ReadBulk</text>
+<text x="20" y="378" fill="#222" font-size="1" text-anchor="start"></text>
+<rect x="20" y="358" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="115.0" y="374" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">caller</text>
+<rect x="20" y="384" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="115.0" y="419.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">principal 확인</text>
+<rect x="20" y="504" width="190" height="46" rx="5" fill="#fff" stroke="#bbb" stroke-width="1.3"/>
+<text x="115.0" y="531.0" fill="#999" font-size="12" text-anchor="middle">없음</text>
+<path d="M210,415 L232,415" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M232,527 L210,527" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="232" y="358" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="327.0" y="374" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">tx</text>
+<rect x="232" y="384" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="327.0" y="412.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">pool 선택 후 트랜잭션</text>
+<text x="327.0" y="428.0" fill="#555" font-size="11" text-anchor="middle">REPEATABLE READ READ ONLY</text>
+<rect x="232" y="504" width="190" height="46" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="327.0" y="531.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">종료</text>
+<path d="M422,415 L444,415" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M444,527 L422,527" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="444" y="358" width="190" height="22" rx="4" fill="#3a6fb0"/>
+<text x="539.0" y="374" fill="#fff" font-size="12" text-anchor="middle" font-weight="bold">gate</text>
+<rect x="444" y="384" width="190" height="62" rx="5" fill="#eef5ff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="539.0" y="412.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">Permission 판단</text>
+<text x="539.0" y="428.0" fill="#555" font-size="11" text-anchor="middle">rbac.Gate</text>
+<rect x="444" y="504" width="190" height="46" rx="5" fill="#fff" stroke="#bbb" stroke-width="1.3"/>
+<text x="539.0" y="531.0" fill="#999" font-size="12" text-anchor="middle">없음</text>
+<rect x="656" y="384" width="230" height="166" rx="5" fill="#fff" stroke="#333" stroke-width="1.3"/>
+<text x="771.0" y="464.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">본문</text>
+<text x="771.0" y="480.0" fill="#555" font-size="11" text-anchor="middle">search, entity sqlc</text>
+<path d="M634,415 L656,415" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M656,527 L634,527" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="20" y="590" fill="#444" font-size="14" text-anchor="start" font-weight="bold">bulk</text>
+<text x="36" y="612" fill="#222" font-size="11.5" text-anchor="start">gate 가 key 마다 판단합니다. 거부된 key 는 본문 없이 실패하고, write 는 실패 audit 행을 남깁니다.</text>
+<text x="36" y="632" fill="#222" font-size="11.5" text-anchor="start">통과한 key 마다 audit 단계와 본문을 반복합니다 (read 는 본문만). 결과는 query.Partial[K, T] 입니다.</text>
+<text x="20" y="666" fill="#444" font-size="14" text-anchor="start" font-weight="bold">gate 가 본문에 전달하는 값 (Granted)</text>
+<text x="36" y="688" fill="#222" font-size="11.5" text-anchor="start">Scopes: 통과한 scope. scoped 동작은 이 목록으로만 조회합니다. Readable: nested 읽기에서 읽을 수 있는 부모와 끝.</text>
+</svg>

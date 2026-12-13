@@ -1,0 +1,147 @@
+---
+name: store-layout
+type: design-rationale
+description: store 패키지 배치(api, worker, common), pipeline 단계, capability 묶음, standard 의 행 interface, common/row, 구현체 위치
+scope: internal/store
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+sources:
+  - internal/store
+  - internal/domain
+  - proposals/BEP-1084-v2-architecture.md
+  - proposals/BEP-1086
+generated: {by: claude-code/opus-5.5, at: 2026-12-13}
+status: draft
+---
+
+# store 패키지 배치
+
+store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `store/api`, Manager worker 만 쓰는 패키지는 `store/worker`, 두 서버가 같이 쓰는 패키지는 `store/common` 에 둡니다.
+
+## 세 갈래는 서로 import 하지 않는다
+
+![store 패키지](docs/layers.ko.svg)
+
+| 경로 | 패키지 | 쓰는 쪽 |
+|---|---|---|
+| `store/api/<entity>` | entity store. entity 마다 패키지 하나 | `manager/app` |
+| `store/api/standard` | BEP-1086 표준 동작의 공통 구현 | `store/api/<entity>` |
+| `store/api/pipeline` | read, write middleware | `standard`, `store/api/<entity>` |
+| `store/api/search` | 조건 조회, 집계 | `standard`, `store/api/<entity>` |
+| `store/api/rbac`, `audit`, `writepos` | gate, audit 기록, write position | `pipeline` |
+| `store/worker/<entity>` | worker store | `worker/app` |
+| `store/common/row` | 생성과 purge 문장 (graph 포함) | 두 서버 |
+| `store/common/graph`, `history`, `wakeup` | 권한 graph, 전이 기록, 깨우기 | 두 서버 |
+| `store/common/db`, `schema`, `migrate` | pool, 트랜잭션, LSN, 에러 변환, 테이블, migration | 두 서버 |
+
+- depguard 는 `store/api` 와 `store/worker` 사이의 import 를 금지하고, `store/common` 의 위쪽 import 를 금지합니다.
+- `api` 와 `worker` 는 BEP-1084 의 컴포넌트 이름(Manager api, Manager worker)입니다.
+- worker store 는 자기 sqlc 쿼리를 씁니다. 두 서버가 같아야 하는 생성, purge, graph, 전이 기록은 `store/common` 을 호출합니다.
+
+## common 은 두 서버가 같게 써야 하는 쓰기와 DB 기반을 담는다
+
+| 패키지 | 하는 일 | api | worker |
+|---|---|---|---|
+| `row` | 생성, purge 문장. 행과 graph 노드, 미리 만든 역할을 한 번에 씀 | 생성, 관계 link, unlink | purge |
+| `graph` | 권한 graph 의 노드와 관계 쓰기 (`Provision`, `Teardown`, `Govern`, `Share`) | 관계 변경 | purge 의 teardown |
+| `history` | 전이 기록 쓰기. 같은 실패가 반복되면 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
+| `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (트랜잭션 안) | LISTEN 연결로 받음 |
+| `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
+| `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
+| `migrate` | migration 적용과 상태. 지금 호출하는 곳은 `dbtest` 뿐 | 없음 | 없음 |
+
+- `row`, `graph`, `history`, `wakeup` 은 호출한 쪽의 트랜잭션 안에서 실행합니다. 트랜잭션을 직접 열지 않습니다.
+- `row` 는 `graph` 를 호출합니다. 그 밖의 common 패키지는 `db`, `schema` 만 import 합니다.
+
+## pipeline 은 본문 앞뒤에 단계를 실행한다
+
+![pipeline](docs/pipeline.ko.svg)
+
+| 단계 | write | read |
+|---|---|---|
+| caller | principal, request id, client IP, action id | principal |
+| position | change mark 를 넣고 commit 뒤 write position 기록 | 없음 |
+| tx | primary, READ COMMITTED | write position 으로 pool 선택, REPEATABLE READ READ ONLY |
+| audit | savepoint 안에서 안쪽을 실행하고 결과를 audit 행으로 기록 | 없음 |
+| gate | `rbac.Permission` 판단 | 같음 |
+
+- 단계 목록은 pipeline 안에 고정합니다.
+- 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
+- 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
+
+```go
+func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
+func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
+func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
+func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
+
+type Writer[T any] interface {
+	Permission() rbac.Permission
+	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
+}
+```
+
+| `rbac.Permission` | 판단 |
+|---|---|
+| `SingleTarget` | id 하나 |
+| `GlobalTarget` | global |
+| `ScopeTarget` | scope 전부. 하나라도 거부되면 전부 거절 |
+| `RelationTarget` | 관계의 양 끝 |
+| `NestedTarget` | 부모마다, 끝마다 |
+
+## API 는 capability 묶음으로 store 를 호출한다
+
+![interface 와 구현체](docs/implementations.ko.svg)
+
+`domain/capability` 는 함께 제공하는 동작을 interface 하나로 묶습니다. id 로 대상을 지정하는 동작은 단건과 Partial 을 같은 묶음에 둡니다.
+
+| 묶음 | 메서드 |
+|---|---|
+| `Getter` | `Get`, `BulkGet` |
+| `Creator` | `Create` |
+| `Updater` | `Update`, `PartialBulkUpdate` |
+| `SoftDeleter` | `SoftDelete`, `Restore`, `PartialBulkSoftDelete`, `PartialBulkRestore` |
+| `Purger` | `Purge`, `PartialBulkPurge` |
+| `Linker` | `Link`, `Unlink`, `BulkGet`, `PartialBulkLink`, `PartialBulkUnlink` |
+| `OffsetSearcher` | `GlobalSearch`, `ScopedSearch` |
+| `CursorSearcher` | `GlobalCursorSearch`, `ScopedCursorSearch` |
+| `Aggregator` | `GlobalAggregate`, `ScopedAggregate` |
+
+```go
+type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any] interface {
+	GlobalSearch(ctx context.Context, in G) (query.Result[T], error)
+	ScopedSearch(ctx context.Context, in S) (query.Result[T], error)
+}
+```
+
+- 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`, `ScopedInput`)로 제약합니다. standard 는 `ScopeIDs()` 로 `ScopeTarget` 을 만듭니다.
+- 모든 scoped 동작은 scope 목록을 받습니다. dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다.
+- `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음을 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
+
+## entity 는 행 interface 한 벌을 구현한다
+
+| 패키지 | interface | 호출하는 쪽 |
+|---|---|---|
+| `store/api/standard` | `Rows`(id 로 읽기), `Lifetime`(soft delete, restore, purge 요청), `Edit`(update), `Searchable`(search spec, 입력 → 조건) | standard 의 공통 동작 |
+| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | standard (api), worker store |
+
+```go
+func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
+	return standard.SoftDelete(ctx, s.env, s.rows, id)
+}
+```
+
+- entity store 의 공개 메서드는 standard 를 호출하는 한 줄입니다.
+- standard 는 `Updated[T]` 의 `Change` 가 changed 이면 전이 기록을 쓰고, purge 요청이면 트랜잭션 안에서 깨우기를 보냅니다. missing 은 NotFound 입니다.
+- entity 별 구현체는 `store/api/<entity>` 와 `store/worker/<entity>` 에만 있습니다.
+- store 패키지는 함수 타입 필드, 함수 인자, 함수 literal 을 쓰지 않습니다. 이 모듈 밖 함수의 인자만 예외입니다 (`pgx.BeginFunc`, `pgx.CollectRows`).
+
+## worker 도 전이 기록을 남긴다
+
+| worker 동작 | 기록 |
+|---|---|
+| purge 성공 | lifecycle, success, actor worker |
+| purge 실패 | lifecycle, failure, `phase`, `error_code`, `message`. 같은 대상, phase, error_code 의 마지막 실패가 있으면 `attempts` 를 올림 |
+
+- worker 는 조건부 update 나 delete 와 같은 트랜잭션에서 `common/history.Writer` 를 호출합니다.
+- 재시도 횟수는 마지막 실패 행의 `attempts` 에서 읽습니다.
+- actor 는 기록 입력으로 명시합니다.

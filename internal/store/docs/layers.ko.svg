@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="946" font-family="sans-serif" font-size="12">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="1220" height="946" fill="#fff"/>
+<text x="20" y="30" fill="#222" font-size="17" text-anchor="start" font-weight="bold">store 패키지: api, worker, common</text>
+<text x="20" y="52" fill="#555" font-size="11.5" text-anchor="start">화살표는 import 입니다. store/api 와 store/worker 는 서로 import 하지 않고, 둘 다 store/common 을 씁니다.</text>
+<rect x="80" y="72" width="380" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="270.0" y="92.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">internal/api</text>
+<text x="270.0" y="108.0" fill="#555" font-size="11" text-anchor="middle">REST, GQL. &lt;entity&gt;api 가 capability 묶음을 embed</text>
+<rect x="800" y="72" width="360" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="980.0" y="92.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">worker/app, internal/reconcile</text>
+<text x="980.0" y="108.0" fill="#555" font-size="11" text-anchor="middle">lease, 깨우기, Machine</text>
+<path d="M270,118 L270,160" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="280" y="145" fill="#333" font-size="11.5" text-anchor="start">capability interface 로 호출</text>
+<path d="M980,118 L980,160" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="80" y="160" width="380" height="48" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="270.0" y="181.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<text x="270.0" y="197.0" fill="#555" font-size="11" text-anchor="middle">entity 마다 하나: 공개 메서드, 행 구현체</text>
+<rect x="800" y="160" width="360" height="48" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="980.0" y="181.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<text x="980.0" y="197.0" fill="#555" font-size="11" text-anchor="middle">entity 마다 하나: 자기 sqlc 쿼리, 행 구현체</text>
+<rect x="40" y="236" width="700" height="260" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="52" y="256" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/api: Manager api 전용</text>
+<path d="M270,208 L270,262" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="160" y="262" width="240" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="280.0" y="282.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">standard</text>
+<text x="280.0" y="298.0" fill="#555" font-size="11" text-anchor="middle">BEP-1086 표준 동작 공통 구현</text>
+<rect x="60" y="352" width="220" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="170.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">pipeline</text>
+<text x="170.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">read, write middleware</text>
+<rect x="320" y="352" width="200" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="420.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">search</text>
+<text x="420.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">조건 조회, 집계</text>
+<rect x="560" y="352" width="160" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="640.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">rbac, audit, writepos</text>
+<text x="640.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">api 전용 기반</text>
+<path d="M230,308 L170,352" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M330,308 L420,352" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M170,398 L170,416 L640,416 L640,398" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="60" y="446" fill="#555" font-size="11.5" text-anchor="start">standard 는 pipeline 위에서 동작하고, 본문에서 search 와 common/row 를 호출합니다.</text>
+<text x="60" y="466" fill="#555" font-size="11.5" text-anchor="start">표준 밖 동작 (예: session stop) 은 entity store 가 pipeline 을 직접 호출합니다.</text>
+<path d="M390,496 L390,536" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="398" y="522" fill="#333" font-size="11.5" text-anchor="start">row, graph, history, wakeup, db</text>
+<path d="M1040,208 L1040,536" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="1048" y="400" fill="#333" font-size="11.5" text-anchor="start">row, graph, history, db</text>
+<rect x="40" y="536" width="1140" height="330" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="52" y="556" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/common: 두 서버가 같이 씀</text>
+<text x="60" y="578" fill="#555" font-size="12" text-anchor="start" font-weight="bold">두 서버가 같게 써야 하는 쓰기</text>
+<rect x="60" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="185.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">row</text>
+<text x="185.0" y="630" fill="#444" font-size="11" text-anchor="middle">생성, purge 문장. 노드와 역할까지 한 번에</text>
+<text x="185.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api: 생성, 관계 / worker: purge</text>
+<rect x="350" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="475.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">graph</text>
+<text x="475.0" y="630" fill="#444" font-size="11" text-anchor="middle">권한 graph 노드, 관계 쓰기</text>
+<text x="475.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker</text>
+<rect x="640" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="765.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">history</text>
+<text x="765.0" y="630" fill="#444" font-size="11" text-anchor="middle">전이 기록. 반복 실패는 attempts</text>
+<text x="765.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api: 요청, 전이 / worker: 전이, 실패</text>
+<path d="M310,627 L350,627" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="930" y="578" fill="#555" font-size="12" text-anchor="start" font-weight="bold">깨우기</text>
+<rect x="930" y="588" width="230" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="1045.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">wakeup</text>
+<text x="1045.0" y="630" fill="#444" font-size="11" text-anchor="middle">쓰기 후 entity 종류를 NOTIFY</text>
+<text x="1045.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api 가 보냄 / worker 가 LISTEN</text>
+<text x="60" y="708" fill="#555" font-size="12" text-anchor="start" font-weight="bold">DB 기반</text>
+<rect x="60" y="718" width="330" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="225.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">db</text>
+<text x="225.0" y="760" fill="#444" font-size="11" text-anchor="middle">pool, 트랜잭션, standby 선택, 에러 변환</text>
+<text x="225.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker (standby 선택은 api)</text>
+<rect x="430" y="718" width="330" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="595.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">schema</text>
+<text x="595.0" y="760" fill="#444" font-size="11" text-anchor="middle">생성된 테이블, 열 타입</text>
+<text x="595.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker</text>
+<rect x="800" y="718" width="360" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="980.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">migrate</text>
+<text x="980.0" y="760" fill="#444" font-size="11" text-anchor="middle">migration 적용과 상태</text>
+<text x="980.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">지금은 dbtest 만 호출</text>
+<text x="60" y="820" fill="#555" font-size="11.5" text-anchor="start">row, graph, history, wakeup 은 db 의 트랜잭션 안에서 실행합니다. row 는 graph 를 호출합니다.</text>
+<rect x="40" y="886" width="1140" height="40" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="610.0" y="910.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">domain: capability, query, lifecycle, entity (모든 계층이 import)</text>
+</svg>

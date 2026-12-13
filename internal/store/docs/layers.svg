@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="946" font-family="sans-serif" font-size="12">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="1220" height="946" fill="#fff"/>
+<text x="20" y="30" fill="#222" font-size="17" text-anchor="start" font-weight="bold">store packages: api, worker, common</text>
+<text x="20" y="52" fill="#555" font-size="11.5" text-anchor="start">Arrows are imports. store/api and store/worker do not import each other; both use store/common.</text>
+<rect x="80" y="72" width="380" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="270.0" y="92.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">internal/api</text>
+<text x="270.0" y="108.0" fill="#555" font-size="11" text-anchor="middle">REST, GQL. &lt;entity&gt;api embeds capability bundles</text>
+<rect x="800" y="72" width="360" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="980.0" y="92.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">worker/app, internal/reconcile</text>
+<text x="980.0" y="108.0" fill="#555" font-size="11" text-anchor="middle">lease, wakeup, Machine</text>
+<path d="M270,118 L270,160" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="280" y="145" fill="#333" font-size="11.5" text-anchor="start">calls through capability interfaces</text>
+<path d="M980,118 L980,160" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="80" y="160" width="380" height="48" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="270.0" y="181.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/api/&lt;entity&gt;</text>
+<text x="270.0" y="197.0" fill="#555" font-size="11" text-anchor="middle">one per entity: public methods, row implementations</text>
+<rect x="800" y="160" width="360" height="48" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="980.0" y="181.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">store/worker/&lt;entity&gt;</text>
+<text x="980.0" y="197.0" fill="#555" font-size="11" text-anchor="middle">one per entity: its own sqlc queries, row implementations</text>
+<rect x="40" y="236" width="700" height="260" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="52" y="256" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/api: Manager api only</text>
+<path d="M270,208 L270,262" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="160" y="262" width="240" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="280.0" y="282.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">standard</text>
+<text x="280.0" y="298.0" fill="#555" font-size="11" text-anchor="middle">common implementation of the BEP-1086 standard operations</text>
+<rect x="60" y="352" width="220" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="170.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">pipeline</text>
+<text x="170.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">read, write middleware</text>
+<rect x="320" y="352" width="200" height="46" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="420.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">search</text>
+<text x="420.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">search by condition, aggregate</text>
+<rect x="560" y="352" width="160" height="46" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="640.0" y="372.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">rbac, audit, writepos</text>
+<text x="640.0" y="388.0" fill="#555" font-size="11" text-anchor="middle">api-only base</text>
+<path d="M230,308 L170,352" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M330,308 L420,352" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M170,398 L170,416 L640,416 L640,398" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="60" y="446" fill="#555" font-size="11.5" text-anchor="start">standard runs on pipeline and calls search and common/row in the body.</text>
+<text x="60" y="466" fill="#555" font-size="11.5" text-anchor="start">For a non-standard operation (e.g. session stop) the entity store calls pipeline directly.</text>
+<path d="M390,496 L390,536" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="398" y="522" fill="#333" font-size="11.5" text-anchor="start">row, graph, history, wakeup, db</text>
+<path d="M1040,208 L1040,536" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="1048" y="400" fill="#333" font-size="11.5" text-anchor="start">row, graph, history, db</text>
+<rect x="40" y="536" width="1140" height="330" rx="8" fill="none" stroke="#888" stroke-dasharray="6,4"/>
+<text x="52" y="556" fill="#444" font-size="13" text-anchor="start" font-weight="bold">store/common: used by both servers</text>
+<text x="60" y="578" fill="#555" font-size="12" text-anchor="start" font-weight="bold">writes both servers must make the same way</text>
+<rect x="60" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="185.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">row</text>
+<text x="185.0" y="630" fill="#444" font-size="11" text-anchor="middle">create, purge statements. node and roles at once</text>
+<text x="185.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api: create, relation / worker: purge</text>
+<rect x="350" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="475.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">graph</text>
+<text x="475.0" y="630" fill="#444" font-size="11" text-anchor="middle">permission graph nodes, relation writes</text>
+<text x="475.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker</text>
+<rect x="640" y="588" width="250" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="765.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">history</text>
+<text x="765.0" y="630" fill="#444" font-size="11" text-anchor="middle">transition records. repeated failure: attempts</text>
+<text x="765.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api: request, transition / worker: transition, failure</text>
+<path d="M310,627 L350,627" fill="none" stroke="#333" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="930" y="578" fill="#555" font-size="12" text-anchor="start" font-weight="bold">wakeup</text>
+<rect x="930" y="588" width="230" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="1045.0" y="610" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">wakeup</text>
+<text x="1045.0" y="630" fill="#444" font-size="11" text-anchor="middle">NOTIFY the entity type after a write</text>
+<text x="1045.0" y="652" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api sends / worker LISTENs</text>
+<text x="60" y="708" fill="#555" font-size="12" text-anchor="start" font-weight="bold">DB base</text>
+<rect x="60" y="718" width="330" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="225.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">db</text>
+<text x="225.0" y="760" fill="#444" font-size="11" text-anchor="middle">pool, transaction, standby choice, error translation</text>
+<text x="225.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker (standby choice: api)</text>
+<rect x="430" y="718" width="330" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="595.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">schema</text>
+<text x="595.0" y="760" fill="#444" font-size="11" text-anchor="middle">generated tables, column types</text>
+<text x="595.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">api, worker</text>
+<rect x="800" y="718" width="360" height="78" rx="5" fill="#f7faff" stroke="#3a6fb0" stroke-width="1.3"/>
+<text x="980.0" y="740" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">migrate</text>
+<text x="980.0" y="760" fill="#444" font-size="11" text-anchor="middle">apply migrations, status</text>
+<text x="980.0" y="782" fill="#2f8a3a" font-size="10.5" text-anchor="middle">only dbtest calls it now</text>
+<text x="60" y="820" fill="#555" font-size="11.5" text-anchor="start">row, graph, history and wakeup run in a transaction of db. row calls graph.</text>
+<rect x="40" y="886" width="1140" height="40" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.3"/>
+<text x="610.0" y="910.0" fill="#222" font-size="12" text-anchor="middle" font-weight="bold">domain: capability, query, lifecycle, entity (every layer imports it)</text>
+</svg>

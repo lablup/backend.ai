@@ -1,0 +1,147 @@
+---
+name: store-layout
+type: design-rationale
+description: The store layout (api, worker, common), the pipeline steps, the capability bundles, the row interfaces of standard, common/row and where implementations live
+scope: internal/store
+keywords: [store/api, store/worker, store/common, pipeline, standard, capability, row, search, history]
+sources:
+  - internal/store
+  - internal/domain
+  - proposals/BEP-1084-v2-architecture.md
+  - proposals/BEP-1086
+generated: {by: claude-code/opus-5.5, at: 2026-12-13}
+status: draft
+---
+
+# store layout
+
+The store is split by the server that uses it. A package only the Manager api uses is under `store/api`, one only the Manager worker uses is under `store/worker`, and one both servers use is under `store/common`.
+
+## The three parts do not import each other
+
+![store packages](docs/layers.svg)
+
+| Path | Package | Used by |
+|---|---|---|
+| `store/api/<entity>` | Entity store, one package per entity | `manager/app` |
+| `store/api/standard` | Common implementation of the BEP-1086 standard operations | `store/api/<entity>` |
+| `store/api/pipeline` | Read and write middleware | `standard`, `store/api/<entity>` |
+| `store/api/search` | Search by condition, aggregate | `standard`, `store/api/<entity>` |
+| `store/api/rbac`, `audit`, `writepos` | Gate, audit record, write position | `pipeline` |
+| `store/worker/<entity>` | Worker store | `worker/app` |
+| `store/common/row` | Create and purge statements (with the graph) | Both servers |
+| `store/common/graph`, `history`, `wakeup` | Permission graph, transition records, wakeup | Both servers |
+| `store/common/db`, `schema`, `migrate` | Pool, transaction, LSN, error translation, tables, migrations | Both servers |
+
+- depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
+- `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
+- A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way.
+
+## common holds the writes both servers make the same way and the DB base
+
+| Package | Does | api | worker |
+|---|---|---|---|
+| `row` | Create and purge statements. Writes the row, the graph node and the preset roles at once | Create, relation link, unlink | Purge |
+| `graph` | Writes the nodes and relations of the permission graph (`Provision`, `Teardown`, `Govern`, `Share`) | Relation changes | Teardown of a purge |
+| `history` | Writes transition records. A repeated failure raises `attempts` | Desired state request, soft delete, restore | Transition success, failure |
+| `wakeup` | NOTIFY of the entity type after a write | Sends (in the transaction) | Receives on the LISTEN connection |
+| `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
+| `schema` | Generated tables, column types | All | All |
+| `migrate` | Apply migrations and their status. Only `dbtest` calls it now | None | None |
+
+- `row`, `graph`, `history` and `wakeup` run in the transaction of the caller. They do not open a transaction.
+- `row` calls `graph`. The other common packages import only `db` and `schema`.
+
+## pipeline runs steps before and after the body
+
+![pipeline](docs/pipeline.svg)
+
+| Step | write | read |
+|---|---|---|
+| caller | Principal, request id, client IP, action id | Principal |
+| position | Sets the change mark and records the write position after the commit | None |
+| tx | Primary, READ COMMITTED | Pool chosen by the write positions, REPEATABLE READ READ ONLY |
+| audit | Runs the inner steps in a savepoint and records the result as an audit row | None |
+| gate | Decides the `rbac.Permission` | Same |
+
+- The step list is fixed inside pipeline.
+- A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
+- In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
+
+```go
+func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
+func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
+func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
+func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
+
+type Writer[T any] interface {
+	Permission() rbac.Permission
+	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
+}
+```
+
+| `rbac.Permission` | Decides |
+|---|---|
+| `SingleTarget` | One id |
+| `GlobalTarget` | Global |
+| `ScopeTarget` | Every scope. One rejected scope rejects all |
+| `RelationTarget` | Both ends of a relation |
+| `NestedTarget` | Each parent, each end |
+
+## The API calls a store through capability bundles
+
+![interfaces and implementations](docs/implementations.svg)
+
+`domain/capability` groups the operations provided together into one interface. An operation that names its target by id has its single form and its Partial form in the same bundle.
+
+| Bundle | Methods |
+|---|---|
+| `Getter` | `Get`, `BulkGet` |
+| `Creator` | `Create` |
+| `Updater` | `Update`, `PartialBulkUpdate` |
+| `SoftDeleter` | `SoftDelete`, `Restore`, `PartialBulkSoftDelete`, `PartialBulkRestore` |
+| `Purger` | `Purge`, `PartialBulkPurge` |
+| `Linker` | `Link`, `Unlink`, `BulkGet`, `PartialBulkLink`, `PartialBulkUnlink` |
+| `OffsetSearcher` | `GlobalSearch`, `ScopedSearch` |
+| `CursorSearcher` | `GlobalCursorSearch`, `ScopedCursorSearch` |
+| `Aggregator` | `GlobalAggregate`, `ScopedAggregate` |
+
+```go
+type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any] interface {
+	GlobalSearch(ctx context.Context, in G) (query.Result[T], error)
+	ScopedSearch(ctx context.Context, in S) (query.Result[T], error)
+}
+```
+
+- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`, `ScopedInput`). standard builds the `ScopeTarget` from `ScopeIDs()`.
+- Every scoped operation takes a list of scopes. A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
+- The interface of `api/<entity>api` embeds the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
+
+## An entity implements one set of row interfaces
+
+| Package | Interfaces | Called by |
+|---|---|---|
+| `store/api/standard` | `Rows` (read by id), `Lifetime` (soft delete, restore, purge request), `Edit` (update), `Searchable` (search spec, input → condition) | The common operations of standard |
+| `store/common/row` | `EntityCreator`, `EntityWithRolesCreator`, `FieldCreator`, `DanglingFieldCreator`, `RelationCreator`, `RelationPurger`, `Purger`, `Guard`, `Precondition`, `Conflict` | standard (api), worker store |
+
+```go
+func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
+	return standard.SoftDelete(ctx, s.env, s.rows, id)
+}
+```
+
+- A public method of an entity store is one line that calls standard.
+- standard writes the transition record when `Change` of `Updated[T]` is changed, and sends the wakeup in the transaction for a purge request. Missing is NotFound.
+- Entity implementations live only in `store/api/<entity>` and `store/worker/<entity>`.
+- A store package uses no function-typed field, function argument or function literal. The only exception is an argument of a function outside this module (`pgx.BeginFunc`, `pgx.CollectRows`).
+
+## The worker records transitions too
+
+| Worker operation | Record |
+|---|---|
+| Purge succeeds | lifecycle, success, actor worker |
+| Purge fails | lifecycle, failure, `phase`, `error_code`, `message`. When the last failure has the same target, phase and error_code, `attempts` is raised |
+
+- The worker calls `common/history.Writer` in the same transaction as its conditional update or delete.
+- The retry count is read from `attempts` of the last failure row.
+- The actor is an explicit input of the record.
