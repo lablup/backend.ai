@@ -20,7 +20,7 @@
 <text class="h" x="20" y="140" text-anchor="start">container registry 에 적용</text>
 <rect class="box" x="20" y="152" width="420" height="118" rx="10"/>
 <text class="t" x="230.0" y="174" text-anchor="middle">container_registries</text>
-<text class="c" x="36" y="196" text-anchor="start">url, registry_name, project, ssl_verify</text>
+<text class="c" x="36" y="196" text-anchor="start">url, registry_name, namespace, ssl_verify</text>
 <text class="c" x="36" y="216" text-anchor="start">type = &#x27;gitlab&#x27;</text>
 <text class="c" x="36" y="236" text-anchor="start">settings = {&quot;api_endpoint&quot;: &quot;...&quot;}</text>
 <text class="c" x="36" y="256" text-anchor="start">credential_id → 자격증명</text>

@@ -9,13 +9,14 @@
 | 구현체 등록 | 구현체 등록 경로가 없음(`internal/`) | 내장과 plugin 구현체가 같은 등록표에 들어가고 row 가 이름으로 참조 | (이슈 미정) |
 | 구현체 값 검증 | 구현체별 값이 검증 없는 json(`migrations/0001_initial_schema.sql`) | 잘못된 값은 필드 경로와 400, 모르는 필드는 거부 | (이슈 미정) |
 | 타입이 있는 jsonb | jsonb column 이 `[]byte`(`internal/store/postgres/AGENTS.md`) | store 가 jsonb 를 Go struct 로 읽고 씀 | (이슈 미정) |
-| 구현체 목록 조회 | 구현체와 값의 모양을 알리는 API 가 없음(`api/graphql`) | client 가 구현체마다 값의 JSON Schema 를 받음 | (이슈 미정) |
+| 구현체 목록 조회 | 구현체와 값의 모양을 알리는 API 가 없음(`api/graphql`) | client 가 엔티티 API 에서 구현체마다 값의 JSON Schema 를 받음 | (이슈 미정) |
+| 구현체 켜고 끄기 | 구현체를 끄는 설정이 없음(`internal/`) | 운영자가 끈 구현체는 목록, 새 row, 기존 row 의 동작에서 빠짐 | (이슈 미정) |
 | 구현체 값 조회 | jsonb 조건이 없음(`internal/store/postgres/search/cond.go`) | 선언한 키의 같음 조건이 index 로 동작 | (이슈 미정) |
 | 비밀 값 분리 | 비밀 값이 평문 column(`migrations/0001_initial_schema.sql`) | 비밀 값을 받는 구현체의 값이 BEP-1065 형식으로만 저장 | (이슈 미정) |
 
 ## 목표가 아닌 것
 
-- plugin 실행 파일의 로드, 버전, 체크섬: BEP-1088 에서 다룹니다.
+- plugin 실행 파일의 로드, 버전, 체크섬, `settings` JSON Schema 전달: BEP-1088 에서 다룹니다.
 - 암호화 형식, 키 provider, 재암호화: BEP-1065 에서 다룹니다.
 - 관측 값과 plugin 이 돌려준 결과(network `options`): BEP-1087 을 따릅니다.
 - 엔티티 종류별 동작(registry rescan, 배포 단계, 인증 흐름): 각 엔티티 Epic 에서 정합니다.
@@ -25,11 +26,11 @@
 
 ## 설계
 
-### 구현체 interface
+### 구현체 등록과 켜고 끄기
 
 ![구현체 interface 와 등록표](BEP-1096/interface.ko.svg)
 
-엔티티 종류마다 구현체 interface 와 등록표 하나를 두고, 내장 구현체는 `app` 이 생성자로 등록하고 plugin 구현체는 BEP-1088 의 방식으로 로드해 같은 등록표에 넣습니다. 엔티티 row 는 구현체 이름으로 구현체를 참조하고, 어느 구현체를 쓸지와 그 값은 DB 와 API 로 정합니다. `config` 는 컴포넌트 설정 파일이고 실행 파일 경로와 체크섬처럼 운영 중에 바뀌면 안 되는 값만 두고, DB 에 두는 구현체의 값은 `settings` 입니다.
+엔티티 종류마다 구현체 interface 와 등록표 하나를 코드에 두고, 내장 구현체는 `app` 이 생성자로 등록하고 plugin 구현체는 BEP-1088 의 방식으로 로드해 같은 등록표에 넣습니다. 등록표, 값 검증, Go struct 의 JSON Schema 변환은 엔티티 종류와 무관한 공통 부품이고, 종류별 interface 와 구현체 선언은 그 엔티티의 도메인 패키지에 둡니다. 엔티티 row 가 쓰는 구현체 이름, 그 값(`settings`), 운영자가 끈 상태는 DB 와 API 로 정하고, `config` 에는 실행 파일 경로와 체크섬처럼 운영 중에 바뀌면 안 되는 값만 둡니다.
 
 | interface 가 제공하는 것 | 의미 |
 |---|---|
@@ -38,19 +39,26 @@
 | `secret` 모양 | 선택. 비밀 값을 받는 구현체만 제공 |
 | 검증 | 모양 검사 뒤의 값 규칙. 오류는 필드 경로를 담음 |
 | 조회 키 | 같음 조건을 받는 `settings` 키. string, integer, boolean, 최대 8개 |
+| 끌 수 있는지 | 기본은 끌 수 있음. 끌 수 없는 구현체만 표시(superadmin 의 로컬 비밀번호) |
 | 동작 | 엔티티 종류가 정한 method |
 
-| 엔티티 종류 | 구현체 |
-|---|---|
-| container registry | docker, harbor, gitlab, github, ecr 등 |
-| artifact registry | huggingface, reservoir |
-| storage | object storage, vfs, storage proxy volume |
-| notification channel, idle checker | webhook, email. session lifetime, network, utilization |
-| 배포 전략 | rolling, blue green |
-| 인증 provider, 인증 hook | 로컬 비밀번호, OIDC, SAML, LDAP, webhook. hook 은 호출 지점과 순서가 공통 column |
-| resource group | scheduler, agent selector |
+![구현체 켜고 끄기](BEP-1096/enable.ko.svg)
 
-기각한 대안: 내장 구현체는 모양마다 column 과 CHECK, plugin 은 `plugin` column. 검증과 API 가 두 벌이 되고 내장 구현체를 plugin 으로 옮기면 column 이 바뀝니다(Kubernetes in-tree volume 의 CSI migration).
+| 켜고 끄기 | 규칙 |
+|---|---|
+| 저장 | `implementation_states(kind, name, enabled)`, `(kind, name)` 이 primary key |
+| 기본 | row 가 없으면 켜짐. 등록표에 없는 이름의 row 는 무시 |
+| 변경 | superadmin API, 감사 기록. 다른 api replica 는 NOTIFY 로 받음 |
+| 목록 | 꺼진 구현체는 빠짐. superadmin 은 켜짐 상태와 함께 모두 봄 |
+| 쓰기 | 꺼진 구현체로 row 를 만들거나 구현체를 변경하면 400 |
+| 기존 row | 남고 그 구현체의 동작(registry rescan, 인증 hook)은 건너뜀. 응답에 꺼짐으로 보임 |
+| 끌 수 없는 구현체 | 끄는 요청은 400 |
+
+기각한 대안: 내장 구현체는 모양마다 column 과 CHECK, plugin 은 `plugin` column. 검증과 API 가 두 벌이 되고 내장 구현체를 plugin 으로 옮기면 column 이 변경됩니다(Kubernetes in-tree volume 의 CSI migration).
+
+기각한 대안: 등록 정보를 DB 테이블에 둠. api replica 마다 배포한 버전이 다르면 서로의 등록 정보를 덮어씁니다.
+
+기각한 대안: 설정 파일의 허용, 차단 목록(main plugin 로더의 `allowlist`, `blocklist`). 변경하려면 모든 replica 의 파일을 수정하고 재기동해야 하고, 화면에서 변경할 수 없습니다.
 
 ### DB 스키마
 
@@ -67,6 +75,16 @@
 | 비밀 값 | `secret text NULL`. 서버 정보와 수명이 다르면 자격증명 엔티티로 분리 |
 | 구현체 자리가 여럿 | 자리마다 `<자리>` 와 `<자리>_settings`(`scheduler`, `agent_selector`) |
 | 조회 키 | `settings` 에 `jsonb_path_ops` GIN index 하나 |
+
+| 이 규칙을 따르는 엔티티 종류 | 구현체 |
+|---|---|
+| container registry | docker, harbor, gitlab, github, ecr 등 |
+| artifact registry | huggingface, reservoir |
+| storage | object storage, vfs, storage proxy volume |
+| notification channel, idle checker | webhook, email. session lifetime, network, utilization |
+| 배포 전략 | rolling, blue green |
+| 인증 provider, 인증 hook | 로컬 비밀번호, OIDC, SAML, LDAP, webhook. hook 은 호출 지점과 순서가 공통 column |
+| resource group | scheduler, agent selector |
 
 기각한 대안: 구현체마다 1:1 테이블(main 의 artifact registry). 구현체를 더할 때마다 테이블과 조인이 늘고 plugin 구현체는 테이블을 만들 수 없습니다.
 
@@ -92,7 +110,7 @@
 
 ![구현체 목록과 settings 조건](BEP-1096/api.ko.svg)
 
-구현체 이름은 문자열 필드이고 `settings` 는 GraphQL `JSON` scalar(객체만)와 REST `type: object` 이며, `secret` 은 입력에만 있고 응답은 채워진 칸 이름 `secretFields` 입니다. 구현체 목록 API 는 엔티티 종류별 구현체 이름, 내장 여부, `settings` 와 `secret` 의 JSON Schema 를 돌려주고 WebUI 는 그것으로 입력 화면을 만듭니다. `settings` 조건은 조회 키의 같음 조건만 받아 search 틀이 `settings @> '{"<키>": <값>}'` 로 변환하고, 정렬과 pagination 은 공통 column 으로만 합니다.
+구현체 이름은 문자열 필드이고 `settings` 는 GraphQL `JSON` scalar(객체만)와 REST `type: object` 이며, `secret` 은 입력에만 있고 응답은 채워진 칸 이름 `secretFields` 입니다. 구현체 목록은 엔티티 API 마다 그 종류의 구현체 이름, 내장 여부, 켜짐 상태, `settings` 와 `secret` 의 JSON Schema 를 돌려주고 WebUI 는 그것으로 입력 화면을 만들며, 엔티티 종류를 가로지르는 공통 목록 API 는 두지 않습니다. `settings` 조건은 조회 키의 같음 조건만 받아 search 틀이 `settings @> '{"<키>": <값>}'` 로 변환하고, 정렬과 pagination 은 공통 column 으로만 합니다.
 
 | 조회 | 규칙 |
 |---|---|
@@ -110,14 +128,15 @@
 - WebUI: 구현체별 입력 칸을 구현체 목록의 JSON Schema 로 만듭니다.
 - API: 구현체 이름 필드가 GraphQL enum 에서 문자열로 바뀝니다.
 - BEP-1088: 구현체 선택과 값이 설정 파일에서 DB 로 옮겨 갑니다.
+- 운영자: 기본으로 넣은 구현체를 superadmin API 로 끌 수 있습니다.
 - 인증: superadmin 의 로컬 비밀번호 로그인은 끌 수 없습니다. TOTP 는 구현체가 아닌 내장 인증 정책 설정입니다.
 - 운영 SQL: `settings` 안의 값으로 찾는 SQL 은 `@>` 를 씁니다.
 
 ## 구현 순서
 
-1. 기반: 타입이 있는 jsonb, 등록표와 값 검증, 목록 API, 조회 키, `secret`
-2. container registry: 자격증명 분리, `extra` 를 `settings` 로, 비밀 값 이전
-3. 나머지 엔티티: 엔티티 종류 표의 나머지를 엔티티마다 이전
+1. 기반: 타입이 있는 jsonb, 등록표와 값 검증, 조회 키, `secret`, 켜고 끄기
+2. container registry: 자격증명 분리, `extra` 를 `settings` 로, 비밀 값 이전, 구현체 목록
+3. 나머지 엔티티: 엔티티마다 이전하고, plugin 이 있는 종류는 plugin JSON Schema 를 받는 경로를 더함
 
 ## 참고
 
