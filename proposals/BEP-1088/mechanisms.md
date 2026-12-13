@@ -28,14 +28,14 @@ Rejected alternative: the Go `plugin` package (.so), which fails at run time unl
 
 ![Plugin deployment and versioning](ext-ship.svg)
 
-go-plugin loads the binary in `dir` using the `sha256` in the configuration, and Kubernetes includes it in the image or runs it as a sidecar. When the version does not match, the plugin is not loaded and the host startup stops.
+go-plugin loads the binary in `dir` using the `sha256` in the configuration, and Kubernetes includes it in the image or runs it as a sidecar. When the version does not match, the plugin is not loaded and the host startup stops. A plugin passes its name and the JSON Schemas of `settings` and `secret` when loaded, and the host enters them in the BEP-1096 registry.
 
 | Mechanism | Deployment | Version |
 |---|---|---|
 | Built-in Go | Included in the host binary | Go module version, an interface change is a compile error |
-| go-plugin | Place the binary on the node, verify the checksum | Protocol number in the handshake, raised when the interface breaks |
+| go-plugin | Place the binary on the node, verify the checksum, receive the JSON Schema over RPC after the handshake | Protocol number in the handshake, raised when the interface breaks |
 | Webhook | Deploy the service, set the URL and TLS | `apiVersion` in the request body |
-| WASM (pilot) | Place the `.wasm` file and the manifest (name, extension point, ABI version) in `dir` | ABI version in the manifest |
+| WASM (pilot) | Place the `.wasm` file and the manifest (name, extension point, ABI version, JSON Schema) in `dir` | ABI version in the manifest |
 
 ## References
 

@@ -6,8 +6,8 @@
 </style>
 <rect class="bg" width="680" height="300" rx="12"/>
 <rect class="acc" x="20" y="20" width="640" height="56" rx="10"/>
-<text class="t" x="340.0" y="42" text-anchor="middle">구현체 목록 API</text>
-<text class="s" x="340.0" y="60" text-anchor="middle">엔티티 종류별 이름, 내장 여부, settings 와 secret 의 JSON Schema → WebUI 입력 화면</text>
+<text class="t" x="340.0" y="42" text-anchor="middle">엔티티 API 의 구현체 목록</text>
+<text class="s" x="340.0" y="60" text-anchor="middle">그 종류의 이름, 내장 여부, 켜짐 상태, settings 와 secret 의 JSON Schema → WebUI 입력 화면</text>
 <rect class="acc" x="20" y="100" width="190" height="70" rx="10"/>
 <text class="t" x="115.0" y="122" text-anchor="middle">API 조건</text>
 <text class="s" x="115.0" y="140" text-anchor="middle">settings: [{key, equals | in}]</text>

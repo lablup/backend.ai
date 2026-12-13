@@ -18,13 +18,14 @@ The implementation that each entity row selects is registered through an interfa
 | Implementation registration | No path registers an implementation (`internal/`) | Built-in and plugin implementations enter the same registry and a row references one by name | (issue pending) |
 | Implementation value validation | Per-implementation values are unvalidated json (`migrations/0001_initial_schema.sql`) | An invalid value gets 400 with the field path, and an unknown field is rejected | (issue pending) |
 | Typed jsonb | A jsonb column is `[]byte` (`internal/store/postgres/AGENTS.md`) | The store reads and writes jsonb as a Go struct | (issue pending) |
-| Implementation list | No API tells the implementations and the shape of their values (`api/graphql`) | A client gets the JSON Schema of the values of each implementation | (issue pending) |
+| Implementation list | No API tells the implementations and the shape of their values (`api/graphql`) | A client gets the JSON Schema of the values of each implementation from the entity API | (issue pending) |
+| Enabling and disabling implementations | No setting disables an implementation (`internal/`) | An implementation an operator disabled is left out of the list, new rows and the behavior of existing rows | (issue pending) |
 | Implementation value filter | No jsonb condition (`internal/store/postgres/search/cond.go`) | An equality condition on a declared key uses an index | (issue pending) |
 | Secret separation | Secrets are plaintext columns (`migrations/0001_initial_schema.sql`) | The values of a secret-taking implementation are stored only in the BEP-1065 format | (issue pending) |
 
 ## Non-goals
 
-- Loading, versions and checksums of plugin executables: BEP-1088 covers them.
+- Loading, versions, checksums and the `settings` JSON Schema of plugins: BEP-1088 covers them.
 - The encryption format, key providers and re-encryption: BEP-1065 covers them.
 - Observed values and results returned by a plugin (network `options`): BEP-1087 applies.
 - Behavior per entity kind (registry rescan, deployment steps, authentication flow): each entity Epic settles it.
@@ -34,11 +35,11 @@ The implementation that each entity row selects is registered through an interfa
 
 ## Design
 
-### Implementation interface
+### Registering, enabling and disabling implementations
 
 ![Implementation interface and registry](BEP-1096/interface.svg)
 
-Each entity kind has one implementation interface and one registry: `app` registers a built-in implementation through its constructor, and a plugin implementation is loaded as BEP-1088 describes and enters the same registry. An entity row references an implementation by name, and the DB and the API decide which implementation to use and its values. `config` is the component config file and holds only values that must not change at runtime, such as the executable path and the checksum, and the values of an implementation kept in the DB are `settings`.
+Each entity kind has one implementation interface and one registry in code: `app` registers a built-in implementation through its constructor, and a plugin implementation is loaded as BEP-1088 describes and enters the same registry. The registry, value validation and the conversion of a Go struct to a JSON Schema are common parts independent of the entity kind, and the interface and the implementation declarations of each kind live in the domain package of that entity. The DB and the API decide the implementation name an entity row uses, its values (`settings`) and whether an operator disabled it, and `config` holds only values that must not change at runtime, such as the executable path and the checksum.
 
 | The interface provides | Meaning |
 |---|---|
@@ -47,19 +48,26 @@ Each entity kind has one implementation interface and one registry: `app` regist
 | `secret` shape | Optional. Only an implementation that takes secrets provides it |
 | Validation | Value rules after the shape check. An error carries the field path |
 | Query keys | `settings` keys that accept an equality condition. string, integer or boolean, at most 8 |
+| Can be disabled | Yes by default. Only an implementation that cannot be disabled is marked (superadmin local password) |
 | Behavior | The methods the entity kind defines |
 
-| Entity kind | Implementations |
+![Enabling and disabling implementations](BEP-1096/enable.svg)
+
+| Enabling and disabling | Rule |
 |---|---|
-| container registry | docker, harbor, gitlab, github, ecr and others |
-| artifact registry | huggingface, reservoir |
-| storage | object storage, vfs, storage proxy volume |
-| notification channel, idle checker | webhook, email. session lifetime, network, utilization |
-| deployment strategy | rolling, blue green |
-| authentication provider, authentication hook | local password, OIDC, SAML, LDAP, webhook. A hook has the call point and the order as common columns |
-| resource group | scheduler, agent selector |
+| Storage | `implementation_states(kind, name, enabled)` with `(kind, name)` as the primary key |
+| Default | No row means enabled. A row whose name is not in the registry is ignored |
+| Change | superadmin API with an audit record. Other api replicas receive it through NOTIFY |
+| List | A disabled implementation is left out. A superadmin sees all of them with the enabled state |
+| Write | Creating a row with a disabled implementation or changing to one gets 400 |
+| Existing row | Stays, and the behavior of its implementation (registry rescan, authentication hook) is skipped. The response shows it as disabled |
+| An implementation that cannot be disabled | A request to disable it gets 400 |
 
 Rejected: a column and a CHECK per shape for built-in implementations and a `plugin` column for plugins. Validation and the API come in two sets, and moving a built-in implementation to a plugin changes the columns (the CSI migration of Kubernetes in-tree volumes).
+
+Rejected: keeping the registration in a DB table. When api replicas run different deployed versions, they overwrite each other's registration.
+
+Rejected: allow and block lists in the config file (the `allowlist` and `blocklist` of the main plugin loader). A change needs every replica's file edited and a restart, and cannot be made from the UI.
 
 ### DB schema
 
@@ -76,6 +84,16 @@ A value used to filter, sort, group, keep unique or reference is a normal column
 | Secret | `secret text NULL`. A credential entity when its lifetime differs from the server information |
 | Several implementation slots | `<slot>` and `<slot>_settings` per slot (`scheduler`, `agent_selector`) |
 | Query keys | One `jsonb_path_ops` GIN index on `settings` |
+
+| Entity kinds that follow these rules | Implementations |
+|---|---|
+| container registry | docker, harbor, gitlab, github, ecr and others |
+| artifact registry | huggingface, reservoir |
+| storage | object storage, vfs, storage proxy volume |
+| notification channel, idle checker | webhook, email. session lifetime, network, utilization |
+| deployment strategy | rolling, blue green |
+| authentication provider, authentication hook | local password, OIDC, SAML, LDAP, webhook. A hook has the call point and the order as common columns |
+| resource group | scheduler, agent selector |
 
 Rejected: a 1:1 table per implementation (the artifact registry of main). Each new implementation adds a table and a join, and a plugin implementation cannot create a table.
 
@@ -101,7 +119,7 @@ Rejected: a shared `secrets` table with a row per key (Grafana unified secrets).
 
 ![Implementation list and settings conditions](BEP-1096/api.svg)
 
-The implementation name is a string field, `settings` is a GraphQL `JSON` scalar (objects only) and a REST `type: object`, and `secret` is input only while the response has the names of the filled fields, `secretFields`. The implementation list API returns, per entity kind, the implementation names, whether each is built in, and the JSON Schemas of `settings` and `secret`, and the WebUI builds its input forms from them. A `settings` condition accepts only equality on query keys, which the search frame converts to `settings @> '{"<key>": <value>}'`, and sorting and pagination use common columns only.
+The implementation name is a string field, `settings` is a GraphQL `JSON` scalar (objects only) and a REST `type: object`, and `secret` is input only while the response has the names of the filled fields, `secretFields`. Each entity API returns the implementation list of its kind with the implementation names, whether each is built in, the enabled state and the JSON Schemas of `settings` and `secret`, the WebUI builds its input forms from them, and no common list API spans entity kinds. A `settings` condition accepts only equality on query keys, which the search frame converts to `settings @> '{"<key>": <value>}'`, and sorting and pagination use common columns only.
 
 | Query | Rule |
 |---|---|
@@ -119,14 +137,15 @@ Rejected: a search table that spreads the declared keys (Backstage catalog). Eve
 - WebUI: builds per-implementation input fields from the JSON Schema of the implementation list.
 - API: the implementation name field changes from a GraphQL enum to a string.
 - BEP-1088: the selection and values of implementations move from the config file to the DB.
+- Operators: can disable a default implementation through the superadmin API.
 - Authentication: superadmin local password login cannot be disabled. TOTP is a built-in policy setting.
 - Operations SQL: SQL that searches by a value inside `settings` uses `@>`.
 
 ## Implementation Order
 
-1. Foundation: typed jsonb, the registry and validation, the list API, query keys, `secret`
-2. container registry: credential split, `extra` to `settings`, secret migration
-3. Other entities: the rest of the entity kind table, one entity at a time
+1. Foundation: typed jsonb, the registry and validation, query keys, `secret`, enabling and disabling
+2. container registry: credential split, `extra` to `settings`, secret migration, the implementation list
+3. Other entities: one entity at a time, adding the path that receives a plugin JSON Schema for kinds with plugins
 
 ## References
 

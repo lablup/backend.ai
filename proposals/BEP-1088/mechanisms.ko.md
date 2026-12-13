@@ -28,14 +28,14 @@ depends-on: []
 
 ![plugin 배포와 버전](ext-ship.ko.svg)
 
-go-plugin 은 `dir` 의 바이너리와 설정의 `sha256` 로 로드하고, Kubernetes 는 이미지에 포함하거나 사이드카로 둡니다. 버전이 맞지 않으면 plugin 을 로드하지 않고 호스트 기동을 멈춥니다.
+go-plugin 은 `dir` 의 바이너리와 설정의 `sha256` 로 로드하고, Kubernetes 는 이미지에 포함하거나 사이드카로 둡니다. 버전이 맞지 않으면 plugin 을 로드하지 않고 호스트 기동을 멈춥니다. plugin 은 로드 때 이름과 `settings`, `secret` 의 JSON Schema 를 전달하고 호스트는 그것으로 BEP-1096 의 등록표에 넣습니다.
 
 | 방식 | 배포 | 버전 |
 |---|---|---|
 | 내장 Go | 호스트 바이너리에 포함 | Go 모듈 버전, interface 변경은 컴파일 오류 |
-| go-plugin | 노드에 바이너리 배치, 체크섬 검증 | 핸드셰이크의 프로토콜 번호, interface 가 깨지면 올림 |
+| go-plugin | 노드에 바이너리 배치, 체크섬 검증, 핸드셰이크 뒤 RPC 로 JSON Schema 를 받음 | 핸드셰이크의 프로토콜 번호, interface 가 깨지면 올림 |
 | webhook | 서비스 배포, URL 과 TLS 설정 | 요청 본문의 `apiVersion` |
-| WASM(파일럿) | `.wasm` 파일과 manifest(이름, 확장점, ABI 버전)를 `dir` 에 배치 | manifest 의 ABI 버전 |
+| WASM(파일럿) | `.wasm` 파일과 manifest(이름, 확장점, ABI 버전, JSON Schema)를 `dir` 에 배치 | manifest 의 ABI 버전 |
 
 ## 참고
 
