@@ -27,41 +27,54 @@ func (s *Store) PartialBulkUpdate(ctx context.Context, items []domain.UpdateItem
 	for _, it := range items {
 		inputs[it.ID] = it.Input
 	}
-	return pipeline.Bulk(ctx, s.env, pipeline.BulkCall[entity.DomainID, domain.Domain]{
-		Op:  op,
-		IDs: ids,
-		Apply: func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-			return s.update(ctx, tx, id, inputs[id])
-		},
-	})
+	return pipeline.WriteBulk(ctx, s.env, bulkUpdate{domainIDs: ids, s: s, inputs: inputs})
+}
+
+// domainIDs is the items of a bulk operation on domains: each item is one domain.
+type domainIDs []entity.DomainID
+
+func (d domainIDs) Items() []entity.DomainID { return d }
+
+func (domainIDs) Targets(id entity.DomainID) []entity.RuntimeID {
+	return []entity.RuntimeID{id.Runtime()}
+}
+
+// bulkUpdate is the write of PartialBulkUpdate.
+type bulkUpdate struct {
+	domainIDs
+	s      *Store
+	inputs map[entity.DomainID]domain.UpdateInput
+}
+
+func (bulkUpdate) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: domain.PartialBulkUpdateOperation(), Kind: rbac.BulkEntities}
+}
+
+func (w bulkUpdate) Write(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	return w.s.update(ctx, tx, id, w.inputs[id])
 }
 
 // PartialBulkSoftDelete requests the soft delete of each domain of ids.
 func (s *Store) PartialBulkSoftDelete(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, s.softDelete, domain.PartialBulkSoftDeleteOperation())
+	return s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveSoftDelete})
 }
 
 // PartialBulkRestore requests the restore of each domain of ids.
 func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, s.restore, domain.PartialBulkRestoreOperation())
+	return s.bulkMove(ctx, bulkLifetime{domainIDs: ids, s: s, move: moveRestore})
 }
 
 // PartialBulkPurge requests the permanent deletion of each domain of ids. After the commit,
 // it tells the wake-up once when a succeeded item changed desired_state; items that repeat
 // a request, are refused or fail do not count.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	specs := make(map[entity.DomainID]*lifetimeSpec, len(ids))
-	purge := func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-		spec := s.purgeRequestSpec(id)
-		specs[id] = spec
-		return s.purgeRequest(ctx, tx, spec)
-	}
-	res, err := s.bulkMove(ctx, ids, purge, domain.PartialBulkPurgeOperation())
+	w := bulkLifetime{domainIDs: ids, s: s, move: movePurge, specs: make(map[entity.DomainID]*lifetimeSpec, len(ids))}
+	res, err := s.bulkMove(ctx, w)
 	if err != nil {
 		return res, err
 	}
 	for _, d := range res.Successes {
-		if spec := specs[d.ID]; spec != nil && spec.changed {
+		if spec := w.specs[d.ID]; spec != nil && spec.changed {
 			s.wakeup.Notify(domain.Type())
 			break
 		}
@@ -69,15 +82,31 @@ func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (qu
 	return res, nil
 }
 
-func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error), op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {
-	if err := domain.ValidateBulkIDs(op.CodeOperation, ids); err != nil {
+func (s *Store) bulkMove(ctx context.Context, w bulkLifetime) (query.Partial[entity.DomainID, domain.Domain], error) {
+	if err := domain.ValidateBulkIDs(w.move.bulkOperation().CodeOperation, w.domainIDs); err != nil {
 		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
-	return pipeline.Bulk(ctx, s.env, pipeline.BulkCall[entity.DomainID, domain.Domain]{
-		Op:  op,
-		IDs: ids,
-		Apply: func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-			return run(ctx, tx, id)
-		},
-	})
+	return pipeline.WriteBulk(ctx, s.env, w)
+}
+
+// bulkLifetime is the write of PartialBulkSoftDelete, PartialBulkRestore and
+// PartialBulkPurge. specs keeps the spec of each purge request.
+type bulkLifetime struct {
+	domainIDs
+	s     *Store
+	move  move
+	specs map[entity.DomainID]*lifetimeSpec
+}
+
+func (w bulkLifetime) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: w.move.bulkOperation(), Kind: rbac.BulkEntities}
+}
+
+func (w bulkLifetime) Write(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	var spec *lifetimeSpec
+	if w.move == movePurge {
+		spec = w.s.purgeRequestSpec(id)
+		w.specs[id] = spec
+	}
+	return w.s.applyMove(ctx, tx, lifetimeChange{id: id, move: w.move, purge: spec})
 }

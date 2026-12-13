@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -20,12 +21,21 @@ func (s *Store) BulkGet(ctx context.Context, ids []entity.DomainID) (query.Parti
 	if err := domain.ValidateBulkIDs(errcode.Read, ids); err != nil {
 		return query.Partial[entity.DomainID, domain.Domain]{}, err
 	}
-	return pipeline.ReadBulk(ctx, s.env, pipeline.BulkReadCall[entity.DomainID, domain.Domain]{
-		Op:   domain.BulkGetOperation(),
-		Read: db.ReadPrimary,
-		IDs:  ids,
-		Apply: func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
-			return s.get(ctx, tx, id, errcode.Read)
-		},
-	})
+	return pipeline.ReadBulk(ctx, s.env, bulkGet{domainIDs: ids, s: s})
+}
+
+// bulkGet is the read of BulkGet.
+type bulkGet struct {
+	domainIDs
+	s *Store
+}
+
+func (bulkGet) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: domain.BulkGetOperation(), Kind: rbac.BulkEntities}
+}
+
+func (bulkGet) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r bulkGet) Read(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+	return r.s.get(ctx, tx, id, errcode.Read)
 }

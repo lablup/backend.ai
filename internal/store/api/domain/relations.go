@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/domain"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -27,24 +28,7 @@ type RegistryRelations = query.Partial[domain.RegistryRelation, domain.RegistryR
 // PartialBulkLinkRegistries. A domain or a registry that does not exist is not found, and a
 // domain whose purge is requested or under way is a conflict, as for an update.
 func (s *Store) LinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	op, ends := domain.LinkRegistryOperation(), item.Ends()
-	return pipeline.Relation(ctx, s.env, pipeline.RelationCall[domain.RegistryRelation]{
-		Op:   op,
-		Ends: ends[:],
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.RegistryRelation, error) {
-			if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
-				return item, err
-			}
-			inserted, err := row.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item})
-			if err != nil {
-				return item, err
-			}
-			if !inserted {
-				return item, relatedAlready(op.CodeOperation)
-			}
-			return item, nil
-		},
-	})
+	return pipeline.Write(ctx, s.env, relationWrite{s: s, item: item, change: relationLink})
 }
 
 // relatedAlready is the conflict of a link of a pair that is related.
@@ -56,24 +40,74 @@ func relatedAlready(code errcode.Operation) error {
 // removed. The permission and the failures are those of LinkRegistry, and a pair that is not
 // related is not found.
 func (s *Store) UnlinkRegistry(ctx context.Context, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-	op, ends := domain.UnlinkRegistryOperation(), item.Ends()
-	return pipeline.Relation(ctx, s.env, pipeline.RelationCall[domain.RegistryRelation]{
-		Op:   op,
-		Ends: ends[:],
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.RegistryRelation, error) {
-			if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
-				return item, err
-			}
-			deleted, err := row.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: op.CodeOperation, item: item})
-			if err != nil {
-				return item, err
-			}
-			if !deleted {
-				return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
-			}
-			return item, nil
-		},
-	})
+	return pipeline.Write(ctx, s.env, relationWrite{s: s, item: item, change: relationUnlink})
+}
+
+// relationChange is a link or an unlink of a pair.
+type relationChange int
+
+const (
+	relationLink relationChange = iota
+	relationUnlink
+)
+
+// relationWrite is the write of LinkRegistry and UnlinkRegistry.
+type relationWrite struct {
+	s      *Store
+	item   domain.RegistryRelation
+	change relationChange
+}
+
+func (w relationWrite) Requirement() rbac.Requirement {
+	op := domain.LinkRegistryOperation()
+	if w.change == relationUnlink {
+		op = domain.UnlinkRegistryOperation()
+	}
+	ends := w.item.Ends()
+	return rbac.RelationRequirement{Op: op, Ends: ends[:]}
+}
+
+func (w relationWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.RegistryRelation, error) {
+	return w.s.applyRelation(ctx, tx, pairChange{code: w.Requirement().Operation().CodeOperation, item: w.item, change: w.change})
+}
+
+// pairChange is a link or an unlink of one pair, with the operation an error names.
+type pairChange struct {
+	code   errcode.Operation
+	item   domain.RegistryRelation
+	change relationChange
+}
+
+// applyRelation links or unlinks one pair in the transaction.
+func (s *Store) applyRelation(ctx context.Context, tx pgx.Tx, c pairChange) (domain.RegistryRelation, error) {
+	code, item := c.code, c.item
+	if err := s.checkRelation(ctx, tx, code, item); err != nil {
+		return item, err
+	}
+	switch c.change {
+	case relationLink:
+		inserted, err := row.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: code, item: item})
+		if err != nil {
+			return item, err
+		}
+		if !inserted {
+			return item, relatedAlready(code)
+		}
+	case relationUnlink:
+		deleted, err := row.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: code, item: item})
+		if err != nil {
+			return item, err
+		}
+		if !deleted {
+			return item, notRelated(code)
+		}
+	}
+	return item, nil
+}
+
+// notRelated is the miss of a pair that is not related.
+func notRelated(code errcode.Operation) error {
+	return errcode.NewEntity(domain.Type(), code, errcode.NotFound).WithMsg("the container registry is not related to the domain")
 }
 
 // BulkGetRegistries reads the relation of each pair named. The permission is asked of both
@@ -81,23 +115,42 @@ func (s *Store) UnlinkRegistry(ctx context.Context, item domain.RegistryRelation
 // Forbidden or NotFound; the other pairs are answered. It reads from the primary (`nodes`
 // reads the primary) and records no audit entry. At least one pair and each once.
 func (s *Store) BulkGetRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	op := domain.BulkGetRegistriesOperation()
-	return pipeline.ReadRelationBulk(ctx, s.env, pipeline.RelationBulkReadCall[domain.RegistryRelation, domain.RegistryRelation]{
-		Op:    op,
-		Read:  db.ReadPrimary,
-		Items: items,
-		Ends:  domain.RegistryRelation.Ends,
-		Apply: func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-			related, err := s.q.DomainRegistryRelationExists(ctx, tx, sqlgen.DomainRegistryRelationExistsParams{DomainID: item.DomainID, ContainerRegistryID: item.RegistryID})
-			if err != nil {
-				return item, db.TranslateError(err, domain.Type(), op.CodeOperation)
-			}
-			if !related {
-				return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
-			}
-			return item, nil
-		},
-	})
+	return pipeline.ReadBulk(ctx, s.env, bulkGetRegistries{registryPairs: items, s: s})
+}
+
+// registryPairs is the items of a bulk operation on relations: each item is one pair, and
+// its ends are the domain and the registry.
+type registryPairs []domain.RegistryRelation
+
+func (p registryPairs) Items() []domain.RegistryRelation { return p }
+
+func (registryPairs) Targets(item domain.RegistryRelation) []entity.RuntimeID {
+	ends := item.Ends()
+	return ends[:]
+}
+
+// bulkGetRegistries is the read of BulkGetRegistries.
+type bulkGetRegistries struct {
+	registryPairs
+	s *Store
+}
+
+func (bulkGetRegistries) Requirement() rbac.BulkRequirement {
+	return rbac.BulkRequirement{Op: domain.BulkGetRegistriesOperation(), Kind: rbac.BulkRelations}
+}
+
+func (bulkGetRegistries) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r bulkGetRegistries) Read(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	code := domain.BulkGetRegistriesOperation().CodeOperation
+	related, err := r.s.q.DomainRegistryRelationExists(ctx, tx, sqlgen.DomainRegistryRelationExistsParams{DomainID: item.DomainID, ContainerRegistryID: item.RegistryID})
+	if err != nil {
+		return item, db.TranslateError(err, domain.Type(), code)
+	}
+	if !related {
+		return item, notRelated(code)
+	}
+	return item, nil
 }
 
 // PartialBulkLinkRegistries relates each domain and container registry pair named and
@@ -108,52 +161,40 @@ func (s *Store) BulkGetRegistries(ctx context.Context, items []domain.RegistryRe
 // Failed and the other pairs are processed. At least one pair and at most MaxBulkItems,
 // each pair once.
 func (s *Store) PartialBulkLinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	op := domain.PartialBulkLinkRegistriesOperation()
-	return s.relationBulk(ctx, op, items, func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-		if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
-			return item, err
-		}
-		inserted, err := row.CreateRelation(ctx, s.graph, tx, registryRelationCreate{q: s.q, code: op.CodeOperation, item: item})
-		if err != nil {
-			return item, err
-		}
-		if !inserted {
-			return item, relatedAlready(op.CodeOperation)
-		}
-		return item, nil
-	})
+	return s.relationBulk(ctx, bulkRelations{registryPairs: items, s: s, change: relationLink})
 }
 
 // PartialBulkUnlinkRegistries unrelates each domain and container registry pair named and
 // answers for each pair. The permission and the failures are those of
 // PartialBulkLinkRegistries, and a pair that is not related is not found.
 func (s *Store) PartialBulkUnlinkRegistries(ctx context.Context, items []domain.RegistryRelation) (RegistryRelations, error) {
-	op := domain.PartialBulkUnlinkRegistriesOperation()
-	return s.relationBulk(ctx, op, items, func(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
-		if err := s.checkRelation(ctx, tx, op.CodeOperation, item); err != nil {
-			return item, err
-		}
-		deleted, err := row.PurgeRelation(ctx, s.graph, tx, registryRelationPurge{q: s.q, code: op.CodeOperation, item: item})
-		if err != nil {
-			return item, err
-		}
-		if !deleted {
-			return item, errcode.NewEntity(domain.Type(), op.CodeOperation, errcode.NotFound).WithMsg("the container registry is not related to the domain")
-		}
-		return item, nil
-	})
+	return s.relationBulk(ctx, bulkRelations{registryPairs: items, s: s, change: relationUnlink})
 }
 
-func (s *Store) relationBulk(ctx context.Context, op rbac.BulkOp, items []domain.RegistryRelation, apply func(context.Context, pgx.Tx, domain.RegistryRelation) (domain.RegistryRelation, error)) (RegistryRelations, error) {
-	if err := domain.ValidateRegistryRelations(op.CodeOperation, items); err != nil {
+func (s *Store) relationBulk(ctx context.Context, w bulkRelations) (RegistryRelations, error) {
+	if err := domain.ValidateRegistryRelations(w.Requirement().Op.CodeOperation, w.registryPairs); err != nil {
 		return RegistryRelations{}, err
 	}
-	return pipeline.RelationBulk(ctx, s.env, pipeline.RelationBulkCall[domain.RegistryRelation, domain.RegistryRelation]{
-		Op:    op,
-		Items: items,
-		Ends:  domain.RegistryRelation.Ends,
-		Apply: apply,
-	})
+	return pipeline.WriteBulk(ctx, s.env, w)
+}
+
+// bulkRelations is the write of PartialBulkLinkRegistries and PartialBulkUnlinkRegistries.
+type bulkRelations struct {
+	registryPairs
+	s      *Store
+	change relationChange
+}
+
+func (w bulkRelations) Requirement() rbac.BulkRequirement {
+	op := domain.PartialBulkLinkRegistriesOperation()
+	if w.change == relationUnlink {
+		op = domain.PartialBulkUnlinkRegistriesOperation()
+	}
+	return rbac.BulkRequirement{Op: op, Kind: rbac.BulkRelations}
+}
+
+func (w bulkRelations) Write(ctx context.Context, tx pgx.Tx, item domain.RegistryRelation) (domain.RegistryRelation, error) {
+	return w.s.applyRelation(ctx, tx, pairChange{code: w.Requirement().Op.CodeOperation, item: item, change: w.change})
 }
 
 // checkRelation returns NotFound for a domain or a registry that does not exist. A domain

@@ -17,6 +17,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 |---|---|
 | 동작 이름은 link, unlink, enable, disable 이고 bulk 는 `partialBulk` 접두사를 붙인다. assign, revoke 같은 업무 동사는 쓰지 않는다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 권한은 양 끝 모두에 요구한다. link 는 CREATE, unlink 는 SOFT_DELETE, enable 과 disable 은 SOFT_DELETE(relation 의 restore 와 soft delete)다 | `internal/domain/domain/registry.go`, `proposals/BEP-1086/scoped-writes.ko.md` |
+| relation 하나의 link, unlink 는 `rbac.RelationRequirement` 로, partialBulk 는 `rbac.BulkRequirement`(`BulkRelations`)로 pipeline 에 전달한다. bulk 항목의 `Targets` 는 양 끝 두 개다 | `internal/domain/rbac/requirement.go`, `internal/store/api/pipeline`, `internal/store/api/domain/relations.go` |
 | relation 의 값 변경은 `update<관계>` 이고 양 끝 UPDATE 를 요구한다. 규칙만 있고 구현은 없다 | `proposals/BEP-1086/scoped-writes.ko.md` |
 | 이미 이어진 쌍의 link 는 단건과 partialBulk 모두 충돌(409)이다 | `internal/store/api/domain/relations.go` |
 | relation 의 Node id 는 양 끝 id 의 복합키(`compat.EncodePairID`)다. `node` 는 양 끝 READ 가 있고 이어진 경우만 돌려주고 아니면 null 이다 | `internal/api/compat/relay.go`, `internal/api/graphql/resolver/node.go` |

@@ -50,7 +50,7 @@ linters:
           - forbidigo
         text: error boundaries
         # internal/store/common/db: TranslateError turns driver errors into errcode errors.
-        # internal/store/api/pipeline: tells a refusal from another error of the decision and a miss from another error of a lookup.
+        # internal/store/api/pipeline: tells a refusal from another error of the decision.
         # internal/api/rest/problem, internal/api/graphql/resolver, internal/api/middleware: map an
         # errcode error to a response (Authenticate answers 401 for an error without a kind).
         # internal/domain/errcode: defines the error type and its Is, As helpers.

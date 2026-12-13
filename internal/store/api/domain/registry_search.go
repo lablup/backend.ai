@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/domain/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -26,14 +27,24 @@ type RegistryLists = query.Partial[entity.DomainID, domain.RegistryList]
 // positions of the request (BEP-1094) and records no audit entry. The order is the domain id,
 // then the registry id.
 func (s *Store) AdminSearchRegistries(ctx context.Context, in domain.RegistrySearchInput) (query.Result[domain.RegistryRelation], error) {
-	return pipeline.ReadGlobal(ctx, s.env, pipeline.GlobalReadCall[query.Result[domain.RegistryRelation]]{
-		Op:   domain.SearchRegistriesOperation(),
-		Read: db.ReadStandby,
-		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[domain.RegistryRelation], error) {
-			return s.registrySearcher.Admin(ctx, tx, search.Query{
-				Where: registryFilterCond(in.Filter), Page: in.Page, Columns: registryColumns(), Skip: in.Skip,
-			})
-		},
+	return pipeline.Read(ctx, s.env, registrySearchRead{s: s, in: in})
+}
+
+// registrySearchRead is the read of AdminSearchRegistries.
+type registrySearchRead struct {
+	s  *Store
+	in domain.RegistrySearchInput
+}
+
+func (registrySearchRead) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: domain.SearchRegistriesOperation()}
+}
+
+func (registrySearchRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r registrySearchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[domain.RegistryRelation], error) {
+	return r.s.registrySearcher.Admin(ctx, tx, search.Query{
+		Where: registryFilterCond(r.in.Filter), Page: r.in.Page, Columns: registryColumns(), Skip: r.in.Skip,
 	})
 }
 
@@ -45,51 +56,64 @@ func (s *Store) AdminSearchRegistries(ctx context.Context, in domain.RegistrySea
 // The order is the registry id. It reads from the standby when the standby replayed the write
 // positions of the request and records no audit entry.
 func (s *Store) ListRegistries(ctx context.Context, in domain.RegistryListInput) (RegistryLists, error) {
-	return pipeline.ReadNested(ctx, s.env, pipeline.NestedReadCall[entity.DomainID, domain.RegistryList]{
-		Op:      domain.ListRegistriesOperation(),
-		Read:    db.ReadStandby,
-		Parents: in.Domains,
-		Ends: func(ctx context.Context, tx pgx.Tx, parents []entity.DomainID) ([]entity.RuntimeID, error) {
-			ids := make([]uuid.UUID, len(parents))
-			for i, p := range parents {
-				ids[i] = p.UUID()
-			}
-			only, except := registryNarrowing(in.Filter.RegistryID)
-			related, err := s.q.ListRelatedRegistries(ctx, tx, sqlgen.ListRelatedRegistriesParams{DomainIds: ids, Included: only, Excluded: except})
-			if err != nil {
-				return nil, db.TranslateError(err, domain.Type(), errcode.Search)
-			}
-			out := make([]entity.RuntimeID, len(related))
-			for i, id := range related {
-				out[i] = id.Runtime()
-			}
-			return out, nil
-		},
-		Body: func(ctx context.Context, tx pgx.Tx, parents []entity.DomainID, readable pipeline.Readable) ([]domain.RegistryList, error) {
-			where, err := s.listCond(in.Filter, readable)
-			if err != nil {
-				return nil, err
-			}
-			pages, err := search.Partitioned(ctx, s.registrySearcher, tx, search.Partition[domain.RegistryRelation, entity.DomainID]{
-				Parents: parents,
-				Column:  schema.DomainContainerRegistryRelationsDomainID,
-				Query:   search.Query{Where: where, Page: in.Page, Columns: registryColumns(), Skip: in.Skip},
-				Key:     func(r domain.RegistryRelation) entity.DomainID { return r.DomainID },
-			})
-			if err != nil {
-				return nil, err
-			}
-			out := make([]domain.RegistryList, len(parents))
-			for i, p := range parents {
-				page, ok := pages[p]
-				if !ok {
-					page = query.Result[domain.RegistryRelation]{Items: []domain.RegistryRelation{}}
-				}
-				out[i] = domain.RegistryList{DomainID: p, Page: page}
-			}
-			return out, nil
-		},
+	return pipeline.ReadNested(ctx, s.env, registryListRead{s: s, in: in})
+}
+
+// registryListRead is the read of ListRegistries.
+type registryListRead struct {
+	s  *Store
+	in domain.RegistryListInput
+}
+
+func (registryListRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: domain.ListRegistriesOperation()}
+}
+
+func (registryListRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r registryListRead) Parents() []entity.DomainID { return r.in.Domains }
+
+func (r registryListRead) Targets(ctx context.Context, tx pgx.Tx, parents []entity.DomainID) ([]entity.RuntimeID, error) {
+	ids := make([]uuid.UUID, len(parents))
+	for i, p := range parents {
+		ids[i] = p.UUID()
+	}
+	only, except := registryNarrowing(r.in.Filter.RegistryID)
+	related, err := r.s.q.ListRelatedRegistries(ctx, tx, sqlgen.ListRelatedRegistriesParams{DomainIds: ids, Included: only, Excluded: except})
+	if err != nil {
+		return nil, db.TranslateError(err, domain.Type(), errcode.Search)
+	}
+	out := make([]entity.RuntimeID, len(related))
+	for i, id := range related {
+		out[i] = id.Runtime()
+	}
+	return out, nil
+}
+
+func (r registryListRead) Read(ctx context.Context, tx pgx.Tx, parents []entity.DomainID, readable pipeline.Readable) ([]domain.RegistryList, error) {
+	s, in := r.s, r.in
+	where, err := s.listCond(in.Filter, readable)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := search.Partitioned(ctx, s.registrySearcher, tx, search.Partition[domain.RegistryRelation, entity.DomainID]{
+		Parents: parents,
+		Column:  schema.DomainContainerRegistryRelationsDomainID,
+		Query:   search.Query{Where: where, Page: in.Page, Columns: registryColumns(), Skip: in.Skip},
+		Key:     func(r domain.RegistryRelation) entity.DomainID { return r.DomainID },
 	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.RegistryList, len(parents))
+	for i, p := range parents {
+		page, ok := pages[p]
+		if !ok {
+			page = query.Result[domain.RegistryRelation]{Items: []domain.RegistryRelation{}}
+		}
+		out[i] = domain.RegistryList{DomainID: p, Page: page}
+	}
+	return out, nil
 }
 
 // listCond is the filter of the list and the condition that keeps the relations whose
@@ -111,7 +135,7 @@ func (s *Store) listCond(f domain.RegistryFilter, readable pipeline.Readable) (s
 }
 
 // registryNarrowing returns the registry ids a registry id filter of the list names, so the
-// ends the gate checks are only the candidates the filter can keep: the ids it asks for (empty
+// targets the gate checks are only the candidates the filter can keep: the ids it asks for (empty
 // for all) and the ids it excludes, never nil (a nil array is NULL in SQL). The filter still applies in the page statement.
 func registryNarrowing(f *query.UUIDFilter) (only, except []uuid.UUID) {
 	only, except = []uuid.UUID{}, []uuid.UUID{}

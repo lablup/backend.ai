@@ -71,37 +71,23 @@ type readRunner struct {
 func readRunners() []readRunner {
 	id := newID()
 	return []readRunner{
-		{"ReadSingle", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			return pipeline.ReadSingle(ctx, h.env, pipeline.SingleCall[entity.DomainID, where]{Op: rbac.SingleOp{Operation: op()}, ID: id, Read: target, Body: whereAmI})
+		{"Single", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
+			return pipeline.Read(ctx, h.env, testReader[where]{req: singleReq(id), target: target, body: whereAmI})
 		}},
-		{"ReadGlobal", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			return pipeline.ReadGlobal(ctx, h.env, pipeline.GlobalReadCall[where]{Op: rbac.GlobalOp{Operation: op()}, Read: target, Body: whereAmI})
+		{"Global", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
+			return pipeline.Read(ctx, h.env, testReader[where]{req: globalReq(), target: target, body: whereAmI})
 		}},
-		{"ReadPublic", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			return pipeline.ReadPublic(ctx, h.env, pipeline.PublicReadCall[where]{Op: rbac.PublicOp{Operation: op()}, Read: target, Body: whereAmI})
-		}},
-		{"Lookup", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			return pipeline.Lookup(ctx, h.env, pipeline.LookupCall[entity.DomainID, where]{
-				Op:   rbac.SingleOp{Operation: op()},
-				Read: target,
-				Find: func(context.Context, pgx.Tx) (entity.DomainID, error) { return id, nil },
-				Body: func(ctx context.Context, tx pgx.Tx, _ entity.DomainID) (where, error) { return whereAmI(ctx, tx) },
-			})
-		}},
-		{"LookupBulk", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			return pipeline.LookupBulk(ctx, h.env, pipeline.LookupBulkCall[entity.DomainID, where]{
-				Op:   rbac.BulkOp{Operation: op()},
-				Read: target,
-				Find: func(context.Context, pgx.Tx) ([]entity.DomainID, error) { return []entity.DomainID{id}, nil },
-				Body: func(ctx context.Context, tx pgx.Tx, _ []entity.DomainID) (where, error) { return whereAmI(ctx, tx) },
-			})
+		{"Field", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
+			req := rbac.FieldRequirement{Owners: []rbac.SingleRequirement{singleReq(id)}, Global: rbac.GlobalOp{Operation: op()}}
+			return pipeline.Read(ctx, h.env, testReader[where]{req: req, target: target, body: whereAmI})
 		}},
 		{"ReadBulk", func(h *harness, ctx context.Context, target db.ReadTarget) (where, error) {
-			res, err := pipeline.ReadBulk(ctx, h.env, pipeline.BulkReadCall[entity.DomainID, where]{
-				Op:    rbac.BulkOp{Operation: op()},
-				Read:  target,
-				IDs:   []entity.DomainID{id},
-				Apply: func(ctx context.Context, tx pgx.Tx, _ entity.DomainID) (where, error) { return whereAmI(ctx, tx) },
+			res, err := pipeline.ReadBulk(ctx, h.env, testBulk[entity.DomainID, where]{
+				req:     bulkReq(rbac.BulkEntities),
+				target:  target,
+				items:   []entity.DomainID{id},
+				targets: domainTargets,
+				apply:   func(ctx context.Context, tx pgx.Tx, _ entity.DomainID) (where, error) { return whereAmI(ctx, tx) },
 			})
 			if err != nil || len(res.Successes) != 1 {
 				return where{}, err
@@ -149,8 +135,8 @@ func TestReadRunsOnThePoolOfItsTarget(t *testing.T) {
 func TestReadUsesThePrimaryWhenTheStandbyIsNotUsable(t *testing.T) {
 	h := newHarness(t)
 	h.env.Pools = db.NewPools(h.pool, standbyPool(t, h), db.NewReplay(time.Hour, nil), standbyName)
-	got, err := pipeline.ReadGlobal(withPositions(ctxOf(rbac.Superadmin), 0, 0), h.env, pipeline.GlobalReadCall[where]{
-		Op: rbac.GlobalOp{Operation: op()}, Read: db.ReadStandby, Body: whereAmI,
+	got, err := pipeline.Read(withPositions(ctxOf(rbac.Superadmin), 0, 0), h.env, testReader[where]{
+		req: globalReq(), target: db.ReadStandby, body: whereAmI,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -162,8 +148,8 @@ func TestReadUsesThePrimaryWhenTheStandbyIsNotUsable(t *testing.T) {
 
 func TestAWriteRunsOnThePrimary(t *testing.T) {
 	h := standbyHarness(t)
-	got, err := pipeline.Single(withPositions(ctxOf(rbac.Superadmin), 0, 0), h.env, pipeline.SingleCall[entity.DomainID, where]{
-		Op: rbac.SingleOp{Operation: op()}, ID: newID(), Read: db.ReadStandby, Body: whereAmI,
+	got, err := pipeline.Write(withPositions(ctxOf(rbac.Superadmin), 0, 0), h.env, testWriter[where]{
+		req: singleReq(newID()), body: whereAmI,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -175,10 +161,11 @@ func TestAWriteRunsOnThePrimary(t *testing.T) {
 
 func TestReadBulk(t *testing.T) {
 	read := func(h *harness, ctx context.Context, ids []entity.DomainID) (res string, err error) {
-		out, err := pipeline.ReadBulk(ctx, h.env, pipeline.BulkReadCall[entity.DomainID, entity.DomainID]{
-			Op:  rbac.BulkOp{Operation: op()},
-			IDs: ids,
-			Apply: func(_ context.Context, _ pgx.Tx, id entity.DomainID) (entity.DomainID, error) {
+		out, err := pipeline.ReadBulk(ctx, h.env, testBulk[entity.DomainID, entity.DomainID]{
+			req:     bulkReq(rbac.BulkEntities),
+			items:   ids,
+			targets: domainTargets,
+			apply: func(_ context.Context, _ pgx.Tx, id entity.DomainID) (entity.DomainID, error) {
 				if id == ids[len(ids)-1] && len(ids) > 2 {
 					return id, ErrBody
 				}

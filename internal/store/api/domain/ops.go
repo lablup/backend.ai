@@ -18,14 +18,25 @@ import (
 // Create makes a domain with its permission graph node and the preset roles of its entity
 // type. The gate is the superadmin decision.
 func (s *Store) Create(ctx context.Context, in domain.CreateInput) (domain.Domain, error) {
-	op := domain.CreateOperation()
-	return pipeline.Global(ctx, s.env, pipeline.GlobalCall[domain.Domain]{
-		Op:        op,
-		TargetsOf: func(d domain.Domain) []entity.RuntimeID { return []entity.RuntimeID{d.ID.Runtime()} },
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
-			return s.create(ctx, tx, in)
-		},
-	})
+	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
+}
+
+// createWrite is the write of Create. The audit entry names the domain it made.
+type createWrite struct {
+	s  *Store
+	in domain.CreateInput
+}
+
+func (w createWrite) Requirement() rbac.Requirement {
+	return rbac.GlobalRequirement{Op: domain.CreateOperation()}
+}
+
+func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.Domain, error) {
+	return w.s.create(ctx, tx, w.in)
+}
+
+func (createWrite) AuditTargets(d domain.Domain) []entity.RuntimeID {
+	return []entity.RuntimeID{d.ID.Runtime()}
 }
 
 func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (domain.Domain, error) {
@@ -38,15 +49,23 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 // Get returns a domain whatever its desired state is, read from the primary (BEP-1094: a
 // single get reads the primary). A read records no audit entry.
 func (s *Store) Get(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	op := domain.GetOperation()
-	return pipeline.ReadSingle(ctx, s.env, pipeline.SingleCall[entity.DomainID, domain.Domain]{
-		Op:   op,
-		ID:   id,
-		Read: db.ReadPrimary,
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
-			return s.get(ctx, tx, id, errcode.Read)
-		},
-	})
+	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
+}
+
+// getRead is the read of Get.
+type getRead struct {
+	s  *Store
+	id entity.DomainID
+}
+
+func (r getRead) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: domain.GetOperation(), ID: r.id.Runtime()}
+}
+
+func (getRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.Domain, error) {
+	return r.s.get(ctx, tx, r.id, errcode.Read)
 }
 
 func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errcode.Operation) (domain.Domain, error) {
@@ -60,14 +79,22 @@ func (s *Store) get(ctx context.Context, tx pgx.Tx, id entity.DomainID, op errco
 // Update changes the fields a user edits: a field left out stays and a null description
 // is cleared. A domain whose purge is requested is a conflict. It never changes the lifetime.
 func (s *Store) Update(ctx context.Context, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error) {
-	op := domain.UpdateOperation()
-	return pipeline.Single(ctx, s.env, pipeline.SingleCall[entity.DomainID, domain.Domain]{
-		Op: op,
-		ID: id,
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
-			return s.update(ctx, tx, id, in)
-		},
-	})
+	return pipeline.Write(ctx, s.env, updateWrite{s: s, id: id, in: in})
+}
+
+// updateWrite is the write of Update.
+type updateWrite struct {
+	s  *Store
+	id entity.DomainID
+	in domain.UpdateInput
+}
+
+func (w updateWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: domain.UpdateOperation(), ID: w.id.Runtime()}
+}
+
+func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.Domain, error) {
+	return w.s.update(ctx, tx, w.id, w.in)
 }
 
 func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in domain.UpdateInput) (domain.Domain, error) {
@@ -94,13 +121,13 @@ func (s *Store) update(ctx context.Context, tx pgx.Tx, id entity.DomainID, in do
 // SoftDelete changes state to deleted. A deleted domain stays as it is; a domain whose
 // purge is requested is a conflict.
 func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.lifetime(ctx, id, domain.SoftDeleteOperation(), s.softDelete)
+	return pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveSoftDelete})
 }
 
 // Restore changes state to ready. A ready domain stays as it is; a domain whose purge is
 // requested is a conflict.
 func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	return s.lifetime(ctx, id, domain.RestoreOperation(), s.restore)
+	return pipeline.Write(ctx, s.env, lifetimeWrite{s: s, id: id, move: moveRestore})
 }
 
 // Purge requests the permanent deletion: desired_state becomes purged. The request accepts
@@ -109,27 +136,88 @@ func (s *Store) Restore(ctx context.Context, id entity.DomainID) (domain.Domain,
 // commit of a request that changed desired_state, it tells the wake-up that the domain
 // reconciler has work; a repeated request does not.
 func (s *Store) Purge(ctx context.Context, id entity.DomainID) (domain.Domain, error) {
-	spec := s.purgeRequestSpec(id)
-	d, err := s.lifetime(ctx, id, domain.PurgeOperation(), func(ctx context.Context, tx pgx.Tx, _ entity.DomainID) (domain.Domain, error) {
-		return s.purgeRequest(ctx, tx, spec)
-	})
+	w := lifetimeWrite{s: s, id: id, move: movePurge, purge: s.purgeRequestSpec(id)}
+	d, err := pipeline.Write(ctx, s.env, w)
 	if err != nil {
 		return domain.Domain{}, err
 	}
-	if spec.changed {
+	if w.purge.changed {
 		s.wakeup.Notify(domain.Type())
 	}
 	return d, nil
 }
 
-func (s *Store) lifetime(ctx context.Context, id entity.DomainID, op rbac.SingleOp, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error)) (domain.Domain, error) {
-	return pipeline.Single(ctx, s.env, pipeline.SingleCall[entity.DomainID, domain.Domain]{
-		Op: op,
-		ID: id,
-		Body: func(ctx context.Context, tx pgx.Tx) (domain.Domain, error) {
-			return run(ctx, tx, id)
-		},
-	})
+// move is a change of the lifetime of a domain.
+type move int
+
+const (
+	moveSoftDelete move = iota
+	moveRestore
+	movePurge
+)
+
+// lifetimeWrite is the write of SoftDelete, Restore and Purge. purge is the spec of a
+// purge request, which tells the caller whether the request changed desired_state.
+type lifetimeWrite struct {
+	s     *Store
+	id    entity.DomainID
+	move  move
+	purge *lifetimeSpec
+}
+
+func (w lifetimeWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: w.move.operation(), ID: w.id.Runtime()}
+}
+
+// operation is the operation of the move on one domain.
+func (m move) operation() rbac.SingleOp {
+	switch m {
+	case moveSoftDelete:
+		return domain.SoftDeleteOperation()
+	case moveRestore:
+		return domain.RestoreOperation()
+	case movePurge:
+		return domain.PurgeOperation()
+	}
+	return domain.SoftDeleteOperation()
+}
+
+// bulkOperation is the operation of the move on each domain of a list.
+func (m move) bulkOperation() rbac.BulkOp {
+	switch m {
+	case moveSoftDelete:
+		return domain.PartialBulkSoftDeleteOperation()
+	case moveRestore:
+		return domain.PartialBulkRestoreOperation()
+	case movePurge:
+		return domain.PartialBulkPurgeOperation()
+	}
+	return domain.PartialBulkSoftDeleteOperation()
+}
+
+func (w lifetimeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (domain.Domain, error) {
+	return w.s.applyMove(ctx, tx, lifetimeChange{id: w.id, move: w.move, purge: w.purge})
+}
+
+// lifetimeChange is one move of the lifetime of one domain. purge is the spec of a purge
+// request.
+type lifetimeChange struct {
+	id    entity.DomainID
+	move  move
+	purge *lifetimeSpec
+}
+
+// applyMove runs one move of the lifetime of a domain in the transaction.
+func (s *Store) applyMove(ctx context.Context, tx pgx.Tx, c lifetimeChange) (domain.Domain, error) {
+	switch c.move {
+	case moveSoftDelete:
+		return s.softDelete(ctx, tx, c.id)
+	case moveRestore:
+		return s.restore(ctx, tx, c.id)
+	case movePurge:
+		return s.purgeRequest(ctx, tx, c.purge)
+	}
+	return domain.Domain{}, errcode.NewEntity(domain.Type(), errcode.Update, errcode.Internal).WithMsg("unknown lifetime move")
 }
 
 func (s *Store) softDelete(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {

@@ -9,7 +9,9 @@ sources:
   - internal/domain
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
-generated: {by: claude-code/opus-5.5, at: 2026-12-13}
+generated:
+  by: claude-code/opus-5.5
+  at: 2026-12-13
 status: draft
 ---
 
@@ -61,10 +63,11 @@ The store is split by the server that uses it. A package only the Manager api us
 | Step | write | read |
 |---|---|---|
 | caller | Principal, request id, client IP, action id | Principal |
-| position | Sets the change mark and records the write position after the commit | None |
+| guard | Rejects an empty or repeated input before the transaction | Same |
+| position | Records the write position after the commit, and the permission position when the permission graph changed | None |
 | tx | Primary, READ COMMITTED | Pool chosen by the write positions, REPEATABLE READ READ ONLY |
-| audit | Runs the inner steps in a savepoint and records the result as an audit row | None |
-| gate | Decides the `rbac.Permission` | Same |
+| audit | Sets the change mark, runs the inner steps in a savepoint and records the result as an audit row | None |
+| gate | Decides the `rbac.Requirement` | Same |
 
 - The step list is fixed inside pipeline.
 - A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
@@ -75,20 +78,25 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
 func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
+func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 
 type Writer[T any] interface {
-	Permission() rbac.Permission
+	Requirement() rbac.Requirement
 	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
 }
 ```
 
-| `rbac.Permission` | Decides |
+| `rbac.Requirement` | Decides |
 |---|---|
-| `SingleTarget` | One id |
-| `GlobalTarget` | Global |
-| `ScopeTarget` | Every scope. One rejected scope rejects all |
-| `RelationTarget` | Both ends of a relation |
-| `NestedTarget` | Each parent, each end |
+| `SingleRequirement` | One id |
+| `GlobalRequirement` | Global |
+| `ScopeRequirement` | Every scope. One rejected scope rejects all |
+| `RelationRequirement` | Both ends of a relation |
+| `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
+| `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
+| `NestedRequirement` | Each parent, each end |
+
+- `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
 
 ## The API calls a store through capability bundles
 
@@ -115,7 +123,7 @@ type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any]
 }
 ```
 
-- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`, `ScopedInput`). standard builds the `ScopeTarget` from `ScopeIDs()`.
+- The input types are constrained by the interfaces of `query` (`OffsetInput`, `CursorInput`, `ScopedInput`). standard builds the `ScopeRequirement` from `ScopeIDs()`.
 - Every scoped operation takes a list of scopes. A dangling field takes the ids of its owning entities as the scopes and checks READ on those entities.
 - The interface of `api/<entity>api` embeds the bundles the entity provides, and the assignment in `manager/app` checks it at compile time.
 

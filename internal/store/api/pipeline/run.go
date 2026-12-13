@@ -1,6 +1,8 @@
 package pipeline
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,16 +11,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // successDescription is the description of a record of an operation that succeeded.
@@ -79,8 +77,8 @@ type outcome struct {
 	took    time.Duration
 }
 
-// entry builds the audit entry of an outcome. note is added to the description.
-func (r run) entry(o outcome, targets, scopes []entity.RuntimeID, note string) audit.Entry {
+// entry builds the audit entry of an outcome.
+func (r run) entry(o outcome, targets, scopes []entity.RuntimeID) audit.Entry {
 	return audit.Entry{
 		Operation:   r.op,
 		Kind:        r.kind,
@@ -94,7 +92,7 @@ func (r run) entry(o outcome, targets, scopes []entity.RuntimeID, note string) a
 		Scopes:      scopes,
 		Result:      o.result,
 		Err:         o.err,
-		Description: describe(o) + note,
+		Description: describe(o),
 	}
 }
 
@@ -131,116 +129,39 @@ func invalidInput(op rbac.Operation, msg string) error {
 	return errcode.NewEntity(op.EntityType, op.CodeOperation, errcode.InvalidInput).WithMsg(msg)
 }
 
-// step is one operation as the runner sees it.
-type step[T any] struct {
-	targets []entity.RuntimeID
-	scopes  []entity.RuntimeID
-	// targetsOf names the entities of the entry from the result, as a create learns its
-	// target from it; it may be nil.
-	targetsOf func(T) []entity.RuntimeID
-	// prepare finds the targets in the transaction, outside the savepoint, before the gate;
-	// it may be nil. An error of it is returned without an entry.
-	prepare func(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error)
-	// gate decides the operation on the targets.
-	gate func(ctx context.Context, tx pgx.Tx, targets []entity.RuntimeID) error
-	body Body[T]
-	// note is added to the description of the entry.
-	note string
-}
-
-// attempted is how a step ended.
-type attempted[T any] struct {
-	outcome
-	value T
-	// graphChanged is true when the body changed who holds a permission.
-	graphChanged bool
-}
-
-// write runs the step as one transaction: the gate, the body, then the audit entry of how
-// it ended. The gate and the body run in a savepoint, so a refusal or a failure leaves no
-// write of the body and the audit entry still commits. The error of the step is returned
-// after the commit. A failure to record the entry rolls back everything and is returned.
-// After the commit, the write position of the actor is recorded.
-func write[T any](ctx context.Context, env Env, r run, st step[T]) (T, error) {
-	var stepErr error
-	var changed bool
-	value, err := db.InTxValue(ctx, env.Pools.Primary(), func(tx pgx.Tx) (T, error) {
-		var zero T
-		targets := st.targets
-		if st.prepare != nil {
-			found, err := st.prepare(ctx, tx)
-			if err != nil {
-				return zero, err
-			}
-			targets = found
-		}
-		a := attempt(ctx, tx, st, targets)
-		if a.err == nil && st.targetsOf != nil {
-			targets = slices.Concat(targets, st.targetsOf(a.value))
-		}
-		if err := env.Audit.Record(ctx, tx, r.entry(a.outcome, targets, st.scopes, st.note)); err != nil {
-			return zero, err
-		}
-		stepErr, changed = a.err, a.graphChanged
-		return a.value, nil
-	})
-	if err != nil {
-		var zero T
-		return zero, err
+// unresolvable maps the refusal of a read and the miss of its entity to one error, so the
+// answer does not tell whether the entity exists. A superadmin gets every error as it is.
+// Another error is returned as it is as well.
+func unresolvable(p rbac.Principal, op rbac.Operation, err error) error {
+	if p.Role == rbac.Superadmin {
+		return err
 	}
-	env.Positions.Record(ctx, env.Pools.Primary(), writepos.Written{User: r.actor, Permission: changed})
-	return value, stepErr
+	if errors.Is(err, errcode.NotFound) || errors.Is(err, errcode.Forbidden) {
+		return invalidInput(op, "cannot resolve the given "+string(op.EntityType)+" key")
+	}
+	return err
 }
 
-func attempt[T any](ctx context.Context, tx pgx.Tx, st step[T], targets []entity.RuntimeID) attempted[T] {
-	a := attempted[T]{outcome: outcome{result: audit.Failed, started: time.Now()}}
-	bodyCtx, mark := graph.WithChangeMark(ctx)
-	a.err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		if err := st.gate(bodyCtx, sp, targets); err != nil {
-			a.result = resultOfGate(err)
-			return err
+// hasDuplicate reports whether an item is in the list twice.
+func hasDuplicate[K comparable](items []K) bool {
+	seen := make(map[K]struct{}, len(items))
+	for _, item := range items {
+		if _, ok := seen[item]; ok {
+			return true
 		}
-		v, err := st.body(bodyCtx, sp)
-		if err != nil {
-			return err
-		}
-		a.value = v
-		a.result = audit.Succeeded
-		return nil
-	})
-	a.took = time.Since(a.started)
-	if a.err != nil {
-		// The savepoint did not release: nothing of the body stays.
-		var zero T
-		a.value = zero
-		if a.result == audit.Succeeded {
-			a.result = audit.Failed
-		}
-		return a
+		seen[item] = struct{}{}
 	}
-	a.graphChanged = mark.Changed()
-	return a
+	return false
 }
 
-// attemptItem runs the body of one item of a bulk run in a savepoint.
-func attemptItem[K, T any](ctx context.Context, tx pgx.Tx, apply func(context.Context, pgx.Tx, K) (T, error), id K) attempted[T] {
-	a := attempted[T]{outcome: outcome{result: audit.Failed, started: time.Now()}}
-	bodyCtx, mark := graph.WithChangeMark(ctx)
-	a.err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		v, err := apply(bodyCtx, sp, id)
-		if err != nil {
-			return err
-		}
-		a.value = v
-		a.result = audit.Succeeded
-		return nil
-	})
-	a.took = time.Since(a.started)
-	if a.err != nil {
-		var zero T
-		a.value, a.result = zero, audit.Failed
-		return a
+// sortedUnique returns the ids sorted, each once.
+func sortedUnique(ids []entity.RuntimeID) []entity.RuntimeID {
+	return slices.Compact(slices.SortedFunc(slices.Values(ids), compareRuntimeID))
+}
+
+func compareRuntimeID(a, b entity.RuntimeID) int {
+	if c := cmp.Compare(a.Type, b.Type); c != 0 {
+		return c
 	}
-	a.graphChanged = mark.Changed()
-	return a
+	return bytes.Compare(a.UUID[:], b.UUID[:])
 }

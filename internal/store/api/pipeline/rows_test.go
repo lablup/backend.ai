@@ -76,13 +76,6 @@ func wantRow(t *testing.T, l logRow, kind, status string) {
 	}
 }
 
-func wantEntity(t *testing.T, l logRow, typ string, id uuid.UUID) {
-	t.Helper()
-	if l.EntityType == nil || *l.EntityType != typ || l.EntityID == nil || *l.EntityID != id {
-		t.Fatalf("row entity = %v %v, want %s %s", l.EntityType, l.EntityID, typ, id)
-	}
-}
-
 func wantNoEntity(t *testing.T, l logRow, typ string) {
 	t.Helper()
 	if l.EntityID != nil {

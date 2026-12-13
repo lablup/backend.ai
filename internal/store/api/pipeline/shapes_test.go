@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -17,11 +16,9 @@ import (
 )
 
 func scopeRun(ctx context.Context, h *harness, scopes []entity.RuntimeID, targets ...entity.RuntimeID) (string, error) {
-	return pipeline.Scope(ctx, h.env, pipeline.ScopeCall[string]{
-		Op:        rbac.ScopeOp{Operation: op()},
-		Scopes:    scopes,
-		TargetsOf: func(string) []entity.RuntimeID { return targets },
-		Body:      write("v", false),
+	return pipeline.Write(ctx, h.env, targetedWriter[string]{
+		testWriter: testWriter[string]{req: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op()}, Scopes: scopes}, body: write("v", false)},
+		targets:    func(string) []entity.RuntimeID { return targets },
 	})
 }
 
@@ -73,11 +70,9 @@ func TestScope(t *testing.T) {
 	t.Run("a failed run names no entity", func(t *testing.T) {
 		h := newHarness(t)
 		s := newID().Runtime()
-		_, err := pipeline.Scope(ctxOf(rbac.Superadmin), h.env, pipeline.ScopeCall[string]{
-			Op:        rbac.ScopeOp{Operation: op()},
-			Scopes:    []entity.RuntimeID{s},
-			TargetsOf: func(string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(newV7String())} },
-			Body:      write("v", true),
+		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, targetedWriter[string]{
+			testWriter: testWriter[string]{req: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op()}, Scopes: []entity.RuntimeID{s}}, body: write("v", true)},
+			targets:    func(string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(newV7String())} },
 		})
 		if !errors.Is(err, ErrBody) {
 			t.Fatalf("got %v", err)
@@ -90,10 +85,9 @@ func TestScope(t *testing.T) {
 
 func TestRelation(t *testing.T) {
 	run := func(h *harness, ctx context.Context, from, to entity.RuntimeID) (string, error) {
-		return pipeline.Relation(ctx, h.env, pipeline.RelationCall[string]{
-			Op:   rbac.RelationOp{Operation: op()},
-			Ends: []entity.RuntimeID{from, to},
-			Body: write("v", false),
+		return pipeline.Write(ctx, h.env, testWriter[string]{
+			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{from, to}},
+			body: write("v", false),
 		})
 	}
 	t.Run("one row that names no entity and no type, with both ends as scopes", func(t *testing.T) {
@@ -118,10 +112,9 @@ func TestRelation(t *testing.T) {
 	t.Run("every end of three is a scope row, a repeated one once", func(t *testing.T) {
 		h := newHarness(t)
 		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
-		_, err := pipeline.Relation(ctxOf(rbac.Superadmin), h.env, pipeline.RelationCall[string]{
-			Op:   rbac.RelationOp{Operation: op()},
-			Ends: []entity.RuntimeID{a, b, c, b},
-			Body: write("v", false),
+		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{
+			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{a, b, c, b}},
+			body: write("v", false),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -133,10 +126,9 @@ func TestRelation(t *testing.T) {
 		a, b, c := newID().Runtime(), newID().Runtime(), newID().Runtime()
 		h.grants.owned[a] = rbac.PermissionUpdate
 		h.grants.owned[b] = rbac.PermissionUpdate
-		_, err := pipeline.Relation(ctxOf(rbac.User), h.env, pipeline.RelationCall[string]{
-			Op:   rbac.RelationOp{Operation: op()},
-			Ends: []entity.RuntimeID{a, b, c},
-			Body: write("v", false),
+		_, err := pipeline.Write(ctxOf(rbac.User), h.env, testWriter[string]{
+			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{a, b, c}},
+			body: write("v", false),
 		})
 		wantCode(t, err, "domain_update_forbidden")
 		wantWrites(t, h)
@@ -144,9 +136,9 @@ func TestRelation(t *testing.T) {
 	})
 	t.Run("no end is invalid input and leaves no row", func(t *testing.T) {
 		h := newHarness(t)
-		_, err := pipeline.Relation(ctxOf(rbac.Superadmin), h.env, pipeline.RelationCall[string]{
-			Op:   rbac.RelationOp{Operation: op()},
-			Body: write("v", false),
+		_, err := pipeline.Write(ctxOf(rbac.Superadmin), h.env, testWriter[string]{
+			req:  rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}},
+			body: write("v", false),
 		})
 		wantCode(t, err, "domain_update_bad-request")
 		wantWrites(t, h)
@@ -162,63 +154,6 @@ func TestRelation(t *testing.T) {
 		row := wantLogCount(t, h, 1)[0]
 		wantRow(t, row, "relation", "denied")
 		wantScopeRows(t, row, scopeText("domain", from.UUID), scopeText("domain", to.UUID))
-	})
-}
-
-func fieldRun(ctx context.Context, h *harness, owner func() (entity.RuntimeID, error)) (string, error) {
-	return pipeline.Field(ctx, h.env, pipeline.FieldCall[noteID, string]{
-		Op: rbac.SingleOp{Operation: op()},
-		ID: newNoteID(),
-		Owner: func(context.Context, pgx.Tx) (entity.RuntimeID, error) {
-			return owner()
-		},
-		Body: func(ctx context.Context, tx pgx.Tx, _ entity.RuntimeID) (string, error) {
-			return write("v", false)(ctx, tx)
-		},
-	})
-}
-
-func TestField(t *testing.T) {
-	t.Run("the row of the owner names the field in the description", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
-		if _, err := fieldRun(ctxOf(rbac.Superadmin), h, func() (entity.RuntimeID, error) { return owner.Runtime(), nil }); err != nil {
-			t.Fatal(err)
-		}
-		row := wantLogCount(t, h, 1)[0]
-		wantRow(t, row, "single_entity", "success")
-		wantEntity(t, row, "domain", owner.UUID())
-		wantDescription(t, row, "Success (domain_note:")
-	})
-	t.Run("an owner that is readable and not updatable is a refusal on the owner", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
-		h.grants.owned[owner.Runtime()] = rbac.PermissionRead
-		_, err := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) { return owner.Runtime(), nil })
-		wantCode(t, err, "domain_update_forbidden")
-		row := wantLogCount(t, h, 1)[0]
-		wantRow(t, row, "single_entity", "denied")
-		wantEntity(t, row, "domain", owner.UUID())
-	})
-	t.Run("a missing owner and an unreadable owner are the same error with no entry", func(t *testing.T) {
-		h, owner := newHarness(t), newID()
-		_, missing := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) {
-			return entity.RuntimeID{}, errcode.NewField("domain", "note", errcode.Update, errcode.NotFound)
-		})
-		_, unreadable := fieldRun(ctxOf(rbac.User), h, func() (entity.RuntimeID, error) { return owner.Runtime(), nil })
-		wantCode(t, missing, "domain_read_bad-request")
-		wantCode(t, unreadable, "domain_read_bad-request")
-		if missing.Error() != unreadable.Error() {
-			t.Fatalf("the answers differ: %q and %q", missing, unreadable)
-		}
-		wantWrites(t, h)
-		wantLogCount(t, h, 0)
-	})
-	t.Run("a superadmin gets the missing owner as not found", func(t *testing.T) {
-		h := newHarness(t)
-		_, err := fieldRun(ctxOf(rbac.Superadmin), h, func() (entity.RuntimeID, error) {
-			return entity.RuntimeID{}, errcode.NewField("domain", "note", errcode.Update, errcode.NotFound)
-		})
-		wantCode(t, err, "domain-note_update_not-found")
-		wantLogCount(t, h, 0)
 	})
 }
 
@@ -269,8 +204,8 @@ func TestWritePositions(t *testing.T) {
 		h := newHarness(t)
 		user := h.newUser(t, "alice")
 		_, before := h.positions(t, user)
-		_, err := pipeline.Single(ctxOfUser(rbac.Superadmin, user), h.env, pipeline.SingleCall[entity.DomainID, string]{
-			Op: rbac.SingleOp{Operation: op()}, ID: newID(), Body: write("v", false),
+		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
+			req: singleReq(newID()), body: write("v", false),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -287,8 +222,8 @@ func TestWritePositions(t *testing.T) {
 		h := newHarness(t)
 		user := h.newUser(t, "bob")
 		_, before := h.positions(t, user)
-		_, err := pipeline.Single(ctxOfUser(rbac.Superadmin, user), h.env, pipeline.SingleCall[entity.DomainID, string]{
-			Op: rbac.SingleOp{Operation: op()}, ID: newID(), Body: changesGraph,
+		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
+			req: singleReq(newID()), body: changesGraph,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -301,9 +236,9 @@ func TestWritePositions(t *testing.T) {
 		h := newHarness(t)
 		user := h.newUser(t, "carol")
 		_, before := h.positions(t, user)
-		_, err := pipeline.Single(ctxOfUser(rbac.Superadmin, user), h.env, pipeline.SingleCall[entity.DomainID, string]{
-			Op: rbac.SingleOp{Operation: op()}, ID: newID(),
-			Body: func(ctx context.Context, tx pgx.Tx) (string, error) {
+		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
+			req: singleReq(newID()),
+			body: func(ctx context.Context, tx pgx.Tx) (string, error) {
 				if _, err := changesGraph(ctx, tx); err != nil {
 					return "", err
 				}
@@ -321,8 +256,8 @@ func TestWritePositions(t *testing.T) {
 		h := newHarness(t)
 		user := h.newUser(t, "dave")
 		h.rec.failWith = ErrAudit
-		_, err := pipeline.Single(ctxOfUser(rbac.Superadmin, user), h.env, pipeline.SingleCall[entity.DomainID, string]{
-			Op: rbac.SingleOp{Operation: op()}, ID: newID(), Body: write("v", false),
+		_, err := pipeline.Write(ctxOfUser(rbac.Superadmin, user), h.env, testWriter[string]{
+			req: singleReq(newID()), body: write("v", false),
 		})
 		if !errors.Is(err, ErrAudit) {
 			t.Fatalf("got %v", err)

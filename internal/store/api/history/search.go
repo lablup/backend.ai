@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -21,13 +22,7 @@ import (
 // AdminCursorSearch. A record created within the settle window is read as well: an offset
 // page is not a position in a stream.
 func (s *Store) AdminSearch(ctx context.Context, in history.SearchInput) (query.Result[history.Record], error) {
-	return pipeline.ReadGlobal(ctx, s.env, pipeline.GlobalReadCall[query.Result[history.Record]]{
-		Op:   history.SearchOperation(),
-		Read: db.ReadStandbyPermissionOnly,
-		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[history.Record], error) {
-			return s.offsetPage(ctx, tx, in, search.Cond{})
-		},
-	})
+	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in})
 }
 
 // ScopedSearch reads one page of the records of one target by offset, with the total. The
@@ -36,15 +31,58 @@ func (s *Store) ScopedSearch(ctx context.Context, in history.ScopedSearchInput) 
 	if err := in.Target.Validate(); err != nil {
 		return query.Result[history.Record]{}, err
 	}
-	return pipeline.ReadField(ctx, s.env, pipeline.FieldReadCall[query.Result[history.Record]]{
-		Op:     history.ScopedSearchOperation(in.Target.Type),
+	return pipeline.Read(ctx, s.env, offsetRead{s: s, in: in.SearchInput, target: &in.Target})
+}
+
+// offsetRead is the read of AdminSearch, and of ScopedSearch when target is set.
+type offsetRead struct {
+	s      *Store
+	in     history.SearchInput
+	target *history.Target
+}
+
+func (r offsetRead) Requirement() rbac.Requirement { return requirementOf(r.target) }
+
+func (offsetRead) ReadTarget() db.ReadTarget { return db.ReadStandbyPermissionOnly }
+
+func (r offsetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[history.Record], error) {
+	return r.s.offsetPage(ctx, tx, r.in, condOf(r.target))
+}
+
+// cursorRead is the read of AdminCursorSearch, and of ScopedCursorSearch when target is set.
+type cursorRead struct {
+	s      *Store
+	in     history.CursorSearchInput
+	target *history.Target
+}
+
+func (r cursorRead) Requirement() rbac.Requirement { return requirementOf(r.target) }
+
+func (cursorRead) ReadTarget() db.ReadTarget { return db.ReadStandbyPermissionOnly }
+
+func (r cursorRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (history.CursorPage, error) {
+	return r.s.page(ctx, tx, r.in, condOf(r.target))
+}
+
+// requirementOf is the global READ of the records, or for a target the READ of the target,
+// which the global READ of the records passes as well, so the records of a purged target are
+// read through it.
+func requirementOf(target *history.Target) rbac.Requirement {
+	if target == nil {
+		return rbac.GlobalRequirement{Op: history.SearchOperation()}
+	}
+	return rbac.FieldRequirement{
+		Owners: []rbac.SingleRequirement{{Op: history.ScopedSearchOperation(target.Type), ID: target.Runtime()}},
 		Global: history.SearchOperation(),
-		Target: in.Target.Runtime(),
-		Read:   db.ReadStandbyPermissionOnly,
-		Body: func(ctx context.Context, tx pgx.Tx) (query.Result[history.Record], error) {
-			return s.offsetPage(ctx, tx, in.SearchInput, targetCond(in.Target))
-		},
-	})
+	}
+}
+
+// condOf is the condition of the records of the target, or none.
+func condOf(target *history.Target) search.Cond {
+	if target == nil {
+		return search.Cond{}
+	}
+	return targetCond(*target)
 }
 
 func (s *Store) offsetPage(ctx context.Context, conn search.DB, in history.SearchInput, fixed search.Cond) (query.Result[history.Record], error) {
@@ -58,13 +96,7 @@ func (s *Store) offsetPage(ctx context.Context, conn search.DB, in history.Searc
 // global scope). It reads from the standby when the standby replayed the permission position
 // of the request (BEP-1094). A read records no audit entry.
 func (s *Store) AdminCursorSearch(ctx context.Context, in history.CursorSearchInput) (history.CursorPage, error) {
-	return pipeline.ReadGlobal(ctx, s.env, pipeline.GlobalReadCall[history.CursorPage]{
-		Op:   history.SearchOperation(),
-		Read: db.ReadStandbyPermissionOnly,
-		Body: func(ctx context.Context, tx pgx.Tx) (history.CursorPage, error) {
-			return s.page(ctx, tx, in, search.Cond{})
-		},
-	})
+	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in})
 }
 
 // ScopedCursorSearch reads the records of one target after a cursor, newest first. The caller
@@ -75,15 +107,7 @@ func (s *Store) ScopedCursorSearch(ctx context.Context, in history.ScopedCursorS
 	if err := in.Target.Validate(); err != nil {
 		return history.CursorPage{}, err
 	}
-	return pipeline.ReadField(ctx, s.env, pipeline.FieldReadCall[history.CursorPage]{
-		Op:     history.ScopedSearchOperation(in.Target.Type),
-		Global: history.SearchOperation(),
-		Target: in.Target.Runtime(),
-		Read:   db.ReadStandbyPermissionOnly,
-		Body: func(ctx context.Context, tx pgx.Tx) (history.CursorPage, error) {
-			return s.page(ctx, tx, in.CursorSearchInput, targetCond(in.Target))
-		},
-	})
+	return pipeline.Read(ctx, s.env, cursorRead{s: s, in: in.CursorSearchInput, target: &in.Target})
 }
 
 func (s *Store) page(ctx context.Context, conn search.DB, in history.CursorSearchInput, fixed search.Cond) (history.CursorPage, error) {

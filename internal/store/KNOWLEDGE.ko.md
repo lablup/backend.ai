@@ -9,7 +9,9 @@ sources:
   - internal/domain
   - proposals/BEP-1084-v2-architecture.md
   - proposals/BEP-1086
-generated: {by: claude-code/opus-5.5, at: 2026-12-13}
+generated:
+  by: claude-code/opus-5.5
+  at: 2026-12-13
 status: draft
 ---
 
@@ -61,10 +63,11 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | 단계 | write | read |
 |---|---|---|
 | caller | principal, request id, client IP, action id | principal |
-| position | change mark 를 넣고 commit 뒤 write position 기록 | 없음 |
+| guard | 빈 입력, 중복을 트랜잭션 전에 거절 | 같음 |
+| position | commit 뒤 write position 기록. 권한 graph 를 변경했으면 permission position 도 | 없음 |
 | tx | primary, READ COMMITTED | write position 으로 pool 선택, REPEATABLE READ READ ONLY |
-| audit | savepoint 안에서 안쪽을 실행하고 결과를 audit 행으로 기록 | 없음 |
-| gate | `rbac.Permission` 판단 | 같음 |
+| audit | change mark 를 넣고 savepoint 안에서 안쪽을 실행한 뒤 결과를 audit row 로 기록 | 없음 |
+| gate | `rbac.Requirement` 판단 | 같음 |
 
 - 단계 목록은 pipeline 안에 고정합니다.
 - 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
@@ -75,20 +78,25 @@ func Write[T any](ctx context.Context, env Env, w Writer[T]) (T, error)
 func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
+func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
 
 type Writer[T any] interface {
-	Permission() rbac.Permission
+	Requirement() rbac.Requirement
 	Write(ctx context.Context, tx pgx.Tx, g Granted) (T, error)
 }
 ```
 
-| `rbac.Permission` | 판단 |
+| `rbac.Requirement` | 판단 |
 |---|---|
-| `SingleTarget` | id 하나 |
-| `GlobalTarget` | global |
-| `ScopeTarget` | scope 전부. 하나라도 거부되면 전부 거절 |
-| `RelationTarget` | 관계의 양 끝 |
-| `NestedTarget` | 부모마다, 끝마다 |
+| `SingleRequirement` | id 하나 |
+| `GlobalRequirement` | global |
+| `ScopeRequirement` | scope 전부. 하나라도 거부되면 전부 거절 |
+| `RelationRequirement` | relation 의 양 끝 |
+| `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ |
+| `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
+| `NestedRequirement` | 부모마다, 끝마다 |
+
+- `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
 ## API 는 capability 묶음으로 store 를 호출한다
 
@@ -115,7 +123,7 @@ type OffsetSearcher[G query.GlobalOffsetInput, S query.ScopedOffsetInput, T any]
 }
 ```
 
-- 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`, `ScopedInput`)로 제약합니다. standard 는 `ScopeIDs()` 로 `ScopeTarget` 을 만듭니다.
+- 입력 타입은 `query` 의 interface(`OffsetInput`, `CursorInput`, `ScopedInput`)로 제약합니다. standard 는 `ScopeIDs()` 로 `ScopeRequirement` 를 만듭니다.
 - 모든 scoped 동작은 scope 목록을 받습니다. dangling field 는 소유 entity 의 id 들을 scope 로 받고 그 entity 들의 READ 를 검사합니다.
 - `api/<entity>api` 의 interface 는 그 entity 가 제공하는 묶음을 embed 하고, `manager/app` 의 대입이 컴파일 시점에 검사합니다.
 

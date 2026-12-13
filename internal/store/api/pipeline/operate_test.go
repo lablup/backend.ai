@@ -115,7 +115,7 @@ func (h *harness) writes(t *testing.T) []string {
 }
 
 // write is a body that writes v. It fails after the write when fail is true.
-func write(v string, fail bool) pipeline.Body[string] {
+func write(v string, fail bool) bodyFn[string] {
 	return func(ctx context.Context, tx pgx.Tx) (string, error) {
 		if _, err := tx.Exec(ctx, `INSERT INTO probe (v) VALUES ($1)`, v); err != nil {
 			return "", err

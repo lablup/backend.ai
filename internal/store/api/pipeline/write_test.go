@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -16,26 +15,14 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
-// fieldKind is the field kind of the field tests.
-type fieldKind struct{}
-
-func (fieldKind) FieldType() entity.Type { return "domain_note" }
-
-type noteID = entity.FieldID[fieldKind]
-
-func newNoteID() noteID { return entity.NewFieldID[fieldKind](uuid.Must(uuid.NewV7())) }
-
 // writeShape runs a write operation of one shape whose gate needs the bit on the domain
 // id (or, for a scope, on the scope of that id).
 type writeShape struct {
 	name string
 	kind string
-	run  func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error)
+	run  func(h *harness, ctx context.Context, body bodyFn[string], id entity.DomainID) (string, error)
 	// targets is what an entry of a succeeded run names.
 	targets func(id entity.DomainID, v string) []entity.RuntimeID
-	// readFirst is true for a shape that reads the owner before it decides the operation:
-	// a user who cannot read the owner gets InvalidInput with no entry.
-	readFirst bool
 	// grant makes the user hold the bit the operation needs on the id.
 	grant func(h *harness, id entity.DomainID)
 }
@@ -48,40 +35,29 @@ func writeShapes() []writeShape {
 	return []writeShape{
 		{
 			name: "Single", kind: "single_entity",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error) {
-				return pipeline.Single(ctx, h.env, pipeline.SingleCall[entity.DomainID, string]{Op: rbac.SingleOp{Operation: op()}, ID: id, Body: body})
+			run: func(h *harness, ctx context.Context, body bodyFn[string], id entity.DomainID) (string, error) {
+				return pipeline.Write(ctx, h.env, testWriter[string]{req: singleReq(id), body: body})
 			},
 			targets: func(id entity.DomainID, _ string) []entity.RuntimeID { return []entity.RuntimeID{id.Runtime()} },
 			grant:   own,
 		},
 		{
 			name: "Global", kind: "global",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], _ entity.DomainID) (string, error) {
-				return pipeline.Global(ctx, h.env, pipeline.GlobalCall[string]{
-					Op:        rbac.GlobalOp{Operation: op()},
-					TargetsOf: func(v string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(v)} },
-					Body:      body,
+			run: func(h *harness, ctx context.Context, body bodyFn[string], _ entity.DomainID) (string, error) {
+				return pipeline.Write(ctx, h.env, targetedWriter[string]{
+					testWriter: testWriter[string]{req: globalReq(), body: body},
+					targets:    func(v string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(v)} },
 				})
 			},
 			targets: created,
 			grant:   func(h *harness, _ entity.DomainID) { h.grants.governed[h.global] = rbac.PermissionUpdate },
 		},
 		{
-			name: "AtomicBulk", kind: "bulk",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error) {
-				return pipeline.AtomicBulk(ctx, h.env, pipeline.AtomicBulkCall[entity.DomainID, string]{Op: rbac.BulkOp{Operation: op()}, IDs: []entity.DomainID{id}, Body: body})
-			},
-			targets: func(id entity.DomainID, _ string) []entity.RuntimeID { return []entity.RuntimeID{id.Runtime()} },
-			grant:   own,
-		},
-		{
 			name: "Scope", kind: "scope",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error) {
-				return pipeline.Scope(ctx, h.env, pipeline.ScopeCall[string]{
-					Op:        rbac.ScopeOp{Operation: op()},
-					Scopes:    []entity.RuntimeID{id.Runtime()},
-					TargetsOf: func(v string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(v)} },
-					Body:      body,
+			run: func(h *harness, ctx context.Context, body bodyFn[string], id entity.DomainID) (string, error) {
+				return pipeline.Write(ctx, h.env, targetedWriter[string]{
+					testWriter: testWriter[string]{req: rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: op()}, Scopes: []entity.RuntimeID{id.Runtime()}}, body: body},
+					targets:    func(v string) []entity.RuntimeID { return []entity.RuntimeID{domainRuntime(v)} },
 				})
 			},
 			targets: created,
@@ -89,31 +65,12 @@ func writeShapes() []writeShape {
 		},
 		{
 			name: "Relation", kind: "relation",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error) {
-				return pipeline.Relation(ctx, h.env, pipeline.RelationCall[string]{
-					Op:   rbac.RelationOp{Operation: op()},
-					Ends: []entity.RuntimeID{id.Runtime(), id.Runtime()},
-					Body: body,
-				})
+			run: func(h *harness, ctx context.Context, body bodyFn[string], id entity.DomainID) (string, error) {
+				req := rbac.RelationRequirement{Op: rbac.RelationOp{Operation: op()}, Ends: []entity.RuntimeID{id.Runtime(), id.Runtime()}}
+				return pipeline.Write(ctx, h.env, testWriter[string]{req: req, body: body})
 			},
 			targets: func(entity.DomainID, string) []entity.RuntimeID { return nil },
 			grant:   own,
-		},
-		{
-			name: "Field", kind: "single_entity",
-			run: func(h *harness, ctx context.Context, body pipeline.Body[string], id entity.DomainID) (string, error) {
-				return pipeline.Field(ctx, h.env, pipeline.FieldCall[noteID, string]{
-					Op: rbac.SingleOp{Operation: op()},
-					ID: newNoteID(),
-					Owner: func(context.Context, pgx.Tx) (entity.RuntimeID, error) {
-						return id.Runtime(), nil
-					},
-					Body: func(ctx context.Context, tx pgx.Tx, _ entity.RuntimeID) (string, error) { return body(ctx, tx) },
-				})
-			},
-			targets:   func(id entity.DomainID, _ string) []entity.RuntimeID { return []entity.RuntimeID{id.Runtime()} },
-			readFirst: true,
-			grant:     own,
 		},
 	}
 }
@@ -144,13 +101,6 @@ func TestWriteShapes(t *testing.T) {
 		})
 		t.Run(shape.name+"/gate refused", func(t *testing.T) {
 			h, id := newHarness(t), newID()
-			if shape.readFirst {
-				_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
-				wantCode(t, err, "domain_read_bad-request")
-				wantWrites(t, h)
-				wantLogCount(t, h, 0)
-				return
-			}
 			_, err := shape.run(h, ctxOf(rbac.User), write("x", false), id)
 			wantCode(t, err, "domain_update_forbidden")
 			wantWrites(t, h)
@@ -167,10 +117,6 @@ func TestWriteShapes(t *testing.T) {
 				t.Fatalf("got %v, want the error of the decision", err)
 			}
 			wantWrites(t, h)
-			if shape.readFirst {
-				wantLogCount(t, h, 0)
-				return
-			}
 			wantResults(t, h, audit.Failed)
 			wantRow(t, h.logs(t)[0], shape.kind, "error")
 		})
