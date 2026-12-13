@@ -540,7 +540,7 @@ class DeploymentDBSource:
 
     async def _read_replica_ids(
         self, r: V2ReadOps, deployment_ids: Sequence[DeploymentID]
-    ) -> dict[DeploymentID, list[uuid.UUID]]:
+    ) -> dict[DeploymentID, list[ReplicaID]]:
         """The replica ids each named deployment holds, by the deployment id."""
         if not deployment_ids:
             return {}
@@ -558,11 +558,11 @@ class DeploymentDBSource:
                 ],
             ),
         )
-        replica_ids: dict[DeploymentID, list[uuid.UUID]] = {
+        replica_ids: dict[DeploymentID, list[ReplicaID]] = {
             deployment_id: [] for deployment_id in deployment_ids
         }
         for replica in result.items:
-            replica_ids.setdefault(DeploymentID(replica.deployment_id), []).append(replica.id)
+            replica_ids.setdefault(DeploymentID(replica.deployment_id), []).append(ReplicaID(replica.id))
         return replica_ids
 
     async def _attach_replica_ids(
@@ -570,7 +570,7 @@ class DeploymentDBSource:
     ) -> list[DeploymentInfo]:
         """``infos`` with the replica ids each deployment holds."""
         replica_ids = await self._read_replica_ids(r, [info.id for info in infos])
-        return [info.with_replica_ids(replica_ids.get(info.id) or []) for info in infos]
+        return [info.with_replica_ids(replica_ids.get(info.id, [])) for info in infos]
 
     async def get_image_id(self, image: ImageIdentifier) -> ImageID:
         """The live image the canonical names for the architecture, or that carries it as an

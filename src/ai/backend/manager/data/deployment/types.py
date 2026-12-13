@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -898,7 +898,7 @@ class DeploymentInfo:
             policy=policy,
         )
 
-    def with_replica_ids(self, replica_ids: list[UUID]) -> Self:
+    def with_replica_ids(self, replica_ids: Sequence[UUID]) -> Self:
         return replace(self, replica_ids=replica_ids)
 
 
@@ -1294,7 +1294,7 @@ class ModelDeploymentMetadataInfo:
 class ReplicaStateData:
     replica_count: int
     desired_replica_count: int
-    replica_ids: list[UUID]
+    replica_ids: list[ReplicaID]
 
 
 @dataclass

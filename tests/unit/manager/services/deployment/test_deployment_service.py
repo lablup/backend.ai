@@ -22,6 +22,7 @@ from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
@@ -741,19 +742,19 @@ class TestDeploymentReplicaIdReads(DeploymentServiceBaseFixtures):
     """
 
     @pytest.fixture
-    def replica_ids(self) -> list[uuid.UUID]:
-        return [uuid.uuid4() for _ in range(3)]
+    def replica_ids(self) -> list[ReplicaID]:
+        return [ReplicaID(uuid.uuid4()) for _ in range(3)]
 
     @pytest.fixture
-    def deployment_id(self) -> uuid.UUID:
-        return uuid.uuid4()
+    def deployment_id(self) -> DeploymentID:
+        return DeploymentID(uuid.uuid4())
 
     @pytest.fixture
     def deployment_info(
         self, deployment_id: uuid.UUID, replica_ids: list[uuid.UUID]
     ) -> DeploymentInfo:
         return _make_deployment_info(
-            deployment_id=DeploymentID(deployment_id), replica_ids=replica_ids
+            deployment_id=deployment_id, replica_ids=replica_ids
         )
 
     async def test_get_returns_the_deployment_replica_ids(
@@ -931,13 +932,13 @@ class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
 
 def _make_deployment_info(
     *,
-    deployment_id: DeploymentID | None = None,
+    deployment_id: uuid.UUID | None = None,
     replica_ids: list[uuid.UUID] | None = None,
 ) -> DeploymentInfo:
     """A deployment the repository read has filled with ``replica_ids``."""
     return DeploymentInfo(
         primary_replica_group_id=ReplicaGroupID(uuid.uuid4()),
-        id=deployment_id or DeploymentID(uuid.uuid4()),
+        id=DeploymentID(deployment_id or uuid.uuid4()),
         metadata=DeploymentMetadata(
             name="replica-ids-test",
             domain="default",
