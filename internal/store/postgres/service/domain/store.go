@@ -29,6 +29,13 @@ type Deps struct {
 	History *history.Writer
 	// Positions records the write positions after the commit of a write.
 	Positions *writepos.Recorder
+	// Wakeup is told after the commit of a request that a reconciler has to act on.
+	Wakeup Waker
+}
+
+// Waker marks that the reconciler of an entity type has work. Notify returns at once.
+type Waker interface {
+	Notify(t entity.Type)
 }
 
 // Store runs the operations of the domain entity. Build it with New.
@@ -37,6 +44,7 @@ type Store struct {
 	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
+	wakeup   Waker
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[domain.Domain]
@@ -60,6 +68,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("domain store: History is required")
 	case d.Positions == nil:
 		return nil, errors.New("domain store: Positions is required")
+	case d.Wakeup == nil:
+		return nil, errors.New("domain store: Wakeup is required")
 	}
 	spec, err := search.NewSpec(schema.Domains,
 		search.WithEntity(domain.Type()),
@@ -82,6 +92,7 @@ func New(d Deps) (*Store, error) {
 		global:           d.Gate.GlobalID(),
 		graph:            d.Graph,
 		history:          d.History,
+		wakeup:           d.Wakeup,
 		q:                sqlgen.New(),
 		spec:             spec,
 		searcher:         search.New(spec, scanRow),

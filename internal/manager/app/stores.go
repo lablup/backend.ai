@@ -16,6 +16,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
 	domainstore "github.com/lablup/backend.ai/internal/store/postgres/service/domain"
 	historystore "github.com/lablup/backend.ai/internal/store/postgres/service/history"
+	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
@@ -39,8 +40,8 @@ func (st stores) check() error {
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
-// recorder, the permission graph writer, the history writer and the write position recorder.
-func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.Recorder) (stores, error) {
+// recorder, the permission graph writer, the history writer, the write position recorder and the wake-up notifier.
+func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.Recorder, wake *wakeup.Notifier) (stores, error) {
 	domain, err := domainstore.New(domainstore.Deps{
 		Pools:     pools,
 		Gate:      gate,
@@ -48,6 +49,7 @@ func newStores(pools *postgres.Pools, gate *rbacstore.Gate, positions *writepos.
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: positions,
+		Wakeup:    wake,
 	})
 	if err != nil {
 		return stores{}, err

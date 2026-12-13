@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/store/postgres"
 	rbacstore "github.com/lablup/backend.ai/internal/store/postgres/rbac"
+	"github.com/lablup/backend.ai/internal/store/postgres/wakeup"
 	"github.com/lablup/backend.ai/internal/store/postgres/writepos"
 )
 
@@ -36,6 +37,9 @@ type Options struct {
 	// NodeWait is how long a GraphQL node loader waits for more ids before it reads. Zero
 	// means resolver.DefaultNodeWait; at most 100ms.
 	NodeWait time.Duration
+	// WakeupInterval is the tick of the wake-up notification: each tick sends one NOTIFY for
+	// each entity type marked since the last tick. Zero means 50ms.
+	WakeupInterval time.Duration
 	// Authenticator identifies the caller of an /api request. Nil rejects every
 	// /api request with 401.
 	Authenticator middleware.Authenticator
@@ -48,6 +52,7 @@ type Completed struct {
 	shutdownTimeout   time.Duration
 	readHeaderTimeout time.Duration
 	nodeWait          time.Duration
+	wakeupInterval    time.Duration
 	authenticator     middleware.Authenticator
 }
 
@@ -77,6 +82,9 @@ func (o Options) Complete() (Completed, error) {
 	if o.NodeWait > maxNodeWait {
 		return Completed{}, fmt.Errorf("node wait must not exceed %s: %s", maxNodeWait, o.NodeWait)
 	}
+	if o.WakeupInterval < 0 {
+		return Completed{}, fmt.Errorf("wakeup interval must not be negative: %s", o.WakeupInterval)
+	}
 	if o.NodeWait == 0 {
 		o.NodeWait = resolver.DefaultNodeWait
 	}
@@ -90,6 +98,7 @@ func (o Options) Complete() (Completed, error) {
 		shutdownTimeout:   o.ShutdownTimeout,
 		readHeaderTimeout: o.ReadHeaderTimeout,
 		nodeWait:          o.NodeWait,
+		wakeupInterval:    o.WakeupInterval,
 		authenticator:     o.Authenticator,
 	}, nil
 }
@@ -98,6 +107,11 @@ func (o Options) Complete() (Completed, error) {
 type Server struct {
 	pools     *postgres.Pools
 	positions *writepos.Recorder
+	// wakeupInterval is the collecting interval of the wake-up notification.
+	wakeupInterval time.Duration
+	// wakeup sends the wake-up notification after a commit; Start builds it and runs it in
+	// the group.
+	wakeup *wakeup.Notifier
 	// reader reads the write positions for the middleware; nil without a standby.
 	reader  middleware.PositionReader
 	gate    *rbacstore.Gate
@@ -126,13 +140,14 @@ func New(ctx context.Context, c Completed) (*Server, error) {
 	}
 	writePositions := writepos.New()
 	return &Server{
-		pools:     pools,
-		positions: writePositions,
-		reader:    newPositionReader(pools, writePositions),
-		auth:      c.authenticator,
-		nodeWait:  c.nodeWait,
-		http:      &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
-		addr:      c.listenAddr,
+		pools:          pools,
+		positions:      writePositions,
+		wakeupInterval: c.wakeupInterval,
+		reader:         newPositionReader(pools, writePositions),
+		auth:           c.authenticator,
+		nodeWait:       c.nodeWait,
+		http:           &http.Server{ReadHeaderTimeout: c.readHeaderTimeout},
+		addr:           c.listenAddr,
 	}, nil
 }
 
@@ -169,7 +184,11 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("load the global entity: %w", err)
 	}
 	s.gate = rbacstore.NewGate(rbacstore.NewReader(), globalID)
-	s.stores, err = newStores(s.pools, s.gate, s.positions)
+	s.wakeup, err = wakeup.New(s.pools.Primary(), wakeup.Options{Interval: s.wakeupInterval})
+	if err != nil {
+		return fmt.Errorf("build the wake-up notifier: %w", err)
+	}
+	s.stores, err = newStores(s.pools, s.gate, s.positions, s.wakeup)
 	if err != nil {
 		return fmt.Errorf("build the stores: %w", err)
 	}
@@ -192,6 +211,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.started = true
 	group.Go("http-server", s.serve)
 	group.Go("standby-probe", s.pools.Watch)
+	group.Go("wakeup", s.wakeup.Run)
 	return nil
 }
 

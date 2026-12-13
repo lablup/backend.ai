@@ -46,9 +46,27 @@ func (s *Store) PartialBulkRestore(ctx context.Context, ids []entity.DomainID) (
 	return s.bulkMove(ctx, ids, s.restore, domain.PartialBulkRestoreOperation())
 }
 
-// PartialBulkPurge requests the permanent deletion of each domain of ids.
+// PartialBulkPurge requests the permanent deletion of each domain of ids. After the commit,
+// it tells the wake-up once when a succeeded item changed desired_state; items that repeat
+// a request, are refused or fail do not count.
 func (s *Store) PartialBulkPurge(ctx context.Context, ids []entity.DomainID) (query.Partial[entity.DomainID, domain.Domain], error) {
-	return s.bulkMove(ctx, ids, s.purgeRequest, domain.PartialBulkPurgeOperation())
+	specs := make(map[entity.DomainID]*lifetimeSpec, len(ids))
+	purge := func(ctx context.Context, tx pgx.Tx, id entity.DomainID) (domain.Domain, error) {
+		spec := s.purgeRequestSpec(id)
+		specs[id] = spec
+		return s.purgeRequest(ctx, tx, spec)
+	}
+	res, err := s.bulkMove(ctx, ids, purge, domain.PartialBulkPurgeOperation())
+	if err != nil {
+		return res, err
+	}
+	for _, d := range res.Successes {
+		if spec := specs[d.ID]; spec != nil && spec.changed {
+			s.wakeup.Notify(domain.Type())
+			break
+		}
+	}
+	return res, nil
 }
 
 func (s *Store) bulkMove(ctx context.Context, ids []entity.DomainID, run func(context.Context, pgx.Tx, entity.DomainID) (domain.Domain, error), op rbac.BulkOp) (query.Partial[entity.DomainID, domain.Domain], error) {

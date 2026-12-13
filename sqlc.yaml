@@ -107,3 +107,9 @@ sql:
       go:
         <<: *go
         out: internal/store/postgres/service/domain/internal/sqlgen
+  - <<: *store
+    queries: internal/store/postgres/wakeup/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/postgres/wakeup/internal/sqlgen
