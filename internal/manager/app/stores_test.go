@@ -42,7 +42,9 @@ func TestStartAssemblesTheDomainStore(t *testing.T) {
 
 	ctx := requestctx.WithRequestID(t.Context(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	ctx = rbac.WithPrincipal(ctx, rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin})
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
+	ctx = rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: rbac.Superadmin})
 	d, err := store.Create(ctx, domain.CreateInput{Name: "assembled"})
 	if err != nil {
 		t.Fatal(err)

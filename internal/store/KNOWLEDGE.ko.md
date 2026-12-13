@@ -155,4 +155,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - worker 는 조건부 update 나 delete 와 같은 트랜잭션에서 `common/history.Writer` 를 호출합니다.
 - 재시도 횟수는 마지막 실패 행의 `attempts` 에서 읽습니다.
-- actor 는 기록 입력으로 명시합니다.
+- actor 는 진입점(API 인증 미들웨어, worker)이 context 에 넣고, history 는 context 에서 읽습니다. context 에 actor 가 없으면 에러입니다.

@@ -155,4 +155,4 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 
 - The worker calls `common/history.Writer` in the same transaction as its conditional update or delete.
 - The retry count is read from `attempts` of the last failure row.
-- The actor is an explicit input of the record.
+- The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.

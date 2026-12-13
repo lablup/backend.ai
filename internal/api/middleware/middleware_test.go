@@ -135,14 +135,19 @@ func (f authFunc) Authenticate(r *http.Request) (rbac.Principal, error) { return
 func TestAuthenticate(t *testing.T) {
 	want := rbac.Principal{UserID: entity.NewID[entity.UserKind](uuid.MustParse("0192a1b2-0000-7000-8000-000000000004"))}
 	var got rbac.Principal
-	var ok bool
+	var actor requestctx.Actor
+	var ok, hasActor bool
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok = rbac.PrincipalFrom(r.Context())
+		actor, hasActor = requestctx.ActorFrom(r.Context())
 	})
 
 	rec := do(middleware.Authenticate(authFunc(func(*http.Request) (rbac.Principal, error) { return want, nil }))(next), nil)
 	if rec.Code != http.StatusOK || !ok || got != want {
 		t.Fatalf("status %d, principal %v %v", rec.Code, got, ok)
+	}
+	if wantActor := requestctx.UserActor(want.UserID, want.UserID); !hasActor || actor != wantActor {
+		t.Fatalf("actor %+v %v, want the user as the requester and the user it runs as", actor, hasActor)
 	}
 
 	ok = false

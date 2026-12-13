@@ -124,8 +124,10 @@ type Authenticator interface {
 	Authenticate(r *http.Request) (rbac.Principal, error)
 }
 
-// Authenticate puts the principal of the request in its context, or answers with the
-// error of the authenticator: an errcode.Error as it is, any other error as a 401.
+// Authenticate puts the principal and the actor of the request in its context, or answers
+// with the error of the authenticator: an errcode.Error as it is, any other error as a 401.
+// The actor is the authenticated user, who is both the requester and the user the request
+// runs as.
 func Authenticate(a Authenticator) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +139,9 @@ func Authenticate(a Authenticator) Middleware {
 				problem.Write(w, r, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(rbac.WithPrincipal(r.Context(), p)))
+			ctx := rbac.WithPrincipal(r.Context(), p)
+			ctx = requestctx.WithActor(ctx, requestctx.UserActor(p.UserID, p.UserID))
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

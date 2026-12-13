@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 // Main runs the worker for cmd/worker and returns the exit code. It reads the flags
@@ -37,8 +39,10 @@ type process struct {
 	log    *slog.Logger
 }
 
-// run works until ctx ends. It is Main without the signal and the process globals.
+// run works until ctx ends. It is Main without the signal and the process globals. Every
+// change the worker makes has the worker as its actor.
 func run(ctx context.Context, args []string, p process) int {
+	ctx = requestctx.WithActor(ctx, requestctx.WorkerActor())
 	log := p.log
 	opts, err := parseOptions(args, p.getenv, p.stderr)
 	if errors.Is(err, flag.ErrHelp) {

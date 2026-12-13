@@ -10,7 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
@@ -46,7 +46,7 @@ func TestRecordDesiredStateRecordsTheChangeAndTheUser(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
+	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(user, user))
 
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
@@ -69,7 +69,7 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
-	ctx := rbac.WithPrincipal(t.Context(), rbac.Principal{UserID: user, Role: rbac.Superadmin})
+	ctx := requestctx.WithActor(t.Context(), requestctx.UserActor(user, user))
 
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		return history.New().RecordState(ctx, tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})
@@ -88,11 +88,12 @@ func TestRecordStateRecordsTheChangeAndTheUser(t *testing.T) {
 	}
 }
 
-func TestRecordDesiredStateWithoutAPrincipalIsAWorker(t *testing.T) {
+func TestRecordDesiredStateOfTheWorker(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
-	err := db.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		return history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -103,13 +104,42 @@ func TestRecordDesiredStateWithoutAPrincipalIsAWorker(t *testing.T) {
 	}
 }
 
+// A context with no actor is an error and writes no row: a write that did not pass an entry
+// point is not recorded as the worker.
+func TestRecordWithoutAnActorIsAnError(t *testing.T) {
+	pool := dbtest.New(t)
+	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
+	records := map[string]func(pgx.Tx) error{
+		"desired_state": func(tx pgx.Tx) error {
+			return history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged})
+		},
+		"state": func(tx pgx.Tx) error {
+			return history.New().RecordState(t.Context(), tx, history.StateChange{Target: target, From: lifecycle.StateReady, To: lifecycle.StateDeleted})
+		},
+		"failure": func(tx pgx.Tx) error {
+			_, err := history.New().RecordFailure(t.Context(), tx, history.Failure{Target: target, From: lifecycle.StateDeleted, To: lifecycle.StatePurging, Phase: "teardown", ErrorCode: "x"})
+			return err
+		},
+	}
+	for name, record := range records {
+		t.Run(name, func(t *testing.T) {
+			err := db.InTx(t.Context(), pool, record)
+			wantCode(t, err, "domain_update_internal")
+			if got := rowsOf(t, pool, target.UUID); len(got) != 0 {
+				t.Errorf("rows = %+v, want none", got)
+			}
+		})
+	}
+}
+
 // The row commits with the transaction of the caller and goes with it on a rollback.
 func TestRecordDesiredStateFollowsTheTransaction(t *testing.T) {
 	pool := dbtest.New(t)
 	target := entity.RuntimeID{Type: "domain", UUID: uuid.Must(uuid.NewV7())}
 	errStop := context.Canceled
-	err := db.InTx(t.Context(), pool, func(tx pgx.Tx) error {
-		if err := history.New().RecordDesiredState(t.Context(), tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged}); err != nil {
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		if err := history.New().RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: target, From: lifecycle.NoRequest, To: lifecycle.DesiredPurged}); err != nil {
 			return err
 		}
 		return errStop

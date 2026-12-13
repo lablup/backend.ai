@@ -1,6 +1,7 @@
-// Package requestctx carries the request id, the client address and the write positions of
-// a request in its context. The middleware of the API puts them in, and the audit record of
-// a write and the read location of a read take them out.
+// Package requestctx carries the request id, the client address, the write positions and
+// the actor of a request in its context. The middleware of the API puts them in (the worker
+// puts in its actor), and the audit record of a write, the history record and the read
+// location of a read take them out.
 package requestctx
 
 import (

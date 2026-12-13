@@ -71,10 +71,9 @@ type env struct {
 func principalCtx(role rbac.SystemRole) context.Context {
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	return rbac.WithPrincipal(ctx, rbac.Principal{
-		UserID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())),
-		Role:   role,
-	})
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
+	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role})
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }

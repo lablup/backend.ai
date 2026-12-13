@@ -92,6 +92,7 @@ func (e *env) userCtx(t *testing.T, role rbac.SystemRole) (context.Context, enti
 	user := entity.NewID[entity.UserKind](id)
 	ctx := requestctx.WithRequestID(t.Context(), "request-1")
 	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	ctx = requestctx.WithActor(ctx, requestctx.UserActor(user, user))
 	return rbac.WithPrincipal(ctx, rbac.Principal{UserID: user, Role: role}), user
 }
 
