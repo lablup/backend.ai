@@ -68,6 +68,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `api/search/AGENTS.md` | The search frame: `Spec`, `Cond`, scope, page, total, order |
 | `api/writepos/AGENTS.md` | The write positions (user LSN, permission LSN) a read on a standby has to see |
 | `common/wakeup/AGENTS.md` | The wake-up `NOTIFY` that tells a reconciler of the worker, after a commit, that an entity type has work |
+| `api/entitylabel/AGENTS.md` | The reads of the labels of every entity (`entity_labels`): the list under several owners of one entity type. The `labels` condition of a search is `search.Labels` |
 | `api/entityext/AGENTS.md` | The enabled states of the entity extensions (BEP-1096): enable and disable by a superadmin, the `NOTIFY` and the listener that keep the API servers in step, and the load at startup |
 
 `common/secretcol` encrypts and decrypts one `secret` column with `domain/secret`; the store that owns the table builds one `Column` per secret column, and the associated data is `<table>.<column>`.

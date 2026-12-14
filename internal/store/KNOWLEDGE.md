@@ -83,6 +83,7 @@ func Read[T any](ctx context.Context, env Env, r Reader[T]) (T, error)
 func WriteBulk[K comparable, T any](ctx context.Context, env Env, w BulkWriter[K, T]) (query.Partial[K, T], error)
 func ReadBulk[K comparable, T any](ctx context.Context, env Env, r BulkReader[K, T]) (query.Partial[K, T], error)
 func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T]) (query.Partial[I, T], error)
+func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 
 type Writer[T any] interface {
 	Requirement() rbac.Requirement
@@ -99,6 +100,7 @@ type Writer[T any] interface {
 | `MembershipRequirement` | The bit for the `user` type in the project. Only `pipeline.Join` and `pipeline.Leave` take it |
 | `FieldRequirement` | READ of every owner. One rejected owner falls back to the global READ of the field rows |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
+| `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list and the others are read |
 | `NestedRequirement` | Each parent, each end |
 
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.

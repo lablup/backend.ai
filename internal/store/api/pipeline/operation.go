@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -101,6 +102,27 @@ func ReadNested[I ID, T any](ctx context.Context, env Env, r NestedReader[I, T])
 	steps := chain{readCaller{}, g, readTx{target: r.ReadTarget()}, body}
 	if err := steps.run(ctx, c); err != nil {
 		return query.Partial[I, T]{}, err
+	}
+	return body.out, nil
+}
+
+// ReadScopeEach runs a read of a list under each of several parents as one transaction on the
+// pool of its read target. Gate.ScopeEach decides every parent as a scope, and the body runs
+// once for the parents that passed, which it gets in Granted.Scopes. A parent that did not pass
+// is not an error: its list is Empty. It returns one answer per parent, in request order, and
+// records no audit entry. No parent is an empty result; a parent named twice is InvalidInput.
+func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error) {
+	req := r.Requirement()
+	parents := r.Parents()
+	c := &call{env: env, op: req.Op.Operation}
+	body := &scopeEachRead[I, T]{r: r, req: req}
+	g := guard{empty: len(parents) == 0}
+	if hasDuplicate(parents) {
+		g.err = invalidInput(req.Op.Operation, "an entity is named twice")
+	}
+	steps := chain{readCaller{}, g, readTx{target: r.ReadTarget()}, body}
+	if err := steps.run(ctx, c); err != nil {
+		return nil, err
 	}
 	return body.out, nil
 }
@@ -292,4 +314,48 @@ func (s *nestedRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
 	}
 	s.out.Successes, err = s.r.Read(ctx, c.tx, allowed, readable)
 	return err
+}
+
+// scopeEachRead decides the parents as scopes, then reads once for the parents that passed.
+type scopeEachRead[I ID, T any] struct {
+	r   ScopeEachReader[I, T]
+	req rbac.ScopeEachRequirement
+	out []T
+}
+
+func (s *scopeEachRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
+	parents := s.r.Parents()
+	keys := make([]entity.RuntimeID, len(parents))
+	for i, id := range parents {
+		keys[i] = id.Runtime()
+	}
+	decision, err := c.env.Gate.ScopeEach(ctx, c.tx, s.req.Op, keys)
+	if err != nil {
+		return err
+	}
+	passed := make(map[entity.RuntimeID]struct{}, len(decision.Allowed))
+	for _, id := range decision.Allowed {
+		passed[id] = struct{}{}
+	}
+	var read []T
+	if len(decision.Allowed) > 0 {
+		read, err = s.r.Read(ctx, c.tx, Granted{Scopes: decision.Allowed})
+		if err != nil {
+			return err
+		}
+		if len(read) != len(decision.Allowed) {
+			return fmt.Errorf("scope each read of %s: %d lists for %d parents", s.req.Op.EntityType, len(read), len(decision.Allowed))
+		}
+	}
+	s.out = make([]T, len(parents))
+	next := 0
+	for i, id := range parents {
+		if _, ok := passed[keys[i]]; !ok {
+			s.out[i] = s.r.Empty(id)
+			continue
+		}
+		s.out[i] = read[next]
+		next++
+	}
+	return nil
 }

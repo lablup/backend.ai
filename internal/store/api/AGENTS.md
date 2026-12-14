@@ -11,7 +11,7 @@
 | 5 | A write records the audit entry of a success, a refusal and a failure in the same transaction. Steps 1 to 4 run in a savepoint, so a refusal or a failure leaves no write and the audit entry commits. A read records none | `audit` (`audit/AGENTS.md`), `pipeline` |
 
 - The action name of an operation is `rbac.Operation.ActionName` (`internal/domain/rbac/AGENTS.md`).
-- An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity. Any other method passes one type that implements a `pipeline` interface (`Writer`, `Reader`, `BulkWriter`, `BulkReader`, `NestedReader`) to `Write`, `Read`, `WriteBulk`, `ReadBulk` or `ReadNested`. It does not call `Gate` or `audit.Recorder`, and passes no function value.
+- An entity store method of a standard operation (Get, BulkGet, Update, SoftDelete, Restore, Purge, their partial bulk forms, GlobalSearch) is one line that calls `standard` with the row interfaces of the entity. Any other method passes one type that implements a `pipeline` interface (`Writer`, `Reader`, `BulkWriter`, `BulkReader`, `NestedReader`, `ScopeEachReader`) to `Write`, `Read`, `WriteBulk`, `ReadBulk`, `ReadScopeEach` or `ReadNested`. It does not call `Gate` or `audit.Recorder`, and passes no function value.
 
 ## standard
 
@@ -26,6 +26,7 @@
 | `Read` | caller → guard → tx (read target, REPEATABLE READ READ ONLY) → gate → body |
 | `WriteBulk` | caller → guard → position → tx → gate of every item → audit and body of each allowed item |
 | `ReadBulk`, `ReadNested` | caller → guard → tx (read target) → gate → body |
+| `ReadScopeEach` | caller → guard → tx (read target) → gate of each parent → body for the parents that passed → an empty list for the others |
 | `Join`, `Leave` | caller → guard → position → tx → audit → gate → `Admit` of the store → body (written by pipeline) |
 
 - guard rejects an empty or repeated input before the transaction, with no entry. `Targets(item)` of a bulk item names one entity (`BulkEntities`) or the two ends of a relation (`BulkRelations`).
@@ -40,6 +41,7 @@
 | `FieldRequirement` (read only) | `Single` on every owner, else `Global` of the field rows; a caller that passes neither gets `InvalidInput` whether the owner exists or not | none |
 | `BulkRequirement` `BulkEntities` | `Bulk`: each id; a denied id is a failure and its body does not run | one row per id, one action id, each id in its own savepoint (`bulk`) |
 | `BulkRequirement` `BulkRelations` | `Bulk`: each end of each pair; a pair with a denied end is a failure | one row per pair with no entity and no type, naming the two ends as scopes (`relation`) |
+| `ScopeEachRequirement` (read only) | `ScopeEach`: each parent is a scope that needs the bit of the child type. A parent that is not allowed is not an error: its list is `Empty`. The body runs once with the passed parents in `Granted.Scopes`, and its condition comes from them only. A parent named twice is `InvalidInput`; no parent is an empty result | none |
 | `NestedRequirement` (read only) | `Bulk`: each parent, then each of `Targets` of the rows under the allowed parents (skipped for a superadmin, and for a monitor on a READ). The body runs once with the readable ends | none |
 
 - A `Writer` whose target is not an entity id implements `pipeline.AuditDetailer` (`AuditDetail() string`); the detail ends the description of every entry of the run, as ` (<detail>)`.
@@ -49,7 +51,7 @@
 - A bulk write with no item returns an empty result and records nothing; a bulk read with no item is `InvalidInput`. An item named twice is `InvalidInput` before the gate and records nothing.
 - After the commit of a write, the write position of the actor is recorded (`writepos/AGENTS.md`). A write that changes the permission graph records the permission position too: the `graph.Writer` functions of a membership, a share, an ownership or a governance mark the context that `pipeline` passes to the body (`../common/graph/AGENTS.md`).
 - After the commit, a request that changed the state a reconciler reads (`standard`, not `pipeline`) calls `Notify` of the wake-up (`../common/wakeup/AGENTS.md`): `standard.Purge` when it changed `desired_state`. A repeated request does not. `PartialBulkPurge` notifies once when a succeeded item changed `desired_state`.
-- `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read`, `ReadBulk`, `ReadNested`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
+- `Env.Pools` holds the primary pool, which every write uses, and the optional standby pool. A read (`Read`, `ReadBulk`, `ReadNested`, `ReadScopeEach`) declares its `db.ReadTarget` with `ReadTarget()` (`ReadPrimary` is the zero value) and runs the gate and the body in one `REPEATABLE READ READ ONLY` transaction on `Pools.Pick(target, positions)`. The positions are those of `requestctx.WritePositionsFrom`; a request that has none reads from the primary (`store/common/db/AGENTS.md`, "Read targets").
 - A create, update and purge request of an entity store is an `row` spec (`common/row/AGENTS.md`) run inside the body of a `Writer`; the body does not write graph rows or history itself. `store/api/domain` is the first store built this way.
 - `FieldRequirement` reads the field rows of the owners named by the request. The rows outlive the owner (`transition_history`), so an owner needs no node: the global read of the rows passes when the owner was purged. `store/api/history` uses it with one owner.
 - A project membership changes only through `Join` and `Leave`, as the roster writes of the Python manager do. The store implements `MembershipChange`: the requirement and `Admit`, which rejects what the project does not take and returns the members it takes. A join gives each admitted member the project does not reach a share of the project capped to READ (`graph.ResetShare`), the active auto_assign roles of the project and the named role; a member already reached stays as it is, and a named role that is not an active role of the project is `NotFound`. A leave disowns each admitted member (`graph.Disown`) and takes back every role of the project. A member named twice counts once; a join with no member returns nothing after the gate. It is not written as a relation.

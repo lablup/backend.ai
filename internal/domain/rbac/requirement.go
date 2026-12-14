@@ -98,3 +98,12 @@ type BulkRequirement struct {
 type NestedRequirement struct {
 	Op BulkOp
 }
+
+// ScopeEachRequirement reads a list under each of several parents, and each parent is a
+// scope: the bit of Op for the entity type of Op in that scope. A parent in which the bit is
+// refused is not an error; its list is empty, and the lists of the other parents are read.
+// The decision is made for each parent alone, unlike ScopeRequirement, which refuses all when
+// one scope is refused.
+type ScopeEachRequirement struct {
+	Op ScopeOp
+}

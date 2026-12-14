@@ -38,7 +38,8 @@ func (e Env) readPool(ctx context.Context, target db.ReadTarget) *pgxpool.Pool {
 	return e.Pools.Pick(target, db.Positions{User: db.LSN(p.User), Permission: db.LSN(p.Permission)})
 }
 
-// Granted is what the gate allowed, passed to the body: the scopes of a ScopeRequirement.
+// Granted is what the gate allowed, passed to the body: the scopes of a ScopeRequirement,
+// or the parents that passed a ScopeEachRequirement.
 type Granted struct {
 	Scopes []entity.RuntimeID
 }
@@ -108,6 +109,20 @@ type NestedReader[I ID, T any] interface {
 	// Read returns one answer per parent of parents, in order, from the rows whose end is
 	// readable.
 	Read(ctx context.Context, tx pgx.Tx, parents []I, readable Readable) ([]T, error)
+}
+
+// ScopeEachReader reads a list under each of several parents, each decided as a scope
+// (rbac.ScopeEachRequirement).
+type ScopeEachReader[I ID, T any] interface {
+	Requirement() rbac.ScopeEachRequirement
+	ReadTarget() db.ReadTarget
+	// Parents are the parents in request order.
+	Parents() []I
+	// Empty is the list of a parent in which the acting user may not read.
+	Empty(parent I) T
+	// Read returns one answer per scope of g.Scopes, in order. The conditions of the
+	// read come from g.Scopes only: they are the parents the gate passed.
+	Read(ctx context.Context, tx pgx.Tx, g Granted) ([]T, error)
 }
 
 // ID is the id type of an entity.
