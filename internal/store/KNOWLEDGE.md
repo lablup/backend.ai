@@ -170,5 +170,5 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - The worker calls `common/history.Writer` in the same transaction as its conditional update or delete.
 - The retry count and the time of the next attempt are read from `attempts` and `updated_at` of the last failure row. There is no separate retry table.
 - A worker store does not decide. The Steps that decide the result are in `worker/machines/<entity>`.
-- The Reconciler records a failure through `store/worker/history` in a separate transaction. An entity store records only a successful transition.
+- The Reconciler records a failure through `store/worker/history` in a separate transaction. It passes `domain/worker.FailureRecord` (the target and the failure). An entity store records only a successful transition.
 - The entry point (the API authentication middleware, the worker) puts the actor in the context, and history reads it from there. A context with no actor is an error.

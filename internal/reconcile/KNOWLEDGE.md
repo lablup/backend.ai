@@ -20,7 +20,7 @@ status: draft
 
 The worker's Reconciler runs on a lease and on notifications, and runs the Machine registered for each entity. The Reconciler does not know a store, a runtime implementation or an entity.
 
-This document is the structure that BAI-2199, BAI-2200 and BAI-2201 implement. Until those changes, `doc.go` and `reconcile.go` are the previous contract (`RetryStore`, `Machine.Apply` in the store), and BAI-2200 changes `doc.go` to this contract. The depguard and `siblingimport` rules below that the current configuration lacks are added by BAI-2199 and BAI-2200.
+The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementations of the triggers and the failure record, and BAI-2201 the Machine and the store of domain.
 
 ## The structure is the Reconciler, triggers, a Machine and its Steps, the store of a Machine, and failure records
 
@@ -54,7 +54,7 @@ This document is the structure that BAI-2199, BAI-2200 and BAI-2201 implement. U
 - An `error` returned by `Reconcile` is an unexpected failure.
 - The Reconciler records `Retry` and an error through `FailureStore` in a separate transaction and tries again. It records the failure also when it starts an `Action` after `Retry`. The record does not change the state, and its condition is the lease term. The failure row keeps the state at that time (`from_state`).
 - A repeated failure raises `attempts` of the last failure row and updates its `updated_at`. There is no separate retry table.
-- The interval of the next attempt is set by the `Options` of the Reconciler (`BackoffBase`, `BackoffMax`). The Reconciler passes them to `Candidates`, and the store leaves out a target whose time computed from `updated_at` and `attempts` has not come, only when `from_state` of the last failure row equals the current state. An old failure row from before a state change is not used for the interval.
+- The interval of the next attempt is set by `Options.Backoff` of the Reconciler (`Base`, `Max`). The Reconciler passes them to `Candidates`, and the store leaves out a target whose time computed from `updated_at` and `attempts` has not come, only when `from_state` of the last failure row equals the current state. An old failure row from before a state change is not used for the interval.
 - `Candidates` returns at most limit of the remaining targets.
 
 ## The lease and the wake-up are tied by the lease term

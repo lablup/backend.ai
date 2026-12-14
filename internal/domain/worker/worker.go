@@ -1,13 +1,11 @@
 // Package worker holds the types the worker shares between the reconcile layer and the
-// stores: the lease, the wake-up notification, the failure and the retry record, and the
-// row and the transition a state machine declares.
+// stores: the lease, the wake-up notification, the failure and its record, and the row and
+// the transition a state machine declares.
 //
 // It imports only entity and the standard library.
 package worker
 
 import (
-	"time"
-
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
@@ -36,11 +34,10 @@ type Failure struct {
 	Message string
 }
 
-// RetryRecord is the retry state of one target.
-type RetryRecord struct {
-	Target        entity.RuntimeID
-	Failure       Failure
-	NextAttemptAt time.Time
+// FailureRecord is the failure of one target to record.
+type FailureRecord struct {
+	Target  entity.RuntimeID
+	Failure Failure
 }
 
 // Row is the state and the desired state of one target. An empty Desired means no request

@@ -1,6 +1,6 @@
 # reconcile: Guardrails
 
-The contract of the worker's reconcile layer is in `doc.go`; the background is in `KNOWLEDGE.md`. Until BAI-2200 changes `doc.go`, `KNOWLEDGE.md` describes the target structure and `doc.go` the previous contract. The layer and import rules are in `internal/AGENTS.md`.
+The contract of the worker's reconcile layer is in `doc.go`; the background is in `KNOWLEDGE.md`. The layer and import rules are in `internal/AGENTS.md`.
 
 ## Attach an entity
 

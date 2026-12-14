@@ -2,7 +2,7 @@
 
 worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다 등록된 Machine 을 실행한다. Reconciler 는 store, runtime 구현, entity 를 알지 않는다.
 
-이 문서는 BAI-2199, BAI-2200, BAI-2201 이 구현하는 구조다. 그 변경 전까지 `doc.go` 와 `reconcile.go` 는 이전 계약(`RetryStore`, store 의 `Machine.Apply`)이고, BAI-2200 이 `doc.go` 를 이 계약으로 변경한다. 아래의 depguard, `siblingimport` 규칙 중 지금 설정에 없는 것은 BAI-2199, BAI-2200 이 추가한다.
+계약은 `doc.go` 와 `reconcile.go` 에 있다. trigger 와 실패 기록의 구현은 BAI-2199, domain 의 Machine 과 store 는 BAI-2201 이 추가한다.
 
 ## 구조는 Reconciler, trigger, Machine 과 Step, Machine 의 store, 실패 기록이다
 
@@ -36,7 +36,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 - `Reconcile` 이 반환한 `error` 는 예상하지 못한 실패다.
 - Reconciler 는 `Retry` 와 error 를 `FailureStore` 로 별도 트랜잭션에서 기록하고 다시 시도한다. `Retry` 뒤에 `Action` 을 시작하는 경우에도 실패를 기록한다. 이 기록은 state 를 변경하지 않고 lease term 을 조건으로 한다. 실패 row 에는 그때의 state(`from_state`)를 남긴다.
 - 같은 실패가 반복되면 마지막 실패 row 의 `attempts` 를 올리고 `updated_at` 을 갱신한다. 별도 재시도 table 은 없다.
-- 다시 시도하는 간격은 Reconciler 의 `Options`(`BackoffBase`, `BackoffMax`)가 정한다. Reconciler 는 이 값을 `Candidates` 에 전달하고, store 는 마지막 실패 row 의 `from_state` 가 지금 state 와 같을 때만 `updated_at` 과 `attempts` 로 계산한 시각이 지나지 않은 대상을 뺀다. state 가 바뀐 뒤의 오래된 실패 row 는 간격에 쓰지 않는다.
+- 다시 시도하는 간격은 Reconciler 의 `Options.Backoff`(`Base`, `Max`)가 정한다. Reconciler 는 이 값을 `Candidates` 에 전달하고, store 는 마지막 실패 row 의 `from_state` 가 지금 state 와 같을 때만 `updated_at` 과 `attempts` 로 계산한 시각이 지나지 않은 대상을 뺀다. state 가 바뀐 뒤의 오래된 실패 row 는 간격에 쓰지 않는다.
 - `Candidates` 는 그렇게 뺀 나머지에서 최대 limit 개를 반환한다.
 
 ## lease 와 깨우기는 lease term 으로 묶인다
