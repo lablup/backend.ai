@@ -39,8 +39,9 @@
 //   - Machines that use only the DB run under the lease `global`. A Machine that calls a
 //     runtime environment runs under the lease of that environment (BEP-1087); it is added
 //     with the runtime Machines.
-//   - Listener.Listen returns a channel of Notification on a direct connection apart from
-//     the pool. After it connects again it sends a Notification with Reconnected set.
+//   - Deps.Notifications carries the wake-up notifications. The listener that sends them is
+//     a routine of the worker app, apart from the Worker; it sends a Connected
+//     notification each time it starts to listen, and the dispatcher wakes every scan then.
 //
 // The loop applies one Step to a target at a time:
 //
@@ -68,19 +69,19 @@
 //     The Worker returns only when its context ends; then the Machines stop and the lease
 //     is released.
 //   - Each Machine has a scan routine and Options.Workers work routines. The scan finds the
-//     candidates once the first Listen returned, then after a wake-up (a notification of
-//     its type, a Reconnected notification or a handling) or Options.PollInterval, and a
+//     candidates at once, then after a wake-up (a notification of its type, a Connected
+//     notification or a handling) or Options.PollInterval, and a
 //     further Options.ScanGap; wake-ups that arrive while it waits merge. A target is never handled
 //     by two routines at once; a target the scan finds while it is handled wakes the scan
 //     again after the handling.
-//   - When Listen fails or its channel closes, the dispatcher listens again after
-//     Config.ListenRetry and wakes every scan. Listen returns once it connects or fails.
+//   - When the notification channel closes, the dispatcher stops and the scans run on the
+//     poll.
 //   - The next attempt time after a failure is `updated_at + Base * 2^(attempts-1)`, at most
 //     Max, of the last failure row. A target waits for the scan that follows that time.
 //   - Register is called before Run, not at the same time. It returns an error when Run has
 //     started, when the Options are out of range,
 //     when the entity type is already registered or when two Steps have the same (From,
-//     Desired). NewWorker returns an error for an empty holder, a lease TTL or a listen retry
-//     that is not positive, or a missing Deps field.
+//     Desired). NewWorker returns an error for an empty holder, a lease TTL that is not
+//     positive, or a missing Deps field.
 //   - Time comes from Deps.Clock (SystemClock in production).
 package reconcile

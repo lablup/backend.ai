@@ -1,0 +1,19 @@
+-- name: AcquireLease :one
+-- Takes the lease when it has no row or its row expired, and raises term. A lease another
+-- holder has, or this holder has and that has not expired, returns no row.
+INSERT INTO leases (name, holder, term, expires_at)
+VALUES (@name, @holder, 1, now() + make_interval(secs => @ttl_seconds::double precision))
+ON CONFLICT (name) DO UPDATE
+SET holder = EXCLUDED.holder, term = leases.term + 1, expires_at = EXCLUDED.expires_at
+WHERE leases.expires_at <= now()
+RETURNING term;
+
+-- name: RenewLease :execrows
+UPDATE leases
+SET expires_at = now() + make_interval(secs => @ttl_seconds::double precision)
+WHERE name = @name AND holder = @holder AND term = @term;
+
+-- name: ReleaseLease :exec
+UPDATE leases
+SET expires_at = now()
+WHERE name = @name AND holder = @holder AND term = @term;

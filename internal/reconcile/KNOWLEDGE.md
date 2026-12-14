@@ -3,7 +3,7 @@ name: reconcile-contract
 type: reference
 description: "The structure and contract of the worker's reconcile layer: the Reconciler, its triggers (lease, listen), the Machine and Step of an entity, the store of a Machine, failure records, one Step per handling, how an entity attaches"
 scope: internal/reconcile
-keywords: [reconcile, Reconciler, Machine, Step, Transition, lease, FailureStore, Listener, Stale, Retry, scan, worker/machines]
+keywords: [reconcile, Reconciler, Machine, Step, Transition, lease, FailureStore, Notification, Stale, Retry, scan, worker/machines]
 sources:
   - internal/reconcile/doc.go
   - internal/reconcile/reconcile.go
@@ -32,7 +32,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | Part | Does | Package |
 |---|---|---|
 | Reconciler | Runs the registered Machines only on the server that holds the lease. On a notification or a period it finds the candidates and applies one Step to each target, and decides the next attempt from the result | `reconcile` |
-| trigger | `LeaseStore`: decides which worker runs. `Listener`: tells when to wake up | Contract in `reconcile`, implementations in `store/worker/lease` and `store/worker/listen` |
+| trigger | `LeaseStore`: decides which worker runs. The notification channel (`Deps.Notifications`): tells when to wake up | The lease contract in `reconcile`, its implementation in `store/worker/lease`. A routine of `store/worker/listen` sends the notifications, and the worker app starts it |
 | Machine | Groups the candidate query, the current state read and the list of transitions (`Step`) of one entity | `worker/machines/<entity>` |
 | Step | Takes one transition of the transition table (`Transition()`). Runs a store operation and decides `Done`, `Stale` or `Retry` and the failure content from the returned fact | One file per Step in `worker/machines/<entity>` |
 | Store of a Machine | The candidate query, the current state read and one operation per transition of the entity. An operation runs the row lock, the precondition, the effect and the transition record in one transaction, and returns a fact without deciding | `store/worker/<entity>` |
@@ -74,7 +74,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. Rows of `leases` are never deleted, so the term only grows. It is called when the server stops, after the Machines stop, with a third of the TTL as its deadline. A lost lease is not released |
 | Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: the Machines of a server that lost the lease can run until they stop after the expiry, and their writes can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once. A late failure row does not delay a target, since the Backoff uses only a last failure row whose `from_state` is the current state. There is no term check (fencing). Only `store/worker/lease` reads and writes the `leases` table |
 | Restart | A panic of the code of a Machine (`Candidates`, `Current`, `Steps`, `Apply`) and of `RecordFailure` is recovered where it is called. When a routine of the Machines returns or panics otherwise, it is cleaned up at once and the next check starts it again under the same lease. A panic in a check is logged and the next check follows. It does not end before the server stops |
-| `Listen` | Receives notifications on a direct connection separate from the pool, and sends a `Reconnected` notification after reconnecting. That notification has an empty `Type`, and the Reconciler wakes the scan of every Machine. The scans start after the first `Listen` returned, so the first scan finds a change made before. When `Listen` fails or its channel closes, it listens again after `Config.ListenRetry` and then wakes the scan of every Machine. `Listen` must return once it connects or fails |
+| Notifications | A routine of `store/worker/listen` receives the notifications on a direct connection separate from the pool and sends them on the `Deps.Notifications` channel. The worker app starts it in its own group, and it always runs, whether or not this server holds the lease. Each time it starts to listen, the first time included, it sends a `Connected` notification, and the Reconciler wakes the scan of every Machine, since the notifications sent while it did not listen are lost. When the channel closes, the Reconciler scans only on the poll |
 
 ## The Reconciler applies one Step to a target at a time
 
@@ -82,7 +82,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 2. When a Step matches (the state is `From` and the desired state is `Desired`), run its `Apply` once. Otherwise the handling ends.
 3. On `Done`, wake the scan so the next Step runs without waiting for the poll. On `Stale`, do not wake it, since the writer that moved the row notifies. On `Retry`, record the failure and try again after the Backoff. When no Step matches, log a warning.
 
-- Each Machine has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, then after a wake-up (a notification of its type, a `Reconnected` notification or a handling) or `Options.PollInterval`, and a further `Options.ScanGap`. Wake-ups that arrive while it waits merge into one.
+- Each Machine has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, then after a wake-up (a notification of its type, a `Connected` notification or a handling) or `Options.PollInterval`, and a further `Options.ScanGap`. Wake-ups that arrive while it waits merge into one.
 - Two work routines never handle one target at the same time. When the scan finds a target while it is handled, the scan is woken again after the handling.
 
 | Role | Owner |

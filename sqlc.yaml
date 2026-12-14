@@ -125,3 +125,9 @@ sql:
       go:
         <<: *go
         out: internal/store/api/entityext/internal/sqlgen
+  - <<: *store
+    queries: internal/store/worker/lease/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/lease/internal/sqlgen

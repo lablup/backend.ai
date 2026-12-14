@@ -35,12 +35,12 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 ### Worker store packages
 
-The worker's store packages are under `store/worker/`. `lease`, `listen` and `history` are shared packages, not entities; `siblingimport` treats them like the shared packages of `store/api` (added by BAI-2199).
+The worker's store packages are under `store/worker/`. `lease`, `listen` and `history` are shared packages, not entities; `siblingimport` treats them like the shared packages of `store/api`.
 
 | Package | Implements | Table |
 |---|---|---|
-| `worker/lease` | `reconcile.LeaseStore` | `leases` |
-| `worker/listen` | `reconcile.Listener` | none (a LISTEN connection) |
+| `worker/lease` (package `leasestore`) | `reconcile.LeaseStore`. The times come from the database clock | `leases` |
+| `worker/listen` (package `listenstore`) | `Listener`, a routine the worker app starts. It sends the notifications on `Notifications` (`reconcile.Deps.Notifications`), connects again after a loss and pings an idle connection | none (a LISTEN connection on `wakeup.Channel`) |
 | `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition. A repeated failure raises `attempts` of the last failure row instead of adding a row | `transition_history` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 

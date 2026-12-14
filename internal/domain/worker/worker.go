@@ -17,11 +17,12 @@ type Lease struct {
 	Term   int64
 }
 
-// Notification wakes the loop. When Reconnected is true the listener has connected again
-// after a loss, Type is empty and the loop checks every candidate.
+// Notification wakes the loop. Connected is set each time the listener starts to listen,
+// the first time included; then Type is empty and the loop checks every candidate, since a
+// notification sent while it did not listen is lost.
 type Notification struct {
-	Type        entity.Type
-	Reconnected bool
+	Type      entity.Type
+	Connected bool
 }
 
 // Failure is the failure of one tried transition as a history row records it: State is

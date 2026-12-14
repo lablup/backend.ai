@@ -11,7 +11,8 @@ import (
 // `internal/store/api/`, under `internal/store/worker/`, under
 // `internal/worker/machines/` (the entities) and under `internal/domain/` (the shared
 // `entity`, `query`, `patch`, `errcode`, `rbac`, `lifecycle`, `worker` and `entityext` excepted) are siblings.
-// The shared packages of `internal/store/api` (`pipeline`, `standard`, `search`, `rbac`, `audit`, `writepos`) are not.
+// The shared packages of `internal/store/api` (`pipeline`, `standard`, `search`, `rbac`, `audit`, `writepos`)
+// and of `internal/store/worker` (`lease`, `listen`, `history`) are not.
 func SiblingImport() *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "siblingimport",
@@ -53,6 +54,11 @@ func sharedAPIStore() []string {
 	return []string{"pipeline", "standard", "search", "rbac", "audit", "writepos"}
 }
 
+// sharedWorkerStore lists the subdirectories of internal/store/worker every entity may import.
+func sharedWorkerStore() []string {
+	return []string{"lease", "listen", "history"}
+}
+
 // entityRef names the entity package a path is in: the group directory and the entity name.
 type entityRef struct{ group, name string }
 
@@ -69,6 +75,9 @@ func entityOf(p string) (entityRef, bool) {
 			return entityRef{}, false
 		}
 		if g == "internal/store/api" && slices.Contains(sharedAPIStore(), name) {
+			return entityRef{}, false
+		}
+		if g == "internal/store/worker" && slices.Contains(sharedWorkerStore(), name) {
 			return entityRef{}, false
 		}
 		return entityRef{g, name}, name != ""
