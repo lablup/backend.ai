@@ -13,6 +13,7 @@
 //   - Purge locks the purging domains of the batch, then reads which of them still have
 //     children, so a child committed while it waited for the lock is seen. It deletes the
 //     others one by one with row.Purge, which tears down their permission graph nodes. The
+//     app config fragments of the domain scope go first, with their nodes. The
 //     relations that refer to a domain by a cascading foreign key go with the row; a row
 //     that refers to it by a restricting foreign key fails the delete. A session, an
 //     endpoint and the like belong to a project too and are left with it; a session

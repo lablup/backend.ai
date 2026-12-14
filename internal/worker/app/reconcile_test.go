@@ -37,6 +37,8 @@ func withoutMachineYet() map[string]entity.Type {
 		"networks":                           entity.NetworkKind{}.Type(),
 		"sessions":                           entity.SessionKind{}.Type(),
 		"vfolders":                           entity.VFolderKind{}.Type(),
+		"projects":                           entity.ProjectKind{}.Type(),
+		"users":                              entity.UserKind{}.Type(),
 	}
 }
 

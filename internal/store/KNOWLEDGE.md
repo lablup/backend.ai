@@ -40,7 +40,7 @@ The store is split by the server that uses it. A package only the Manager api us
 
 - depguard denies imports between `store/api` and `store/worker`, and imports from `store/common` upward.
 - `api` and `worker` are the component names of BEP-1084 (Manager api, Manager worker).
-- A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way.
+- A worker store uses its own sqlc queries. It calls `store/common` for the create, purge, graph and transition records both servers must write the same way. A purge that deletes child rows takes the ids with `DELETE ... RETURNING` and calls `Teardown` for each.
 
 ## common holds the writes both servers make the same way and the DB base
 
@@ -53,7 +53,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | `wakeup` | NOTIFY of the entity type after a write | Sends (after the commit, on its own connection) | Receives on the LISTEN connection |
 | `db` | Pool, transaction, standby choice, LISTEN connection, error translation | All | All but the standby choice |
 | `schema` | Generated tables, column types | All | All |
-| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now | None | None |
+| `migrate` | Apply migrations (`Up`, `UpFS` for a set of files, used by the tests and `dbtest`) and their status. Only `dbtest` calls it now. A test of a migration picks the files by name, not by number. A test that counts graph rows deletes the `global`, `scheduling_profile` and `retention_policy` nodes the migrations insert | None | None |
 | `sql` | The generation line of the `queries.sql` of every store and the sqlc check tests | None | None |
 | `plan` | Reads the result of `EXPLAIN (FORMAT JSON)`. The Seq Scan check uses it | None | None |
 
@@ -64,7 +64,7 @@ The store is split by the server that uses it. A package only the Manager api us
 - `runtime_objects` and `runtime_observations` hold the observations of the external execution environments (BEP-1087). `runtime_observations` refers by the composite foreign key `(runtime_object_id, target_type, target_id)`, so a row points only at a `runtime_objects` row of the same target.
 - A database built by alembic and one built from `0001_initial_schema.sql` differ in constraints and indexes, and the former has the column `endpoints.scaling_group`. `migrations/0012_align_alembic_names.sql` aligns them and drops that column.
 - A migration that writes a runtime object with an observed state writes its observed time too (BEP-1087: both are NULL before the first report).
-- `entity_labels` has no foreign key to the graph node. A migration that deletes an entity deletes its labels and those of the roles and shares that go with it.
+- `entity_labels` has no foreign key to the graph node. A migration that deletes an entity deletes its labels and those of the roles and shares that go with it, before it deletes the node. A migration deletes a label that has no node and reports the count in a `NOTICE`.
 - A migration that changes a column drops the partial unique index whose predicate reads it first: the index checks the rows while the UPDATE runs.
 - `object_storage` and `vfs_storage` are one entity type, `artifact_storage`. A vfolder is owned by a project and has its location by the id of a storage volume (`migrations/AGENTS.md`).
 - A container registry row of main is a namespace row of v2 and keeps its id. The server and the credential are new rows with new ids, and their permission graph nodes are made by the migration (`container_registry_split.sql`). The keys of the object storages and the tokens and keys of the Hugging Face and Reservoir registries are `credentials` rows too (`artifact_credentials.sql`). A login or key over the 8192 bytes of the credential settings stops the migration with the name of the registry or storage and without the value. An ecr row with both a password and AWS keys gets a basic and an aws_key credential; a `type` that main does not have stops the migration. An image in PURGING or PURGE_ERROR becomes state purging with desired state purged.

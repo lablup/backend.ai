@@ -41,7 +41,7 @@ INSERT INTO audit_logs (
 )
 SELECT
     $1::text, t.entity_type, $2::text, $3::text, i.entity_id,
-    $4::timestamptz, $5::uuid, $6::text, $7::text,
+    $4::timestamptz, $5::uuid, $6::text, $7::uuid,
     $8::uuid, $9::text, $10::bigint * interval '1 microsecond',
     ($11::text)::inet, $12::text
 FROM unnest($13::text[]) WITH ORDINALITY AS t(entity_type, n)
@@ -56,7 +56,7 @@ type InsertAuditLogsParams struct {
 	CreatedAt      pgtype.Timestamptz
 	ActionID       uuid.UUID
 	RequestID      string
-	TriggeredBy    string
+	TriggeredBy    uuid.UUID
 	ActedAs        uuid.UUID
 	Description    string
 	DurationMicros int64
@@ -108,7 +108,7 @@ INSERT INTO audit_logs (
 )
 VALUES (
     $1::text, $2::text, $3::text, $4::text,
-    $5::timestamptz, $6::uuid, $7::text, $8::text,
+    $5::timestamptz, $6::uuid, $7::text, $8::uuid,
     $9::uuid, $10::text, $11::bigint * interval '1 microsecond',
     ($12::text)::inet, $13::text
 )
@@ -123,7 +123,7 @@ type InsertUntargetedAuditLogParams struct {
 	CreatedAt      pgtype.Timestamptz
 	ActionID       uuid.UUID
 	RequestID      string
-	TriggeredBy    string
+	TriggeredBy    uuid.UUID
 	ActedAs        uuid.UUID
 	Description    string
 	DurationMicros int64

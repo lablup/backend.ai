@@ -32,12 +32,12 @@ JOIN scope_bindings AS sb ON sb.virtual_entity_id = em.virtual_entity_id
 JOIN virtual_entities AS g ON g.id = sb.scope_entity_id
 JOIN roles AS r ON r.scope_type = g.entity_type AND r.scope_id = g.entity_id
 JOIN permissions AS p ON p.role_id = r.id AND p.entity_type = k.subject_type AND p.all_fields
-JOIN user_roles AS ur ON ur.role_id = r.id
+JOIN role_user_relations AS ur ON ur.role_id = r.id
 LEFT JOIN entity_membership_caps AS c
     ON c.membership_id = em.id AND c.permission = p.permission AND c.all_fields
 WHERE NOT $4::boolean
   AND ur.user_id = $5
-  AND r.status = 'active'
+  AND r.state = 'ready'
   AND (
       NOT em.capped
       OR (

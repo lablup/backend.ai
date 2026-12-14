@@ -40,7 +40,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 
 - depguard 는 `store/api` 와 `store/worker` 사이의 import 를 금지하고, `store/common` 의 위쪽 import 를 금지합니다.
 - `api` 와 `worker` 는 BEP-1084 의 컴포넌트 이름(Manager api, Manager worker)입니다.
-- worker store 는 자기 sqlc 쿼리를 씁니다. 두 서버가 같아야 하는 생성, purge, graph, 전이 기록은 `store/common` 을 호출합니다.
+- worker store 는 자기 sqlc 쿼리를 씁니다. 두 서버가 같아야 하는 생성, purge, graph, 전이 기록은 `store/common` 을 호출합니다. 자식 row 를 삭제하는 purge 는 `DELETE ... RETURNING` 으로 id 를 받아 각각 `Teardown` 을 호출합니다.
 
 ## common 은 두 서버가 같게 써야 하는 쓰기와 DB 기반을 담는다
 
@@ -53,7 +53,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
 | `schema` | 생성된 테이블, 열 타입 | 모두 | 모두 |
-| `migrate` | migration 적용(`Up`, 파일 묶음은 테스트와 `dbtest` 가 쓰는 `UpFS`)과 상태. 지금 호출하는 곳은 `dbtest` 뿐 | 없음 | 없음 |
+| `migrate` | migration 적용(`Up`, 파일 묶음은 테스트와 `dbtest` 가 쓰는 `UpFS`)과 상태. 지금 호출하는 곳은 `dbtest` 뿐. migration 테스트는 번호가 아니라 파일 이름으로 파일을 고른다. graph 의 row 수를 세는 테스트는 migration 이 넣은 `global`, `scheduling_profile`, `retention_policy` node 를 먼저 삭제한다 | 없음 | 없음 |
 | `sql` | 모든 store 의 `queries.sql` 생성 줄과 sqlc 검사 테스트 | 없음 | 없음 |
 | `plan` | `EXPLAIN (FORMAT JSON)` 결과 읽기. Seq Scan 검사가 사용 | 없음 | 없음 |
 
@@ -64,7 +64,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `runtime_objects` 와 `runtime_observations` 는 외부 실행 환경의 관측을 담습니다(BEP-1087). `runtime_observations` 는 `(runtime_object_id, target_type, target_id)` 복합 FK 로 대상이 같은 `runtime_objects` row 만 참조합니다.
 - alembic 으로 만든 DB 와 `0001_initial_schema.sql` 로 만든 DB 는 제약과 index 가 다르고, 앞의 DB 에는 column `endpoints.scaling_group` 이 있습니다. `migrations/0012_align_alembic_names.sql` 이 이를 맞추고 그 column 을 삭제합니다.
 - 관측 상태를 넣는 migration 은 runtime object 의 관측 시각도 함께 넣습니다(BEP-1087: 첫 보고 전에는 둘 다 NULL).
-- `entity_labels` 에는 graph node 를 참조하는 FK 가 없습니다. entity 를 삭제하는 migration 은 그 label 과, 함께 삭제되는 role, share 의 label 도 삭제합니다.
+- `entity_labels` 에는 graph node 를 참조하는 FK 가 없습니다. entity 를 삭제하는 migration 은 그 label 과, 함께 삭제되는 role, share 의 label 도 node 를 삭제하기 전에 삭제합니다. migration 은 node 가 없는 label 을 삭제하고 개수를 `NOTICE` 로 알립니다.
 - column 값을 변경하는 migration 은 그 column 을 조건으로 사용하는 부분 unique index 를 먼저 삭제한다. UPDATE 중에도 index 가 row 를 검사한다.
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/AGENTS.md`).
 - main 의 container registry row 는 v2 의 namespace row 이고 id 를 유지한다. 서버와 credential 은 새 id 의 새 row 이고 권한 graph node 는 migration(`container_registry_split.sql`)이 만든다. object storage 의 키와 Hugging Face, Reservoir registry 의 token 과 키도 `credentials` row 이다(`artifact_credentials.sql`). credential settings 의 8192 byte 를 넘는 로그인이나 키는 값 없이 registry 나 storage 이름만 적고 migration 을 멈춘다. password 와 AWS 키가 모두 있는 ecr row 는 basic 과 aws_key credential 을 받고, main 에 없는 `type` 은 migration 을 멈춘다. PURGING, PURGE_ERROR 인 image 는 state purging, desired state purged 가 된다.

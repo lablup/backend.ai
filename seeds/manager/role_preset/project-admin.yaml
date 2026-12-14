@@ -9,6 +9,7 @@ items:
 
     permissions:
       agent:                            [read]
+      agent_metric:                     [read]
       app_config:                       []
       app_config_allow_list:            []
       app_config_definition:            []
@@ -46,6 +47,7 @@ items:
       scope_admin:                      [read, update, create, soft_delete, hard_delete]
       service_catalog:                  []
       session:                          [read, update, create, soft_delete, hard_delete]
+      session_metric:                   [read]
       session_group:                    [read, update, create, soft_delete, hard_delete]
       session_template:                 [read, update, create, soft_delete, hard_delete]
       storage_backend:                  []

@@ -42,8 +42,8 @@ WHERE d.desired_state IS NOT NULL AND d.desired_state = 'purged' AND d.state = '
         WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
-    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
-    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+    AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id)
 ORDER BY d.id
 LIMIT @lim;
 
@@ -65,10 +65,15 @@ SELECT d.id
 FROM domains d
 WHERE d.id = ANY(@ids::uuid[])
     AND (
-        EXISTS (SELECT 1 FROM projects p WHERE p.domain_name = d.name)
-        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_name = d.name)
+        EXISTS (SELECT 1 FROM projects p WHERE p.domain_id = d.id)
+        OR EXISTS (SELECT 1 FROM users u WHERE u.domain_id = d.id)
     );
 
 -- name: DeleteDomain :execrows
 DELETE FROM domains
 WHERE id = @id;
+
+-- name: DeleteDomainFragments :many
+DELETE FROM app_config_fragments
+WHERE scope_type = 'domain' AND scope_id = @domain_id
+RETURNING id;

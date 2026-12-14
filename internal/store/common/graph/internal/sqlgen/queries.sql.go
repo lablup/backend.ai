@@ -296,8 +296,8 @@ func (q *Queries) InsertGraphShare(ctx context.Context, db DBTX, arg InsertGraph
 }
 
 const insertPresetRole = `-- name: InsertPresetRole :one
-INSERT INTO roles (name, source, status, auto_assign, role_preset_id, scope_type, scope_id)
-VALUES ($1, 'system', 'active', $2, $3, $4, $5)
+INSERT INTO roles (name, source, state, auto_assign, role_preset_id, scope_type, scope_id)
+VALUES ($1, 'system', 'ready', $2, $3, $4, $5)
 RETURNING id
 `
 
@@ -326,7 +326,7 @@ const insertPresetRolePermissions = `-- name: InsertPresetRolePermissions :exec
 INSERT INTO permissions (role_id, entity_type, permission)
 SELECT $1::uuid, entity_type, permission
 FROM role_permission_presets
-WHERE role_preset_id = $2 AND permission <> 0
+WHERE role_preset_id = $2
 ORDER BY entity_type, permission
 `
 
@@ -452,7 +452,7 @@ const selectRolePresets = `-- name: SelectRolePresets :many
 SELECT id, name, role_name_template, auto_assign
 FROM role_presets
 WHERE scope_type = $1
-  AND deleted_at IS NULL
+  AND state = 'ready'
   AND (scope_id IS NULL OR scope_id = $2)
 ORDER BY created_at, id
 `

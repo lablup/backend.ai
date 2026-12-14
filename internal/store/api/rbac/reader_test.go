@@ -112,7 +112,7 @@ func (f *graphFixture) grant(scope entity.RuntimeID, status string, subject enti
 // grantField is grant with permission rows on a field path.
 func (f *graphFixture) grantField(scope entity.RuntimeID, subject entity.Type, bits ...rbac.Permission) {
 	f.t.Helper()
-	f.insertRole(roleSpec{scope: scope, status: "active", subject: subject}, bits)
+	f.insertRole(roleSpec{scope: scope, status: "ready", subject: subject}, bits)
 }
 
 type roleSpec struct {
@@ -125,13 +125,14 @@ type roleSpec struct {
 func (f *graphFixture) insertRole(spec roleSpec, bits []rbac.Permission) {
 	f.t.Helper()
 	f.seq++
-	role := f.one(`INSERT INTO roles (name, status, scope_type, scope_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+	role := f.one(`INSERT INTO roles (name, source, state, deleted_at, scope_type, scope_id)
+		VALUES ($1, 'custom', $2::varchar, CASE WHEN $2::varchar = 'ready' THEN NULL ELSE now() END, $3, $4) RETURNING id`,
 		fmt.Sprintf("role-%s-%d", f.user.UUID(), f.seq), spec.status, string(spec.scope.Type), spec.scope.UUID)
 	for _, b := range bits {
 		f.exec(`INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, $4)`,
 			role, string(spec.subject), int16(b), spec.allFields)
 	}
-	f.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, f.user.UUID(), role)
+	f.exec(`INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, f.user.UUID(), role)
 }
 
 func (f *graphFixture) actorUser(role rbac.SystemRole) requestctx.ActorUser {
@@ -152,8 +153,8 @@ func capOf(p rbac.Permission) *rbac.Permission { return &p }
 func newReaderPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	// The users table is outside the graph; the rows of user_roles name a user id only.
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE user_roles DROP CONSTRAINT fk_user_roles_user_id_users`); err != nil {
+	// The users table is outside the graph; the rows of role_user_relations name a user id only.
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -176,7 +177,7 @@ func TestReaderOwned(t *testing.T) {
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
 				f.govern(en, sn, nil)
-				f.grant(scope, "active", typeFolder, read, update)
+				f.grant(scope, "ready", typeFolder, read, update)
 				return []entity.RuntimeID{e}, bits{e: read | update}
 			},
 		},
@@ -184,7 +185,7 @@ func TestReaderOwned(t *testing.T) {
 			name: "the entity governs itself, so a role of its own scope applies",
 			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
 				e, _ := f.node(typeFolder)
-				f.grant(e, "active", typeFolder, read)
+				f.grant(e, "ready", typeFolder, read)
 				return []entity.RuntimeID{e}, bits{e: read}
 			},
 		},
@@ -196,7 +197,7 @@ func TestReaderOwned(t *testing.T) {
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
 				f.govern(sn, governorNode(f, governor), capOf(read|create))
-				f.grant(governor, "active", typeFolder, read, update, create)
+				f.grant(governor, "ready", typeFolder, read, update, create)
 				return []entity.RuntimeID{e}, bits{e: read | create}
 			},
 		},
@@ -210,8 +211,8 @@ func TestReaderOwned(t *testing.T) {
 				f.own(sn, en, false)
 				f.govern(sn, governorNode(f, a), capOf(read))
 				f.govern(sn, governorNode(f, b), capOf(update))
-				f.grant(a, "active", typeFolder, read, update)
-				f.grant(b, "active", typeFolder, read, update, create)
+				f.grant(a, "ready", typeFolder, read, update)
+				f.grant(b, "ready", typeFolder, read, update, create)
 				return []entity.RuntimeID{e}, bits{e: read | update}
 			},
 		},
@@ -221,7 +222,7 @@ func TestReaderOwned(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.share(sn, en, true, read)
-				f.grant(scope, "active", typeFolder, read, update)
+				f.grant(scope, "ready", typeFolder, read, update)
 				return []entity.RuntimeID{e}, bits{e: read}
 			},
 		},
@@ -231,7 +232,7 @@ func TestReaderOwned(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.share(sn, en, false, read)
-				f.grant(scope, "active", typeFolder, read)
+				f.grant(scope, "ready", typeFolder, read)
 				return []entity.RuntimeID{e}, nil
 			},
 		},
@@ -244,8 +245,8 @@ func TestReaderOwned(t *testing.T) {
 				f.own(pn, sn, false)
 				f.govern(sn, pn, nil)
 				f.share(sn, en, true, read)
-				f.grant(parent, "active", typeFolder, read)
-				f.grant(scope, "active", typeFolder, update)
+				f.grant(parent, "ready", typeFolder, read)
+				f.grant(scope, "ready", typeFolder, update)
 				return []entity.RuntimeID{e}, nil
 			},
 		},
@@ -255,7 +256,7 @@ func TestReaderOwned(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.share(sn, en, true, update)
-				f.grant(scope, "active", typeFolder, read)
+				f.grant(scope, "ready", typeFolder, read)
 				return []entity.RuntimeID{e}, nil
 			},
 		},
@@ -266,7 +267,7 @@ func TestReaderOwned(t *testing.T) {
 				e, en := f.node(typeFolder)
 				f.share(sn, en, true, read, update)
 				f.govern(sn, sn, capOf(update|create))
-				f.grant(scope, "active", typeFolder, read, update, create)
+				f.grant(scope, "ready", typeFolder, read, update, create)
 				return []entity.RuntimeID{e}, bits{e: update}
 			},
 		},
@@ -276,7 +277,7 @@ func TestReaderOwned(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
-				f.grant(scope, "active", typeProject, read)
+				f.grant(scope, "ready", typeProject, read)
 				return []entity.RuntimeID{e}, nil
 			},
 		},
@@ -301,23 +302,13 @@ func TestReaderOwned(t *testing.T) {
 			},
 		},
 		{
-			name: "inactive role",
-			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
-				scope, sn := f.node(typeProject)
-				e, en := f.node(typeFolder)
-				f.own(sn, en, false)
-				f.grant(scope, "inactive", typeFolder, read)
-				return []entity.RuntimeID{e}, nil
-			},
-		},
-		{
 			name: "user role row removed",
 			build: func(f *graphFixture) ([]entity.RuntimeID, bits) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
-				f.grant(scope, "active", typeFolder, read)
-				f.exec(`DELETE FROM user_roles WHERE user_id = $1`, f.user.UUID())
+				f.grant(scope, "ready", typeFolder, read)
+				f.exec(`DELETE FROM role_user_relations WHERE user_id = $1`, f.user.UUID())
 				return []entity.RuntimeID{e}, nil
 			},
 		},
@@ -337,8 +328,8 @@ func TestReaderOwned(t *testing.T) {
 				f.own(sn, pn, false)
 				f.govern(fn, sn, nil)
 				f.govern(pn, sn, nil)
-				f.grant(scope, "active", typeFolder, read)
-				f.grant(scope, "active", typeProject, update)
+				f.grant(scope, "ready", typeFolder, read)
+				f.grant(scope, "ready", typeProject, update)
 				return []entity.RuntimeID{folder, project}, bits{folder: read, project: update}
 			},
 		},
@@ -382,7 +373,7 @@ func TestReaderGoverned(t *testing.T) {
 			name: "role of the scope itself",
 			build: func(f *graphFixture) (rbacstore.ScopeQuery, bits) {
 				scope, _ := f.node(typeProject)
-				f.grant(scope, "active", typeFolder, read, create)
+				f.grant(scope, "ready", typeFolder, read, create)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{scope}}, bits{scope: read | create}
 			},
 		},
@@ -393,7 +384,7 @@ func TestReaderGoverned(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				f.own(pn, sn, false)
 				f.govern(sn, pn, nil)
-				f.grant(parent, "active", typeFolder, create)
+				f.grant(parent, "ready", typeFolder, create)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{scope}}, bits{scope: create}
 			},
 		},
@@ -403,7 +394,7 @@ func TestReaderGoverned(t *testing.T) {
 				parent, _ := f.node(typeDomain)
 				scope, sn := f.node(typeProject)
 				f.govern(sn, governorNode(f, parent), capOf(read))
-				f.grant(parent, "active", typeFolder, read, create)
+				f.grant(parent, "ready", typeFolder, read, create)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{scope}}, bits{scope: read}
 			},
 		},
@@ -413,7 +404,7 @@ func TestReaderGoverned(t *testing.T) {
 				parent, pn := f.node(typeDomain)
 				scope, sn := f.node(typeProject)
 				f.share(pn, sn, true, read)
-				f.grant(parent, "active", typeFolder, read)
+				f.grant(parent, "ready", typeFolder, read)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{scope}}, nil
 			},
 		},
@@ -423,7 +414,7 @@ func TestReaderGoverned(t *testing.T) {
 				parent, pn := f.node(typeDomain)
 				scope, sn := f.node(typeProject)
 				f.share(pn, sn, true, read)
-				f.grant(parent, "active", typeProject, read, update)
+				f.grant(parent, "ready", typeProject, read, update)
 				return rbacstore.ScopeQuery{Type: typeProject, Scopes: []entity.RuntimeID{scope}}, bits{scope: read}
 			},
 		},
@@ -432,7 +423,7 @@ func TestReaderGoverned(t *testing.T) {
 			build: func(f *graphFixture) (rbacstore.ScopeQuery, bits) {
 				granted, _ := f.node(typeProject)
 				other, _ := f.node(typeProject)
-				f.grant(granted, "active", typeFolder, create)
+				f.grant(granted, "ready", typeFolder, create)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{granted, other}}, bits{granted: create}
 			},
 		},
@@ -448,7 +439,7 @@ func TestReaderGoverned(t *testing.T) {
 			name: "role of another entity type",
 			build: func(f *graphFixture) (rbacstore.ScopeQuery, bits) {
 				scope, _ := f.node(typeProject)
-				f.grant(scope, "active", typeProject, create)
+				f.grant(scope, "ready", typeProject, create)
 				return rbacstore.ScopeQuery{Type: typeFolder, Scopes: []entity.RuntimeID{scope}}, nil
 			},
 		},

@@ -75,7 +75,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
-				f.grant(scope, "active", typeFolder, read, update)
+				f.grant(scope, "ready", typeFolder, read, update)
 				return single(e, update)
 			},
 			allowed: true,
@@ -86,7 +86,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				scope, sn := f.node(typeProject)
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
-				f.grant(scope, "active", typeFolder, read)
+				f.grant(scope, "ready", typeFolder, read)
 				return single(e, update)
 			},
 		},
@@ -98,7 +98,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				e, en := f.node(typeFolder)
 				f.own(sn, en, false)
 				f.govern(sn, governorNode(f, governor), capOf(read))
-				f.grant(governor, "active", typeFolder, read, update)
+				f.grant(governor, "ready", typeFolder, read, update)
 				return single(e, update)
 			},
 		},
@@ -191,7 +191,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				b, bn := f.node(typeFolder)
 				f.own(sn, an, false)
 				f.own(sn, bn, false)
-				f.grant(scope, "active", typeFolder, update)
+				f.grant(scope, "ready", typeFolder, update)
 				return bulk(update, a, b)
 			},
 			allowed: true,
@@ -203,7 +203,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				a, an := f.node(typeFolder)
 				b, _ := f.node(typeFolder)
 				f.own(sn, an, false)
-				f.grant(scope, "active", typeFolder, update)
+				f.grant(scope, "ready", typeFolder, update)
 				return bulk(update, a, b)
 			},
 		},
@@ -223,7 +223,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				b, bn := f.node(typeFolder)
 				f.own(sn, an, false)
 				f.own(sn, bn, false)
-				f.grant(scope, "active", typeFolder, update)
+				f.grant(scope, "ready", typeFolder, update)
 				return relation(a, b, update)
 			},
 			allowed: true,
@@ -235,7 +235,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				a, an := f.node(typeFolder)
 				b, _ := f.node(typeFolder)
 				f.own(sn, an, false)
-				f.grant(scope, "active", typeFolder, update)
+				f.grant(scope, "ready", typeFolder, update)
 				return relation(a, b, update)
 			},
 		},
@@ -244,8 +244,8 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			build: func(f *graphFixture, _ entity.RuntimeID) call {
 				a, _ := f.node(typeProject)
 				b, _ := f.node(typeProject)
-				f.grant(a, "active", typeFolder, create)
-				f.grant(b, "active", typeFolder, create)
+				f.grant(a, "ready", typeFolder, create)
+				f.grant(b, "ready", typeFolder, create)
 				return scope(create, a, b)
 			},
 			allowed: true,
@@ -255,7 +255,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			build: func(f *graphFixture, _ entity.RuntimeID) call {
 				a, _ := f.node(typeProject)
 				b, _ := f.node(typeProject)
-				f.grant(a, "active", typeFolder, create)
+				f.grant(a, "ready", typeFolder, create)
 				return scope(create, a, b)
 			},
 		},
@@ -265,7 +265,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 				parent, _ := f.node(typeDomain)
 				s, sn := f.node(typeProject)
 				f.govern(sn, governorNode(f, parent), capOf(read))
-				f.grant(parent, "active", typeFolder, read, create)
+				f.grant(parent, "ready", typeFolder, read, create)
 				return scope(create, s)
 			},
 		},
@@ -317,7 +317,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 		{
 			name: "global: govern on the global singleton covers the bit",
 			build: func(f *graphFixture, globalID entity.RuntimeID) call {
-				f.grant(globalID, "active", typeFolder, create)
+				f.grant(globalID, "ready", typeFolder, create)
 				return global(create)
 			},
 			allowed: true,
@@ -325,7 +325,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 		{
 			name: "global: govern on the global singleton lacks the bit",
 			build: func(f *graphFixture, globalID entity.RuntimeID) call {
-				f.grant(globalID, "active", typeFolder, read)
+				f.grant(globalID, "ready", typeFolder, read)
 				return global(create)
 			},
 		},
@@ -351,7 +351,7 @@ func TestGateDecidesByTheGraph(t *testing.T) {
 			name: "global: monitor with a role passes the bit it holds",
 			role: rbac.Monitor,
 			build: func(f *graphFixture, globalID entity.RuntimeID) call {
-				f.grant(globalID, "active", typeFolder, update)
+				f.grant(globalID, "ready", typeFolder, update)
 				return global(update)
 			},
 			allowed: true,
@@ -410,7 +410,7 @@ func TestPublicIsAScope(t *testing.T) {
 	}
 	g := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	granted := newFixture(t, pool)
-	granted.grant(g.PublicID(), "active", typeFolder, read)
+	granted.grant(g.PublicID(), "ready", typeFolder, read)
 	if err := dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		return scope(read, g.PublicID())(g, withUser(t.Context(), granted.actorUser(rbac.User)), tx)
 	}); err != nil {

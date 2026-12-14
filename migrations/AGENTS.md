@@ -74,6 +74,18 @@ The migrations `*_resource_slot_type_columns` to `*_policy_graph` move the data 
 - The old columns and tables that other migrations still read stay: `keypair_resource_policies`, `user_resource_policies`, `project_resource_policies`, `keypairs`, `users.resource_policy`, `users.sudo_session_enabled`, `users.container_gids`, `users.container_uid`, `users.container_main_gid`, `projects.resource_policy`, `projects.total_resource_slots`, `projects.allowed_vfolder_hosts`, `domains.total_resource_slots`, `domains.allowed_vfolder_hosts`. The last migration of the series drops them.
 - DDL stays at the top level of the file because `tools/dbschema` does not read a `DO` block. A `DO` block holds only data checks, and a helper function or table is `pg_temp.` (a temporary table is `ON COMMIT DROP`).
 
+## Users, permissions and records
+
+Five files (`*_users_projects.sql`, `*_roles_permissions.sql`, `*_login_sessions.sql`, `*_app_config.sql`, `*_records_settings.sql`) change these tables. Find them by name: the numbers change when the files are stacked.
+
+- `users` and `projects` take `state`, `desired_state` and `deleted_at`. `users.status` becomes `state`, `is_active` and `email_verified`. `projects.domain_name` becomes `domain_id`. `dotfiles` and `association_groups_users` are dropped (auto generated files and the permission graph hold them).
+- `roles.status` becomes `state` and `user_roles` becomes `role_user_relations` with the key `(user_id, role_id)`. A `role_permission_presets` row holds one bit. The roles and the presets that read `session` or `agent` also read `session_metric` or `agent_metric`.
+- `login_sessions` holds the hash of the token. The rows of main are deleted. `login_history.domain_name` becomes `domain_id`.
+- `app_config_allow_list` and `app_config_fragments` refer to `app_config_definitions` by `definition_id`. `config` is `settings`.
+- `audit_logs.triggered_by` is a uuid (a value that is not a UUID becomes NULL). `error_logs."user"` is `user_id`. `event_logs` is dropped. `notification_channels.config` becomes `settings` and `secret` (a plaintext JSON that the secret re-encryption encrypts later). `notification_deliveries` is new.
+- A value a conversion cannot map raises an exception with the ids. A row that has no target (a label with no entity node, a rule with no channel, a fragment with no owner scope) is deleted and the count is a `NOTICE`. A column dropped with values (`users.status_info`, `audit_logs.lookup_kind` and `lookup_key`, `error_logs.is_read`) reports the count of rows that held a value in a `NOTICE`.
+- The columns the policy and registry areas read (`resource_policy`, `sudo_session_enabled`, `container_gids`, `total_resource_slots`, `container_registry`, `allowed_vfolder_hosts`) and `keypairs` stay. The tests are in `internal/store/common/migrate/user_area_test.go`.
+
 ## Entity extension settings
 
 An entity row that selects an entity extension by name (BEP-1096, `internal/domain/entityext/AGENTS.md`) takes these columns:
@@ -98,7 +110,8 @@ CREATE INDEX ix_<table>_settings ON public.<table> USING gin (settings jsonb_pat
 ## Seed rows
 
 - `0005_global_entities.sql` inserts the `global` and `public` rows of `global_entities`, their nodes (`virtual_entities`) and the self own and govern edges, each with `ON CONFLICT DO NOTHING`. A database moved from `main` already has them, and the migration changes nothing there.
-- A test that counts graph rows deletes the `global` nodes first (the edges go by FK), or counts rows of other types.
+- The `*_records_settings.sql` migration inserts the `runtime_observations` retention policy with its node and the edges to the `global` node.
+- A test that counts graph rows deletes the `global` and `retention_policy` nodes first (the edges go by FK), or counts rows of other types.
 
 ## Links between entities
 

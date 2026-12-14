@@ -9,6 +9,7 @@ items:
 
     permissions:
       agent:                            []
+      agent_metric:                     []
       app_config:                       []
       app_config_allow_list:            []
       app_config_definition:            []
@@ -46,6 +47,7 @@ items:
       scope_admin:                      []
       service_catalog:                  []
       session:                          []
+      session_metric:                   []
       session_group:                    []
       session_template:                 []
       storage_backend:                  []

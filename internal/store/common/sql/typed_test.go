@@ -92,9 +92,9 @@ func TestTypedValuesFollowTheColumns(t *testing.T) {
 	user, _ := q.GetUser(ctx, db, userID)
 	var _ entity.UserID = user.ID
 	var _ entity.DomainID = user.DomainID
-	var _ entity.DomainName = user.DomainName
 	group, _ := q.GetProjectCreator(ctx, db, projectID)
 	var _ *entity.UserID = group.CreatorID
+	var _ entity.DomainID = group.DomainID
 	_ = search.Eq(schema.DomainsID, domainID)
 	_ = search.Eq(schema.DomainsName, name)
 	_ = search.Eq(schema.DomainsName, "default")

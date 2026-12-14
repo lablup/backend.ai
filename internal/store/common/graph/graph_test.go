@@ -50,7 +50,7 @@ func mustTx(t *testing.T, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) {
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile')`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy')`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -285,12 +285,12 @@ func TestTeardownTakesRolesAndShares(t *testing.T) {
 		return nil
 	})
 	role := entity.RuntimeID{Type: "role", UUID: queryOne[uuid.UUID](t, pool,
-		`INSERT INTO roles (name, scope_type, scope_id) VALUES ('r', 'domain', $1) RETURNING id`, scope.UUID)}
+		`INSERT INTO roles (name, source, scope_type, scope_id) VALUES ('r', 'system', 'domain', $1) RETURNING id`, scope.UUID)}
 	share := entity.RuntimeID{Type: "entity_share", UUID: queryOne[uuid.UUID](t, pool,
 		`INSERT INTO entity_shares (recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id)
 		 VALUES ('domain', $1, 'domain', $2) RETURNING id`, recipient.UUID, scope.UUID)}
 	otherRole := queryOne[uuid.UUID](t, pool,
-		`INSERT INTO roles (name, scope_type, scope_id) VALUES ('keep', 'domain', $1) RETURNING id`, shared.UUID)
+		`INSERT INTO roles (name, source, scope_type, scope_id) VALUES ('keep', 'system', 'domain', $1) RETURNING id`, shared.UUID)
 	mustTx(t, pool, func(tx pgx.Tx) error {
 		if err := graph.New().ProvisionIn(t.Context(), tx, role, []entity.RuntimeID{scope}); err != nil {
 			return err

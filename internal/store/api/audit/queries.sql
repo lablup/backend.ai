@@ -5,7 +5,7 @@ INSERT INTO audit_logs (
 )
 SELECT
     sqlc.arg(action_kind)::text, t.entity_type, sqlc.arg(operation)::text, sqlc.arg(action_name)::text, i.entity_id,
-    sqlc.arg(created_at)::timestamptz, sqlc.arg(action_id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(triggered_by)::text,
+    sqlc.arg(created_at)::timestamptz, sqlc.arg(action_id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(triggered_by)::uuid,
     sqlc.arg(acted_as)::uuid, sqlc.arg(description)::text, sqlc.arg(duration_micros)::bigint * interval '1 microsecond',
     (sqlc.arg(client_ip)::text)::inet, sqlc.arg(status)::text
 FROM unnest(sqlc.arg(entity_types)::text[]) WITH ORDINALITY AS t(entity_type, n)
@@ -19,7 +19,7 @@ INSERT INTO audit_logs (
 )
 VALUES (
     sqlc.arg(action_kind)::text, sqlc.narg(entity_type)::text, sqlc.arg(operation)::text, sqlc.arg(action_name)::text,
-    sqlc.arg(created_at)::timestamptz, sqlc.arg(action_id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(triggered_by)::text,
+    sqlc.arg(created_at)::timestamptz, sqlc.arg(action_id)::uuid, sqlc.arg(request_id)::text, sqlc.arg(triggered_by)::uuid,
     sqlc.arg(acted_as)::uuid, sqlc.arg(description)::text, sqlc.arg(duration_micros)::bigint * interval '1 microsecond',
     (sqlc.arg(client_ip)::text)::inet, sqlc.arg(status)::text
 )

@@ -54,8 +54,8 @@ func newEnvWith(t *testing.T, standby *pgxpool.Pool, opts historystore.Options) 
 	t.Helper()
 	pool := dbtest.New(t)
 	ctx := t.Context()
-	// The users table is outside the graph; the rows of user_roles name a user id only.
-	if _, err := pool.Exec(ctx, `ALTER TABLE user_roles DROP CONSTRAINT fk_user_roles_user_id_users`); err != nil {
+	// The users table is outside the graph; the rows of role_user_relations name a user id only.
+	if _, err := pool.Exec(ctx, `ALTER TABLE role_user_relations DROP CONSTRAINT fk_role_user_relations_user_id_users`); err != nil {
 		t.Fatal(err)
 	}
 	pools := db.NewPools(pool, nil, nil, "")
@@ -103,11 +103,11 @@ func (e *env) one(t *testing.T, sql string, args ...any) uuid.UUID {
 // grant gives the user a role of the scope that holds READ on the subject type.
 func (e *env) grant(t *testing.T, user uuid.UUID, scope entity.RuntimeID, subject entity.Type) {
 	t.Helper()
-	role := e.one(t, `INSERT INTO roles (name, status, scope_type, scope_id) VALUES ($1, 'active', $2, $3) RETURNING id`,
+	role := e.one(t, `INSERT INTO roles (name, source, state, scope_type, scope_id) VALUES ($1, 'custom', 'ready', $2, $3) RETURNING id`,
 		"role-"+uuid.Must(uuid.NewV7()).String(), string(scope.Type), scope.UUID)
 	e.exec(t, `INSERT INTO permissions (role_id, entity_type, permission, all_fields) VALUES ($1, $2, $3, true)`,
 		role, string(subject), int16(rbac.PermissionRead))
-	e.exec(t, `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, user, role)
+	e.exec(t, `INSERT INTO role_user_relations (user_id, role_id) VALUES ($1, $2)`, user, role)
 }
 
 // grantGlobal lets the user read the history records as a whole.

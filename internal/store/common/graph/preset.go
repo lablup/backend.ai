@@ -26,7 +26,7 @@ type RoleTemplate struct {
 // ProvisionPresetRoles creates the roles the active role presets of the entity type call
 // for. A preset with a scope id calls for a role in that scope alone. Each role is
 // created in the entity (the entity owns and governs it, as it does every entity created
-// in it) and carries the permission bits of the preset, except the zero bit. The entity
+// in it) and carries the permission bits of the preset. The entity
 // needs a node: call it after ProvisionGlobal or ProvisionIn.
 //
 // The role name is the preset's template with `{{ scope.id }}`, `{{ scope.name }}` and

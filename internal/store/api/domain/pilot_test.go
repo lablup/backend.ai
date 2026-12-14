@@ -86,8 +86,8 @@ func (e *env) userCtx(t *testing.T, role rbac.SystemRole) (context.Context, enti
 	}
 	err := e.pool.QueryRow(t.Context(), `WITH rp AS (INSERT INTO resource_policies (name, default_for_unspecified) VALUES (gen_random_uuid()::text, 'UNLIMITED') RETURNING id),
 		sp AS (INSERT INTO storage_policies (name) VALUES (gen_random_uuid()::text) RETURNING id)
-		INSERT INTO users (username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
-		SELECT $1::text, $1::text||'@example.com', 'active', $2::text, $3, 'user', $1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, string(d.Name), d.ID.UUID()).Scan(&id)
+		INSERT INTO users (username, email, domain_id, role, resource_policy, sudo_session_enabled, resource_policy_id, storage_policy_id)
+		SELECT $1::text, $1::text||'@example.com', $2, 'user', $1::text, false, rp.id, sp.id FROM rp, sp RETURNING id`, name, d.ID.UUID()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
