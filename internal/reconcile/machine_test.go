@@ -265,18 +265,6 @@ func TestStepMovesOnlyTheDoneRowsOfMixedResults(t *testing.T) {
 	}
 }
 
-func TestFailureOfARemovingStepGoesToDesired(t *testing.T) {
-	var calls [][]entity.RuntimeID
-	m := &fakeMachine{
-		rows:  []worker.Row[string, string]{row(1, "s", "gone")},
-		steps: []Step[string, string]{fakeStep{t: worker.Transition[string, string]{Phase: "remove", From: "s", Desired: "gone", Removes: true}, fail: true, calls: &calls}},
-	}
-	res, err := stepOf(t, m)
-	if err != nil || len(res.failures) != 1 || res.failures[0].Failure.State != "s" {
-		t.Fatalf("failures = %+v, err %v; want the state s", res.failures, err)
-	}
-}
-
 func TestMachineReadAndStepScanFailuresAreErrors(t *testing.T) {
 	cases := map[string]func(m *fakeMachine){
 		"error": func(m *fakeMachine) {

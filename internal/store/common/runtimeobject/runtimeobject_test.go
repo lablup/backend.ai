@@ -185,9 +185,19 @@ func TestRecordLocksTheObject(t *testing.T) {
 		})
 	}()
 	<-first
-	second := make(chan runtimeobject.ReportResult, 1)
+	type reported struct {
+		res runtimeobject.ReportResult
+		err error
+	}
+	second := make(chan reported, 1)
 	go func() {
-		second <- record(t, pool, runtimeobject.Report{Key: k, State: "terminated", At: t0().Add(time.Second)})
+		var out reported
+		out.err = pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			var err error
+			out.res, err = runtimeobject.New().Record(t.Context(), tx, runtimeobject.Report{Key: k, State: "terminated", Observed: []byte(`{"phase":"terminated"}`), At: t0().Add(time.Second)})
+			return err
+		})
+		second <- out
 	}()
 	// The second report waits for the row lock of the first until it commits.
 	for waiting := 0; waiting == 0; {
@@ -205,8 +215,12 @@ func TestRecordLocksTheObject(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if res := <-second; !res.Changed {
-		t.Fatalf("second result = %+v, want a state change after the first", res)
+	out := <-second
+	if out.err != nil {
+		t.Fatal(out.err)
+	}
+	if !out.res.Changed {
+		t.Fatalf("second result = %+v, want a state change after the first", out.res)
 	}
 	if h := observations(t, pool, target); len(h) != 2 {
 		t.Fatalf("history = %d rows, want 2", len(h))

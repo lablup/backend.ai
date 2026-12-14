@@ -45,10 +45,12 @@
 //     Stale, Retry and Wait are as for a Step. A failure of an Action has its state as
 //     from_state and to_state. An error an Action gives up on is stored where the entity
 //     spec says (an observation of the operation: the observed state, the error code and the
-//     message in its runtime_objects row), with Applied. After a failure and a success the Action writes the
-//     completion row of its phase (a success row with from_state equal to to_state), so the
-//     next failure counts from 1. A phase is unique among the Steps that leave a state and
-//     the Actions of the state; another state may reuse it.
+//     message in its runtime_objects row), with Applied. After a failure and a success the
+//     Action writes the completion row of its phase (a success row with from_state equal to to_state), so the
+//     next failure counts from 1. (From, Desired, Phase) is unique among Steps, so Steps of
+//     another Desired may share a phase. The phase of an Action differs from every phase of
+//     the Steps that leave its state and of the other Actions of the state; another state may
+//     reuse it.
 //   - A write that makes another entity type's Machine run commits first, and then
 //     `wakeup.Notifier.Notify(type)` sends a NOTIFY in a transaction of its own. The store
 //     of the Machine takes the Notifier in its constructor from `worker/app`, and the store
