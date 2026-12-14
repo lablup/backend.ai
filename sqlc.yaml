@@ -131,3 +131,9 @@ sql:
       go:
         <<: *go
         out: internal/store/worker/lease/internal/sqlgen
+  - <<: *store
+    queries: internal/store/worker/domain/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/worker/domain/internal/sqlgen

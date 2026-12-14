@@ -83,4 +83,4 @@ Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 
 
 | entity | Machine | store | 전이 표 |
 |---|---|---|---|
-| domain | `worker/machines/domain` (Step: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. `Purge` 가 하위 project, user 가 남았다고 반환하면 `purge` Step 이 `Wait` |
+| domain | `worker/machines/domain` (Step: `begin_purge`, `purge`) | `store/worker/domain` (`BeginPurge`, `Purge`) | `lifecycle.Transitions`. `PurgeCandidates` 는 하위 project, 사용자, vfolder, network 가 남은 domain 을 빼고, 조회 후 하위가 생겨 `Purge` 가 하위가 남았다고 반환하면 `purge` Step 이 `Wait` |
