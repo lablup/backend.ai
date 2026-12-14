@@ -15,7 +15,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 | Machine 의 store | 그 entity 의 후보 조회, 현재 상태 묶음 읽기, 전이마다 동작 하나. 동작 하나는 묶음의 row 잠금, 사전 조건, 효과, 성공과 실패의 전이 기록을 한 트랜잭션으로 실행하고 판단하지 않고 사실을 반환한다 | `store/worker/<entity>` |
 | 실패 기록 | 커밋하지 못한 Step(error, panic)의 row 들을 전이 기록의 실패 row 로 한 번에 남긴다 | 계약 `FailureStore` 는 `reconcile`, 구현은 `store/worker/history`(패키지 `workerhistory`) |
 
-- 조립(`worker/app`)이 trigger 와 `FailureStore` 구현을 Reconciler 에 넣고, entity 마다 store 로 Machine 을 만들어 `reconcile.Register` 로 등록한다.
+- 조립(`worker/app`)이 trigger 와 `FailureStore` 구현을 Reconciler 에 넣고, entity 마다 store 로 Machine 을 만들어 `reconcile.Register` 로 등록한다. `state` 와 `desired_state` 를 가진 표마다 Machine 이 등록되었는지 `worker/app` 의 DB 테스트가 검사한다.
 - Machine 과 Step 은 trigger 와 lease 를 알지 않는다.
 - store 동작이 반환하는 사실 타입은 `domain` 에 둔다(삭제 수명은 `domain/lifecycle`). store 가 Machine 패키지를 import 하지 않기 위해서다.
 - `reconcile` 은 `domain/entity`, `domain/worker`, 표준 라이브러리, `routine` 만 import 한다. 그 밖의 `internal` 패키지, DB driver, `database/sql` 은 `depguard` 가 거부한다.
@@ -77,6 +77,7 @@ Step 마다 scan 이 그 Step 의 후보를 찾아 크기 차이가 1 이하인 
 - 사전 조건 확인과 효과는 같은 트랜잭션에 둔다. 따로 조회한 뒤 다른 트랜잭션으로 실행하면 그 사이에 하위 row 가 생길 수 있다.
 - `Transition.Removes` 인 전이는 row 를 삭제하고 전이 기록의 `to_state` 는 `Desired` 이다. 이때 `To` 는 사용하지 않는다.
 - `NewWorker` 는 `Deps` 의 값이 하나라도 없으면 에러를 반환한다. `Register` 는 `Run` 전에 호출하고 `Run` 과 동시에 호출하지 않는다. `Run` 을 시작한 후이거나, `Options` 가 범위를 벗어나거나, 같은 `(From, Desired)` Step 이 둘이거나, 같은 entity 종류가 두 번 등록되면 에러를 반환한다.
+- `Options.Validate` 는 `Register` 와 같은 범위 검사를 하고, 조립이 설정을 검사할 때 사용한다. `Worker.Types` 는 등록된 entity 종류를 등록 순서대로 반환한다.
 - `lifecycle.Transitions` 는 `begin_purge`(`deleted`, `purged` → `purging`)와 `purge`(`purging`, `purged` → row 삭제)를 선언한다.
 
 ## 붙은 entity

@@ -1,8 +1,12 @@
 // Package app assembles the worker binary with the same skeleton as the manager:
 // Options.Complete, New, Start, Stop and Main.
 //
-// The worker holds two lists, the reconcilers and the runtimes. Both are empty now;
-// New fills them and Start runs each one until Stop. It may import the
-// implementation packages and internal/assembly. It does not import internal/manager
-// or a service store.
+// The worker holds two lists, the reconcilers and the runtimes. New fills the reconcilers
+// with the wake-up listener and the Reconciler, on which registerMachines registers the
+// Machine of every entity whose table has state and desired_state; the runtimes are empty
+// now. Start runs each one until Stop, with the worker as the actor of every change. When
+// a loop fails, the others end and Done closes; Main then stops and exits with 1.
+//
+// It may import the implementation packages and internal/assembly. It does not import
+// internal/manager or a service store.
 package app

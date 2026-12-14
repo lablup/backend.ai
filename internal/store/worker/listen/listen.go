@@ -49,10 +49,18 @@ type Listener struct {
 	ch             chan worker.Notification
 }
 
+// Validate reports a negative field, as New does.
+func (o Options) Validate() error {
+	if o.Retry < 0 || o.ConnectTimeout < 0 || o.Idle < 0 || o.PingTimeout < 0 || o.Buffer < 0 {
+		return fmt.Errorf("wake-up listener: options must not be negative: %+v", o)
+	}
+	return nil
+}
+
 // New returns a Listener. cfg is the completed connection config.
 func New(cfg db.Config, o Options) (*Listener, error) {
-	if o.Retry < 0 || o.ConnectTimeout < 0 || o.Idle < 0 || o.PingTimeout < 0 || o.Buffer < 0 {
-		return nil, fmt.Errorf("wake-up listener: options must not be negative: %+v", o)
+	if err := o.Validate(); err != nil {
+		return nil, err
 	}
 	l := &Listener{cfg: cfg, retry: o.Retry, connectTimeout: o.ConnectTimeout, idle: o.Idle, pingTimeout: o.PingTimeout}
 	if l.retry == 0 {

@@ -355,6 +355,9 @@ func TestRegisterRejectsADuplicateTypeAndARunningWorker(t *testing.T) {
 	if err := Register[string, string](w, m, testOptions()); err == nil {
 		t.Fatal("Register accepted a second machine of the type")
 	}
+	if got := w.Types(); !slices.Equal(got, []entity.Type{m.Type()}) {
+		t.Fatalf("Types = %v, want the one registered type", got)
+	}
 	w.started.Store(true)
 	w.types = nil
 	if err := Register[string, string](w, m, testOptions()); err == nil {

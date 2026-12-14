@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	listenstore "github.com/lablup/backend.ai/internal/store/worker/listen"
 	"github.com/lablup/backend.ai/internal/worker/app"
 )
 
@@ -35,6 +37,14 @@ func TestOptionsCompleteErrors(t *testing.T) {
 			Postgres:        db.Options{URL: unreachableURL},
 			ShutdownTimeout: -time.Second,
 		}},
+		{name: "negative lease ttl", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, LeaseTTL: -time.Second}},
+		{name: "negative acquire delay", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, AcquireDelay: -time.Second}},
+		{name: "negative machine workers", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, Machine: reconcile.Options{Workers: -1}}},
+		{name: "backoff base above the default maximum", opts: app.Options{
+			Postgres: db.Options{URL: unreachableURL},
+			Machine:  reconcile.Options{Backoff: reconcile.Backoff{Base: time.Hour}},
+		}},
+		{name: "negative listen retry", opts: app.Options{Postgres: db.Options{URL: unreachableURL}, Listen: listenstore.Options{Retry: -time.Second}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -186,5 +196,28 @@ func TestMainBadInput(t *testing.T) {
 				t.Error("nothing was written to stderr")
 			}
 		})
+	}
+}
+
+func TestWorkerDoneClosesWhenALoopFails(t *testing.T) {
+	w, err := app.New(t.Context(), completed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Done() != nil {
+		t.Fatal("Done before Start is not nil")
+	}
+	errLoop := errors.New("loop failed")
+	w.AddRuntime(func(context.Context) error { return errLoop })
+	if err := w.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-w.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("Done did not close after a loop failed")
+	}
+	if err := w.Stop(t.Context()); !errors.Is(err, errLoop) {
+		t.Fatalf("Stop() error = %v, want %v", err, errLoop)
 	}
 }

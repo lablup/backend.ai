@@ -102,5 +102,7 @@
 //     when the entity type is already registered or when two Steps have the same (From,
 //     Desired). NewWorker returns an error for an empty holder, a lease TTL that is not
 //     positive, a negative acquire delay or a missing Deps field.
+//     Options.Validate runs the range checks of Register; Worker.Types returns the
+//     registered entity types in the order of Register.
 //   - Time comes from Deps.Clock (SystemClock in production).
 package reconcile
