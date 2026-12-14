@@ -79,6 +79,7 @@ $$;
 
 ALTER TABLE public.idle_checker_bindings
     DROP CONSTRAINT pk_idle_checker_bindings,
+    DROP CONSTRAINT uq_idle_checker_bindings_checker_scope,
     DROP COLUMN id,
     ALTER COLUMN scope_type TYPE character varying(32),
     ADD CONSTRAINT pk_idle_checker_bindings PRIMARY KEY (idle_checker_id, scope_type, scope_id),

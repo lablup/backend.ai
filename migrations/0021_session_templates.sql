@@ -293,7 +293,8 @@ DECLARE
     stype text;
 BEGIN
     FOR t IN
-        SELECT st.*, d.id AS domain_uuid
+        SELECT st.id, st.name, st.domain_name, st.group_id, st.user_uuid, st.type, st.is_active, st.template, st.created_at,
+            d.id AS domain_uuid
         FROM public.session_templates st
         LEFT JOIN public.domains d ON d.name = st.domain_name
         ORDER BY st.created_at, st.id

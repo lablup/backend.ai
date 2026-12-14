@@ -527,7 +527,7 @@ ALTER TABLE public.kernels
     ALTER COLUMN result SET DEFAULT 'undefined',
     ALTER COLUMN state_changed_at SET NOT NULL,
     ALTER COLUMN updated_at SET NOT NULL,
-    ADD CONSTRAINT fk_kernels_session_id_sessions FOREIGN KEY (session_id) REFERENCES public.sessions(id) ON DELETE CASCADE,
+    ADD CONSTRAINT fk_kernels_session_id_sessions FOREIGN KEY (session_id) REFERENCES public.sessions(id),
     ADD CONSTRAINT fk_kernels_kernel_group_id_kernel_groups FOREIGN KEY (session_id, kernel_group_id) REFERENCES public.kernel_groups(session_id, id) ON DELETE RESTRICT,
     ADD CONSTRAINT fk_kernels_agent_id_agents FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE RESTRICT,
     ADD CONSTRAINT ck_kernels_state CHECK (state IN ('pending', 'preparing', 'prepared', 'creating', 'running', 'terminating', 'terminated', 'cancelled')),
