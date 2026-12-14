@@ -1,9 +1,9 @@
 ---
 name: sokovan-coordinator-model
 type: design-rationale
-description: tick-based coordinator operating model (schedule, deployment, replica, idle check), handler vs coordinator responsibility split, replica-over-route terminology, declarative status_transitions rationale, reconcile/stages direction
+description: tick-based coordinator operating model (schedule, deployment, replica, idle check), handler vs coordinator responsibility split, replica-over-route terminology, declarative status_transitions rationale, why a rolled-back initial deploy is kept while replicas serve and destroyed when none does, reconcile/stages direction
 scope: src/ai/backend/manager/sokovan
-keywords: [coordinator, handler, tick, status_transitions, retry, reconcile]
+keywords: [coordinator, handler, tick, status_transitions, retry, reconcile, rollback, initial deploy, DeployingRollingBackHandler, serving replica]
 generated:
   by: claude-code/fable-5
   at: 2026-08-10
@@ -38,14 +38,13 @@ Rationale for the guardrails:
 
 ## A rolled-back initial deploy is kept while replicas of it serve
 
-- A rollout that cannot finish goes to DEPLOYING / ROLLING_BACK, and rolling back means
-  restoring the current revision. An initial deploy has no current revision to restore.
-- With no replica serving, the deployment goes to DESTROYING: left as it is, it would be a READY
+- Rolling back restores the current revision, and an initial deploy has none to restore.
+- With no replica serving it goes to DESTROYING, because it would otherwise stay a READY
   deployment that serves nothing.
-- With at least one replica of the target revision serving, the rollout ends on that revision and
-  the deployment goes READY. Destroying it would terminate replicas that take traffic.
-- The desired replica count stays as requested. A replica still coming up counts toward it, so
-  the scaling reconcile replaces it only after its session ends.
+- With at least one replica of the deploying revision serving it ends the rollout on that
+  revision and goes READY, because destroying it would terminate replicas that take traffic.
+- The desired replica count stays as requested, so a replica still coming up counts toward it
+  and the scaling reconcile replaces it only after its session ends.
 
 ## Forward direction
 

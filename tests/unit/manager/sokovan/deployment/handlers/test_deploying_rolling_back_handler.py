@@ -173,11 +173,10 @@ class TestDeployingRollingBackHandler:
         self,
         handler: DeployingRollingBackHandler,
         mock_deployment_repo: AsyncMock,
-        mock_replica_group_repo: AsyncMock,
     ) -> None:
         deployment = _build_deployment(has_current_revision=True)
 
-        result = await handler.execute([deployment])
+        result = await _execute(handler, [deployment])
 
         assert len(result.successes) == 1
         assert result.successes[0] is deployment
@@ -185,7 +184,6 @@ class TestDeployingRollingBackHandler:
         mock_deployment_repo.clear_deploying_revision.assert_awaited_once_with({
             deployment.deployment_info.id
         })
-        mock_replica_group_repo.search_serving_views.assert_not_awaited()
 
     async def test_rolling_redeploy_drops_the_target_and_refills_the_current_revision(
         self,
@@ -200,7 +198,7 @@ class TestDeployingRollingBackHandler:
             replica_count=3,
         )
 
-        result = await handler.execute([deployment])
+        result = await _execute(handler, [deployment])
 
         assert result.successes == [deployment]
         # The current revision is not written: the group stays on the one it had.
@@ -224,7 +222,7 @@ class TestDeployingRollingBackHandler:
     ) -> None:
         deployment = _build_deployment(has_current_revision=False)
 
-        result = await handler.execute([deployment])
+        result = await _execute(handler, [deployment])
 
         assert result.successes == []
         assert len(result.failures) == 1
@@ -239,7 +237,7 @@ class TestDeployingRollingBackHandler:
         with_revision = _build_deployment(has_current_revision=True)
         without_revision = _build_deployment(has_current_revision=False)
 
-        result = await handler.execute([with_revision, without_revision])
+        result = await _execute(handler, [with_revision, without_revision])
 
         assert [d.deployment_info.id for d in result.successes] == [
             with_revision.deployment_info.id
@@ -288,7 +286,9 @@ class TestInitialDeployRollback:
         result = await _execute(handler, [deployment])
 
         assert result.successes == []
-        assert [e.deployment_info for e in result.failures] == [deployment]
+        assert [(e.deployment_info, e.reason) for e in result.failures] == [
+            (deployment, "Initial deployment has no serving replica")
+        ]
         mock_replica_group_repo.apply_writes.assert_not_awaited()
         mock_deployment_repo.clear_deploying_revision.assert_not_awaited()
 
@@ -504,7 +504,7 @@ class TestInitialDeployRollback:
             }
         }
 
-    async def test_the_serving_count_goes_on_the_record_of_a_kept_deploy(
+    async def test_rolling_whose_group_converged_meanwhile_stays_on_its_revision(
         self,
         handler: DeployingRollingBackHandler,
         mock_replica_group_repo: AsyncMock,
@@ -514,10 +514,52 @@ class TestInitialDeployRollback:
             has_current_revision=False,
             primary_replica_group_id=group_id,
             target_replica_group_id=group_id,
+            replica_count=2,
+        )
+        info = deployment.deployment_info
+        assert info.deploying_revision is not None
+        mock_replica_group_repo.search_serving_views.return_value = [
+            _target_group(deployment, group_id=group_id, serving=2, converged=True)
+        ]
+
+        result = await _execute(handler, [deployment])
+
+        assert result.successes == [deployment]
+        assert _group_writes(mock_replica_group_repo) == {
+            group_id: {
+                "lifecycle": ReplicaGroupLifecycle.STABLE,
+                "desired_current_replica_count": 2,
+                "desired_target_replica_count": 0,
+                "scaling_status": ReplicaGroupScalingStatus.SCALING,
+                "current_revision_id": info.deploying_revision.id,
+                "target_revision_id": None,
+            }
+        }
+        assert _endpoint_writes(mock_replica_group_repo) == {
+            info.id: {"target_replica_group_id": None}
+        }
+
+    @pytest.mark.parametrize(
+        ("serving", "expected_detail"),
+        [(2, "2 of 3 replicas serving"), (0, "0 of 3 replicas serving")],
+        ids=["kept", "destroyed"],
+    )
+    async def test_the_serving_count_goes_on_the_record_either_way(
+        self,
+        handler: DeployingRollingBackHandler,
+        mock_replica_group_repo: AsyncMock,
+        serving: int,
+        expected_detail: str,
+    ) -> None:
+        group_id = ReplicaGroupID(uuid4())
+        deployment = _build_deployment(
+            has_current_revision=False,
+            primary_replica_group_id=group_id,
+            target_replica_group_id=group_id,
             replica_count=3,
         )
         mock_replica_group_repo.search_serving_views.return_value = [
-            _target_group(deployment, group_id=group_id, serving=2)
+            _target_group(deployment, group_id=group_id, serving=serving)
         ]
 
         with DeploymentRecorderContext.scope(
@@ -526,6 +568,6 @@ class TestInitialDeployRollback:
             await handler.execute([deployment])
             record = pool.build_all_records()[deployment.deployment_info.id]
 
-        assert [
-            (phase.name, step.name, step.detail) for phase in record.phases for step in phase.steps
-        ] == [("keep_initial_deploy", "settle_on_serving_replicas", "2 of 3 replicas serving")]
+        assert [(step.name, step.detail) for phase in record.phases for step in phase.steps] == [
+            ("check_serving_replicas", expected_detail)
+        ]

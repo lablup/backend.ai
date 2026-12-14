@@ -140,70 +140,70 @@ class DeployingRollingBackHandler(DeploymentHandler):
                 elif target is not None:
                     revision_id = target.current_revision_id
                     serving_replica_count = target.current_serving_replica_count
-                if target is None or revision_id is None or serving_replica_count == 0:
-                    failures.append(
-                        DeploymentExecutionError(
-                            deployment_info=deployment,
-                            reason="No current revision to roll back to",
-                            error_detail=(
-                                "Initial deployment failed with no replica serving; "
-                                "current_revision is None. Transitioning to DESTROYING."
-                            ),
-                        )
-                    )
-                    continue
-                # Replicas of the initial deploy are serving: end the rollout on its revision as a
-                # completed one would. The desired count stays, and a replica still coming up
-                # counts toward it, so it is replaced only after its session ends.
                 recorder = DeploymentRecorderContext.current_pool().recorder(info.id)
                 with (
-                    recorder.phase("keep_initial_deploy"),
+                    recorder.phase("initial_deploy_rollback"),
                     recorder.step(
-                        "settle_on_serving_replicas",
+                        "check_serving_replicas",
                         success_detail=(
                             f"{serving_replica_count} of {info.replica.target_replica_count} "
                             "replicas serving"
                         ),
                     ),
                 ):
-                    group_updaters.append(
-                        ReplicaGroupLifecycleUpdater.for_ended_rollout(
-                            target.group_id,
-                            desired_replica_count=info.replica.target_replica_count,
-                            current_revision_id=revision_id,
+                    if target is None or revision_id is None or serving_replica_count == 0:
+                        failures.append(
+                            DeploymentExecutionError(
+                                deployment_info=deployment,
+                                reason="Initial deployment has no serving replica",
+                                error_detail=(
+                                    "No current revision to roll back to, and no replica of the "
+                                    "deploying revision is serving. Transitioning to DESTROYING."
+                                ),
+                            )
+                        )
+                        continue
+                # Replicas of the initial deploy are serving: end the rollout on its revision as a
+                # completed one would. The desired count stays, and a replica still coming up
+                # counts toward it, so it is replaced only after its session ends.
+                group_updaters.append(
+                    ReplicaGroupLifecycleUpdater.for_ended_rollout(
+                        target.group_id,
+                        desired_replica_count=info.replica.target_replica_count,
+                        current_revision_id=revision_id,
+                    )
+                )
+                primary_group_id = info.primary_replica_group_id
+                if primary_group_id == target.group_id:
+                    endpoint_updaters.append(
+                        EndpointReplicaGroupUpdater(
+                            deployment_id=info.id, target_replica_group_id=TriState.nullify()
                         )
                     )
-                    primary_group_id = info.primary_replica_group_id
-                    if primary_group_id == target.group_id:
-                        endpoint_updaters.append(
-                            EndpointReplicaGroupUpdater(
-                                deployment_id=info.id, target_replica_group_id=TriState.nullify()
-                            )
+                else:
+                    # Blue-green/canary: the target takes all traffic and becomes the primary;
+                    # the primary it replaces holds no revision and drains.
+                    group_updaters.append(
+                        ReplicaGroupDeployUpdater(
+                            replica_group_id=target.group_id,
+                            traffic_weight=OptionalState.update(100),
                         )
-                    else:
-                        # Blue-green/canary: the target takes all traffic and becomes the primary;
-                        # the primary it replaces holds no revision and drains.
+                    )
+                    if primary_group_id is not None:
                         group_updaters.append(
                             ReplicaGroupDeployUpdater(
-                                replica_group_id=target.group_id,
-                                traffic_weight=OptionalState.update(100),
+                                replica_group_id=primary_group_id,
+                                lifecycle=OptionalState.update(ReplicaGroupLifecycle.DRAINING),
+                                traffic_weight=OptionalState.update(0),
                             )
                         )
-                        if primary_group_id is not None:
-                            group_updaters.append(
-                                ReplicaGroupDeployUpdater(
-                                    replica_group_id=primary_group_id,
-                                    lifecycle=OptionalState.update(ReplicaGroupLifecycle.DRAINING),
-                                    traffic_weight=OptionalState.update(0),
-                                )
-                            )
-                        endpoint_updaters.append(
-                            EndpointReplicaGroupUpdater(
-                                deployment_id=info.id,
-                                primary_replica_group_id=OptionalState.update(target.group_id),
-                                target_replica_group_id=TriState.nullify(),
-                            )
+                    endpoint_updaters.append(
+                        EndpointReplicaGroupUpdater(
+                            deployment_id=info.id,
+                            primary_replica_group_id=OptionalState.update(target.group_id),
+                            target_replica_group_id=TriState.nullify(),
                         )
+                    )
                 successes.append(deployment)
                 continue
             if target_group_id is not None:
