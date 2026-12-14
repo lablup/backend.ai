@@ -53,10 +53,10 @@ func newFakeFailures(c *fakeClock) *fakeFailures {
 	}
 }
 
-func (f *fakeFailures) RecordFailure(_ context.Context, r worker.FailureRecord) (bool, error) {
+func (f *fakeFailures) RecordFailure(_ context.Context, r worker.FailureRecord) error {
 	f.store(r)
 	f.recorded <- r
-	return true, nil
+	return nil
 }
 
 func (f *fakeFailures) store(r worker.FailureRecord) {
@@ -95,12 +95,16 @@ type fakeRec struct {
 	holdFirst chan struct{}
 	// stayFirst keeps the row in its state after the first Apply call.
 	stayFirst bool
+	// emptyFirst makes the first Current call wait until a value arrives and return no
+	// request.
+	emptyFirst chan struct{}
 
 	calls chan string
 	scans chan struct{}
 
 	mu         sync.Mutex
 	states     map[entity.RuntimeID]string
+	reads      int
 	scanned    int
 	total      int
 	running    int
@@ -155,10 +159,21 @@ func (f *fakeRec) Candidates(_ context.Context, b Backoff, limit int) ([]entity.
 }
 
 func (f *fakeRec) Current(_ context.Context, id entity.RuntimeID) (worker.Row[string, string], bool, error) {
+	row, first := f.read(id)
+	if first && f.emptyFirst != nil {
+		<-f.emptyFirst
+		row.Desired = ""
+	}
+	return row, row.State != "", nil
+}
+
+// read returns the row of id, with an empty state when there is none, and whether it is the
+// first read.
+func (f *fakeRec) read(id entity.RuntimeID) (worker.Row[string, string], bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	s, ok := f.states[id]
-	return worker.Row[string, string]{ID: id, State: s, Desired: "x"}, ok, nil
+	f.reads++
+	return worker.Row[string, string]{ID: id, State: f.states[id], Desired: "x"}, f.reads == 1
 }
 
 // enter counts the call and returns its number.
@@ -303,6 +318,28 @@ func TestMachinesHandleATargetFoundDuringItsHandlingAgain(t *testing.T) {
 	}
 	if total, maxRunning := rec.stats(); total != 2 || maxRunning != 1 {
 		t.Fatalf("applied %d times with %d at once, want 2 times, 1 at once", total, maxRunning)
+	}
+}
+
+func TestMachinesHandleATargetFoundDuringAHandlingWithoutAStep(t *testing.T) {
+	f := newLoopFixture()
+	rec := newFakeRec(f.clock, f.failures, thingID(1))
+	rec.emptyFirst = make(chan struct{}, 1)
+	f.start(t, rec)
+	ch := recv(t, f.listener.listens)
+
+	recv(t, rec.scans)
+	ch <- worker.Notification{Type: thingType}
+	f.afterWake(t)
+	recv(t, rec.scans)
+	f.clock.awaitTimer(t)
+	rec.emptyFirst <- struct{}{}
+	// The first handling found no request; the scan found the target during it, so the scan
+	// is woken and the next handling applies the Step without waiting for the poll.
+	f.clock.awaitTimer(t)
+	f.clock.Advance(testGap)
+	if p := recv(t, rec.calls); p != "first" {
+		t.Fatalf("applied %s, want first", p)
 	}
 }
 

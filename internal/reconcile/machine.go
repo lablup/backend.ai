@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/worker"
@@ -62,7 +63,12 @@ func (r *machineRunner[S, D]) candidates(ctx context.Context, limit int) (ids []
 	return ids, nil
 }
 
-func (r *machineRunner[S, D]) step(ctx context.Context, id entity.RuntimeID) (Result, bool, error) {
+func (r *machineRunner[S, D]) step(ctx context.Context, id entity.RuntimeID) (res Result, applied bool, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			res, applied, err = Result{}, false, fmt.Errorf("step of %s panicked: %v", id.Type, v)
+		}
+	}()
 	row, ok, err := r.current(ctx, id)
 	if err != nil {
 		return Result{}, false, err
@@ -72,9 +78,10 @@ func (r *machineRunner[S, D]) step(ctx context.Context, id entity.RuntimeID) (Re
 	}
 	s, found := r.match(row)
 	if !found {
+		slog.WarnContext(ctx, "no step matches the row", "type", id.Type, "id", id.UUID, "state", row.State, "desired", row.Desired)
 		return Result{Kind: Done}, false, nil
 	}
-	res := r.apply(ctx, s, row)
+	res = r.apply(ctx, s, row)
 	if res.Kind == Retry {
 		res.Failure.State = string(row.State)
 	}
@@ -128,8 +135,8 @@ func failed(phase string, err error) Result {
 	return Result{Kind: Retry, Failure: worker.Failure{Phase: phase, Message: err.Error()}}
 }
 
-// Register adds the Machine m with its Options to w. It returns an error when Run has
-// started, when the Options are out of range, when the entity type is already registered
+// Register adds the Machine m with its Options to w. Call it before Run, not at the same
+// time. It returns an error when Run has started, when the Options are out of range, when the entity type is already registered
 // or when two Steps have the same (From, Desired).
 func Register[S, D ~string](w *Worker, m Machine[S, D], opts Options) error {
 	t := m.Type()

@@ -25,7 +25,8 @@ type Worker struct {
 }
 
 // NewWorker returns the Worker with no Machine; Register adds them. It returns an error for
-// an empty holder, or a lease TTL or a listen retry that is not positive.
+// an empty holder, a lease TTL or a listen retry that is not positive, or a missing Deps
+// field.
 func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 	switch {
 	case cfg.Holder == "":
@@ -34,6 +35,8 @@ func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 		return nil, fmt.Errorf("lease ttl must be positive: %s", cfg.LeaseTTL)
 	case cfg.ListenRetry <= 0:
 		return nil, fmt.Errorf("listen retry must be positive: %s", cfg.ListenRetry)
+	case deps.Leases == nil || deps.Listener == nil || deps.Failures == nil || deps.Clock == nil:
+		return nil, errors.New("leases, listener, failures and clock must be set")
 	}
 	job := &machines{deps: deps, listenRetry: cfg.ListenRetry}
 	claim := &leaseClaim{name: GlobalLease, holder: cfg.Holder, ttl: cfg.LeaseTTL, leases: deps.Leases, clock: deps.Clock}
@@ -61,55 +64,67 @@ func (m *machines) Name() string { return "machines" }
 
 func (m *machines) Run(ctx context.Context) error {
 	g, _ := routine.NewGroup(ctx)
+	ready := make(chan struct{})
 	sessions := make(map[entity.Type]*typeSession, len(m.all))
 	for _, r := range m.all {
 		ts := newTypeSession(r, m.deps)
 		sessions[r.entityType()] = ts
-		g.Go(scanLoop{t: ts})
+		g.Go(scanLoop{t: ts, ready: ready})
 		for range r.options().Workers {
 			g.Go(workLoop{t: ts})
 		}
 	}
-	g.Go(dispatcher{listener: m.deps.Listener, clock: m.deps.Clock, retry: m.listenRetry, sessions: sessions})
+	g.Go(dispatcher{listener: m.deps.Listener, clock: m.deps.Clock, retry: m.listenRetry, sessions: sessions, ready: ready})
 	return g.Wait()
 }
 
-// dispatcher turns the notifications into wake-ups of the type sessions. When Listen fails
-// or its channel closes, it listens again after retry.
+// dispatcher turns the notifications into wake-ups of the type sessions. It closes ready
+// once its first Listen returned, so the scans start after a change made from then on
+// notifies. When Listen fails or its channel closes, it listens again after retry and
+// wakes every type session.
 type dispatcher struct {
 	listener Listener
 	clock    Clock
 	retry    time.Duration
 	sessions map[entity.Type]*typeSession
+	ready    chan struct{}
 }
 
 func (d dispatcher) Name() string { return "dispatch" }
 
 func (d dispatcher) Run(ctx context.Context) error {
-	for again := false; ; again = true {
-		d.listen(ctx, again)
+	ch, ok := d.listen(ctx)
+	close(d.ready)
+	for {
+		if ok {
+			d.receive(ctx, ch)
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-d.clock.After(d.retry):
 		}
+		if ch, ok = d.listen(ctx); ok {
+			// A notification may have been missed while it did not listen.
+			d.wakeAll()
+		}
 	}
 }
 
-// listen receives the notifications until the channel closes or ctx ends. When it listens
-// again, it wakes every type session, since a notification may have been missed between.
-func (d dispatcher) listen(ctx context.Context, again bool) {
+func (d dispatcher) listen(ctx context.Context) (<-chan worker.Notification, bool) {
 	ch, err := d.listener.Listen(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "listen failed", "error", err)
 		}
-		return
+		return nil, false
 	}
-	if again {
-		slog.InfoContext(ctx, "listening again")
-		d.wakeAll()
-	}
+	slog.InfoContext(ctx, "listening")
+	return ch, true
+}
+
+// receive wakes the type sessions until the channel closes or ctx ends.
+func (d dispatcher) receive(ctx context.Context, ch <-chan worker.Notification) {
 	for {
 		select {
 		case <-ctx.Done():

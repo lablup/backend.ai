@@ -7,6 +7,11 @@ keywords: [reconcile, Reconciler, Machine, Step, Transition, lease, FailureStore
 sources:
   - internal/reconcile/doc.go
   - internal/reconcile/reconcile.go
+  - internal/reconcile/worker.go
+  - internal/reconcile/session.go
+  - internal/reconcile/machine.go
+  - internal/reconcile/lease_claim.go
+  - internal/reconcile/leased_routine.go
 generated:
   by: claude-code/sonnet-5.5
   at: 2026-12-13
@@ -38,7 +43,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 - The fact types a store operation returns are in `domain` (`domain/lifecycle` for the deletion lifecycle), so a store does not import a Machine package.
 - `reconcile` imports only `domain/entity`, `domain/worker`, the standard library and `routine`. `depguard` rejects the other `internal` packages, the DB driver and `database/sql`.
 - `worker/machines/<entity>` (package name `<entity>machine`) imports only `reconcile` and `domain`. It defines the store operations it needs as an interface of its own package, and `store/worker/<entity>` implements it.
-- `worker/machines/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages (`siblingimport`). `lease`, `listen` and `history` in `store/worker` are shared packages, not entities, and an entity store may import `lease` and `history`.
+- `worker/machines/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages (`siblingimport`). `lease`, `listen` and `history` in `store/worker` are shared packages, not entities.
 
 | Value | Package |
 |---|---|
@@ -52,7 +57,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 - `Stale` means the store operation could not lock the row with `state = From`. Another writer changed it first, and the Reconciler treats it as a success.
 - `Retry` means the transition cannot run yet. The Step returns the failure content (phase, code, message) with it.
 - An `error`, a panic or an unknown result of a Step is an unexpected failure. The Reconciler handles it as a `Retry` with no code.
-- The Reconciler puts the state at that time into the failure content of `Retry`, records it through `FailureStore` in a separate transaction and tries again. The record does not change the state and is written only while the target is still in that state. When the state changed in between, nothing is written. The failure row keeps that state (`from_state`).
+- The Reconciler puts the state at that time into the failure content of `Retry`, records it through `FailureStore` in a separate transaction and tries again. The record does not change the state and has no condition. The failure row keeps that state (`from_state`).
 - An error or a panic of `Candidates` or `Current` of a Machine is not recorded as a failure row; it is only logged. The next scan tries again.
 - A repeated failure raises `attempts` of the last failure row and updates its `updated_at`. There is no separate retry table.
 - The interval of the next attempt is set by `Options.Backoff` of the Reconciler (`Base`, `Max`). The Reconciler passes them to `Candidates`, and the store leaves out a target whose time computed from `updated_at` and `attempts` has not come, only when `from_state` of the last failure row equals the current state. An old failure row from before a state change is not used for the interval.
@@ -67,17 +72,17 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 | `TryAcquire` | `false` means another server holds it; the next check tries again. Its deadline is a third of the TTL |
 | `Renew` | Extends only while the term is unchanged. `false` means the lease was lost, and the Machines stop. An error keeps the lease until it expires. It expires the TTL after the last successful `TryAcquire` or `Renew` was sent. `Renew` is sent with that time as its deadline, and an expired lease is dropped without a `Renew` |
 | `Release` | Does not delete the row; expires it with `expires_at = now()` only when the holder and the term match. Rows of `leases` are never deleted, so the term only grows. It is called when the server stops, after the Machines stop, with a third of the TTL as its deadline. A lost lease is not released |
-| Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: a write of a server that lost the lease can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once, and `FailureStore` writes only while the target is still in that state. There is no term check (fencing). Only `store/worker/lease` reads and writes the `leases` table |
-| Restart | When a routine of the Machines returns or panics, the next check starts it again under the same lease. A panic in a check is logged and the next check follows. It does not end before the server stops |
-| `Listen` | Receives notifications on a direct connection separate from the pool, and sends a `Reconnected` notification after reconnecting. That notification has an empty `Type`, and the Reconciler wakes the scan of every Machine. When `Listen` fails or its channel closes, it listens again after `Config.ListenRetry` and then wakes the scan of every Machine |
+| Correctness | The lease keeps servers from doing the same work at the same time. It does not keep the writes correct: the Machines of a server that lost the lease can run until they stop after the expiry, and their writes can commit late. A store operation locks the row with `state = From` and checks the conditions, so it applies a transition once. A late failure row does not delay a target, since the Backoff uses only a last failure row whose `from_state` is the current state. There is no term check (fencing). Only `store/worker/lease` reads and writes the `leases` table |
+| Restart | A panic of the code of a Machine (`Candidates`, `Current`, `Steps`, `Apply`) and of `RecordFailure` is recovered where it is called. When a routine of the Machines returns or panics otherwise, the next check starts it again under the same lease. A panic in a check is logged and the next check follows. It does not end before the server stops |
+| `Listen` | Receives notifications on a direct connection separate from the pool, and sends a `Reconnected` notification after reconnecting. That notification has an empty `Type`, and the Reconciler wakes the scan of every Machine. The scans start after the first `Listen` returned, so the first scan finds a change made before. When `Listen` fails or its channel closes, it listens again after `Config.ListenRetry` and then wakes the scan of every Machine. `Listen` must return once it connects or fails |
 
 ## The Reconciler applies one Step to a target at a time
 
 1. Read `Current`. When there is no row or `Desired` is empty, the handling ends.
 2. When a Step matches (the state is `From` and the desired state is `Desired`), run its `Apply` once. Otherwise the handling ends.
-3. On `Done` or `Stale`, wake the scan so the next Step runs without waiting for the poll. On `Retry`, record the failure and try again after the Backoff.
+3. On `Done`, wake the scan so the next Step runs without waiting for the poll. On `Stale`, do not wake it, since the writer that moved the row notifies. On `Retry`, record the failure and try again after the Backoff. When no Step matches, log a warning.
 
-- Each Machine has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, on a notification of its type, on a `Reconnected` notification and every `Options.PollInterval`. Two scans are at least `Options.ScanGap` apart, and wake-ups that arrive while it waits merge into one.
+- Each Machine has one scan routine and `Options.Workers` work routines. The scan finds the candidates at the start, then after a wake-up (a notification of its type, a `Reconnected` notification or a handling) or `Options.PollInterval`, and a further `Options.ScanGap`. Wake-ups that arrive while it waits merge into one.
 - Two work routines never handle one target at the same time. When the scan finds a target while it is handled, the scan is woken again after the handling.
 
 | Role | Owner |
@@ -89,7 +94,7 @@ The contract is in `doc.go` and `reconcile.go`. BAI-2199 adds the implementation
 
 - The precondition check and the effect are in the same transaction. A separate read followed by another transaction lets a child row appear in between.
 - A transition with `Transition.Removes` deletes the row, and `to_state` of its transition record is `Desired`. `To` is not used then.
-- `Register` returns an error after `Run` started, when the `Options` are out of range, when two Steps have the same `(From, Desired)`, or when the same entity type is registered twice.
+- `NewWorker` returns an error when a field of `Deps` is missing. `Register` is called before `Run`, not at the same time. It returns an error after `Run` started, when the `Options` are out of range, when two Steps have the same `(From, Desired)`, or when the same entity type is registered twice.
 - `lifecycle.Transitions` declares `begin_purge` (`deleted`, `purged` → `purging`) and `purge` (`purging`, `purged` → the row is deleted).
 
 ## Attached entities

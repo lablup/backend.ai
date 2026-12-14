@@ -48,13 +48,21 @@ func (t *typeSession) wakeUp() {
 	}
 }
 
-// scanLoop is the scan routine of a typeSession. It scans at once, then on a wake-up or
-// after Options.PollInterval, at least Options.ScanGap after the previous scan.
-type scanLoop struct{ t *typeSession }
+// scanLoop is the scan routine of a typeSession. It scans once ready is closed, then after a
+// wake-up or Options.PollInterval and a further Options.ScanGap.
+type scanLoop struct {
+	t     *typeSession
+	ready <-chan struct{}
+}
 
 func (s scanLoop) Name() string { return "scan " + string(s.t.run.entityType()) }
 
 func (s scanLoop) Run(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-s.ready:
+	}
 	for {
 		s.t.scan(ctx)
 		if !s.t.waitScan(ctx) {
@@ -143,7 +151,7 @@ func (w workLoop) Run(ctx context.Context) error {
 	}
 }
 
-// handle applies one Step to id. It wakes the scan when the Step moved the row, so the
+// handle applies one Step to id. It wakes the scan when the Step finished (Done), so the
 // next Step runs without waiting for the poll, or when a scan found id during the handling.
 func (t *typeSession) handle(ctx context.Context, id entity.RuntimeID) {
 	moved := t.once(ctx, id)
@@ -163,8 +171,11 @@ func (t *typeSession) once(ctx context.Context, id entity.RuntimeID) bool {
 		return false
 	}
 	switch res.Kind {
-	case Done, Stale:
+	case Done:
 		return applied
+	case Stale:
+		// The writer that moved the row notifies.
+		return false
 	case Retry:
 		t.record(ctx, worker.FailureRecord{Target: id, Failure: res.Failure})
 	}
@@ -172,11 +183,12 @@ func (t *typeSession) once(ctx context.Context, id entity.RuntimeID) bool {
 }
 
 func (t *typeSession) record(ctx context.Context, r worker.FailureRecord) {
-	kept, err := t.failures.RecordFailure(ctx, r)
-	switch {
-	case err != nil:
+	defer func() {
+		if v := recover(); v != nil {
+			slog.ErrorContext(ctx, "record failure panicked", "type", r.Target.Type, "id", r.Target.UUID, "panic", v)
+		}
+	}()
+	if err := t.failures.RecordFailure(ctx, r); err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "record failure failed", "type", r.Target.Type, "id", r.Target.UUID, "error", err)
-	case !kept:
-		slog.DebugContext(ctx, "failure not recorded; the target left its state", "type", r.Target.Type, "id", r.Target.UUID, "state", r.Failure.State)
 	}
 }

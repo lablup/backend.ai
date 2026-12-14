@@ -68,11 +68,9 @@ type Listener interface {
 
 // FailureStore records the failures of the targets.
 type FailureStore interface {
-	// RecordFailure writes the failure row of the target in its own transaction, on the
-	// condition that the target is still in r.Failure.State. A repeated failure raises
-	// attempts of the last failure row instead of adding a row. False means the target left
-	// that state and nothing was written.
-	RecordFailure(ctx context.Context, r worker.FailureRecord) (bool, error)
+	// RecordFailure writes the failure row of the target in its own transaction. A repeated
+	// failure raises attempts of the last failure row instead of adding a row.
+	RecordFailure(ctx context.Context, r worker.FailureRecord) error
 }
 
 // Backoff is the interval before the next attempt after a failure: Base doubled for each
@@ -88,7 +86,7 @@ type Options struct {
 	Batch        int
 	Backoff      Backoff
 	PollInterval time.Duration
-	// ScanGap is the least time between the end of a scan and the start of the next one.
+	// ScanGap is the wait after a wake-up or the poll before the next scan.
 	ScanGap time.Duration
 }
 

@@ -191,7 +191,9 @@ func TestMachineReadFailureIsAnError(t *testing.T) {
 
 func testWorker(t *testing.T) *Worker {
 	t.Helper()
-	w, err := NewWorker(Config{Holder: "worker-1", LeaseTTL: leaseTTL, ListenRetry: testRetry}, Deps{Clock: newFakeClock()})
+	c := newFakeClock()
+	deps := Deps{Leases: newScriptedLeases(), Listener: newFakeListener(), Failures: newFakeFailures(c), Clock: c}
+	w, err := NewWorker(Config{Holder: "worker-1", LeaseTTL: leaseTTL, ListenRetry: testRetry}, deps)
 	if err != nil {
 		t.Fatalf("NewWorker: %v", err)
 	}
@@ -240,13 +242,20 @@ func TestRegisterRejectsADuplicateTypeAndARunningWorker(t *testing.T) {
 }
 
 func TestNewWorkerRejectsInvalidSetting(t *testing.T) {
-	cases := map[string]Config{
-		"no holder":       {LeaseTTL: time.Second, ListenRetry: time.Second},
-		"no ttl":          {Holder: "w", ListenRetry: time.Second},
-		"no listen retry": {Holder: "w", LeaseTTL: time.Second},
+	c := newFakeClock()
+	deps := Deps{Leases: newScriptedLeases(), Listener: newFakeListener(), Failures: newFakeFailures(c), Clock: c}
+	valid := Config{Holder: "w", LeaseTTL: time.Second, ListenRetry: time.Second}
+	cases := map[string]struct {
+		cfg  Config
+		deps Deps
+	}{
+		"no holder":       {cfg: Config{LeaseTTL: time.Second, ListenRetry: time.Second}, deps: deps},
+		"no ttl":          {cfg: Config{Holder: "w", ListenRetry: time.Second}, deps: deps},
+		"no listen retry": {cfg: Config{Holder: "w", LeaseTTL: time.Second}, deps: deps},
+		"no deps":         {cfg: valid},
 	}
-	for name, c := range cases {
-		if _, err := NewWorker(c, Deps{}); err == nil {
+	for name, tc := range cases {
+		if _, err := NewWorker(tc.cfg, tc.deps); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

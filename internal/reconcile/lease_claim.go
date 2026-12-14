@@ -81,7 +81,7 @@ func (c *leaseClaim) renew(ctx context.Context) {
 		c.held = nil
 		return
 	}
-	rctx, cancel := context.WithDeadline(ctx, c.expires)
+	rctx, cancel := context.WithTimeout(ctx, c.expires.Sub(sent))
 	defer cancel()
 	ok, err := c.leases.Renew(rctx, *c.held, c.ttl)
 	switch {

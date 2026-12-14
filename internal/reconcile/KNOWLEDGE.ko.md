@@ -20,7 +20,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 - store 동작이 반환하는 사실 타입은 `domain` 에 둔다(삭제 수명은 `domain/lifecycle`). store 가 Machine 패키지를 import 하지 않기 위해서다.
 - `reconcile` 은 `domain/entity`, `domain/worker`, 표준 라이브러리, `routine` 만 import 한다. 그 밖의 `internal` 패키지, DB driver, `database/sql` 은 `depguard` 가 거부한다.
 - `worker/machines/<entity>`(패키지 이름은 `<entity>machine`)는 `reconcile` 과 `domain` 만 import 한다. 필요한 store 동작은 자기 패키지의 interface 로 정의하고 `store/worker/<entity>` 가 구현한다.
-- `worker/machines/<entity>` 끼리, `store/worker/<entity>` 끼리는 import 하지 않는다(`siblingimport`). `store/worker` 의 `lease`, `listen`, `history` 는 entity 가 아니라 공용 패키지이고, entity store 가 `lease`, `history` 를 import 할 수 있다.
+- `worker/machines/<entity>` 끼리, `store/worker/<entity>` 끼리는 import 하지 않는다(`siblingimport`). `store/worker` 의 `lease`, `listen`, `history` 는 entity 가 아니라 공용 패키지다.
 
 | 값 | 패키지 |
 |---|---|
@@ -34,7 +34,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 - `Stale` 은 store 동작이 `state = From` 인 row 를 잠그지 못했다는 결과다. 다른 쪽이 먼저 변경한 것이고, Reconciler 는 성공과 같게 처리한다.
 - `Retry` 는 아직 전이할 수 없다는 결과다. Step 이 실패 내용(phase, code, message)을 함께 반환한다.
 - Step 의 `error` 와 panic, 알 수 없는 결과는 예상하지 못한 실패다. Reconciler 는 code 없는 `Retry` 로 처리한다.
-- Reconciler 는 `Retry` 의 실패 내용에 그때의 state 를 넣어 `FailureStore` 로 별도 트랜잭션에서 기록하고 다시 시도한다. 이 기록은 state 를 변경하지 않고, 대상이 아직 그 state 에 있는 경우만 쓴다. 그 사이 state 가 바뀌었으면 쓰지 않는다. 실패 row 에는 그 state(`from_state`)를 남긴다.
+- Reconciler 는 `Retry` 의 실패 내용에 그때의 state 를 넣어 `FailureStore` 로 별도 트랜잭션에서 기록하고 다시 시도한다. 이 기록은 state 를 변경하지 않고 조건 없이 쓴다. 실패 row 에는 그 state(`from_state`)를 남긴다.
 - Machine 의 `Candidates`, `Current` 의 error 와 panic 은 실패 row 로 남기지 않고 로그만 남긴다. 다음 scan 에서 다시 시도한다.
 - 같은 실패가 반복되면 마지막 실패 row 의 `attempts` 를 올리고 `updated_at` 을 갱신한다. 별도 재시도 table 은 없다.
 - 다시 시도하는 간격은 Reconciler 의 `Options.Backoff`(`Base`, `Max`)가 정한다. Reconciler 는 이 값을 `Candidates` 에 전달하고, store 는 마지막 실패 row 의 `from_state` 가 지금 state 와 같을 때만 `updated_at` 과 `attempts` 로 계산한 시각이 지나지 않은 대상을 뺀다. state 가 바뀐 뒤의 오래된 실패 row 는 간격에 쓰지 않는다.
@@ -49,17 +49,17 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 | `TryAcquire` | `false` 는 다른 서버가 가진 것이고 다음 확인에서 다시 시도한다. TTL 의 1/3 을 기한으로 한다 |
 | `Renew` | term 이 그대로인 경우만 연장한다. `false` 는 lease 를 잃은 것이고 Machine 을 멈춘다. error 는 만료 시각까지 lease 를 유지한다. 만료 시각은 마지막으로 성공한 `TryAcquire` 나 `Renew` 를 보낸 시각에 TTL 을 더한 값이다. `Renew` 는 만료 시각을 기한으로 보내고, 만료된 lease 는 `Renew` 없이 놓는다 |
 | `Release` | row 를 삭제하지 않고 holder 와 term 이 같은 경우에만 `expires_at = now()` 로 만료시킨다. `leases` 의 row 는 삭제하지 않으므로 term 은 늘기만 한다. 서버를 종료할 때 Machine 을 멈춘 후 호출하고, TTL 의 1/3 을 기한으로 한다. 잃은 lease 는 놓지 않는다 |
-| 정확성 | lease 는 같은 일을 여러 서버가 겹쳐 하지 않게 한다. 쓰기의 정확성은 보장하지 않는다. lease 를 잃은 서버의 쓰기가 늦게 커밋될 수 있다. store 동작은 `state = From` 인 row 를 잠그고 조건을 확인해 한 전이를 한 번만 적용하고, `FailureStore` 는 대상이 아직 그 state 에 있는 경우만 쓴다. term 확인(펜싱)은 하지 않는다. `leases` table 은 `store/worker/lease` 만 읽고 쓴다 |
-| 다시 시작 | Machine 의 routine 이 반환하거나 panic 하면 다음 확인에서 같은 lease 로 다시 시작한다. 확인 중 panic 은 로그를 남기고 다음 확인을 이어 한다. 서버를 종료하기 전에는 끝나지 않는다 |
-| `Listen` | pool 과 분리한 직접 연결로 알림을 받고, 다시 연결한 후 `Reconnected` 알림을 보낸다. 이 알림은 `Type` 이 비고 Reconciler 가 모든 Machine 의 scan 을 깨운다. `Listen` 이 실패하거나 채널이 닫히면 `Config.ListenRetry` 후 다시 듣고, 다시 들으면 모든 Machine 의 scan 을 깨운다 |
+| 정확성 | lease 는 같은 일을 여러 서버가 겹쳐 하지 않게 한다. 쓰기의 정확성은 보장하지 않는다. lease 를 잃은 서버의 Machine 은 만료 시각이 지나 멈출 때까지 남을 수 있고, 그 쓰기가 늦게 커밋될 수 있다. store 동작은 `state = From` 인 row 를 잠그고 조건을 확인해 한 전이를 한 번만 적용한다. 늦게 쓰인 실패 row 는 대상을 늦추지 않는다. Backoff 는 `from_state` 가 지금 state 와 같은 마지막 실패 row 만 쓰기 때문이다. term 확인(펜싱)은 하지 않는다. `leases` table 은 `store/worker/lease` 만 읽고 쓴다 |
+| 다시 시작 | Machine 의 코드(`Candidates`, `Current`, `Steps`, `Apply`)와 `RecordFailure` 의 panic 은 그 자리에서 recover 한다. 그 밖에서 Machine 의 routine 이 반환하거나 panic 하면 다음 확인에서 같은 lease 로 다시 시작한다. 확인 중 panic 은 로그를 남기고 다음 확인을 이어 한다. 서버를 종료하기 전에는 끝나지 않는다 |
+| `Listen` | pool 과 분리한 직접 연결로 알림을 받고, 다시 연결한 후 `Reconnected` 알림을 보낸다. 이 알림은 `Type` 이 비고 Reconciler 가 모든 Machine 의 scan 을 깨운다. scan 은 첫 `Listen` 이 반환된 후 시작하므로, 그 전의 변경은 첫 scan 이 찾는다. `Listen` 이 실패하거나 채널이 닫히면 `Config.ListenRetry` 후 다시 듣고, 다시 들으면 모든 Machine 의 scan 을 깨운다. `Listen` 은 연결하거나 실패하면 반환해야 한다 |
 
 ## Reconciler 는 대상마다 Step 하나를 적용한다
 
 1. `Current` 를 읽는다. row 가 없거나 `Desired` 가 빈 값이면 끝이다.
 2. 맞는 Step(state 가 `From`, desired_state 가 `Desired`)이 있으면 그 Step 의 `Apply` 를 한 번 실행한다. 없으면 끝이다.
-3. `Done`, `Stale` 이면 scan 을 깨워 다음 Step 을 poll 을 기다리지 않고 적용한다. `Retry` 면 실패를 기록하고 Backoff 후 다시 시도한다.
+3. `Done` 이면 scan 을 깨워 다음 Step 을 poll 을 기다리지 않고 적용한다. `Stale` 이면 row 를 옮긴 쪽이 알림을 보내므로 깨우지 않는다. `Retry` 면 실패를 기록하고 Backoff 후 다시 시도한다. 맞는 Step 이 없으면 Warn 로그를 남긴다.
 
-- Machine 마다 scan routine 하나와 `Options.Workers` 개의 work routine 이 있다. scan 은 시작할 때, 그 종류의 알림, `Reconnected` 알림, `Options.PollInterval` 마다 후보를 찾는다. 두 scan 사이는 `Options.ScanGap` 이상이고, 기다리는 동안 들어온 깨우기는 하나로 합친다.
+- Machine 마다 scan routine 하나와 `Options.Workers` 개의 work routine 이 있다. scan 은 시작할 때 후보를 찾고, 그 뒤에는 깨우기(그 종류의 알림, `Reconnected` 알림, 처리 결과)나 `Options.PollInterval` 을 기다린 후 `Options.ScanGap` 을 더 기다려 찾는다. 기다리는 동안 들어온 깨우기는 하나로 합친다.
 - 한 대상은 두 work routine 이 동시에 처리하지 않는다. 처리 중에 scan 이 그 대상을 찾으면 처리가 끝난 후 scan 을 다시 깨운다.
 
 | 역할 | 맡은 곳 |
@@ -71,7 +71,7 @@ worker 의 Reconciler 는 lease 와 알림에 따라 실행되고, entity 마다
 
 - 사전 조건 확인과 효과는 같은 트랜잭션에 둔다. 따로 조회한 뒤 다른 트랜잭션으로 실행하면 그 사이에 하위 row 가 생길 수 있다.
 - `Transition.Removes` 인 전이는 row 를 삭제하고 전이 기록의 `to_state` 는 `Desired` 이다. 이때 `To` 는 사용하지 않는다.
-- `Register` 는 `Run` 을 시작한 후이거나, `Options` 가 범위를 벗어나거나, 같은 `(From, Desired)` Step 이 둘이거나, 같은 entity 종류가 두 번 등록되면 에러를 반환한다.
+- `NewWorker` 는 `Deps` 의 값이 하나라도 없으면 에러를 반환한다. `Register` 는 `Run` 전에 호출하고 `Run` 과 동시에 호출하지 않는다. `Run` 을 시작한 후이거나, `Options` 가 범위를 벗어나거나, 같은 `(From, Desired)` Step 이 둘이거나, 같은 entity 종류가 두 번 등록되면 에러를 반환한다.
 - `lifecycle.Transitions` 는 `begin_purge`(`deleted`, `purged` → `purging`)와 `purge`(`purging`, `purged` → row 삭제)를 선언한다.
 
 ## 붙은 entity

@@ -60,8 +60,12 @@ func (s *scriptedLeases) TryAcquire(_ context.Context, name, holder string, _ ti
 	return worker.Lease{Name: name, Holder: holder, Term: s.term}, true, nil
 }
 
-func (s *scriptedLeases) Renew(context.Context, worker.Lease, time.Duration) (bool, error) {
+// Renew fails with a dead context, as the store call would.
+func (s *scriptedLeases) Renew(ctx context.Context, _ worker.Lease, _ time.Duration) (bool, error) {
 	defer func() { s.renews <- struct{}{} }()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failRenew {
@@ -143,8 +147,12 @@ func TestLeaseClaimKeepsTheLeaseOnRenewErrorUntilItExpires(t *testing.T) {
 		t.Fatal("hold = false, want the lease kept before it expires")
 	}
 	c.Advance(time.Second)
+	renews := len(s.renews)
 	if claim.hold(t.Context()) {
 		t.Fatal("hold = true, want false once the lease expired")
+	}
+	if len(s.renews) != renews {
+		t.Fatal("renewed an expired lease")
 	}
 }
 
